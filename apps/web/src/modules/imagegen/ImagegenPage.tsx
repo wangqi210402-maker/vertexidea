@@ -1,0 +1,698 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { Asset, Job, Template } from '@vertexidea/shared'
+import {
+  Badge,
+  Button,
+  ChevronDown,
+  Eye,
+  IconButton,
+  Image,
+  Layers,
+  MoreHorizontal,
+  Package,
+  Page,
+  Refresh,
+  SearchField,
+  Select,
+  Sparkles,
+  Upload,
+  X,
+  Zap,
+  cx,
+} from '@vertexidea/ui'
+import { createJob, fetchJobs } from '../../api/jobs'
+import { fetchAssets, fetchTemplates } from '../../api/resources'
+import { useApiGuard } from '../../hooks/useApiGuard'
+import type { ModulePageProps } from '../../registry'
+import styles from './imagegen.module.css'
+
+type FeatureKey = 'creative' | 'product-set' | 'bg-replace' | 'selling'
+type GalleryTab = 'featured' | 'scene' | 'product' | 'selling' | 'mine' | 'results'
+type Aspect = '1:1' | '3:4' | '4:3' | '9:16'
+type Resolution = '1K' | '2K'
+type HeightTone = 'hTall' | 'hSquare' | 'hWide' | 'hHero'
+
+const ASPECTS: Aspect[] = ['1:1', '3:4', '4:3', '9:16']
+const RESOLUTIONS: Resolution[] = ['1K', '2K']
+const HEIGHTS: HeightTone[] = ['hTall', 'hSquare', 'hWide', 'hHero', 'hTall', 'hSquare']
+
+const WORKFLOWS: {
+  id: FeatureKey
+  label: string
+  hint: string
+  icon: typeof Image
+}[] = [
+  { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
+  { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
+  { id: 'bg-replace', label: '背景替换', hint: '场景一键换', icon: Layers },
+  { id: 'selling', label: '卖点合图', hint: '模板合成', icon: Zap },
+]
+
+const GALLERY_TABS: { id: GalleryTab; label: string }[] = [
+  { id: 'featured', label: '精选' },
+  { id: 'scene', label: '场景库' },
+  { id: 'product', label: '商品套图' },
+  { id: 'selling', label: '卖点模板' },
+  { id: 'mine', label: '我的收藏' },
+  { id: 'results', label: '生成结果' },
+]
+
+const HERO: Record<FeatureKey, { title: string; sub: string }> = {
+  creative: {
+    title: '一张商品图，做出整套上新视觉',
+    sub: '上传参考图或直接描述画面，快速生成主图、场景图与详情素材。',
+  },
+  'product-set': {
+    title: '一键出齐商品套图',
+    sub: '基于商品或原始素材，批量生成 1:1 / 3:4 主图套图。',
+  },
+  'bg-replace': {
+    title: '商品主体不变，场景随心换',
+    sub: '上传原图，挑选场景与画幅，生成可投放的换景成片。',
+  },
+  selling: {
+    title: '卖点主图，模板一键合成',
+    sub: '选图选模板，叠加核心卖点文案，输出可直接上架的主图。',
+  },
+}
+
+type GalleryItem = {
+  id: string
+  title: string
+  tag?: string
+  thumbUrl?: string | null
+  source: 'template' | 'job'
+  featureId?: string | null
+  template?: Template
+  job?: Job
+}
+
+function cycle<T>(list: readonly T[], value: T): T {
+  const i = list.indexOf(value)
+  return list[(i + 1) % list.length]!
+}
+
+function heightTone(index: number): HeightTone {
+  return HEIGHTS[index % HEIGHTS.length]!
+}
+
+export default function ImagegenPage({ module, featureId }: ModulePageProps) {
+  const navigate = useNavigate()
+  const { requireToken, onError } = useApiGuard()
+  const features = useMemo(
+    () => [...module.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [module.features],
+  )
+  const active = features.find((f) => f.id === featureId) ?? features[0]
+  const featureKey = (active?.id ?? 'creative') as FeatureKey
+  const hero = HERO[featureKey]
+
+  const [prompt, setPrompt] = useState('')
+  const [aspect, setAspect] = useState<Aspect>('3:4')
+  const [resolution, setResolution] = useState<Resolution>('2K')
+  const [count, setCount] = useState(4)
+  const [refAsset, setRefAsset] = useState<Asset | null>(null)
+  const [assetOpen, setAssetOpen] = useState(false)
+  const [assets, setAssets] = useState<Asset[]>([])
+  const [loadingAssets, setLoadingAssets] = useState(false)
+
+  const [templates, setTemplates] = useState<Template[]>([])
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [loadingTpl, setLoadingTpl] = useState(false)
+  const [loadingJobs, setLoadingJobs] = useState(false)
+  const [galleryTab, setGalleryTab] = useState<GalleryTab>('featured')
+  const [query, setQuery] = useState('')
+  const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<GalleryItem | null>(null)
+
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ok, setOk] = useState<string | null>(null)
+
+  const loadTemplates = useCallback(async () => {
+    setLoadingTpl(true)
+    try {
+      const token = requireToken()
+      const page = await fetchTemplates(token, {
+        q: query || undefined,
+        kind: 'image',
+        pageSize: 60,
+      })
+      setTemplates(
+        page.items.filter(
+          (t) => t.kind === 'image' || t.moduleId === 'imagegen',
+        ),
+      )
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoadingTpl(false)
+    }
+  }, [requireToken, onError, query])
+
+  const loadJobs = useCallback(async () => {
+    setLoadingJobs(true)
+    try {
+      const token = requireToken()
+      const page = await fetchJobs(token, {
+        module: 'imagegen',
+        pageSize: 40,
+      })
+      setJobs(page.items)
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoadingJobs(false)
+    }
+  }, [requireToken, onError])
+
+  const loadAssets = useCallback(async () => {
+    setLoadingAssets(true)
+    try {
+      const token = requireToken()
+      const page = await fetchAssets(token, { pageSize: 40, kind: 'image' })
+      setAssets(page.items)
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoadingAssets(false)
+    }
+  }, [requireToken, onError])
+
+  useEffect(() => {
+    void loadTemplates()
+  }, [loadTemplates])
+
+  useEffect(() => {
+    if (galleryTab === 'results') void loadJobs()
+  }, [galleryTab, loadJobs])
+
+  const items = useMemo((): GalleryItem[] => {
+    if (galleryTab === 'results') {
+      return jobs.flatMap((job) => {
+        if (job.outputs.length === 0) {
+          return [
+            {
+              id: job.id,
+              title: `${job.feature} · ${job.status}`,
+              tag: job.status,
+              thumbUrl: null,
+              source: 'job' as const,
+              featureId: job.feature,
+              job,
+            },
+          ]
+        }
+        return job.outputs.map((out) => ({
+          id: `${job.id}-${out.id}`,
+          title: `${job.feature} · ${out.kind}`,
+          tag: job.status,
+          thumbUrl: out.url ?? null,
+          source: 'job' as const,
+          featureId: job.feature,
+          job,
+        }))
+      })
+    }
+
+    const q = query.trim().toLowerCase()
+    return templates
+      .filter((t) => {
+        if (galleryTab === 'mine') return favorites.has(t.id)
+        if (galleryTab === 'scene') {
+          return (
+            t.featureId === 'bg-replace' ||
+            t.tags.some((x) => x.includes('场景') || x.includes('scene'))
+          )
+        }
+        if (galleryTab === 'product') {
+          return (
+            t.featureId === 'product-set' ||
+            t.tags.some((x) => x.includes('产品') || x.includes('white'))
+          )
+        }
+        if (galleryTab === 'selling') {
+          return (
+            t.featureId === 'selling' ||
+            t.tags.some((x) => x.includes('selling') || x.includes('卖点'))
+          )
+        }
+        return true
+      })
+      .filter((t) => {
+        if (!q) return true
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q))
+        )
+      })
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        tag: t.tags[0],
+        thumbUrl: t.thumbUrl,
+        source: 'template' as const,
+        featureId: t.featureId,
+        template: t,
+      }))
+  }, [galleryTab, jobs, templates, favorites, query])
+
+  const applySameStyle = (item: GalleryItem) => {
+    setSelectedId(item.id)
+    if (item.template) {
+      const feat = (item.template.featureId ?? featureKey) as FeatureKey
+      if (WORKFLOWS.some((w) => w.id === feat) && feat !== featureKey) {
+        navigate(`/${module.id}/${feat}`)
+      }
+      setPrompt((prev) =>
+        prev.trim() ? prev : `做同款：${item.template!.title}`,
+      )
+    } else if (item.job) {
+      const input = item.job.input as { prompt?: string } | null
+      if (input?.prompt) setPrompt(input.prompt)
+    }
+  }
+
+  const openAssets = () => {
+    setAssetOpen(true)
+    void loadAssets()
+  }
+
+  const onSubmit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (!prompt.trim()) {
+      setError('请描述你要的画面')
+      return
+    }
+    setPending(true)
+    setError(null)
+    setOk(null)
+    try {
+      const token = requireToken()
+      const selected = items.find((x) => x.id === selectedId)
+      const job = await createJob(
+        token,
+        {
+          module: 'imagegen',
+          feature: featureKey,
+          input: {
+            prompt: prompt.trim(),
+            aspect,
+            resolution,
+            count,
+            refAssetId: refAsset?.id ?? null,
+            templateId: selected?.template?.id ?? null,
+            productRef: refAsset?.sku ?? null,
+            bgStyle:
+              featureKey === 'bg-replace' ? 'studio-white' : undefined,
+            sellingPoints:
+              featureKey === 'selling' ? prompt.trim() : undefined,
+          },
+        },
+        crypto.randomUUID(),
+      )
+      setOk(`任务 ${job.id} 已排队 · 扣费 ${job.costPoints} 积分`)
+      setGalleryTab('results')
+      void loadJobs()
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const stop = (e: MouseEvent) => e.stopPropagation()
+
+  return (
+    <Page>
+      <div className={styles.root}>
+        <header className={styles.hero}>
+          <h1 className={styles.heroTitle}>{hero.title}</h1>
+          <p className={styles.heroSub}>{hero.sub}</p>
+        </header>
+
+        <div className={styles.composerWrap}>
+          <form
+            className={styles.composer}
+            onSubmit={(e) => void onSubmit(e)}
+          >
+            <button
+              type="button"
+              className={cx(styles.refSlot, refAsset && styles.refSlotHas)}
+              onClick={openAssets}
+              aria-label="添加参考图"
+            >
+              {refAsset?.url ? (
+                <>
+                  <img src={refAsset.url} alt="" />
+                  <span
+                    className={styles.refClear}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="清除参考图"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setRefAsset(null)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setRefAsset(null)
+                      }
+                    }}
+                  >
+                    <X size={14} />
+                  </span>
+                </>
+              ) : (
+                <span className={styles.refMeta}>
+                  <Upload size={18} />
+                  <span>添加参考图</span>
+                </span>
+              )}
+            </button>
+
+            <div className={styles.composerMain}>
+              <textarea
+                className={styles.prompt}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="描述你要的画面，可上传参考图，或纯文生图…"
+                rows={3}
+                aria-label="创意描述"
+              />
+              <div className={styles.composerFoot}>
+                <button
+                  type="button"
+                  className={styles.chip}
+                  onClick={() => setAspect(cycle(ASPECTS, aspect))}
+                >
+                  <Image size={13} />
+                  {aspect}
+                  <ChevronDown size={12} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.chip}
+                  onClick={() => setResolution(cycle(RESOLUTIONS, resolution))}
+                >
+                  {resolution}
+                  <ChevronDown size={12} />
+                </button>
+                <button
+                  type="button"
+                  className={cx(styles.chip, count === 4 && styles.chipOn)}
+                  onClick={() => setCount((c) => (c === 4 ? 1 : c === 1 ? 2 : 4))}
+                >
+                  {count} 张
+                </button>
+                <div className={styles.footRight}>
+                  <span className={styles.cost}>约 12 积分</span>
+                  <button
+                    type="submit"
+                    className={styles.go}
+                    disabled={pending}
+                  >
+                    <Sparkles size={15} />
+                    {pending ? '提交中…' : '开始生成'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        {error ? (
+          <p className={cx(styles.flash, styles.flashErr)}>{error}</p>
+        ) : null}
+        {ok ? <p className={cx(styles.flash, styles.flashOk)}>{ok}</p> : null}
+
+        <nav className={styles.workflows} aria-label="生图工作流">
+          {WORKFLOWS.map((wf) => {
+            const Icon = wf.icon
+            const on = wf.id === featureKey
+            return (
+              <button
+                key={wf.id}
+                type="button"
+                className={cx(styles.wf, on && styles.wfOn)}
+                onClick={() => navigate(`/${module.id}/${wf.id}`)}
+              >
+                <span className={styles.wfIcon}>
+                  <Icon size={18} />
+                </span>
+                <span>{wf.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className={styles.galleryHead}>
+          <div className={styles.tabs} role="tablist" aria-label="图库">
+            {GALLERY_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={galleryTab === t.id}
+                className={cx(styles.tab, galleryTab === t.id && styles.tabOn)}
+                onClick={() => setGalleryTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className={styles.tools}>
+            <IconButton
+              icon={Refresh}
+              aria-label="刷新"
+              onClick={() => {
+                if (galleryTab === 'results') void loadJobs()
+                else void loadTemplates()
+              }}
+            />
+            <Badge tone="neutral">
+              {galleryTab === 'results'
+                ? loadingJobs
+                  ? '刷新中…'
+                  : `${items.length}`
+                : loadingTpl
+                  ? '加载中…'
+                  : `${items.length}`}
+            </Badge>
+            <div className={styles.search}>
+              <SearchField
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索画面"
+                aria-label="搜索画面"
+                onClear={() => setQuery('')}
+              />
+            </div>
+            <Select
+              aria-label="类目"
+              defaultValue="all"
+              onChange={() => undefined}
+            >
+              <option value="all">全部类目</option>
+              <option value="shoes">女鞋</option>
+              <option value="bag">箱包</option>
+            </Select>
+          </div>
+        </div>
+
+        {loadingTpl && galleryTab !== 'results' ? (
+          <p className={styles.loading}>正在载入场景…</p>
+        ) : loadingJobs && galleryTab === 'results' ? (
+          <p className={styles.loading}>正在载入结果…</p>
+        ) : items.length === 0 ? (
+          <p className={styles.empty}>
+            {galleryTab === 'mine'
+              ? '暂无收藏，悬停卡片点「更多」可收藏'
+              : galleryTab === 'results'
+                ? '还没有生成结果，先在上方提交一次'
+                : '暂无匹配画面'}
+          </p>
+        ) : (
+          <div className={styles.masonry}>
+            {items.map((item, i) => (
+              <article
+                key={item.id}
+                className={cx(
+                  styles.card,
+                  heightTone(i),
+                  selectedId === item.id && styles.cardOn,
+                )}
+                style={{ animationDelay: `${Math.min(i, 14) * 28}ms` }}
+                onClick={() => applySameStyle(item)}
+              >
+                {item.thumbUrl ? (
+                  <img
+                    className={styles.cardMediaImg}
+                    src={item.thumbUrl}
+                    alt=""
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className={styles.cardMedia} />
+                )}
+
+                <div className={styles.actions} onClick={stop}>
+                  <button
+                    type="button"
+                    className={cx(styles.act, styles.actPrimary)}
+                    onClick={() => applySameStyle(item)}
+                  >
+                    做同款
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.act}
+                    onClick={() => setPreview(item)}
+                  >
+                    <Eye size={13} />
+                    预览
+                  </button>
+                  <button
+                    type="button"
+                    className={cx(styles.act, styles.actIcon)}
+                    aria-label="更多"
+                    onClick={() => {
+                      if (item.template) {
+                        setFavorites((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(item.id)) next.delete(item.id)
+                          else next.add(item.id)
+                          return next
+                        })
+                      } else if (item.job) {
+                        navigate('/jobs')
+                      }
+                    }}
+                  >
+                    <MoreHorizontal size={14} />
+                  </button>
+                </div>
+
+                <div className={styles.scrim}>
+                  <h3 className={styles.title}>{item.title}</h3>
+                  {item.tag ? (
+                    <span className={styles.glass}>{item.tag}</span>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {preview ? (
+        <div
+          className={styles.preview}
+          role="dialog"
+          aria-modal="true"
+          aria-label="预览"
+          onClick={() => setPreview(null)}
+        >
+          <div
+            className={styles.previewCard}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {preview.thumbUrl ? (
+              <img
+                className={styles.previewImg}
+                src={preview.thumbUrl}
+                alt=""
+              />
+            ) : (
+              <div className={styles.previewImg} />
+            )}
+            <div className={styles.previewBar}>
+              <div>
+                <strong>{preview.title}</strong>
+                {preview.tag ? <span> · {preview.tag}</span> : null}
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  applySameStyle(preview)
+                  setPreview(null)
+                }}
+              >
+                做同款
+              </Button>
+              <IconButton
+                className={styles.previewClose}
+                icon={X}
+                aria-label="关闭预览"
+                onClick={() => setPreview(null)}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {assetOpen ? (
+        <div
+          className={styles.drawer}
+          role="dialog"
+          aria-modal="true"
+          aria-label="选择参考图"
+          onClick={() => setAssetOpen(false)}
+        >
+          <div
+            className={styles.drawerPanel}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className={styles.drawerTitle}>选择参考图</h2>
+            {loadingAssets ? (
+              <p className={styles.loading}>加载素材…</p>
+            ) : assets.length === 0 ? (
+              <p className={styles.empty}>暂无素材，可先去素材库登记</p>
+            ) : (
+              <div className={styles.assetList}>
+                {assets.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={cx(
+                      styles.assetRow,
+                      refAsset?.id === a.id && styles.assetRowOn,
+                    )}
+                    onClick={() => {
+                      setRefAsset(a)
+                      setAssetOpen(false)
+                    }}
+                  >
+                    {a.url ? <img src={a.url} alt="" /> : <span />}
+                    <div>
+                      <strong>{a.name}</strong>
+                      <span>{a.sku ?? a.kind}</span>
+                    </div>
+                    {refAsset?.id === a.id ? (
+                      <Badge tone="accent">已选</Badge>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Button variant="ghost" onClick={() => setAssetOpen(false)}>
+              关闭
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Page>
+  )
+}

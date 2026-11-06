@@ -1,0 +1,237 @@
+.layout {
+  display: grid;
+  gap: 28px;
+}
+
+.jumps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.jump {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r);
+  background:
+    linear-gradient(165deg, #ffffff 0%, #fafafa 55%, #f4f4f5 100%);
+  box-shadow: var(--vi-shadow-1);
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--vi-duration) var(--vi-ease),
+    box-shadow var(--vi-duration) var(--vi-ease),
+    transform var(--vi-duration) var(--vi-ease);
+  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
+}
+
+.jump:hover {
+  border-color: var(--vi-line-strong);
+  box-shadow: var(--vi-shadow-lift);
+  transform: translateY(-1px);
+}
+
+.jump:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: 2px;
+}
+
+.jumpIcon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--vi-r-sm);
+  border: 1px solid var(--vi-line);
+  background: var(--vi-surface);
+  color: var(--vi-fg-dim);
+}
+
+.jumpLabel {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.jumpHint {
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.section {
+  display: grid;
+  gap: 12px;
+  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.sectionMeta {
+  margin: 4px 0 0;
+  color: var(--vi-fg-mute);
+  font-size: 12.5px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search {
+  flex: 1 1 220px;
+  max-width: 320px;
+  margin-left: auto;
+}
+
+.accordion {
+  display: grid;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface);
+  box-shadow: var(--vi-shadow-1);
+  overflow: hidden;
+}
+
+.item + .item {
+  border-top: 1px solid var(--vi-line);
+}
+
+.trigger {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--vi-duration) var(--vi-ease);
+}
+
+.trigger:hover {
+  background: var(--vi-surface-2);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: -2px;
+}
+
+.triggerOpen {
+  background: var(--vi-surface-2);
+}
+
+.question {
+  display: grid;
+  gap: 6px;
+}
+
+.questionText {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+
+.tag {
+  width: fit-content;
+}
+
+.chevron {
+  color: var(--vi-fg-mute);
+  transition: transform var(--vi-duration) var(--vi-ease);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+  color: var(--vi-fg-dim);
+}
+
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 0 16px 16px;
+  animation: vi-fade-up var(--vi-duration) var(--vi-ease-out) both;
+}
+
+.answer {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--vi-fg-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.empty {
+  display: grid;
+  gap: 6px;
+  place-items: start;
+  padding: 28px 20px;
+  border: 1px dashed var(--vi-line-strong);
+  border-radius: var(--vi-r);
+  background: color-mix(in srgb, var(--vi-surface) 88%, var(--vi-bg));
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.emptyHint {
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: 12.5px;
+}
+
+@media (max-width: 720px) {
+  .search {
+    margin-left: 0;
+    max-width: none;
+    flex-basis: 100%;
+  }
+}

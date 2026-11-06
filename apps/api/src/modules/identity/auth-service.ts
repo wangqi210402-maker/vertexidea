@@ -1,0 +1,200 @@
+import * as argon2 from 'argon2'
+import { eq, and, isNull, gt } from 'drizzle-orm'
+import {
+  users,
+  sessions,
+  memberships,
+  organizations,
+  projects,
+  wallets,
+} from '@vertexidea/db'
+import type { Me, LoginResponse } from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { hashToken, newAccessToken, newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import { syncQuotaBalance } from '../../infra/quota.js'
+import type { Redis } from 'ioredis'
+
+export type AuthContext = {
+  userId: string
+  orgId: string
+  projectId: string
+  role: Me['role']
+  sessionId: string
+  tokenHash: string
+}
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7
+
+export class AuthService {
+  constructor(
+    private readonly db: Db,
+    private readonly redis: Redis,
+    private readonly sessionSecret: string,
+  ) {}
+
+  async login(email: string, password: string): Promise<LoginResponse> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.email, email.trim().toLowerCase()))
+      .limit(1)
+    if (!user) throw AppError.unauthorized('Invalid email or password')
+
+    const ok = await argon2.verify(user.passwordHash, password)
+    if (!ok) throw AppError.unauthorized('Invalid email or password')
+
+    const token = newAccessToken()
+    const tokenHash = hashToken(token, this.sessionSecret)
+    const sessionId = newId('sess')
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS)
+
+    await this.db.insert(sessions).values({
+      id: sessionId,
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+    })
+
+    await this.redis.set(
+      `sess:${tokenHash}`,
+      JSON.stringify({ userId: user.id, sessionId }),
+      'PX',
+      SESSION_TTL_MS,
+    )
+
+    const me = await this.toMe(user.id)
+    return { token, user: me }
+  }
+
+  async logout(tokenHash: string): Promise<void> {
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(eq(sessions.tokenHash, tokenHash))
+    await this.redis.del(`sess:${tokenHash}`)
+  }
+
+  async resolveBearer(token: string | null): Promise<AuthContext> {
+    if (!token) throw AppError.unauthorized()
+    const tokenHash = hashToken(token, this.sessionSecret)
+
+    const cached = await this.redis.get(`sess:${tokenHash}`)
+    let userId: string
+    let sessionId: string
+    if (cached) {
+      const parsed = JSON.parse(cached) as {
+        userId: string
+        sessionId: string
+      }
+      userId = parsed.userId
+      sessionId = parsed.sessionId
+    } else {
+      const [row] = await this.db
+        .select()
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.tokenHash, tokenHash),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, new Date()),
+          ),
+        )
+        .limit(1)
+      if (!row) throw AppError.unauthorized()
+      userId = row.userId
+      sessionId = row.id
+      await this.redis.set(
+        `sess:${tokenHash}`,
+        JSON.stringify({ userId, sessionId }),
+        'PX',
+        SESSION_TTL_MS,
+      )
+    }
+
+    const scope = await this.resolveDefaultScope(userId)
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.unauthorized()
+
+    return {
+      userId,
+      orgId: scope.orgId,
+      projectId: scope.projectId,
+      role: (user.roleGlobal as Me['role']) ?? 'user',
+      sessionId,
+      tokenHash,
+    }
+  }
+
+  async toMe(userId: string): Promise<Me> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+
+    const scope = await this.resolveDefaultScope(userId)
+    const [org] = await this.db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, scope.orgId))
+      .limit(1)
+    const [wallet] = await this.db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.orgId, scope.orgId))
+      .limit(1)
+
+    return {
+      id: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      avatarUrl: user.avatarUrl,
+      phoneMasked: user.phoneMasked,
+      phoneBound: user.phoneBound,
+      role: (user.roleGlobal as Me['role']) ?? 'user',
+      pointsBalance: wallet?.pointsBalance ?? 0,
+      planName: org?.planName ?? 'Trial',
+      planExpiresAt:
+        org?.planExpiresAt?.toISOString() ??
+        new Date(Date.now() + 365 * 86400000).toISOString(),
+      concurrencyImage: org?.concurrencyImage ?? 4,
+      concurrencyVideo: org?.concurrencyVideo ?? 2,
+      createdAt: user.createdAt.toISOString(),
+    }
+  }
+
+  private async resolveDefaultScope(
+    userId: string,
+  ): Promise<{ orgId: string; projectId: string }> {
+    const [m] = await this.db
+      .select()
+      .from(memberships)
+      .where(
+        and(eq(memberships.userId, userId), eq(memberships.status, 'active')),
+      )
+      .limit(1)
+    if (!m) throw AppError.forbidden('No organization membership')
+
+    if (m.projectId) {
+      return { orgId: m.orgId, projectId: m.projectId }
+    }
+
+    const [proj] = await this.db
+      .select()
+      .from(projects)
+      .where(eq(projects.orgId, m.orgId))
+      .limit(1)
+    if (!proj) throw AppError.forbidden('No default project')
+    return { orgId: m.orgId, projectId: proj.id }
+  }
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  return argon2.hash(password, { type: argon2.argon2id })
+}

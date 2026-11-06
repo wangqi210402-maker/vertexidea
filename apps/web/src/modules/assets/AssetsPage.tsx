@@ -1,0 +1,609 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import type { Asset, AssetKind, AssetSort } from '@vertexidea/shared'
+import {
+  Button,
+  ChevronLeft,
+  ChevronRight,
+  Chip,
+  Download,
+  Drawer,
+  Eye,
+  Field,
+  Folder,
+  Grid,
+  IconButton,
+  Input,
+  Layers,
+  Page,
+  Plus,
+  Refresh,
+  SearchField,
+  Select,
+  Upload,
+  Video,
+  cx,
+} from '@vertexidea/ui'
+import { createAsset, fetchAssets } from '../../api/resources'
+import { useApiGuard } from '../../hooks/useApiGuard'
+import type { ModulePageProps } from '../../registry'
+import styles from './assets.module.css'
+
+type ViewMode = 'grid' | 'group'
+type KindFilter = '' | AssetKind
+
+const KIND_CHIPS: { id: KindFilter; label: string }[] = [
+  { id: '', label: '全部' },
+  { id: 'image', label: '图片' },
+  { id: 'video', label: '视频' },
+  { id: 'file', label: '文件' },
+]
+
+const KIND_LABEL: Record<AssetKind, string> = {
+  image: '图片',
+  video: '视频',
+  file: '文件',
+  other: '其他',
+}
+
+const SORT_OPTIONS: { id: AssetSort; label: string }[] = [
+  { id: 'new', label: '创作时间 · 最新' },
+  { id: 'old', label: '创作时间 · 最早' },
+  { id: 'big', label: '文件大小 · 从大到小' },
+  { id: 'small', label: '文件大小 · 从小到大' },
+]
+
+const UNGROUPED = '未关联货号'
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+function formatWhen(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatDuration(ms: number | null | undefined): string | null {
+  if (ms == null || ms <= 0) return null
+  const total = Math.round(ms / 1000)
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function coverTone(asset: Asset): string {
+  if (asset.kind === 'video') return styles.coverVideo!
+  if (asset.kind === 'image') return styles.coverImage!
+  return styles.coverFile!
+}
+
+function groupKey(asset: Asset): string {
+  const sku = asset.sku?.trim()
+  return sku || UNGROUPED
+}
+
+type SkuGroup = {
+  sku: string
+  items: Asset[]
+  images: number
+  videos: number
+  bytes: number
+}
+
+function buildGroups(items: Asset[]): SkuGroup[] {
+  const map = new Map<string, Asset[]>()
+  for (const item of items) {
+    const key = groupKey(item)
+    const list = map.get(key)
+    if (list) list.push(item)
+    else map.set(key, [item])
+  }
+  return [...map.entries()].map(([sku, list]) => ({
+    sku,
+    items: list,
+    images: list.filter((a) => a.kind === 'image').length,
+    videos: list.filter((a) => a.kind === 'video').length,
+    bytes: list.reduce((sum, a) => sum + a.sizeBytes, 0),
+  }))
+}
+
+function AssetCard({
+  asset,
+  index,
+  active,
+  onOpen,
+}: {
+  asset: Asset
+  index: number
+  active: boolean
+  onOpen: (asset: Asset) => void
+}) {
+  const dur = formatDuration(asset.durationMs)
+  const showMedia = asset.kind === 'image' || asset.kind === 'video'
+  const sku = asset.sku?.trim() || '—'
+  const thumb = asset.kind === 'video' && asset.url.endsWith('.mp4')
+    ? asset.url.replace(/\.mp4$/, '.webp')
+    : asset.url
+
+  const stop = (e: MouseEvent) => e.stopPropagation()
+
+  return (
+    <article
+      className={cx(styles.card, active && styles.cardOn)}
+      style={{ animationDelay: `${Math.min(index, 12) * 24}ms` }}
+    >
+      <div className={styles.hoverActs}>
+        <button
+          type="button"
+          className={styles.actBtn}
+          aria-label="预览"
+          onClick={(e) => {
+            stop(e)
+            onOpen(asset)
+          }}
+        >
+          <Eye size={13} />
+        </button>
+        <a
+          className={styles.actBtn}
+          href={asset.url}
+          download={asset.name}
+          aria-label="下载"
+          onClick={stop}
+        >
+          <Download size={13} />
+        </a>
+      </div>
+      <button type="button" className={styles.cardHit} onClick={() => onOpen(asset)}>
+        <div className={cx(styles.cover, coverTone(asset))}>
+          {showMedia ? (
+            <img
+              src={thumb}
+              alt=""
+              onError={(e) => {
+                e.currentTarget.style.display = 'none'
+              }}
+            />
+          ) : (
+            <div className={styles.coverFallback}>
+              <Folder size={22} />
+              <span>{KIND_LABEL[asset.kind]}</span>
+            </div>
+          )}
+          <span className={styles.kindBadge}>{KIND_LABEL[asset.kind]}</span>
+          {asset.kind === 'video' ? (
+            <div className={styles.videoMark} aria-hidden>
+              <span>
+                <Video size={14} />
+              </span>
+            </div>
+          ) : null}
+          {dur ? <span className={styles.dur}>{dur}</span> : null}
+          <div className={styles.scrim}>
+            <strong className={styles.scrimName} title={asset.name}>
+              {asset.name}
+            </strong>
+            <span className={styles.scrimMeta}>
+              {sku} · {formatBytes(asset.sizeBytes)}
+            </span>
+          </div>
+        </div>
+      </button>
+    </article>
+  )
+}
+
+export default function AssetsPage(_props: ModulePageProps) {
+  const { requireToken, onError } = useApiGuard()
+  const [items, setItems] = useState<Asset[]>([])
+  const [total, setTotal] = useState(0)
+  const [q, setQ] = useState('')
+  const [kindFilter, setKindFilter] = useState<KindFilter>('')
+  const [sort, setSort] = useState<AssetSort>('new')
+  const [view, setView] = useState<ViewMode>('grid')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [sku, setSku] = useState('')
+  const [kind, setKind] = useState<'image' | 'video' | 'file'>('image')
+  const [pending, setPending] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const token = requireToken()
+      const page = await fetchAssets(token, {
+        q,
+        kind: kindFilter || undefined,
+        sort,
+        pageSize: 100,
+      })
+      setItems(page.items)
+      setTotal(page.total)
+      setError(null)
+      setPreviewId((cur) => {
+        if (!cur) return null
+        return page.items.some((a) => a.id === cur) ? cur : null
+      })
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [requireToken, onError, q, kindFilter, sort])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const previewIndex = useMemo(
+    () => (previewId ? items.findIndex((a) => a.id === previewId) : -1),
+    [items, previewId],
+  )
+  const selected = previewIndex >= 0 ? items[previewIndex] : null
+  const groups = useMemo(() => buildGroups(items), [items])
+
+  const stepPreview = useCallback(
+    (delta: number) => {
+      if (previewIndex < 0) return
+      const next = previewIndex + delta
+      const target = items[next]
+      if (!target) return
+      setPreviewId(target.id)
+    },
+    [items, previewIndex],
+  )
+
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        stepPreview(-1)
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        stepPreview(1)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected, stepPreview])
+
+  const onCreate = async (e: FormEvent) => {
+    e.preventDefault()
+    setPending(true)
+    try {
+      const token = requireToken()
+      const mime =
+        kind === 'video'
+          ? 'video/mp4'
+          : kind === 'file'
+            ? 'application/octet-stream'
+            : 'image/jpeg'
+      const asset = await createAsset(
+        token,
+        {
+          name: name.trim(),
+          kind,
+          mimeType: mime,
+          sizeBytes: 1024 * (kind === 'video' ? 800 : 240),
+          url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect fill="%23eef1f6" width="640" height="480"/><text x="50%" y="52%" fill="%238a909c" font-size="22" text-anchor="middle">${kind}</text></svg>`)}`,
+          sku: sku.trim() || null,
+          width: kind === 'image' ? 1024 : kind === 'video' ? 1280 : null,
+          height: kind === 'image' ? 1024 : kind === 'video' ? 720 : null,
+          durationMs: kind === 'video' ? 12_000 : null,
+          tags: ['upload'],
+        },
+        crypto.randomUUID(),
+      )
+      setName('')
+      setSku('')
+      setCreateOpen(false)
+      setPreviewId(asset.id)
+      await load()
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Page
+      title="素材库"
+      description="生成结果自动入库 · 规整卡牌与货号成组"
+      actions={
+        <div className={styles.pageActions}>
+          <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
+          <Button
+            variant="primary"
+            leadingIcon={<Upload size={14} />}
+            onClick={() => setCreateOpen(true)}
+          >
+            登记素材
+          </Button>
+        </div>
+      }
+    >
+      <div className={styles.scope}>
+        <div className={styles.toolbar}>
+          <div className={styles.search}>
+            <SearchField
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="搜索文件名 / 货号"
+              aria-label="搜索素材"
+              onClear={() => setQ('')}
+            />
+          </div>
+          <div className={styles.chips} role="group" aria-label="素材类型">
+            {KIND_CHIPS.map((chip) => (
+              <Chip
+                key={chip.label}
+                active={kindFilter === chip.id}
+                onClick={() => setKindFilter(chip.id)}
+              >
+                {chip.label}
+              </Chip>
+            ))}
+          </div>
+          <div className={styles.toolbarEnd}>
+            <Select
+              className={styles.sort}
+              aria-label="排序"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as AssetSort)}
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+            <div className={styles.viewToggle} role="group" aria-label="视图">
+              <IconButton
+                  icon={Grid}
+                aria-label="卡牌视图"
+                aria-pressed={view === 'grid'}
+                active={view === 'grid'}
+                onClick={() => setView('grid')}
+              />
+              <IconButton
+                icon={Layers}
+                aria-label="按货号分组"
+                aria-pressed={view === 'group'}
+                active={view === 'group'}
+                onClick={() => setView('group')}
+              />
+            </div>
+            <span className={styles.count}>{total} 项</span>
+          </div>
+        </div>
+
+        {error ? <p className={styles.flash}>{error}</p> : null}
+
+        {loading ? (
+          <p className={styles.state}>加载素材…</p>
+        ) : items.length === 0 ? (
+          <div className={styles.empty}>
+            <div className={styles.emptyIcon}>
+              <Folder size={18} />
+            </div>
+            <p className={styles.emptyTitle}>没有符合条件的素材</p>
+            <p>换个文件名或货号试试，或登记新素材。</p>
+            <div className={styles.emptyActions}>
+              <Button variant="primary" onClick={() => setCreateOpen(true)}>
+                登记素材
+              </Button>
+            </div>
+          </div>
+        ) : view === 'group' ? (
+          <div className={styles.groups}>
+            {groups.map((group, gi) => (
+              <section
+                key={group.sku}
+                className={styles.group}
+                style={{ animationDelay: `${Math.min(gi, 8) * 40}ms` }}
+              >
+                <header className={styles.groupHead}>
+                  <h3 className={styles.groupSku}>{group.sku}</h3>
+                  <span className={styles.groupMeta}>
+                    {group.items.length} 个素材 · 图片 {group.images} · 视频{' '}
+                    {group.videos} · {formatBytes(group.bytes)}
+                  </span>
+                  <span className={styles.groupLatest}>
+                    最新 {formatWhen(group.items[0]?.createdAt ?? '')}
+                  </span>
+                </header>
+                <div className={styles.cardGrid}>
+                  {group.items.map((asset, i) => (
+                    <AssetCard
+                      key={asset.id}
+                      asset={asset}
+                      index={i}
+                      active={selected?.id === asset.id}
+                      onOpen={(a) => setPreviewId(a.id)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className={styles.cardGrid}>
+            {items.map((asset, i) => (
+              <AssetCard
+                key={asset.id}
+                asset={asset}
+                index={i}
+                active={selected?.id === asset.id}
+                onOpen={(a) => setPreviewId(a.id)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Drawer
+        open={createOpen}
+        title="登记素材"
+        description="v0.0.0 以元数据登记模拟上传"
+        onClose={() => setCreateOpen(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              leadingIcon={<Plus size={14} />}
+              disabled={pending || !name.trim()}
+              onClick={() => {
+                const form = document.getElementById('ast-create-form') as HTMLFormElement | null
+                form?.requestSubmit()
+              }}
+            >
+              {pending ? '提交中…' : '登记'}
+            </Button>
+          </>
+        }
+      >
+        <form id="ast-create-form" className={styles.formGrid} onSubmit={(e) => void onCreate(e)}>
+          <Field label="名称" htmlFor="ast-name">
+            <Input
+              id="ast-name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+            />
+          </Field>
+          <Field label="货号" htmlFor="ast-sku">
+            <Input
+              id="ast-sku"
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="可选，用于分组"
+            />
+          </Field>
+          <Field label="类型" htmlFor="ast-kind">
+            <Select
+              id="ast-kind"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as 'image' | 'video' | 'file')}
+            >
+              <option value="image">图片</option>
+              <option value="video">视频</option>
+              <option value="file">文件</option>
+            </Select>
+          </Field>
+        </form>
+      </Drawer>
+
+      <Drawer
+        open={selected != null}
+        title={selected?.name ?? '素材预览'}
+        description={
+          selected
+            ? `${KIND_LABEL[selected.kind]} · ${selected.sku?.trim() || '未关联货号'} · ${formatBytes(selected.sizeBytes)}`
+            : undefined
+        }
+        onClose={() => setPreviewId(null)}
+        footer={
+          <div className={styles.nav}>
+            <IconButton
+              icon={ChevronLeft}
+              aria-label="上一张"
+              disabled={previewIndex <= 0}
+              onClick={() => stepPreview(-1)}
+            />
+            <span className={styles.navCount}>
+              {previewIndex >= 0 ? `${previewIndex + 1} / ${items.length}` : '—'}
+            </span>
+            <IconButton
+              icon={ChevronRight}
+              aria-label="下一张"
+              disabled={previewIndex < 0 || previewIndex >= items.length - 1}
+              onClick={() => stepPreview(1)}
+            />
+            <span className={styles.navSpacer} />
+            <Button variant="ghost" onClick={() => setPreviewId(null)}>
+              关闭
+            </Button>
+          </div>
+        }
+      >
+        {selected ? (
+          <div className={styles.preview}>
+            <div className={styles.stage}>
+              {selected.kind === 'image' || selected.kind === 'video' ? (
+                <>
+                  <img
+                    src={
+                      selected.kind === 'video' && selected.url.endsWith('.mp4')
+                        ? selected.url.replace(/\.mp4$/, '.webp')
+                        : selected.url
+                    }
+                    alt=""
+                  />
+                  {selected.kind === 'video' ? (
+                    <div className={styles.videoMark} aria-hidden>
+                      <span>
+                        <Video size={16} />
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className={styles.stageFallback}>
+                  <Folder size={22} />
+                  <span>{KIND_LABEL[selected.kind]}</span>
+                </div>
+              )}
+            </div>
+            <div className={styles.detailRows}>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>货号</span>
+                <span className={cx(styles.detailValue, styles.mono)}>
+                  {selected.sku?.trim() || '—'}
+                </span>
+              </div>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>尺寸</span>
+                <span className={styles.detailValue}>
+                  {selected.width ?? '—'} × {selected.height ?? '—'}
+                  {formatDuration(selected.durationMs)
+                    ? ` · ${formatDuration(selected.durationMs)}`
+                    : ''}
+                </span>
+              </div>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>时间</span>
+                <span className={styles.detailValue}>{formatWhen(selected.createdAt)}</span>
+              </div>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>标签</span>
+                <span className={styles.detailValue}>
+                  {selected.tags.length ? selected.tags.join(' · ') : '—'}
+                </span>
+              </div>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>ID</span>
+                <span className={cx(styles.detailValue, styles.mono)}>{selected.id}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
+    </Page>
+  )
+}

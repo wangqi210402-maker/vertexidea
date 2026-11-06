@@ -1,0 +1,21 @@
+.panel {
+  max-width: 420px;
+  padding: 18px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface);
+  box-shadow: var(--vi-shadow-1);
+}
+
+.copy {
+  margin: 0 0 16px;
+  color: var(--vi-fg-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

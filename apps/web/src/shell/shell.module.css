@@ -1,0 +1,153 @@
+.sidebar {
+  width: var(--vi-sidebar-w);
+}
+
+.shellRoot {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.loadingPane {
+  display: grid;
+  place-items: center;
+  min-height: 40vh;
+  color: var(--vi-fg-mute);
+  font-size: 13px;
+  animation: vi-fade-in var(--vi-duration-med) var(--vi-ease) both;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 var(--vi-topbar-h);
+  height: var(--vi-topbar-h);
+  min-height: var(--vi-topbar-h);
+  max-height: var(--vi-topbar-h);
+  padding: 0 22px 0 20px;
+  border-bottom: 1px solid var(--vi-line);
+  background: var(--vi-surface);
+}
+
+.topbarStart {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.planHint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--vi-fg-mute);
+}
+
+.version {
+  flex: 0 0 auto;
+  color: var(--vi-fg-mute);
+  font-family: var(--vi-font-mono);
+  font-size: 10.5px;
+  opacity: 0.72;
+}
+
+.topbarEnd {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 0;
+  height: 32px;
+}
+
+.topbarSep {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: var(--vi-line);
+}
+
+.credits,
+.accountMain {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 32px;
+  border: 0;
+  border-radius: var(--vi-r-xs);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--vi-duration) var(--vi-ease);
+}
+
+.credits {
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.credits:hover,
+.accountMain:hover {
+  background: var(--vi-surface-2);
+}
+
+.credits:focus-visible,
+.accountMain:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: 1px;
+}
+
+.creditsLabel {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--vi-fg-mute);
+  transition: color var(--vi-duration) var(--vi-ease);
+}
+
+.credits:hover .creditsLabel {
+  color: var(--vi-fg-dim);
+}
+
+.creditsValue {
+  font-family: var(--vi-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--vi-fg);
+}
+
+.accountMain {
+  gap: 8px;
+  max-width: 140px;
+  padding: 0 8px 0 4px;
+  text-align: left;
+}
+
+.accountAvatar {
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px var(--vi-line);
+}
+
+.accountName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--vi-fg);
+}

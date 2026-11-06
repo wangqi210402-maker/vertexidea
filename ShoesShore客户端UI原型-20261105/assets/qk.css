@@ -1,0 +1,147 @@
+/* ==========================================================================
+   生图（对齐淘宝千牛「素材中心 · 素材创作」的顶栏方式）
+   三级 tab + 左表单列 + 右说明区，尺寸/配色照 1:1 取
+   ========================================================================== */
+
+/* ---------- 顶部栏目条（千牛那排深色 pill） ---------- */
+.qk-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  background: #f4f5f7; border-radius: 8px; padding: 6px; margin-bottom: 14px;
+}
+.qk-tab {
+  border: 0; background: transparent; padding: 7px 15px; border-radius: 6px;
+  font-size: 13px; color: #4e5969; cursor: pointer; white-space: nowrap; font-weight: 400;
+  transition: background-color .12s, color .12s;
+}
+.qk-tab:hover { background: #e9eaee; color: #1d2129; }
+.qk-tab.on { background: #2b2b33; color: #fff; font-weight: 500; }
+.qk-bar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #86909c; }
+.qk-ghost { border: 0; background: transparent; font-size: 12px; color: #4e5969; cursor: pointer; padding: 4px 8px; border-radius: 5px; }
+.qk-ghost:hover { background: #e9eaee; }
+.qk-count { display: inline-flex; align-items: center; gap: 3px; background: #eef0f4; border-radius: 10px; padding: 2px 8px; font-size: 11px; color: #4e5969; }
+
+/* ---------- 左右两栏 ---------- */
+.qk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; align-items: stretch; }
+.qk-form { padding: 4px 26px 6px 4px; border-right: 1px solid #f0f1f4; min-width: 0; }
+.qk-hero {
+  background: #f7f8fa; border-radius: 8px; padding: 34px 26px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 100%;
+}
+.qk-hero h2 { font-size: 26px; font-weight: 700; letter-spacing: -.01em; color: #1d2129; }
+.qk-hero h2 em { font-style: normal; color: #2b6bf0; }
+.qk-hero > p { font-size: 13px; color: #4e5969; }
+.qk-heor-art { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+.qk-heor-art .thumb { width: 108px; border-radius: 8px; overflow: hidden; border: 1px solid #e5e6eb; }
+.qk-heor-art .thumb svg { display: block; width: 100%; height: auto; }
+.qk-heor-art .plus { font-size: 20px; color: #c9cdd4; }
+.qk-heor-art .arrow { font-size: 22px; color: #b6c4e6; }
+.qk-heor-art .big { width: 190px; border-radius: 10px; overflow: hidden; border: 1px solid #e5e6eb; }
+.qk-heor-art .big svg { display: block; width: 100%; height: auto; }
+.qk-tips { margin-top: 18px; width: 100%; max-width: 420px; font-size: 12px; color: #86909c; line-height: 1.8; }
+.qk-tips b { display: block; color: #4e5969; font-weight: 500; margin-bottom: 2px; }
+
+/* ---------- 表单元素 ---------- */
+.qk-field { margin-bottom: 18px; }
+.qk-label { display: flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; color: #1d2129; margin-bottom: 10px; }
+.qk-label i { color: #f53f3f; font-style: normal; }
+.qk-label span { font-weight: 400; color: #86909c; font-size: 12px; margin-left: 4px; }
+.qk-label .more { margin-left: auto; font-size: 12px; font-weight: 400; color: #2b6bf0; cursor: pointer; }
+
+.qk-hint {
+  display: flex; gap: 6px; align-items: flex-start; background: #f2f6ff; border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; color: #3667f5; line-height: 1.65; margin-bottom: 10px;
+}
+.qk-hint .i { width: 13px; height: 13px; margin-top: 2px; flex: 0 0 auto; }
+
+.qk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: #f2f3f5; border-radius: 6px; padding: 3px; }
+.qk-seg button { border: 0; background: transparent; padding: 7px 0; border-radius: 5px; font-size: 13px; color: #4e5969; cursor: pointer; }
+.qk-seg button.on { background: #fff; color: #1d2129; font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+
+.qk-drop {
+  background: #f7f8fa; border-radius: 8px; padding: 34px 20px; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center;
+}
+.qk-drop.tall { padding: 52px 20px; }
+.qk-drop .qk-btn {
+  display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 6px;
+  background: #eef1fb; color: #2b6bf0; padding: 7px 16px; font-size: 13px; cursor: pointer;
+}
+.qk-drop .qk-btn:hover { background: #e2e9fb; }
+.qk-drop > span { font-size: 12px; color: #86909c; }
+.qk-drop.primary .qk-btn { background: #2b6bf0; color: #fff; padding: 9px 20px; font-size: 13.5px; }
+.qk-drop.primary .qk-btn:hover { background: #1f5ada; }
+
+.qk-add {
+  width: 84px; height: 84px; border-radius: 8px; background: #f7f8fa; border: 1px dashed #dcdfe6;
+  display: grid; place-items: center; color: #86909c; cursor: pointer;
+}
+.qk-add:hover { border-color: #2b6bf0; color: #2b6bf0; }
+
+.qk-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.qk-pill {
+  border: 1px solid #e5e6eb; background: #fff; border-radius: 6px; padding: 5px 13px;
+  font-size: 13px; color: #4e5969; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+}
+.qk-pill:hover { border-color: #c9cdd4; }
+.qk-pill.on { border-color: #2b6bf0; color: #2b6bf0; background: #f2f6ff; font-weight: 500; }
+.qk-pill.solid { background: #2b6bf0; border-color: #2b6bf0; color: #fff; }
+.qk-pill.lock { color: #c9cdd4; cursor: not-allowed; }
+.qk-pill.sm { font-size: 12px; padding: 4px 10px; }
+
+.qk-input, .qk-select, .qk-area {
+  width: 100%; border: 1px solid #e5e6eb; border-radius: 6px; background: #fff;
+  padding: 8px 11px; font-size: 13px; color: #1d2129; outline: none;
+}
+.qk-input:focus, .qk-select:focus, .qk-area:focus { border-color: #2b6bf0; box-shadow: 0 0 0 2px #eef1fb; }
+.qk-area { min-height: 116px; resize: vertical; line-height: 1.7; }
+.qk-area-wrap { position: relative; }
+.qk-area-wrap .ai { position: absolute; right: 10px; bottom: 10px; font-size: 12px; color: #b6bcc8; cursor: pointer; }
+.qk-area-wrap .ai:hover { color: #2b6bf0; }
+
+.qk-foot {
+  display: flex; align-items: center; gap: 10px; margin-top: 20px; padding-top: 14px;
+  border-top: 1px solid #f0f1f4; font-size: 12px; color: #86909c;
+}
+.qk-foot .qk-grow { flex: 1 1 auto; white-space: nowrap; }
+.qk-foot .qk-grow b { white-space: nowrap; }
+.qk-foot .qk-pill.on, .qk-foot .up { color: #2b6bf0; }
+.qk-go {
+  border: 0; border-radius: 6px; background: #2b6bf0; color: #fff; padding: 9px 26px;
+  font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.qk-go:hover { background: #1f5ada; }
+
+/* ---------- 卖点合图：全宽 ---------- */
+.qk-full { display: flex; flex-direction: column; gap: 18px; }
+.qk-tpl-head { display: flex; align-items: baseline; gap: 10px; }
+.qk-tpl-head h3 { font-size: 14px; font-weight: 600; color: #1d2129; }
+.qk-tpl-head span { font-size: 12px; color: #86909c; }
+.qk-tpl-head .sel { margin-left: auto; display: flex; gap: 8px; }
+.qk-tpl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.qk-tpl { position: relative; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid #e5e6eb; background: #f7f8fa; }
+.qk-tpl:hover { border-color: #2b6bf0; }
+.qk-tpl svg { display: block; width: 100%; height: auto; }
+.qk-tpl b {
+  position: absolute; left: 7px; top: 5px; font-size: 15px; font-weight: 700;
+  color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .55); letter-spacing: .02em;
+}
+.qk-tpl em {
+  position: absolute; left: 7px; bottom: 7px; right: 7px; font-size: 10.5px; color: #fff;
+  background: rgb(17 17 17 / .62); border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; font-weight: 500; letter-spacing: .01em;
+}
+
+/* 暗色版（方案 C）兜底 */
+.v3 .qk-bar { background: #1d2128; }
+.v3 .qk-tab { color: #a7aebc; }
+.v3 .qk-tab:hover { background: #262a33; color: #e8eaf0; }
+.v3 .qk-tab.on { background: #6b8bff; color: #0f1115; }
+.v3 .qk-hero { background: #15181e; }
+.v3 .qk-hero h2, .v3 .qk-label, .v3 .qk-tpl-head h3 { color: #e8eaf0; }
+.v3 .qk-hero > p, .v3 .qk-hero .thumb + span { color: #a7aebc; }
+.v3 .qk-drop, .v3 .qk-add, .v3 .qk-tpl { background: #1a1e25; border-color: #2b303a; }
+.v3 .qk-seg { background: #1d2128; }
+.v3 .qk-seg button.on { background: #2b303a; color: #e8eaf0; }
+.v3 .qk-pill, .v3 .qk-input, .v3 .qk-select, .v3 .qk-area { background: #1a1e25; border-color: #333845; color: #e8eaf0; }
+.v3 .qk-form { border-right-color: #262a33; }
+.v3 .qk-foot { border-top-color: #262a33; }

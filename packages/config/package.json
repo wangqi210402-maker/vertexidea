@@ -1,0 +1,25 @@
+{
+  "name": "@vertexidea/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared ESLint, TypeScript, and Prettier config for Vertexidea",
+  "exports": {
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/react.json": "./tsconfig/react.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./eslint/base": "./eslint/base.js",
+    "./eslint/react": "./eslint/react.js",
+    "./prettier": "./prettier/index.js"
+  },
+  "files": [
+    "tsconfig",
+    "eslint",
+    "prettier"
+  ],
+  "scripts": {
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "node -e \"process.exit(0)\"",
+    "test": "node -e \"process.exit(0)\"",
+    "build": "node -e \"process.exit(0)\""
+  }
+}

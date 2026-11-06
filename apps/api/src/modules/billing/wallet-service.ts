@@ -1,0 +1,142 @@
+import { eq, desc } from 'drizzle-orm'
+import { wallets, pointsLedger } from '@vertexidea/db'
+import type { PointsLedgerEntry } from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import {
+  commitQuota,
+  rollbackQuota,
+  syncQuotaBalance,
+} from '../../infra/quota.js'
+import type { Redis } from 'ioredis'
+
+/**
+ * PG wallets + ledger are durable authority.
+ * Redis reserve happens before job insert; commit/rollback on terminal.
+ */
+export class WalletService {
+  constructor(
+    private readonly db: Db,
+    private readonly redis: Redis,
+  ) {}
+
+  async getBalance(orgId: string): Promise<number> {
+    const [w] = await this.db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.orgId, orgId))
+      .limit(1)
+    return w?.pointsBalance ?? 0
+  }
+
+  async syncRedis(orgId: string): Promise<void> {
+    const bal = await this.getBalance(orgId)
+    await syncQuotaBalance(this.redis, orgId, bal)
+  }
+
+  /**
+   * Commit reserved points into PG ledger (job success).
+   * Assumes Redis reserve already held `cost`.
+   */
+  async commitJobDebit(params: {
+    orgId: string
+    userId: string
+    cost: number
+    jobId: string
+    reason: string
+    category: string
+  }): Promise<void> {
+    const cost = Math.max(0, Math.floor(params.cost))
+    await this.db.transaction(async (tx) => {
+      const [w] = await tx
+        .select()
+        .from(wallets)
+        .where(eq(wallets.orgId, params.orgId))
+        .limit(1)
+      if (!w) throw AppError.internal('Wallet missing')
+      if (w.pointsBalance < cost) {
+        throw AppError.quota('Insufficient points', {
+          pointsBalance: w.pointsBalance,
+          costPoints: cost,
+        })
+      }
+      const balanceAfter = w.pointsBalance - cost
+      await tx
+        .update(wallets)
+        .set({
+          pointsBalance: balanceAfter,
+          version: w.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(wallets.orgId, params.orgId))
+      await tx.insert(pointsLedger).values({
+        id: newId('led'),
+        orgId: params.orgId,
+        userId: params.userId,
+        delta: -cost,
+        balanceAfter,
+        category: params.category,
+        reason: params.reason,
+        jobId: params.jobId,
+      })
+    })
+    await commitQuota(this.redis, params.orgId, cost, {
+      releaseActiveJob: true,
+    })
+  }
+
+  async rollbackJobReserve(params: {
+    orgId: string
+    cost: number
+  }): Promise<void> {
+    await rollbackQuota(this.redis, params.orgId, params.cost, {
+      releaseActiveJob: true,
+    })
+    await this.syncRedis(params.orgId)
+  }
+
+  async listLedger(
+    orgId: string,
+    userId: string,
+    options?: { page?: number; pageSize?: number; kind?: string },
+  ): Promise<{
+    items: PointsLedgerEntry[]
+    page: number
+    pageSize: number
+    total: number
+  }> {
+    const page = Math.max(1, options?.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, options?.pageSize ?? 20))
+    const rows = await this.db
+      .select()
+      .from(pointsLedger)
+      .where(eq(pointsLedger.userId, userId))
+      .orderBy(desc(pointsLedger.createdAt))
+
+    let filtered = rows.filter((r) => r.orgId === orgId)
+    if (options?.kind === 'credit') {
+      filtered = filtered.filter((r) => r.delta > 0)
+    } else if (options?.kind === 'debit') {
+      filtered = filtered.filter((r) => r.delta < 0)
+    }
+
+    const total = filtered.length
+    const start = (page - 1) * pageSize
+    const slice = filtered.slice(start, start + pageSize)
+    return {
+      items: slice.map((r) => ({
+        id: r.id,
+        delta: r.delta,
+        balanceAfter: r.balanceAfter,
+        reason: r.reason,
+        category: r.category,
+        jobId: r.jobId,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      page,
+      pageSize,
+      total,
+    }
+  }
+}

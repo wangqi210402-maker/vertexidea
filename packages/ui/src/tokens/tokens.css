@@ -1,0 +1,117 @@
+:root {
+  /* UI / titles: IBM Plex Sans + Noto Sans SC. Brand wordmark: Instrument Serif italic only. */
+  --vi-font-display: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --vi-font-title: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --vi-font-sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --vi-font-brand: "Instrument Serif", "Songti SC", Georgia, "Times New Roman", serif;
+  --vi-font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+
+  /* Stronger display hierarchy; body 14–15px */
+  --vi-fs-display: clamp(2rem, 1.6vw + 1.45rem, 2.75rem);
+  --vi-fs-title: 1.5rem;
+  --vi-fs-subtitle: 1.125rem;
+  --vi-fs-body: 0.9375rem;
+  --vi-fs-meta: 0.8125rem;
+  --vi-lh-display: 1.12;
+  --vi-lh-title: 1.28;
+  --vi-lh-body: 1.55;
+
+  --vi-ls-display: -0.03em;
+  --vi-ls-title: -0.018em;
+  --vi-ls-body: -0.005em;
+  --vi-ls-meta: 0.01em;
+  --vi-ls-brand: -0.02em;
+
+  --vi-bg: #f3f4f7;
+  --vi-surface: #ffffff;
+  --vi-surface-2: #f7f8fb;
+  --vi-line: #e4e7ee;
+  --vi-line-strong: #d5dae3;
+  --vi-fg: #111318;
+  --vi-fg-dim: #5c616c;
+  --vi-fg-mute: #8a909c;
+  --vi-accent: #2563eb;
+  --vi-accent-soft: #eef3ff;
+  --vi-accent-fg: #ffffff;
+  --vi-ok: #0f766e;
+  --vi-ok-soft: #e7f6f3;
+  --vi-warn: #a16207;
+  --vi-warn-soft: #fff7e8;
+  --vi-danger: #c0352c;
+  --vi-danger-soft: #fdeceb;
+
+  --vi-r: 12px;
+  --vi-r-sm: 9px;
+  --vi-r-xs: 7px;
+  --vi-r-full: 999px;
+
+  --vi-shadow-1: 0 1px 0 rgb(17 19 24 / 0.04);
+  --vi-shadow-2: 0 1px 0 rgb(17 19 24 / 0.03), 0 10px 28px rgb(17 19 24 / 0.07);
+  --vi-shadow-lift: 0 2px 0 rgb(17 19 24 / 0.03), 0 14px 32px rgb(17 19 24 / 0.1);
+
+  --vi-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --vi-duration: 160ms;
+  --vi-duration-med: 240ms;
+  --vi-duration-slow: 360ms;
+
+  --vi-sidebar-w: 196px;
+  --vi-brand-h: 56px;
+  --vi-topbar-h: var(--vi-brand-h);
+  --vi-page-max: 1280px;
+  --vi-focus-ring: 0 0 0 3px var(--vi-accent-soft);
+  --vi-drawer-w: min(420px, 92vw);
+
+  --vi-control-h: 34px;
+  --vi-icon-btn: 32px;
+  --vi-gap: 10px;
+  --vi-page-pad: 28px 28px 48px;
+  --vi-font-ui: 14px;
+  --vi-font-meta: 12.5px;
+  --vi-grid-min: 200px;
+  --vi-grid-gap: 12px;
+}
+
+[data-size='lg'] {
+  --vi-control-h: 38px;
+  --vi-icon-btn: 36px;
+  --vi-gap: 12px;
+  --vi-page-pad: 32px 32px 52px;
+  --vi-font-ui: 15px;
+  --vi-font-meta: 13px;
+  --vi-grid-min: 230px;
+  --vi-grid-gap: 14px;
+}
+
+[data-size='md'] {
+  --vi-control-h: 34px;
+  --vi-icon-btn: 32px;
+  --vi-gap: 10px;
+  --vi-page-pad: 28px 28px 48px;
+  --vi-font-ui: 14px;
+  --vi-font-meta: 12.5px;
+  --vi-grid-min: 200px;
+  --vi-grid-gap: 12px;
+}
+
+[data-size='sm'] {
+  --vi-control-h: 30px;
+  --vi-icon-btn: 28px;
+  --vi-gap: 8px;
+  --vi-page-pad: 20px 20px 36px;
+  --vi-font-ui: 13px;
+  --vi-font-meta: 12px;
+  --vi-grid-min: 160px;
+  --vi-grid-gap: 8px;
+}
+
+[data-size='detail'] {
+  --vi-control-h: 32px;
+  --vi-icon-btn: 30px;
+  --vi-gap: 8px;
+  --vi-page-pad: 22px 22px 40px;
+  --vi-font-ui: 14px;
+  --vi-font-meta: 12.5px;
+  --vi-grid-min: 100%;
+  --vi-grid-gap: 8px;
+}

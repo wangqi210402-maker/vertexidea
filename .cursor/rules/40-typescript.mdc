@@ -1,0 +1,13 @@
+---
+description: Strict TypeScript, shared config, quality gates for TS/TSX
+globs: "**/*.ts,**/*.tsx"
+alwaysApply: false
+---
+
+# TypeScript & quality
+
+- **Strict** TS across apps/packages; shared lint/format/tsconfig from `@vertexidea/config`.
+- Prefer explicit types at API/module boundaries; infer locally. No `any` without a one-line justification.
+- Named exports preferred in shared libs. ESM (`"type": "module"`) where the package uses it.
+- Import matrix: web → shared (client) + ui (+ mock in dev only). Mock/api may use `algo/server`. **Never** web → api source; no circular packages.
+- Before done: `pnpm lint` / `typecheck` / `test` / required `build` for touched packages — see `.agents/standards/CODE_QUALITY.md`.

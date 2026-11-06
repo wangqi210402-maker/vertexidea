@@ -1,0 +1,44 @@
+# UI_QUALITY
+
+Vertexidea client targets a **desktop-first creative workbench** (prototype reference: selected V1 shell — left nav + top bar). Always-on UI enforcement when editing web/ui: `.cursor/rules/30-ui.mdc`. Workbench QA skill: `vertexidea-workbench-ui`.
+
+## Visual direction (mandatory)
+
+- **Light + monochrome**: near-white / pale-gray canvas, white surfaces, structure via hairline separators; shadows ≤2 layers at low opacity.
+- **One accent**: a single low-saturation accent for primary action and selected state — no rainbow decoration.
+- **No AI-slop**: purple/indigo gradient heroes, glassmorphism, glow, emoji decor, decorative blob walls, fat multi-shadow card grids, multi-color pill stacks, pointless motion cascades.
+- **Typography**: one purposeful sans for UI; logo may use restrained serif. Avoid Inter/Roboto/Arial/system as the brand face.
+
+## Icon system (`packages/ui` icons)
+
+- Single source: consistent stroke, viewport (e.g. 24), end caps; named exports (`Search`, `Trash`, `Download`, `X`, `Settings`, `Upload`, …).
+- Consume via `<IconButton icon={Search} label="搜索" />`. Sidebar/toolbar simple actions are **icon-only**.
+- Forbidden: ad-hoc SVG in features, emoji icons, mixed icon styles/CDNs.
+- New icons: add under the icons directory + barrel export; keep naming consistent.
+
+## Bar
+
+1. **One job per view**: clear title, primary action, no competing hero CTAs.
+2. **Density control**: respect size tiers (大/中/小/详) where grids exist; do not hard-code a single card size.
+3. **Empty / loading / error**: every list and detail has intentional empty and failure states — not blank white.
+4. **Keyboard**: focusable controls; Esc closes overlays; do not trap focus incorrectly.
+5. **Feedback**: mutations show pending → success/error; never silent fail.
+6. **Tokens**: use design-system tokens from `@vertexidea/ui`; avoid one-off hex sprawl in feature CSS.
+7. **Motion**: purposeful, short (hover ≤150ms); honor reduced motion; ≤2–3 intentional motions per surface.
+8. **Copy**: Chinese product UI matching prototype tone; error codes mapped to human text.
+9. **Comments**: UI/style source has **no redundant comments**.
+
+## Prototype vs product
+
+The folder `ShoesShore客户端UI原型-20261105/` is **visual/IA reference only**. Do not copy its inline DATA mocks into production packages; wire through `/api/v0` + `@vertexidea/mock`.
+
+## Workbench scope (foundation)
+
+Hero + primary CTA + capability entries + stats + notifications (expand / mark-all-read) + active jobs + recent generations + guides — driven by summary API. Judge modern clarity, not pixel match to the prototype.
+
+## FAIL
+
+- Broken primary flows (login shell, navigate modules, open task/asset).
+- Unreadable contrast or clipped critical actions at 1280×720.
+- Using cards/overlays that obscure the only CTA without escape.
+- Shipping AI-slop visuals or scattered non-DS icons.

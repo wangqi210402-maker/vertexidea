@@ -1,0 +1,58 @@
+/* ==========================================================================
+   V2 · 电商后台：深色一体顶栏（9 个模块横向页签）+ 左侧二级菜单 + 密集表格
+   参考：千牛 / 抖店后台 / 聚水潭等电商 SaaS 的信息密度与信息层级
+   ========================================================================== */
+.v2 {
+  --brand-h: 48px;
+  --top-h: 48px;
+  --page-pad: 16px 18px 28px;
+  --page-max: none;
+  --side-w: 288px;
+  --h1: 18px;
+  --r: 8px;
+  --r-sm: 6px;
+  --r-xs: 4px;
+  --shadow: 0 1px 2px rgb(11 12 15 / .05);
+  --line: #e6e8ee;
+  --surface-2: #f6f7fa;
+}
+.v2 .app { grid-template-rows: var(--top-h) minmax(0, 1fr); }
+.v2 .topbar {
+  background: #14161c; border-bottom: 0; color: #e9ebf3;
+  padding: 0 16px; gap: 16px;
+}
+.v2 .topbar .side-brand { padding: 0 14px 0 0; height: var(--top-h); border-right: 1px solid rgb(255 255 255 / .12); }
+.v2 .topbar .side-brand .bm { font-size: 21px; color: #fff; }
+.v2 .topbar .side-brand .bt { color: rgb(255 255 255 / .5); }
+.v2 .topnav-item { color: rgb(255 255 255 / .62); height: var(--top-h); }
+.v2 .topnav-item:hover { color: #fff; background: rgb(255 255 255 / .06); }
+.v2 .topnav-item.on { color: #fff; border-bottom-color: #fff; background: rgb(255 255 255 / .08); }
+.v2 .topbar .points { color: rgb(255 255 255 / .6); }
+.v2 .topbar .points b { color: #fff; }
+.v2 .topbar .avatar { background: rgb(255 255 255 / .12); color: #fff; border-color: rgb(255 255 255 / .18); }
+.v2 .topbar .search { background: rgb(255 255 255 / .08); border-color: transparent; color: rgb(255 255 255 / .6); min-width: 190px; height: 28px; }
+.v2 .topbar .search input { color: #fff; }
+
+.v2 .main { min-height: 0; }
+.v2 .viewport { background: var(--bg); }
+.v2 .view-inner { display: grid; grid-template-columns: 176px minmax(0, 1fr); min-height: 100%; }
+.v2 .subnav {
+  position: sticky; top: 0; align-self: start;
+  height: calc(100dvh - var(--top-h)); overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.v2 .subnav-item { border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+.v2 .page { padding: var(--page-pad); margin: 0; }
+.v2 .page-head { margin-bottom: 12px; align-items: center; }
+.v2 .page-title h1 { font-size: 18px; }
+.v2 .page-title p { font-size: 11.5px; }
+.v2 .card { box-shadow: none; }
+.v2 .card-h { min-height: 38px; padding: 8px 12px; }
+.v2 .hero { padding: 16px; }
+.v2 .hero-copy h2 { font-size: 20px; }
+.v2 .stat { box-shadow: none; padding: 10px 12px; }
+.v2 .stat-v { font-size: 18px; }
+.v2 .table th { background: var(--surface-2); font-size: 10.5px; }
+.v2 .table td { padding: 8px 12px; }
+.v2 .page-split { --side-w: 268px; }
+.v2 .seg-tab.on { box-shadow: none; border: 1px solid var(--line); }

@@ -1,0 +1,62 @@
+.slot {
+  padding: 20px;
+  border: 1px dashed var(--vi-line-strong);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface);
+}
+
+.slotTitle {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.slotBody {
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 52ch;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.segments {
+  display: inline-flex;
+  border: 1px solid var(--vi-line-strong);
+  border-radius: var(--vi-r-xs);
+  overflow: hidden;
+  background: var(--vi-surface);
+  margin-bottom: 16px;
+}
+
+.segmentBtn {
+  height: var(--vi-control-h);
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--vi-line);
+  background: transparent;
+  color: var(--vi-fg-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.segmentBtn:last-child {
+  border-right: 0;
+}
+
+.segmentOn {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+  font-weight: 600;
+}
+
+.wizardBody {
+  display: grid;
+  gap: 14px;
+}

@@ -1,0 +1,12 @@
+---
+description: Vertexidea core — thin client, commercial bar, v0.0.0 no BC, no MVP shortcuts
+alwaysApply: true
+---
+
+# Vertexidea core
+
+- Product: **Vertexidea** monorepo; phase **`v0.0.0`** UI-mock. Dev builds **do not promise backward compatibility**.
+- **Thin client**: `apps/web` renders UX and calls `/api/v0`. Business authority (quota, search, jobs, authz, writes) lives on mock/api — never invent success locally.
+- **No MVP shortcuts**: do not drop security, envelopes, acceptance, or thin-client boundaries to “ship faster.”
+- **Commercial bar**: deliver workbench-quality UX and gates; **ACCEPTANCE FAIL ⇒ rework** — never claim done with FAIL.
+- Router: `AGENTS.md`. Deep refs: `.agents/standards/`. Procedures: `.agents/workflows/` + `.agents/skills/`.

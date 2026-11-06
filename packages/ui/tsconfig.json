@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@vertexidea/config/tsconfig/react.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "baseUrl": ".",
+    "paths": {
+      "@vertexidea/ui": ["./src/index.ts"],
+      "@vertexidea/ui/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

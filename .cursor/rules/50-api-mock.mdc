@@ -1,0 +1,14 @@
+---
+description: /api/v0 envelopes and mock-as-backend stand-in for v0.0.0
+globs: packages/shared/**/*,packages/mock/**/*,apps/web/**/*,apps/api/**/*
+alwaysApply: false
+---
+
+# API + mock
+
+- Prefix **`/api/v0`**. Responses: `ApiSuccess<T>` / `ApiError` envelopes from `@vertexidea/shared`. Branch on `ok`.
+- Headers: Bearer on authenticated routes; `Idempotency-Key` on covered writes; use `buildAuthHeaders`.
+- In **v0.0.0**, `packages/mock` **is** the backend. Same contracts as future `apps/api` — no SPA forks for mock-only shapes.
+- Contract change order: `@vertexidea/shared` → mock handlers → web.
+- Do not invent Vertexidea error codes on the client; parse with shared guards.
+- Detail: `.agents/standards/API_STANDARD.md`, `.agents/standards/MOCK_CONTRACT.md`. Skills: `vertexidea-mock-contract`.

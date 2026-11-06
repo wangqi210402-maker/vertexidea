@@ -1,0 +1,131 @@
+/* ==========================================================================
+   视频生成（对齐千牛「智影」创作页）
+   顶部 生成/编辑/结果 → 居中品牌区 + 大输入卡 + 快捷胶囊 → 精选 tab + 模板墙
+   ========================================================================== */
+.page-zy { max-width: none; }
+
+.zy-segrow { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.zy-seg { display: inline-flex; background: #f2f3f5; border-radius: 8px; padding: 3px; }
+.zy-seg button {
+  border: 0; background: transparent; padding: 6px 20px; border-radius: 6px;
+  font-size: 13px; color: #4e5969; cursor: pointer;
+}
+.zy-seg button.on { background: #2b2b33; color: #fff; font-weight: 500; }
+.zy-sub {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; color: #4e5969; background: #f4f5f7; border-radius: 999px; padding: 4px 11px;
+}
+
+.zy-wrap { max-width: 830px; margin: 0 auto; padding: 6px 0 6px; }
+.zy-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #1d2129; font-weight: 500; }
+.zy-brand .i { width: 17px; height: 17px; color: #2b6bf0; }
+.zy-title {
+  font-size: 30px; font-weight: 400; letter-spacing: -.01em; color: #1d2129;
+  margin: 14px 0 24px; line-height: 1.25;
+}
+.zy-title .caret {
+  display: inline-block; width: 2px; height: 26px; background: #2b6bf0;
+  margin-left: 2px; vertical-align: -4px; animation: zy-caret 1.05s steps(1) infinite;
+}
+@keyframes zy-caret { 50% { opacity: 0; } }
+
+.zy-card {
+  background: #fff; border: 1px solid #f0f1f4; border-radius: 20px;
+  box-shadow: 0 10px 30px rgb(11 12 15 / .06); padding: 14px 16px 12px;
+}
+.zy-card-top { display: flex; align-items: flex-start; gap: 8px; }
+.zy-asset {
+  display: inline-flex; align-items: center; gap: 6px; background: #fff;
+  border: 1px solid #eceef2; border-radius: 8px; padding: 7px 11px;
+  font-size: 13px; color: #1d2129; cursor: pointer;
+}
+.zy-asset:hover { border-color: #d9dce2; }
+.zy-asset .i { width: 15px; height: 15px; color: #4e5969; }
+.zy-asset i { color: #f53f3f; font-style: normal; }
+.zy-plus {
+  margin-left: auto; width: 32px; height: 32px; border-radius: 999px; border: 0;
+  background: #f4f5f7; color: #86909c; display: grid; place-items: center; cursor: pointer;
+}
+.zy-plus:hover { background: #e9eaee; color: #4e5969; }
+.zy-input {
+  width: 100%; border: 0; outline: none; resize: none; min-height: 58px;
+  padding: 12px 2px; font-size: 15px; color: #1d2129; line-height: 1.6; background: transparent;
+}
+.zy-input::placeholder { color: #b6bcc8; }
+.zy-card-foot { display: flex; align-items: center; gap: 12px; }
+.zy-chip {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer;
+  background: #eef4ff; color: #2b6bf0; border-radius: 999px; padding: 6px 12px; font-size: 13px;
+}
+.zy-chip .i { width: 14px; height: 14px; }
+.zy-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #4e5969; }
+.zy-meta .i { width: 14px; height: 14px; color: #86909c; }
+.zy-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.zy-model { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; font-size: 13px; color: #1d2129; cursor: pointer; }
+.zy-model .i { width: 13px; height: 13px; color: #86909c; }
+.zy-go {
+  display: inline-flex; align-items: center; gap: 9px; border: 0; cursor: pointer;
+  border-radius: 999px; padding: 9px 18px; font-size: 13.5px; color: #fff;
+  background: linear-gradient(180deg, #9dbdff, #6f9cff);
+}
+.zy-go:hover { filter: brightness(.96); }
+.zy-go .i { width: 14px; height: 14px; }
+.zy-go .sep { width: 1px; height: 12px; background: rgb(255 255 255 / .55); }
+
+.zy-quick { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.zy-q {
+  display: inline-flex; align-items: center; gap: 7px; background: #fff;
+  border: 1px solid #e9eaee; border-radius: 999px; padding: 9px 16px;
+  font-size: 13.5px; color: #1d2129; cursor: pointer;
+}
+.zy-q:hover { border-color: #c9cdd4; }
+.zy-q .i { width: 15px; height: 15px; color: #4e5969; }
+.zy-q .badge { font-size: 10px; color: #2b6bf0; background: #eef4ff; border-radius: 4px; padding: 1px 5px; }
+
+.zy-tabs {
+  display: flex; align-items: center; gap: 24px; margin: 30px 0 16px;
+  border-bottom: 1px solid #f0f1f4;
+}
+.zy-tab {
+  border: 0; background: transparent; padding: 0 0 11px; margin-bottom: -1px;
+  font-size: 14px; color: #4e5969; cursor: pointer; border-bottom: 2px solid transparent;
+}
+.zy-tab:hover { color: #1d2129; }
+.zy-tab.on { color: #1d2129; font-weight: 600; border-bottom-color: #1d2129; font-size: 15px; }
+.zy-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; padding-bottom: 9px; }
+.zy-select {
+  border: 1px solid #e9eaee; border-radius: 8px; background: #fff;
+  padding: 7px 12px; font-size: 13px; color: #1d2129; cursor: pointer; outline: none;
+}
+.zy-search {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e9eaee;
+  border-radius: 8px; padding: 7px 12px; color: #86909c; min-width: 180px; background: #fff;
+}
+.zy-search .i { width: 14px; height: 14px; }
+.zy-search input { border: 0; outline: none; font-size: 13px; width: 100%; background: transparent; color: #1d2129; }
+
+.zy-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.zy-cardv {
+  border-radius: 12px; overflow: hidden; background: #fff; border: 1px solid #f0f1f4;
+  cursor: pointer; transition: box-shadow .14s, border-color .14s;
+}
+.zy-cardv:hover { border-color: #e5e6eb; box-shadow: 0 8px 24px rgb(11 12 15 / .08); }
+.zy-cardv .ph { background: #f2f3f5; position: relative; height: 150px; overflow: hidden; }
+.zy-cardv .ph svg { display: block; width: 100%; height: 150px; }
+.zy-cardv .dur {
+  position: absolute; right: 7px; bottom: 7px; font-size: 10px; color: #fff;
+  background: rgb(17 17 17 / .62); border-radius: 4px; padding: 1px 5px; font-variant-numeric: tabular-nums;
+}
+.zy-cardv .cap { display: flex; align-items: center; gap: 8px; padding: 9px 11px 11px; font-size: 12.5px; color: #1d2129; }
+.zy-cardv .cap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zy-cardv .cap em { margin-left: auto; font-size: 11.5px; color: #2b6bf0; white-space: nowrap; }
+
+/* 暗色版兜底 */
+.v3 .zy-seg { background: #1d2128; }
+.v3 .zy-seg button { color: #a7aebc; }
+.v3 .zy-seg button.on { background: #6b8bff; color: #0f1115; }
+.v3 .zy-brand, .v3 .zy-title, .v3 .zy-asset, .v3 .zy-model, .v3 .zy-q, .v3 .zy-cardv .cap { color: #e8eaf0; }
+.v3 .zy-card { background: #171a20; border-color: #262a33; }
+.v3 .zy-asset, .v3 .zy-q, .v3 .zy-select, .v3 .zy-search { background: #1a1e25; border-color: #333845; }
+.v3 .zy-cardv { background: #171a20; border-color: #262a33; }
+.v3 .zy-tab.on { color: #e8eaf0; border-bottom-color: #e8eaf0; }

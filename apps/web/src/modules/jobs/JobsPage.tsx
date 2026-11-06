@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { Job } from '@vertexidea/shared'
+import {
+  Badge,
+  Button,
+  Check,
+  Chip,
+  Download,
+  IconButton,
+  Image,
+  Page,
+  Refresh,
+  SearchField,
+  Video,
+} from '@vertexidea/ui'
+import { fetchJobs } from '../../api/jobs'
+import { useApiGuard } from '../../hooks/useApiGuard'
+import type { ModulePageProps } from '../../registry'
+import styles from './jobs.module.css'
+import {
+  buildThumbSlots,
+  downloadUrl,
+  formatUpdatedAt,
+  jobKind,
+  jobTitle,
+  matchesKind,
+  matchesStatus,
+  statusLabel,
+  statusTone,
+  type JobKindFilter,
+  type StatusFilterKey,
+  type ThumbSlot,
+} from './jobSlots'
+
+const KIND_OPTIONS: { key: JobKindFilter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'image', label: '图片' },
+  { key: 'video', label: '视频' },
+]
+
+const STATUS_OPTIONS: { key: StatusFilterKey; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'active', label: '执行中' },
+  { key: 'partial', label: '部分完成' },
+  { key: 'failed', label: '执行中断' },
+  { key: 'succeeded', label: '已完成' },
+  { key: 'archived', label: '已归档' },
+]
+
+function slotSelectable(slot: ThumbSlot): boolean {
+  return slot.done && Boolean(slot.output?.url)
+}
+
+function JobThumb({
+  slot,
+  selected,
+  onToggle,
+  onDownload,
+}: {
+  slot: ThumbSlot
+  selected: boolean
+  onToggle: () => void
+  onDownload: () => void
+}) {
+  const url = slot.output?.url
+  return (
+    <div
+      className={`${styles.thumb} ${slot.done ? '' : styles.thumbPending} ${selected ? styles.thumbOn : ''}`}
+    >
+      {url ? (
+        <img className={styles.thumbImg} src={url} alt="" draggable={false} />
+      ) : (
+        <div className={styles.thumbPlaceholder} aria-hidden />
+      )}
+      {slot.done && url ? (
+        <>
+          <button
+            type="button"
+            className={styles.check}
+            aria-label={selected ? '取消选择' : '选择'}
+            aria-pressed={selected}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggle()
+            }}
+          >
+            <Check size={12} />
+          </button>
+          <button
+            type="button"
+            className={styles.dl}
+            aria-label="下载"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDownload()
+            }}
+          >
+            <Download size={12} />
+          </button>
+          {slot.isVideo ? (
+            <span className={styles.kindBadge} aria-hidden>
+              <Video size={11} />
+            </span>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className={styles.water} style={{ height: `${slot.fillPct}%` }} />
+          <span className={styles.pct}>
+            {slot.fillPct > 0 ? `${slot.fillPct}%` : '排队中'}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}
+
+function JobCard({
+  job,
+  index,
+  selectedKeys,
+  onToggleSlot,
+  onSelectGenerated,
+  onDownloadSelected,
+}: {
+  job: Job
+  index: number
+  selectedKeys: Set<string>
+  onToggleSlot: (key: string) => void
+  onSelectGenerated: (keys: string[]) => void
+  onDownloadSelected: (slots: ThumbSlot[]) => void
+}) {
+  const slots = useMemo(() => buildThumbSlots(job), [job])
+  const generated = slots.filter(slotSelectable)
+  const selectedInCard = generated.filter((s) => selectedKeys.has(s.key))
+  const KindIcon = jobKind(job) === 'video' ? Video : Image
+  const doneCount = slots.filter((s) => s.done).length
+
+  return (
+    <article
+      className={styles.card}
+      style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
+    >
+      <header className={styles.cardHead}>
+        <div className={styles.title}>
+          <KindIcon className={styles.titleIcon} size={15} />
+          <span className={styles.titleText}>{jobTitle(job)}</span>
+        </div>
+        <div className={styles.meta}>
+          <Badge tone={statusTone(job.status)}>{statusLabel(job.status)}</Badge>
+          <div className={styles.prog} aria-hidden>
+            <i className={styles.progFill} style={{ width: `${job.progress}%` }} />
+          </div>
+          <span className={styles.mono}>
+            {doneCount}/{slots.length}
+          </span>
+          <span className={styles.mono}>{formatUpdatedAt(job.updatedAt)}</span>
+        </div>
+      </header>
+
+      <div className={styles.thumbs}>
+        {slots.map((slot) => (
+          <JobThumb
+            key={slot.key}
+            slot={slot}
+            selected={selectedKeys.has(slot.key)}
+            onToggle={() => onToggleSlot(slot.key)}
+            onDownload={() => {
+              if (slot.output?.url) {
+                downloadUrl(slot.output.url, `${job.id}-${slot.output.id}`)
+              }
+            }}
+          />
+        ))}
+      </div>
+
+      <footer className={styles.cardFoot}>
+        <span className={styles.selCount}>
+          已选 <b>{selectedInCard.length}</b> / {generated.length} 张
+        </span>
+        <span className={styles.spacer} />
+        <Button
+          type="button"
+          size="sm"
+          disabled={generated.length === 0}
+          onClick={() => onSelectGenerated(generated.map((s) => s.key))}
+        >
+          全选已生成
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={selectedInCard.length === 0}
+          leadingIcon={<Download size={14} />}
+          onClick={() => onDownloadSelected(selectedInCard)}
+        >
+          下载所选
+        </Button>
+      </footer>
+    </article>
+  )
+}
+
+export default function JobsPage(_props: ModulePageProps) {
+  const navigate = useNavigate()
+  const { requireToken, onError } = useApiGuard()
+  const [items, setItems] = useState<Job[]>([])
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState<JobKindFilter>('all')
+  const [status, setStatus] = useState<StatusFilterKey>('all')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const token = requireToken()
+      const page = await fetchJobs(token, { q, pageSize: 50 })
+      setItems(page.items)
+      setError(null)
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [requireToken, onError, q])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const kindCounts = useMemo(() => {
+    const base = items.filter((j) => matchesStatus(j, status))
+    return {
+      all: base.length,
+      image: base.filter((j) => jobKind(j) === 'image').length,
+      video: base.filter((j) => jobKind(j) === 'video').length,
+    }
+  }, [items, status])
+
+  const statusCounts = useMemo(() => {
+    const base = items.filter((j) => matchesKind(j, kind))
+    return Object.fromEntries(
+      STATUS_OPTIONS.map((opt) => [
+        opt.key,
+        base.filter((j) => matchesStatus(j, opt.key)).length,
+      ]),
+    ) as Record<StatusFilterKey, number>
+  }, [items, kind])
+
+  const filtered = useMemo(
+    () => items.filter((j) => matchesKind(j, kind) && matchesStatus(j, status)),
+    [items, kind, status],
+  )
+
+  const toggleSlot = useCallback((key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+
+  const selectGenerated = useCallback((keys: string[]) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev)
+      const allOn = keys.every((k) => next.has(k))
+      if (allOn) keys.forEach((k) => next.delete(k))
+      else keys.forEach((k) => next.add(k))
+      return next
+    })
+  }, [])
+
+  const downloadSlots = useCallback((slots: ThumbSlot[]) => {
+    for (const slot of slots) {
+      if (slot.output?.url) {
+        downloadUrl(slot.output.url, slot.output.id)
+      }
+    }
+  }, [])
+
+  return (
+    <Page
+      title="任务中心"
+      description="缩略图水位即生成进度 · 队列与扣费由服务端权威"
+      actions={
+        <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
+      }
+    >
+      <div className={styles.scope}>
+        <div className={styles.toolbar}>
+          <div className={styles.kindFilters} role="group" aria-label="类型筛选">
+            {KIND_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.key}
+                active={kind === opt.key}
+                onClick={() => setKind(opt.key)}
+              >
+                {opt.label} {kindCounts[opt.key]}
+              </Chip>
+            ))}
+          </div>
+          <div className={styles.search}>
+            <SearchField
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="搜索任务 ID / 模块"
+              aria-label="搜索任务"
+              onClear={() => setQ('')}
+            />
+          </div>
+          <div className={styles.toolbarEnd}>
+            <span className={styles.hint}>水位灌满 = 完成</span>
+            <Button variant="primary" onClick={() => navigate('/imagegen/creative')}>
+              创建新任务
+            </Button>
+          </div>
+        </div>
+
+        <div className={styles.strip} role="group" aria-label="状态筛选">
+          {STATUS_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              className={`${styles.stripItem} ${status === opt.key ? styles.stripItemOn : ''}`}
+              onClick={() => setStatus(opt.key)}
+            >
+              <span className={styles.stripValue}>{statusCounts[opt.key]}</span>
+              <span className={styles.stripLabel}>{opt.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {error ? <p className={styles.errorText}>{error}</p> : null}
+
+        {loading ? (
+          <p className={styles.state}>加载任务…</p>
+        ) : filtered.length === 0 ? (
+          <div className={styles.empty}>
+            <p className={styles.emptyTitle}>
+              {items.length === 0 ? '暂无任务' : '没有符合条件的任务'}
+            </p>
+            <p>
+              {items.length === 0
+                ? '从生图、视频或复刻提交后会出现在这里。'
+                : '试试切换类型或状态筛选。'}
+            </p>
+            {items.length === 0 ? (
+              <div className={styles.emptyActions}>
+                <Button variant="primary" onClick={() => navigate('/imagegen/creative')}>
+                  去生图
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className={styles.list}>
+            {filtered.map((job, i) => (
+              <JobCard
+                key={job.id}
+                job={job}
+                index={i}
+                selectedKeys={selectedKeys}
+                onToggleSlot={toggleSlot}
+                onSelectGenerated={selectGenerated}
+                onDownloadSelected={downloadSlots}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </Page>
+  )
+}

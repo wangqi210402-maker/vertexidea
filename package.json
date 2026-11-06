@@ -1,0 +1,24 @@
+{
+  "name": "vertexidea",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vertexidea monorepo — thin web client + API contracts (v0.0.0 UI-mock phase)",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "build": "turbo run build",
+    "smoke:api": "node scripts/smoke-api.mjs",
+    "smoke:sse": "node scripts/sse-listen.mjs",
+    "smoke:load-help": "node scripts/load-placeholder.mjs"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}

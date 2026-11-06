@@ -1,0 +1,15 @@
+---
+description: Light monochrome UI — icon-first, no AI-slop, no redundant UI comments
+globs: apps/web/**/*,packages/ui/**/*
+alwaysApply: false
+---
+
+# UI
+
+- **Light + monochrome**: near-white canvas, gray scale structure, **one** low-sat accent for primary/selected. Fine separators; ≤2 soft shadow layers.
+- **No AI-slop**: no purple/indigo gradient heroes, glass/glow, emoji decor, blob piles, rainbow pills, stacked fat card walls.
+- **Icon-first**: search/delete/download/close/settings/upload → `IconButton` + `aria-label` from `packages/ui` icons only. Text buttons for primary CTAs / ambiguous actions.
+- **No redundant UI comments** in view/style files — comment only non-obvious constraints.
+- Every list/detail: empty / loading / error. Mutations: pending → success/error.
+- Prototype folder is IA/layout reference only — no inline DATA mocks in product packages.
+- Detail: `.agents/standards/UI_QUALITY.md`. Skill: `vertexidea-workbench-ui`.

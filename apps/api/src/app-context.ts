@@ -1,0 +1,28 @@
+import type { Queue } from 'bullmq'
+import type { Redis } from 'ioredis'
+import type { AppConfig } from './config/env.js'
+import type { Db, PgBundle } from './infra/pg.js'
+import type { IdempotencyStore } from './infra/idempotency.js'
+import type { RedisEntitySearch } from './infra/search-index.js'
+import type { AuthService } from './modules/identity/auth-service.js'
+import type { WalletService } from './modules/billing/wallet-service.js'
+import type { JobService, JobQueuePayload } from './modules/jobs/job-service.js'
+import type { ProductService } from './modules/catalog/product-service.js'
+import type { SseHub } from './modules/realtime/sse-hub.js'
+import type { ProviderRegistry } from './modules/providers/port.js'
+
+export type AppContext = {
+  config: AppConfig
+  pg: PgBundle
+  db: Db
+  redis: Redis
+  idempotency: IdempotencyStore
+  search: RedisEntitySearch
+  auth: AuthService
+  wallet: WalletService
+  jobs: JobService
+  products: ProductService
+  sse: SseHub
+  providers: ProviderRegistry
+  jobQueue: Queue<JobQueuePayload>
+}

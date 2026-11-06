@@ -1,0 +1,224 @@
+import { Queue } from 'bullmq'
+import { eq, desc, and } from 'drizzle-orm'
+import { jobs, jobOutputs } from '@vertexidea/db'
+import {
+  isModuleId,
+  type CreateJobRequest,
+  type Job,
+  type JobOutput,
+  type JobStatus,
+  type Page,
+} from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import { reserveQuota } from '../../infra/quota.js'
+import type { Redis } from 'ioredis'
+import type { AuthContext } from '../identity/auth-service.js'
+import type { WalletService } from '../billing/wallet-service.js'
+
+/** BullMQ ≥5 rejects `:` in queue names. */
+export const JOB_QUEUE_NAME = 'queue-jobs'
+
+export type JobQueuePayload = {
+  jobId: string
+  orgId: string
+  projectId: string
+  userId: string
+  module: string
+  feature: string
+  input: unknown
+  costPoints: number
+  providerKey?: string | null
+}
+
+const DEFAULT_JOB_COST = 30
+const MAX_ACTIVE_JOBS = 10
+
+export function estimateCost(req: CreateJobRequest): number {
+  if (req.module === 'videogen') return 80
+  if (req.feature === 'bg-replace') return 40
+  if (req.feature === 'product-set') return 50
+  return DEFAULT_JOB_COST
+}
+
+export class JobService {
+  constructor(
+    private readonly db: Db,
+    private readonly redis: Redis,
+    private readonly queue: Queue<JobQueuePayload>,
+    private readonly wallet: WalletService,
+  ) {}
+
+  async create(auth: AuthContext, body: CreateJobRequest): Promise<Job> {
+    if (!body.module || !isModuleId(body.module)) {
+      throw AppError.validation('module invalid')
+    }
+    if (!body.feature || typeof body.feature !== 'string') {
+      throw AppError.validation('feature required')
+    }
+
+    const costPoints = estimateCost(body)
+    await this.wallet.syncRedis(auth.orgId)
+
+    const reserved = await reserveQuota(this.redis, auth.orgId, costPoints, {
+      maxActiveJobs: MAX_ACTIVE_JOBS,
+    })
+    if (!reserved.ok) {
+      throw AppError.quota(reserved.message, reserved.details)
+    }
+
+    const now = new Date()
+    const id = newId('job')
+
+    try {
+      await this.db.insert(jobs).values({
+        id,
+        orgId: auth.orgId,
+        projectId: auth.projectId,
+        userId: auth.userId,
+        module: body.module,
+        feature: body.feature,
+        status: 'queued',
+        progress: 0,
+        costPoints,
+        input: body.input ?? {},
+        providerKey: null,
+        providerRef: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+
+      await this.queue.add(
+        'execute',
+        {
+          jobId: id,
+          orgId: auth.orgId,
+          projectId: auth.projectId,
+          userId: auth.userId,
+          module: body.module,
+          feature: body.feature,
+          input: body.input ?? {},
+          costPoints,
+          providerKey: null,
+        },
+        {
+          jobId: id,
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+          attempts: 1,
+        },
+      )
+    } catch (err) {
+      await this.wallet.rollbackJobReserve({
+        orgId: auth.orgId,
+        cost: costPoints,
+      })
+      throw err
+    }
+
+    return {
+      id,
+      module: body.module,
+      feature: body.feature,
+      status: 'queued',
+      progress: 0,
+      costPoints,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      input: body.input ?? {},
+      outputs: [],
+    }
+  }
+
+  async get(auth: AuthContext, jobId: string): Promise<Job> {
+    const [row] = await this.db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.id, jobId), eq(jobs.orgId, auth.orgId)))
+      .limit(1)
+    if (!row) throw AppError.notFound('Job not found')
+    const outputs = await this.loadOutputs(jobId)
+    return this.toDto(row, outputs)
+  }
+
+  async list(
+    auth: AuthContext,
+    query: {
+      page?: number
+      pageSize?: number
+      module?: string
+      feature?: string
+      status?: string
+    },
+  ): Promise<Page<Job>> {
+    const page = Math.max(1, query.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20))
+
+    const rows = await this.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.orgId, auth.orgId))
+      .orderBy(desc(jobs.createdAt))
+
+    let filtered = rows.filter((r) => r.projectId === auth.projectId)
+    if (query.module) filtered = filtered.filter((r) => r.module === query.module)
+    if (query.feature)
+      filtered = filtered.filter((r) => r.feature === query.feature)
+    if (query.status) {
+      const statuses = query.status.split(',').map((s) => s.trim())
+      filtered = filtered.filter((r) => statuses.includes(r.status))
+    }
+
+    const total = filtered.length
+    const slice = filtered.slice((page - 1) * pageSize, page * pageSize)
+    const items: Job[] = []
+    for (const row of slice) {
+      const outputs = await this.loadOutputs(row.id)
+      items.push(this.toDto(row, outputs))
+    }
+    return { items, page, pageSize, total, nextCursor: null }
+  }
+
+  private async loadOutputs(jobId: string): Promise<JobOutput[]> {
+    const rows = await this.db
+      .select()
+      .from(jobOutputs)
+      .where(eq(jobOutputs.jobId, jobId))
+    return rows.map((o) => ({
+      id: o.id,
+      kind: o.kind as JobOutput['kind'],
+      url: o.url ?? undefined,
+      mimeType: o.mimeType ?? undefined,
+      width: o.width ?? undefined,
+      height: o.height ?? undefined,
+      durationMs: o.durationMs ?? undefined,
+      meta: o.meta ?? undefined,
+    }))
+  }
+
+  private toDto(
+    row: typeof jobs.$inferSelect,
+    outputs: JobOutput[],
+  ): Job {
+    return {
+      id: row.id,
+      module: row.module as Job['module'],
+      feature: row.feature,
+      status: row.status as JobStatus,
+      progress: row.progress,
+      costPoints: row.costPoints,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      input: row.input,
+      outputs,
+      errorMessage: row.errorMessage,
+    }
+  }
+}
+
+export function createJobQueue(redisUrl: string): Queue<JobQueuePayload> {
+  return new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
+    connection: { url: redisUrl, maxRetriesPerRequest: null },
+  })
+}

@@ -1,0 +1,88 @@
+/* ==========================================================================
+   V3 · 暗色工作台：64px 图标轨 + 44px 工具条 + 深色画布
+   参考：Figma / 达芬奇 / 剪映专业版等「工具型」客户端的暗色界面
+   ========================================================================== */
+.v3 {
+  --bg: #0f1115;
+  --surface: #171a20;
+  --surface-2: #1d2128;
+  --line: #262a33;
+  --line-strong: #333845;
+  --fg: #e8eaf0;
+  --fg-dim: #a7aebc;
+  --fg-mute: #7b8494;
+  --accent: #6b8bff;
+  --accent-soft: #1d2745;
+  --accent-fg: #ffffff;
+  --ok: #4ec98a;
+  --warn: #e0ab52;
+  --danger: #ef7b73;
+  --shadow: 0 1px 0 rgb(0 0 0 / .35);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
+
+  --brand-h: 60px;
+  --top-h: 44px;
+  --page-pad: 16px 18px 28px;
+  --page-max: none;
+  --side-w: 292px;
+  --h1: 17px;
+  --r: 8px;
+  --r-sm: 6px;
+  --r-xs: 4px;
+}
+.v3 .app { grid-template-columns: 64px minmax(0, 1fr); }
+.v3 .sidebar { background: #12141a; border-right: 1px solid var(--line); }
+.v3 .side-brand { justify-content: center; padding: 0; border-bottom: 1px solid var(--line); }
+.v3 .side-brand .bm { font-size: 19px; color: #fff; }
+.v3 .side-brand .bt { display: none; }
+.v3 .side-nav { padding: 8px 6px; gap: 4px; align-items: stretch; overflow-y: auto; overflow-x: hidden; }
+.v3 .help-hide { display: none; }
+.v3 .nav-group { display: none; }
+.v3 .nav-item {
+  justify-content: center; padding: 9px 0; border-radius: 8px; color: var(--fg-mute);
+  position: relative;
+}
+.v3 .nav-item span { display: none; }
+.v3 .nav-item .i { width: 18px; height: 18px; }
+.v3 .nav-item:hover { background: #1c2028; color: var(--fg); }
+.v3 .nav-item.on { background: var(--accent-soft); color: var(--accent); }
+.v3 .nav-item.on::before {
+  content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 2px;
+  background: var(--accent); border-radius: 2px;
+}
+.v3 .nav-item::after {
+  content: attr(title); position: absolute; left: 54px; top: 50%; transform: translateY(-50%);
+  background: #23262f; color: var(--fg); font-size: 11px; padding: 3px 7px; border-radius: 5px;
+  border: 1px solid var(--line-strong); white-space: nowrap; opacity: 0; pointer-events: none;
+  transition: opacity .12s; z-index: 20;
+}
+.v3 .nav-item:hover::after { opacity: 1; }
+.v3 .side-foot { border-top: 1px solid var(--line); padding: 8px 6px; align-items: center; }
+.v3 .side-foot .points { display: none; }
+.v3 .side-foot .avatar { width: 28px; height: 28px; }
+
+.v3 .topbar { background: #12141a; border-bottom: 1px solid var(--line); padding: 0 14px; gap: 10px; }
+.v3 .topbar .search { background: #1a1e25; border-color: var(--line); min-width: 240px; height: 28px; }
+.v3 .points b { color: var(--fg); }
+.v3 .viewport { background: var(--bg); }
+
+.v3 .card { box-shadow: none; }
+.v3 .page-title h1 { letter-spacing: 0; }
+.v3 .hero { background: linear-gradient(180deg, #1a1e25, #15181e); }
+.v3 .hero-copy .tagline { color: var(--accent); }
+.v3 .stat { background: #15181e; }
+.v3 .stepper .step.on { background: var(--accent); border-color: var(--accent); color: #0f1115; }
+.v3 .stepper .step.on .n { background: rgb(0 0 0 / .25); color: #fff; }
+.v3 .seg-tabs { background: #14161c; }
+.v3 .seg-tab.on { background: #23262f; color: var(--fg); }
+.v3 .need { background: #2a2312; border-color: #4a3c1c; color: var(--warn); }
+.v3 .op-foot, .v3 .card-f { background: #14161c; }
+.v3 .table th { background: #14161c; }
+.v3 .state.s-已完成 { background: #14261d; color: var(--ok); }
+.v3 .state.s-部分完成 { background: #2a2312; color: var(--warn); }
+.v3 .state.s-执行中断 { background: #2c1a19; color: var(--danger); }
+.v3 .state.s-执行中 { background: var(--accent-soft); color: var(--accent); }
+.v3 .prod-badge, .v3 .wall-time, .v3 .mat-tag { background: rgb(0 0 0 / .7); }
+.v3 .mat-tick { background: rgb(0 0 0 / .5); border-color: rgb(255 255 255 / .35); }
+.v3 .btn-primary:hover { filter: brightness(1.06); }
+.v3 .chip.on { background: var(--accent-soft); color: var(--accent); }

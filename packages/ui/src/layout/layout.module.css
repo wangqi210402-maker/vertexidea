@@ -1,0 +1,246 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--vi-sidebar-w) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vi-bg);
+  color: var(--vi-fg);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--vi-line);
+  background: var(--vi-surface);
+}
+
+.sidebarBrand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 var(--vi-brand-h);
+  height: var(--vi-brand-h);
+  min-height: var(--vi-brand-h);
+  max-height: var(--vi-brand-h);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--vi-line);
+}
+
+.brandMark {
+  font-family: var(--vi-font-brand);
+  font-style: italic;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: var(--vi-ls-brand);
+  color: var(--vi-fg);
+}
+
+.brandTag {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--vi-fg-mute);
+}
+
+.sidebarNav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 16px;
+  overflow: auto;
+}
+
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+}
+
+.navGroup:first-child {
+  margin-top: 0;
+}
+
+.navGroupLabel {
+  padding: 6px 10px 4px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vi-fg-mute);
+}
+
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--vi-r-sm);
+  background: transparent;
+  color: var(--vi-fg-dim);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--vi-duration) var(--vi-ease),
+    color var(--vi-duration) var(--vi-ease),
+    transform var(--vi-duration) var(--vi-ease),
+    box-shadow var(--vi-duration) var(--vi-ease);
+}
+
+a.navItem:hover {
+  text-decoration: none;
+}
+
+.navItem:hover {
+  background: var(--vi-surface-2);
+  color: var(--vi-fg);
+}
+
+.navItemActive {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--vi-accent);
+}
+
+.navItemActive:hover {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+}
+
+.navItemIcon {
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+
+.navItemLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebarFoot {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--vi-line);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.viewport {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vi-bg);
+}
+
+.viewportMain {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.page {
+  width: 100%;
+  max-width: var(--vi-page-max);
+  margin: 0 auto;
+  padding: var(--vi-page-pad);
+}
+
+.pageHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.pageTitle {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: var(--vi-fs-title);
+  font-weight: 650;
+  letter-spacing: var(--vi-ls-title);
+  line-height: var(--vi-lh-title);
+}
+
+.pageDescription {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--vi-fg-mute);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--vi-gap);
+  min-height: var(--vi-control-h);
+  margin-bottom: 14px;
+}
+
+.toolbarStart,
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbarStart {
+  flex: 1 1 auto;
+}
+
+.toolbarEnd {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.densityToggle {
+  display: inline-flex;
+  border: 1px solid var(--vi-line-strong);
+  border-radius: var(--vi-r-xs);
+  overflow: hidden;
+  background: var(--vi-surface);
+}
+
+.densityBtn {
+  height: calc(var(--vi-control-h) - 2px);
+  padding: 0 9px;
+  border: 0;
+  border-right: 1px solid var(--vi-line);
+  background: transparent;
+  color: var(--vi-fg-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.densityBtn:last-child {
+  border-right: 0;
+}
+
+.densityBtn:hover {
+  background: var(--vi-surface-2);
+  color: var(--vi-fg);
+}
+
+.densityBtnOn {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+  font-weight: 600;
+}

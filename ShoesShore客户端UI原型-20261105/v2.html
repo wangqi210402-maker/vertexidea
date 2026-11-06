@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoes Shore · 工作台</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/qk.css?v=20261105b">
+<link rel="stylesheet" href="assets/zy.css?v=20261105d">
+<link rel="stylesheet" href="assets/v2.css">
+</head>
+<body class="v2">
+  <div class="app">
+    <header class="topbar">
+      <div class="side-brand"><span class="bm">Shore</span><span class="bt">Shoes</span></div>
+      <nav class="topnav" data-slot="topnav"></nav>
+      <span class="top-spacer"></span>
+      <label class="search">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/></svg>
+        <input placeholder="搜索商品 / 模板 / 任务…">
+      </label>
+      <span class="points">积分 <b>1,000,000</b></span>
+      <div class="vswitch" data-slot="switcher"></div>
+      <button class="avatar" type="button" title="账号">测</button>
+    </header>
+
+    <div class="main">
+      <div class="viewport" data-slot="view"></div>
+    </div>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>Shore.boot('v2');</script>
+</body>
+</html>

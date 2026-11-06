@@ -1,0 +1,68 @@
+/** Public user profile — no password hashes, API keys, or secrets. */
+export type Me = {
+  id: string
+  displayName: string
+  email: string
+  avatarUrl?: string | null
+  /** Masked phone for display, e.g. `138****5678`. Never full secret. */
+  phoneMasked?: string | null
+  phoneBound: boolean
+  role: 'user' | 'admin' | 'operator'
+  /** Integer points balance; server authority only. */
+  pointsBalance: number
+  /** Plan display name, e.g. 年度企业版. */
+  planName: string
+  /** Plan expiry as ISO date or datetime. */
+  planExpiresAt: string
+  /** Max concurrent image jobs. */
+  concurrencyImage: number
+  /** Max concurrent video jobs. */
+  concurrencyVideo: number
+  createdAt: string
+}
+
+export type PointsLedgerEntry = {
+  id: string
+  /** Positive credit / negative debit; integer points. */
+  delta: number
+  balanceAfter: number
+  reason: string
+  /** Display category, e.g. 充值 / 图片生成 / 视频生成. */
+  category: string
+  jobId?: string | null
+  createdAt: string
+}
+
+/** Ledger list filter — credit = delta>0, debit = delta<0. */
+export type PointsLedgerKind = 'all' | 'credit' | 'debit'
+
+export type PointsLedgerQuery = {
+  page?: number
+  pageSize?: number
+  kind?: PointsLedgerKind
+  /** Omit or 0 = all time; otherwise last N calendar days. */
+  rangeDays?: number
+}
+
+/** Public profile patch — no role / points / email authority from client. */
+export type UpdateMeRequest = {
+  displayName?: string
+  avatarUrl?: string | null
+}
+
+export type ChangePasswordRequest = {
+  currentPassword: string
+  newPassword: string
+}
+
+export type BindPhoneRequest = {
+  phone: string
+  /** Mock SMS code; server validates. */
+  code: string
+}
+
+export type UpdateMeResult = Me
+
+export type ChangePasswordResult = { ok: true }
+
+export type BindPhoneResult = Me

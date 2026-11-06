@@ -1,0 +1,52 @@
+{
+  "name": "@vertexidea/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vertexidea API contracts, domain DTOs, and pure algorithms. Web may import client registry only; algo/server is for mock/api.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./api": {
+      "types": "./src/api/index.ts",
+      "default": "./src/api/index.ts"
+    },
+    "./modules": {
+      "types": "./src/modules/index.ts",
+      "default": "./src/modules/index.ts"
+    },
+    "./domain": {
+      "types": "./src/domain/index.ts",
+      "default": "./src/domain/index.ts"
+    },
+    "./algo/client": {
+      "types": "./src/algo/client/index.ts",
+      "default": "./src/algo/client/index.ts"
+    },
+    "./algo/server": {
+      "types": "./src/algo/server/index.ts",
+      "default": "./src/algo/server/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "openapi",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node -e \"process.exit(0)\"",
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "sideEffects": false
+}

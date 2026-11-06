@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoes Shore · 工作台</title>
+<link rel="stylesheet" href="assets/base.css?v=20261105m">
+<link rel="stylesheet" href="assets/qk.css?v=20261105b">
+<link rel="stylesheet" href="assets/zy.css?v=20261105d">
+<link rel="stylesheet" href="assets/v1.css?v=20261105e">
+</head>
+<body class="v1">
+  <div class="app">
+    <aside class="sidebar">
+      <div class="side-brand"><span class="bm">Shore</span><span class="bt">Shoes</span></div>
+      <div class="side-nav" data-slot="nav"></div>
+      <div class="side-foot">
+        <div class="points">积分 <b>1,000,000</b></div>
+        <div class="side-account" data-slot="account"></div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="viewport" data-slot="view"></div>
+    </div>
+  </div>
+
+  <script src="assets/app.js?v=20261105p"></script>
+  <script>Shore.boot('v1');</script>
+</body>
+</html>

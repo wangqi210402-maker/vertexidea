@@ -1,0 +1,43 @@
+import type { ModuleManifest } from '@vertexidea/shared'
+
+export const imagegenManifest = {
+  id: 'imagegen',
+  title: '生图',
+  nav: { group: '生成', icon: 'image', order: 30 },
+  features: [
+    {
+      id: 'creative',
+      title: '创意生图',
+      route: 'creative',
+      status: 'live',
+      order: 1,
+      description: '参考生图 / 文生图',
+    },
+    {
+      id: 'product-set',
+      title: '商品套图',
+      route: 'product-set',
+      status: 'live',
+      order: 2,
+      description: '商品或素材一键套图',
+    },
+    {
+      id: 'bg-replace',
+      title: '背景替换',
+      route: 'bg-replace',
+      status: 'live',
+      order: 3,
+      description: '通用场景与快速设置',
+    },
+    {
+      id: 'selling',
+      title: '卖点合图',
+      route: 'selling',
+      status: 'live',
+      order: 4,
+      description: '模板合成卖点主图',
+    },
+  ],
+  defaultFeature: 'creative',
+  layout: 'feature-tabs',
+} as const satisfies ModuleManifest

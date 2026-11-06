@@ -1,0 +1,38 @@
+{
+  "name": "@vertexidea/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vertexidea trusted HTTP API + worker (modular monolith)",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "dev:worker": "tsx watch src/workers/entry.worker.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "start:worker": "node dist/workers/entry.worker.js",
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:realtime": "vitest run src/modules/realtime",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.1",
+    "@vertexidea/db": "workspace:*",
+    "@vertexidea/shared": "workspace:*",
+    "argon2": "^0.41.1",
+    "bullmq": "^5.34.5",
+    "drizzle-orm": "^0.38.3",
+    "fastify": "^5.2.0",
+    "ioredis": "^5.4.2",
+    "postgres": "^3.4.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@vertexidea/config": "workspace:*",
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

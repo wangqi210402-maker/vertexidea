@@ -1,0 +1,43 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { RequireAdmin, RequireAuth } from './auth/RequireAuth'
+import { LoginPage } from './routes/LoginPage'
+import { ModuleRoute } from './routes/ModuleRoute'
+import { AdminLayout } from './admin/AdminLayout'
+import { AdminHomePage } from './admin/AdminHomePage'
+import { AdminUsersPage } from './admin/AdminUsersPage'
+import { AdminQuotaPage } from './admin/AdminQuotaPage'
+import { AdminJobsPage } from './admin/AdminJobsPage'
+import { AdminLedgerPage } from './admin/AdminLedgerPage'
+import { AdminTemplatesPage } from './admin/AdminTemplatesPage'
+import { AdminSettingsPage } from './admin/AdminSettingsPage'
+import { RootLayout } from './shell/RootLayout'
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route path="/admin" element={<RequireAdmin />}>
+        <Route element={<AdminLayout />}>
+          <Route index element={<AdminHomePage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+          <Route path="quota" element={<AdminQuotaPage />} />
+          <Route path="jobs" element={<AdminJobsPage />} />
+          <Route path="ledger" element={<AdminLedgerPage />} />
+          <Route path="templates" element={<AdminTemplatesPage />} />
+          <Route path="settings" element={<AdminSettingsPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<RequireAuth />}>
+        <Route element={<RootLayout />}>
+          <Route index element={<Navigate to="/workbench" replace />} />
+          <Route path=":moduleId" element={<ModuleRoute />} />
+          <Route path=":moduleId/:featureId" element={<ModuleRoute />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/workbench" replace />} />
+    </Routes>
+  )
+}

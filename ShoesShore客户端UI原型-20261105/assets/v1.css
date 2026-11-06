@@ -1,0 +1,125 @@
+/* ==========================================================================
+   V1 · 轻客户端：左侧 158px 窄导航 + 浅灰内容区（顶栏已去掉）
+   参考：剪映 / Canva 桌面端、稿定设计的「左侧功能栏」习惯
+   ========================================================================== */
+.v1 {
+  --brand-h: 62px;
+  --top-h: 56px;
+  --page-pad: 26px 24px 36px;
+  --page-max: 1280px;
+  --side-w: 300px;
+  --h1: 21px;
+}
+.v1 .app { grid-template-columns: 158px minmax(0, 1fr); }
+.v1 .sidebar { background: var(--surface); border-right: 1px solid var(--line); }
+.v1 .side-brand { border-bottom: 1px solid var(--line); padding: 0 12px; }
+.v1 .side-brand .bm { font-size: 21px; }
+.v1 .side-brand .bt { font-size: 8px; letter-spacing: .12em; }
+.v1 .side-nav { padding: 8px 8px; gap: 2px; }
+.v1 .nav-group {
+  font-size: 9px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--fg-mute); padding: 11px 8px 4px; font-weight: 600;
+}
+.v1 .nav-group:first-child { padding-top: 2px; }
+.v1 .nav-item {
+  padding: 9px 8px; border-radius: 8px; gap: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--fg);
+}
+.v1 .nav-item .i { width: 17px; height: 17px; stroke-width: 1.75; color: var(--fg-dim); }
+.v1 .nav-item:hover { background: var(--surface-2); }
+.v1 .nav-item:hover .i { color: var(--fg); }
+.v1 .nav-item.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.v1 .nav-item.on .i { color: var(--accent); stroke-width: 2; }
+.v1 .nav-item .nav-badge { font-size: 9.5px; padding: 0 5px; }
+
+.v1 .side-foot { gap: 8px; padding: 8px 8px 10px; }
+.v1 .side-foot .points {
+  flex-direction: column; align-items: flex-start; gap: 0;
+  font-size: 10px; padding: 6px 8px; line-height: 1.4;
+}
+.v1 .side-foot .points b { font-size: 12.5px; letter-spacing: -.01em; }
+.v1 .side-foot .vswitch { display: none; }
+.v1 .side-account { display: flex; align-items: center; gap: 7px; overflow: hidden; }
+.v1 .side-account .avatar { flex: 0 0 auto; width: 26px; height: 26px; font-size: 11px; }
+.v1 .side-account b { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v1 .side-account > div span { display: none; }
+.v1 .side-account > div { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
+
+.v1 .topbar { gap: 14px; }
+.v1 .topbar .crumb { font-size: 13px; }
+.v1 .topbar .hint { font-size: 11.5px; color: var(--fg-mute); }
+.v1 .viewport { background: var(--bg); }
+
+.v1 .card { box-shadow: var(--shadow); }
+.v1 .hero { background: linear-gradient(180deg, var(--surface), var(--surface-2)); }
+.v1 .page-title h1 { font-size: 21px; }
+.v1 .stat { box-shadow: none; }
+
+/* ==========================================================================
+   展示尺寸：图片与视频模板默认放大，一眼看清
+   （大 / 中 / 小 / 详 四档由 app.js 改 data-size，尺寸全在这里）
+   ========================================================================== */
+.v1 .page-split { --side-w: 360px; }
+.v1 .op-aside { width: 148px; flex: 0 0 148px; }
+.v1 .op-split { grid-template-columns: 148px minmax(0, 1fr); }
+
+/* 商品库：方图（与真实 1:1 主图一致） */
+.v1 .prod-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; }
+.v1 .prod-grid[data-size="md"] { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.v1 .prod-grid[data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.v1 .prod-grid[data-size="detail"] { display: flex; flex-direction: column; gap: 8px; }
+.v1 .prod-meta b { font-size: 12.5px; }
+.v1 .prod-meta span { font-size: 11px; }
+.v1 .prod-badge { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; }
+
+/* 模板中心：3:4 竖版卡片，一屏能看到两行、每张都看得清 */
+.v1 .tpl-wall { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.v1 .tpl-wall[data-size="md"] { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.v1 .tpl-wall[data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.v1 .tpl-wall[data-size="detail"] { display: flex; flex-direction: column; gap: 8px; }
+.v1 .wall-item b { font-size: 12.5px; padding-top: 9px; }
+.v1 .wall-item em { font-size: 11px; }
+.v1 .wall-time { font-size: 10.5px; padding: 1px 6px; }
+
+/* 素材库 */
+.v1 .mat-grid { grid-template-columns: repeat(auto-fill, minmax(198px, 1fr)); gap: 12px; }
+.v1 .mat-grid[data-size="md"] { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 10px; }
+.v1 .mat-grid[data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.v1 .mat-grid[data-size="detail"] { display: flex; flex-direction: column; gap: 8px; }
+.v1 .mat b { font-size: 11.5px; }
+
+/* 视频生成里的模板选择 */
+.v1 .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.v1 .tpl-grid[data-size="md"] { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+.v1 .tpl-grid[data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.v1 .tpl b { font-size: 11px; padding: 6px 7px 0; }
+.v1 .tpl em { font-size: 10px; padding: 1px 7px 7px; }
+
+/* 详：一行一个，图 + 信息横排 */
+.v1 .prod-grid[data-size="detail"] .prod,
+.v1 .tpl-wall[data-size="detail"] .wall-item,
+.v1 .mat-grid[data-size="detail"] .mat {
+  display: flex; align-items: center; gap: 14px; padding: 6px 10px;
+}
+.v1 .prod-grid[data-size="detail"] .prod-thumb,
+.v1 .tpl-wall[data-size="detail"] .wall-thumb,
+.v1 .mat-grid[data-size="detail"] .mat-thumb {
+  width: 84px; flex: 0 0 84px; border-radius: 8px; overflow: hidden;
+}
+.v1 .prod-grid[data-size="detail"] .prod-thumb svg,
+.v1 .tpl-wall[data-size="detail"] .wall-thumb svg,
+.v1 .mat-grid[data-size="detail"] .mat-thumb svg { height: 84px; }
+.v1 .prod-grid[data-size="detail"] .prod-meta,
+.v1 .mat-grid[data-size="detail"] .mat > b { flex: 1 1 auto; min-width: 0; padding: 0; }
+.v1 .prod-grid[data-size="detail"] .prod-meta {
+  display: flex; align-items: center; gap: 28px;
+}
+.v1 .prod-grid[data-size="detail"] .prod-meta b { flex: 1 1 auto; min-width: 0; }
+.v1 .prod-grid[data-size="detail"] .prod-meta span { flex: 0 0 auto; font-size: 11.5px; }
+.v1 .tpl-wall[data-size="detail"] .wall-item b { padding: 0; flex: 0 1 auto; }
+.v1 .tpl-wall[data-size="detail"] .wall-item em { padding: 0; margin-left: auto; }
+
+/* 工作台最近生成 */
+.v1 .mini-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+/* 右栏预览里的小图固定四列，别掉行 */
+.v1 .side-card .mini-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }

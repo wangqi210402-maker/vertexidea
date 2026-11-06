@@ -1,0 +1,104 @@
+import Fastify from 'fastify'
+import cors from '@fastify/cors'
+import { Queue } from 'bullmq'
+import type { AppConfig } from './config/env.js'
+import type { AppContext } from './app-context.js'
+import { createPg, closePg } from './infra/pg.js'
+import { createRedis, closeRedis } from './infra/redis.js'
+import { IdempotencyStore } from './infra/idempotency.js'
+import { RedisEntitySearch } from './infra/search-index.js'
+import { requestId } from './infra/ids.js'
+import { AuthService } from './modules/identity/auth-service.js'
+import { WalletService } from './modules/billing/wallet-service.js'
+import {
+  JobService,
+  JOB_QUEUE_NAME,
+  type JobQueuePayload,
+} from './modules/jobs/job-service.js'
+import { ProductService } from './modules/catalog/product-service.js'
+import { SseHub } from './modules/realtime/sse-hub.js'
+import { createStubRegistry } from './modules/providers/stub.js'
+import { seedDemoTenant } from './modules/tenancy/seed.js'
+import { registerRoutes } from './http/routes.js'
+import { AppError } from './http/errors.js'
+import { sendAppError } from './http/envelope.js'
+
+export type BuiltApp = {
+  app: ReturnType<typeof Fastify>
+  ctx: AppContext
+  close: () => Promise<void>
+}
+
+export async function buildApp(config: AppConfig): Promise<BuiltApp> {
+  const pg = createPg(config.DATABASE_URL)
+  const redis = createRedis(config.REDIS_URL)
+  const idempotency = new IdempotencyStore(redis)
+  const search = new RedisEntitySearch(redis)
+  const auth = new AuthService(pg.db, redis, config.SESSION_SECRET)
+  const wallet = new WalletService(pg.db, redis)
+  const jobQueue = new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
+    connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
+  })
+  const jobs = new JobService(pg.db, redis, jobQueue, wallet)
+  const products = new ProductService(pg.db, search)
+  const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
+  const providers = createStubRegistry()
+
+  const ctx: AppContext = {
+    config,
+    pg,
+    db: pg.db,
+    redis,
+    idempotency,
+    search,
+    auth,
+    wallet,
+    jobs,
+    products,
+    sse,
+    providers,
+    jobQueue,
+  }
+
+  if (config.SEED_ON_BOOT) {
+    await seedDemoTenant(pg.db, redis)
+  }
+
+  await sse.start()
+
+  const app = Fastify({
+    logger: {
+      level: config.LOG_LEVEL,
+      redact: ['req.headers.authorization', 'req.headers.Authorization'],
+    },
+    genReqId: () => requestId(),
+    requestIdHeader: 'x-request-id',
+  })
+
+  await app.register(cors, { origin: true })
+
+  app.addHook('onRequest', async (req) => {
+    req.requestId = String(req.id)
+  })
+
+  app.setErrorHandler((err, req, reply) => {
+    const rid = req.requestId ?? String(req.id)
+    if (err instanceof AppError) {
+      return sendAppError(reply, err, rid)
+    }
+    req.log.error({ err }, 'unhandled error')
+    return sendAppError(reply, AppError.internal(), rid)
+  })
+
+  await registerRoutes(app, ctx)
+
+  const close = async () => {
+    await sse.stop()
+    await jobQueue.close()
+    await app.close()
+    await closeRedis(redis)
+    await closePg(pg)
+  }
+
+  return { app, ctx, close }
+}

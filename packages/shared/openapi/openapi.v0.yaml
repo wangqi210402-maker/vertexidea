@@ -1,0 +1,499 @@
+openapi: 3.0.3
+info:
+  title: Shore API
+  version: 0.0.0
+  description: |
+    Development generation v0 contracts. Breaking changes allowed.
+    Authoritative types live in `@vertexidea/shared`. This sketch mirrors them.
+servers:
+  - url: /api/v0
+security:
+  - bearerAuth: []
+tags:
+  - name: me
+  - name: notifications
+  - name: workbench
+  - name: products
+  - name: templates
+  - name: assets
+  - name: jobs
+  - name: events
+paths:
+  /me:
+    get:
+      tags: [me]
+      summary: Current user profile (no secrets)
+      responses:
+        '200':
+          description: ApiSuccess<Me>
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessMe'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/points-ledger:
+    get:
+      tags: [me]
+      summary: Points ledger page
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/cursor'
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [all, credit, debit]
+            default: all
+        - name: rangeDays
+          in: query
+          description: 0 or omit = all time; otherwise last N days
+          schema:
+            type: integer
+            enum: [0, 7, 30]
+            default: 0
+      responses:
+        '200':
+          description: ApiSuccess<Page<PointsLedgerEntry>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: List notifications
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: ApiSuccess<Page<Notification>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [notifications]
+      summary: Mark notifications read
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotificationsReadRequest'
+      responses:
+        '200':
+          description: ApiSuccess<MarkNotificationsReadResult>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /workbench/summary:
+    get:
+      tags: [workbench]
+      summary: Authoritative workbench summary
+      responses:
+        '200':
+          description: ApiSuccess<WorkbenchSummary>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products:
+    get:
+      tags: [products]
+      summary: List products
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: ApiSuccess<Page<Product>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [products]
+      summary: Create product
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '200':
+          description: ApiSuccess<Product>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /templates:
+    get:
+      tags: [templates]
+      summary: List templates
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: ApiSuccess<Page<Template>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [templates]
+      summary: Create template
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTemplateRequest'
+      responses:
+        '200':
+          description: ApiSuccess<Template>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /assets:
+    get:
+      tags: [assets]
+      summary: List assets
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [image, video, file, other] }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [new, old, big, small], default: new }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: ApiSuccess<Page<Asset>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [assets]
+      summary: Register uploaded asset metadata
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssetRequest'
+      responses:
+        '200':
+          description: ApiSuccess<Asset>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /jobs:
+    get:
+      tags: [jobs]
+      summary: List jobs with filters
+      parameters:
+        - name: module
+          in: query
+          schema:
+            type: string
+        - name: feature
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: ApiSuccess<Page<Job>>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [jobs]
+      summary: Submit async job (idempotent with Idempotency-Key)
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '200':
+          description: ApiSuccess<Job>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          description: Quota / points insufficient (VERTEX_QUOTA)
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /jobs/{id}:
+    get:
+      tags: [jobs]
+      summary: Get job by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ApiSuccess<Job>
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Not found (VERTEX_NOT_FOUND)
+  /events:
+    get:
+      tags: [events]
+      summary: Subscribe to user-facing realtime events (SSE)
+      description: |
+        Server-Sent Events stream. Each `data:` line is JSON `RealtimeEventEnvelope`.
+        Product event kinds only (`job.progress` | `job.succeeded` | `job.failed` |
+        `job.chunk` | `heartbeat`). No provider or channel details in the payload.
+        Stub for future wire-up; clients must not invent local authority from gaps.
+      parameters:
+        - name: jobId
+          in: query
+          required: false
+          description: Optional filter to a single job
+          schema:
+            type: string
+        - name: projectId
+          in: query
+          required: false
+          description: Optional filter to a project scope
+          schema:
+            type: string
+      responses:
+        '200':
+          description: text/event-stream of RealtimeEventEnvelope JSON lines
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/RealtimeEventEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    pageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        nullable: true
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Missing/invalid bearer (VERTEX_UNAUTHORIZED)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated but not permitted (VERTEX_FORBIDDEN)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    ApiError:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          enum: [false]
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: VERTEX_UNAUTHORIZED
+            message:
+              type: string
+            details: {}
+        meta:
+          type: object
+          properties:
+            requestId:
+              type: string
+    ApiSuccessMe:
+      type: object
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: '#/components/schemas/Me'
+    Me:
+      type: object
+      required:
+        [
+          id,
+          displayName,
+          email,
+          phoneBound,
+          role,
+          pointsBalance,
+          planName,
+          planExpiresAt,
+          concurrencyImage,
+          concurrencyVideo,
+          createdAt,
+        ]
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        email: { type: string }
+        avatarUrl: { type: string, nullable: true }
+        phoneMasked: { type: string, nullable: true }
+        phoneBound: { type: boolean }
+        role: { type: string, enum: [user, admin, operator] }
+        pointsBalance: { type: integer }
+        planName: { type: string }
+        planExpiresAt: { type: string, format: date }
+        concurrencyImage: { type: integer }
+        concurrencyVideo: { type: integer }
+        createdAt: { type: string, format: date-time }
+    PointsLedgerEntry:
+      type: object
+      required: [id, delta, balanceAfter, reason, category, createdAt]
+      properties:
+        id: { type: string }
+        delta: { type: integer }
+        balanceAfter: { type: integer }
+        reason: { type: string }
+        category: { type: string }
+        jobId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    MarkNotificationsReadRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items: { type: string }
+        all: { type: boolean }
+    CreateProductRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        sku: { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string }
+        coverAssetId: { type: string, nullable: true }
+    CreateTemplateRequest:
+      type: object
+      required: [title, kind, moduleId]
+      properties:
+        title: { type: string }
+        kind: { type: string, enum: [image, video, replicate, other] }
+        moduleId: { type: string }
+        featureId: { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string }
+        thumbUrl: { type: string, nullable: true }
+    CreateAssetRequest:
+      type: object
+      required: [name, kind, mimeType, sizeBytes, url]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [image, video, file, other] }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        url: { type: string }
+        sku: { type: string, nullable: true }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        durationMs: { type: integer, nullable: true }
+        tags:
+          type: array
+          items: { type: string }
+    CreateJobRequest:
+      type: object
+      required: [module, feature, input]
+      properties:
+        module: { type: string }
+        feature: { type: string }
+        input: {}
+    Job:
+      type: object
+      required:
+        [id, module, feature, status, progress, costPoints, createdAt, updatedAt, input, outputs]
+      properties:
+        id: { type: string }
+        module: { type: string }
+        feature: { type: string }
+        status:
+          type: string
+          enum: [queued, running, partial, succeeded, failed, cancelled, archived]
+        progress: { type: number, minimum: 0, maximum: 100 }
+        costPoints: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        input: {}
+        outputs:
+          type: array
+          items:
+            type: object
+    RealtimeEventEnvelope:
+      type: object
+      required: [type, seq, ts, payload]
+      description: |
+        User-facing SSE event envelope. Product semantics only — no provider keys.
+      properties:
+        type:
+          type: string
+          enum:
+            [job.progress, job.succeeded, job.failed, job.chunk, heartbeat]
+        jobId:
+          type: string
+        projectId:
+          type: string
+        seq:
+          type: integer
+          minimum: 0
+        ts:
+          type: string
+          format: date-time
+        payload: {}
+
