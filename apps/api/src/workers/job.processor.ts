@@ -87,7 +87,11 @@ export async function processJob(deps: {
         id,
         jobId,
         kind: out.kind,
+        // Keep url (may be signed or data:) as display fallback when API
+        // process cannot re-sign (e.g. MemoryObjectStore is per-process).
         url: out.url ?? null,
+        objectKey: out.objectKey ?? null,
+        bucket: out.bucket ?? null,
         mimeType: out.mimeType ?? null,
         width: out.width ?? null,
         height: out.height ?? null,

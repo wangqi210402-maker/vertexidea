@@ -15,7 +15,7 @@ pnpm --filter @vertexidea/api dev:worker
 
 - Health: `GET http://127.0.0.1:3001/health`
 - Ready: `GET http://127.0.0.1:3001/ready`
-- Login: `demo@vertexidea.local` / `demo1234`
+- Login: `123@123.com` / `123456`
 
 ## Layout
 

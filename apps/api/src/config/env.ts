@@ -23,6 +23,23 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  S3_ENDPOINT: z.string().default('http://127.0.0.1:9000'),
+  /** Browser-reachable endpoint for signed URLs (defaults to S3_ENDPOINT). */
+  S3_PUBLIC_ENDPOINT: z.string().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_ACCESS_KEY: z.string().default('minioadmin'),
+  S3_SECRET_KEY: z.string().default('minioadmin'),
+  S3_BUCKET: z.string().default('vertexidea'),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** Use in-memory object store (unit tests). */
+  S3_MEMORY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  SIGNED_URL_TTL_SEC: z.coerce.number().int().positive().default(900),
 })
 
 export type AppConfig = z.infer<typeof envSchema>

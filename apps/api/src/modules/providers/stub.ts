@@ -1,8 +1,13 @@
 import { newId } from '../../infra/ids.js'
+import {
+  PLACEHOLDER_PNG,
+  type ObjectStorePort,
+} from '../../infra/object-store.js'
 import type {
   ProviderExecuteContext,
   ProviderExecuteResult,
   ProviderPort,
+  ProviderRegistry,
 } from './port.js'
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -24,10 +29,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Local delayed fake provider — drives SSE/quota loop without vendor SDKs.
+ * Local delayed fake provider — writes placeholder media to ObjectStore.
  */
 export class StubProvider implements ProviderPort {
   readonly key = 'stub'
+
+  constructor(private readonly objects: ObjectStorePort) {}
 
   async health(): Promise<{ ok: boolean; detail?: string }> {
     return { ok: true, detail: 'stub' }
@@ -52,24 +59,42 @@ export class StubProvider implements ProviderPort {
           ? ('image' as const)
           : ('json' as const)
 
+    const outId = newId('out')
+    let objectKey: string | undefined
+    let bucket: string | undefined
+    let url: string | undefined
+    let mimeType =
+      kind === 'video'
+        ? 'video/mp4'
+        : kind === 'image'
+          ? 'image/png'
+          : 'application/json'
+
+    if (kind === 'image' || kind === 'video') {
+      // Stub video uses PNG bytes with video mime for display plumbing only.
+      objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.png`
+      const put = await this.objects.put({
+        key: objectKey,
+        body: PLACEHOLDER_PNG,
+        contentType: kind === 'image' ? 'image/png' : 'image/png',
+      })
+      bucket = put.bucket
+      mimeType = 'image/png'
+      url = await this.objects.getSignedUrl(objectKey)
+    }
+
     const outputs = [
       {
-        id: newId('out'),
-        kind,
-        url:
-          kind === 'json'
-            ? undefined
-            : `https://placeholder.vertexidea.local/stub/${ctx.jobId}`,
-        mimeType:
-          kind === 'video'
-            ? 'video/mp4'
-            : kind === 'image'
-              ? 'image/jpeg'
-              : 'application/json',
-        width: kind === 'image' ? 1024 : undefined,
-        height: kind === 'image' ? 1024 : undefined,
-        durationMs: kind === 'video' ? 4000 : undefined,
-        meta: { feature: ctx.feature },
+        id: outId,
+        kind: kind === 'video' ? ('image' as const) : kind,
+        url,
+        objectKey,
+        bucket: bucket,
+        mimeType,
+        width: kind === 'json' ? undefined : 1,
+        height: kind === 'json' ? undefined : 1,
+        durationMs: ctx.module === 'videogen' ? 4000 : undefined,
+        meta: { feature: ctx.feature, stub: true },
       },
     ]
 
@@ -78,11 +103,10 @@ export class StubProvider implements ProviderPort {
   }
 }
 
-export function createStubRegistry(): {
-  get(key?: string | null): ProviderPort
-  list(): ProviderPort[]
-} {
-  const stub = new StubProvider()
+export function createStubRegistry(
+  objects: ObjectStorePort,
+): ProviderRegistry {
+  const stub = new StubProvider(objects)
   return {
     get() {
       return stub

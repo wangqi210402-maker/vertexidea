@@ -63,7 +63,7 @@ export function AdminSettingsPage() {
             <div className={styles.settingRow}>
               <div className={styles.settingLabel}>
                 <span className={styles.settingName}>阶段</span>
-                <span className={styles.settingHint}>UI-mock · MSW 为权威</span>
+                <span className={styles.settingHint}>apps/api · Postgres/Redis/MinIO</span>
               </div>
               <span className={styles.settingValue}>v0.0.0</span>
             </div>

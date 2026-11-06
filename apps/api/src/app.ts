@@ -1,5 +1,6 @@
 import Fastify from 'fastify'
 import cors from '@fastify/cors'
+import multipart from '@fastify/multipart'
 import { Queue } from 'bullmq'
 import type { AppConfig } from './config/env.js'
 import type { AppContext } from './app-context.js'
@@ -7,6 +8,7 @@ import { createPg, closePg } from './infra/pg.js'
 import { createRedis, closeRedis } from './infra/redis.js'
 import { IdempotencyStore } from './infra/idempotency.js'
 import { RedisEntitySearch } from './infra/search-index.js'
+import { createObjectStoreReady } from './infra/object-store.js'
 import { requestId } from './infra/ids.js'
 import { AuthService } from './modules/identity/auth-service.js'
 import { WalletService } from './modules/billing/wallet-service.js'
@@ -16,6 +18,10 @@ import {
   type JobQueuePayload,
 } from './modules/jobs/job-service.js'
 import { ProductService } from './modules/catalog/product-service.js'
+import { AssetService } from './modules/catalog/asset-service.js'
+import { TemplateService } from './modules/catalog/template-service.js'
+import { NotificationService } from './modules/notify/notification-service.js'
+import { WorkbenchService } from './modules/workbench/workbench-service.js'
 import { SseHub } from './modules/realtime/sse-hub.js'
 import { createStubRegistry } from './modules/providers/stub.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
@@ -32,6 +38,8 @@ export type BuiltApp = {
 export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const pg = createPg(config.DATABASE_URL)
   const redis = createRedis(config.REDIS_URL)
+  const objects = await createObjectStoreReady(config)
+
   const idempotency = new IdempotencyStore(redis)
   const search = new RedisEntitySearch(redis)
   const auth = new AuthService(pg.db, redis, config.SESSION_SECRET)
@@ -39,22 +47,54 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const jobQueue = new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
     connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
   })
-  const jobs = new JobService(pg.db, redis, jobQueue, wallet)
+  const jobs = new JobService(
+    pg.db,
+    redis,
+    jobQueue,
+    wallet,
+    async (objectKey, fallback) => {
+      if (objectKey) {
+        try {
+          return await objects.getSignedUrl(
+            objectKey,
+            config.SIGNED_URL_TTL_SEC,
+          )
+        } catch {
+          return fallback ?? undefined
+        }
+      }
+      return fallback ?? undefined
+    },
+  )
   const products = new ProductService(pg.db, search)
+  const assets = new AssetService(
+    pg.db,
+    search,
+    objects,
+    config.SIGNED_URL_TTL_SEC,
+  )
+  const templates = new TemplateService(pg.db, search)
+  const notifications = new NotificationService(pg.db)
+  const workbench = new WorkbenchService(pg.db, auth, jobs)
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
-  const providers = createStubRegistry()
+  const providers = createStubRegistry(objects)
 
   const ctx: AppContext = {
     config,
     pg,
     db: pg.db,
     redis,
+    objects,
     idempotency,
     search,
     auth,
     wallet,
     jobs,
     products,
+    assets,
+    templates,
+    notifications,
+    workbench,
     sse,
     providers,
     jobQueue,
@@ -76,6 +116,9 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   })
 
   await app.register(cors, { origin: true })
+  await app.register(multipart, {
+    limits: { fileSize: 50 * 1024 * 1024 },
+  })
 
   app.addHook('onRequest', async (req) => {
     req.requestId = String(req.id)

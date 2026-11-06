@@ -61,6 +61,8 @@ export const jobOutputs = pgTable(
       .references(() => jobs.id, { onDelete: 'cascade' }),
     kind: varchar('kind', { length: 32 }).notNull(),
     url: text('url'),
+    objectKey: text('object_key'),
+    bucket: text('bucket'),
     mimeType: varchar('mime_type', { length: 128 }),
     width: integer('width'),
     height: integer('height'),

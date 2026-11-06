@@ -11,13 +11,16 @@ import {
 } from '../modules/jobs/job-service.js'
 import { processJob } from './job.processor.js'
 import { seedDemoTenant } from '../modules/tenancy/seed.js'
+import { createObjectStoreReady } from '../infra/object-store.js'
 
 async function main(): Promise<void> {
   const config = loadConfig()
   const pg = createPg(config.DATABASE_URL)
   const redis = createRedis(config.REDIS_URL)
+  const objects = await createObjectStoreReady(config)
+
   const wallet = new WalletService(pg.db, redis)
-  const providers = createStubRegistry()
+  const providers = createStubRegistry(objects)
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
   await sse.start()
 

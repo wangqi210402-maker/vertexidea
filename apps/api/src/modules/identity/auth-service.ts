@@ -130,6 +130,74 @@ export class AuthService {
     }
   }
 
+  async updateMe(
+    userId: string,
+    patch: { displayName?: string; avatarUrl?: string | null },
+  ): Promise<Me> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+    await this.db
+      .update(users)
+      .set({
+        displayName:
+          patch.displayName !== undefined
+            ? patch.displayName.trim()
+            : user.displayName,
+        avatarUrl:
+          patch.avatarUrl !== undefined ? patch.avatarUrl : user.avatarUrl,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+    return this.toMe(userId)
+  }
+
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    if (!newPassword || newPassword.length < 8) {
+      throw AppError.validation('new password must be at least 8 characters')
+    }
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+    const ok = await argon2.verify(user.passwordHash, currentPassword)
+    if (!ok) throw AppError.forbidden('Current password incorrect')
+    const passwordHash = await hashPassword(newPassword)
+    await this.db
+      .update(users)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+  }
+
+  async bindPhone(
+    userId: string,
+    phone: string,
+    code: string,
+  ): Promise<Me> {
+    if (code !== '123456') throw AppError.validation('Invalid verification code')
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length < 8) throw AppError.validation('Invalid phone')
+    const masked = `${digits.slice(0, 3)}****${digits.slice(-4)}`
+    await this.db
+      .update(users)
+      .set({
+        phoneMasked: masked,
+        phoneBound: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+    return this.toMe(userId)
+  }
+
   async toMe(userId: string): Promise<Me> {
     const [user] = await this.db
       .select()

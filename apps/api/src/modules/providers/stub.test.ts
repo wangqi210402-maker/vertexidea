@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import { MemoryObjectStore } from '../../infra/object-store.js'
 import { StubProvider } from './stub.js'
 
 describe('StubProvider', () => {
   it('emits progress and returns outputs', async () => {
-    const stub = new StubProvider()
+    const stub = new StubProvider(new MemoryObjectStore())
     const events: number[] = []
     const result = await stub.execute({
       jobId: 'job_test',
@@ -21,6 +22,7 @@ describe('StubProvider', () => {
     expect(events.at(-1)).toBe(100)
     expect(result.outputs.length).toBe(1)
     expect(result.outputs[0]?.kind).toBe('image')
+    expect(result.outputs[0]?.objectKey).toBeTruthy()
     expect(result.providerRef).toContain('stub:')
   })
 })

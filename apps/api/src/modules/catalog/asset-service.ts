@@ -1,0 +1,205 @@
+import { eq, and, desc } from 'drizzle-orm'
+import { assets } from '@vertexidea/db'
+import type {
+  Asset,
+  CreateAssetRequest,
+  Page,
+} from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import { RedisEntitySearch } from '../../infra/search-index.js'
+import type { ObjectStorePort } from '../../infra/object-store.js'
+import { PLACEHOLDER_PNG } from '../../infra/object-store.js'
+import type { AuthContext } from '../identity/auth-service.js'
+
+const CATALOG_TYPE = 'assets'
+const MAX_BYTES = 50 * 1024 * 1024
+
+export class AssetService {
+  constructor(
+    private readonly db: Db,
+    private readonly search: RedisEntitySearch,
+    private readonly objects: ObjectStorePort,
+    private readonly signedTtlSec: number,
+  ) {}
+
+  async list(
+    auth: AuthContext,
+    query: {
+      q?: string
+      page?: number
+      pageSize?: number
+      kind?: string
+      sort?: string
+    },
+  ): Promise<Page<Asset>> {
+    const page = Math.max(1, query.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20))
+
+    let rows = await this.db
+      .select()
+      .from(assets)
+      .where(
+        and(
+          eq(assets.orgId, auth.orgId),
+          eq(assets.projectId, auth.projectId),
+        ),
+      )
+      .orderBy(desc(assets.createdAt))
+
+    if (query.kind) {
+      rows = rows.filter((r) => r.kind === query.kind)
+    }
+    if (query.q?.trim()) {
+      const hits = await this.search.search(
+        auth.orgId,
+        CATALOG_TYPE,
+        query.q.trim(),
+        { limit: 500, projectId: auth.projectId },
+      )
+      const set = new Set(hits.map((h) => h.entity.id))
+      rows = rows.filter((r) => set.has(r.id))
+    }
+
+    const sort = query.sort ?? 'new'
+    if (sort === 'old') rows = [...rows].sort((a, b) => +a.createdAt - +b.createdAt)
+    if (sort === 'big') rows = [...rows].sort((a, b) => b.sizeBytes - a.sizeBytes)
+    if (sort === 'small')
+      rows = [...rows].sort((a, b) => a.sizeBytes - b.sizeBytes)
+
+    const total = rows.length
+    const slice = rows.slice((page - 1) * pageSize, page * pageSize)
+    const items: Asset[] = []
+    for (const row of slice) {
+      items.push(await this.toDto(row))
+    }
+    return { items, page, pageSize, total, nextCursor: null }
+  }
+
+  async get(auth: AuthContext, id: string): Promise<Asset> {
+    const [row] = await this.db
+      .select()
+      .from(assets)
+      .where(
+        and(
+          eq(assets.id, id),
+          eq(assets.orgId, auth.orgId),
+          eq(assets.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Asset not found')
+    return this.toDto(row)
+  }
+
+  async create(
+    auth: AuthContext,
+    body: CreateAssetRequest,
+  ): Promise<Asset> {
+    if (!body.name?.trim()) throw AppError.validation('name required')
+    if (!body.kind) throw AppError.validation('kind required')
+    if (!body.mimeType) throw AppError.validation('mimeType required')
+    if (body.sizeBytes != null && body.sizeBytes > MAX_BYTES) {
+      throw AppError.validation('file too large')
+    }
+
+    const id = newId('ast')
+    const now = new Date()
+    let objectKey: string | null = null
+    let bucket: string | null = null
+    let sizeBytes = body.sizeBytes ?? 0
+    let storedUrl = body.url ?? ''
+
+    const bytes = tryDecodeDataUrl(body.url)
+    if (bytes) {
+      objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
+      const put = await this.objects.put({
+        key: objectKey,
+        body: bytes,
+        contentType: body.mimeType,
+      })
+      bucket = put.bucket
+      sizeBytes = bytes.byteLength
+      storedUrl = ''
+    } else if (!body.url?.trim()) {
+      objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
+      const put = await this.objects.put({
+        key: objectKey,
+        body: PLACEHOLDER_PNG,
+        contentType: 'image/png',
+      })
+      bucket = put.bucket
+      sizeBytes = PLACEHOLDER_PNG.byteLength
+      storedUrl = ''
+    }
+
+    await this.db.insert(assets).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      name: body.name.trim(),
+      kind: body.kind,
+      mimeType: body.mimeType,
+      sizeBytes,
+      url: storedUrl,
+      objectKey,
+      bucket,
+      sku: body.sku ?? null,
+      width: body.width ?? null,
+      height: body.height ?? null,
+      durationMs: body.durationMs ?? null,
+      tags: body.tags ?? [],
+      visibility: 'project',
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const dto = await this.get(auth, id)
+    await this.search.upsert(auth.orgId, CATALOG_TYPE, {
+      id,
+      text: [dto.name, dto.kind, dto.mimeType, dto.sku ?? ''],
+      tags: dto.tags,
+      updatedAt: dto.updatedAt,
+      projectId: auth.projectId,
+    })
+    return dto
+  }
+
+  private async toDto(row: typeof assets.$inferSelect): Promise<Asset> {
+    let url = row.url
+    if (row.objectKey) {
+      url = await this.objects.getSignedUrl(row.objectKey, this.signedTtlSec)
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind as Asset['kind'],
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      url,
+      sku: row.sku,
+      width: row.width,
+      height: row.height,
+      durationMs: row.durationMs,
+      tags: row.tags ?? [],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+}
+
+function tryDecodeDataUrl(url: string | undefined): Buffer | null {
+  if (!url?.startsWith('data:')) return null
+  const comma = url.indexOf(',')
+  if (comma < 0) return null
+  const meta = url.slice(0, comma)
+  const data = url.slice(comma + 1)
+  try {
+    if (meta.includes(';base64')) return Buffer.from(data, 'base64')
+    return Buffer.from(decodeURIComponent(data), 'utf8')
+  } catch {
+    return null
+  }
+}

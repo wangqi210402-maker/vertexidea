@@ -12,7 +12,11 @@ import { hashPassword } from '../identity/auth-service.js'
 import { syncQuotaBalance } from '../../infra/quota.js'
 import type { Redis } from 'ioredis'
 
-/** Deterministic local seed — mirrors mock demo accounts. */
+/** Local demo login — keep in sync with docs / Help page. */
+export const DEMO_USER_EMAIL = '123@123.com'
+export const DEMO_USER_PASSWORD = '123456'
+
+/** Deterministic local seed — demo + admin accounts. */
 export async function seedDemoTenant(
   db: Db,
   redis: Redis,
@@ -22,12 +26,25 @@ export async function seedDemoTenant(
   const userId = 'user_demo'
   const adminId = 'user_admin'
 
+  const now = new Date()
+  const demoHash = await hashPassword(DEMO_USER_PASSWORD)
+  const adminHash = await hashPassword('admin1234')
+
   const [existing] = await db
     .select()
     .from(organizations)
     .where(eq(organizations.id, orgId))
     .limit(1)
   if (existing) {
+    // Re-align demo credentials on every boot (local/dev convenience).
+    await db
+      .update(users)
+      .set({
+        email: DEMO_USER_EMAIL,
+        passwordHash: demoHash,
+        updatedAt: now,
+      })
+      .where(eq(users.id, userId))
     const [w] = await db
       .select()
       .from(wallets)
@@ -37,10 +54,7 @@ export async function seedDemoTenant(
     return { orgId, projectId, userId }
   }
 
-  const now = new Date()
   const planExpires = new Date(now.getTime() + 365 * 86400000)
-  const demoHash = await hashPassword('demo1234')
-  const adminHash = await hashPassword('admin1234')
 
   await db.insert(organizations).values({
     id: orgId,
@@ -66,7 +80,7 @@ export async function seedDemoTenant(
   await db.insert(users).values([
     {
       id: userId,
-      email: 'demo@vertexidea.local',
+      email: DEMO_USER_EMAIL,
       passwordHash: demoHash,
       displayName: 'Demo User',
       roleGlobal: 'user',

@@ -26,13 +26,20 @@ Procedural checklist: skill `vertexidea-acceptance`. Records: `docs/acceptance/`
 | A9 | Docs sync | Version claims features not reflected in acceptance record |
 | A10 | Ownership | Cross-owned packages changed without assignment |
 
-## v0.0.0 foundation extras
+## v0.0.0 foundation extras (historical)
 
 | ID | Criterion | FAIL if |
 |---|---|---|
-| F1 | MSW authority | SPA depends on real `apps/api` for happy path |
-| F2 | Mock parity | Mock invents non-standard payloads |
+| F1 | MSW authority (pre-cutover) | — superseded by cutover F1c |
+| F2 | Mock parity | Mock invents non-standard payloads (N/A after web drops mock) |
 | F3 | Shell IA | Primary nav modules from prototype not reachable in SPA shell (once web lands) |
+
+## FE–BE cutover extras
+
+| ID | Criterion | FAIL if |
+|---|---|---|
+| F1c | API authority | SPA still boots MSW / depends on `@vertexidea/mock` for happy path |
+| F1d | Object media | Job/asset image/video cannot load via signed object-store URL |
 
 ## Backend commercial gates (B1–B12)
 

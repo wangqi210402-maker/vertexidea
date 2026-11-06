@@ -58,7 +58,10 @@ export const assets = pgTable(
     kind: varchar('kind', { length: 32 }).notNull(),
     mimeType: varchar('mime_type', { length: 128 }).notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
-    url: text('url').notNull(),
+    /** Legacy / external URL; prefer objectKey + signed URL at read time. */
+    url: text('url').notNull().default(''),
+    objectKey: text('object_key'),
+    bucket: text('bucket'),
     sku: varchar('sku', { length: 128 }),
     width: integer('width'),
     height: integer('height'),

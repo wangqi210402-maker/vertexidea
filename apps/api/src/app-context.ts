@@ -4,10 +4,15 @@ import type { AppConfig } from './config/env.js'
 import type { Db, PgBundle } from './infra/pg.js'
 import type { IdempotencyStore } from './infra/idempotency.js'
 import type { RedisEntitySearch } from './infra/search-index.js'
+import type { ObjectStorePort } from './infra/object-store.js'
 import type { AuthService } from './modules/identity/auth-service.js'
 import type { WalletService } from './modules/billing/wallet-service.js'
 import type { JobService, JobQueuePayload } from './modules/jobs/job-service.js'
 import type { ProductService } from './modules/catalog/product-service.js'
+import type { AssetService } from './modules/catalog/asset-service.js'
+import type { TemplateService } from './modules/catalog/template-service.js'
+import type { NotificationService } from './modules/notify/notification-service.js'
+import type { WorkbenchService } from './modules/workbench/workbench-service.js'
 import type { SseHub } from './modules/realtime/sse-hub.js'
 import type { ProviderRegistry } from './modules/providers/port.js'
 
@@ -16,12 +21,17 @@ export type AppContext = {
   pg: PgBundle
   db: Db
   redis: Redis
+  objects: ObjectStorePort
   idempotency: IdempotencyStore
   search: RedisEntitySearch
   auth: AuthService
   wallet: WalletService
   jobs: JobService
   products: ProductService
+  assets: AssetService
+  templates: TemplateService
+  notifications: NotificationService
+  workbench: WorkbenchService
   sse: SseHub
   providers: ProviderRegistry
   jobQueue: Queue<JobQueuePayload>

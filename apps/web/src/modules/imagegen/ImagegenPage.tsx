@@ -30,6 +30,7 @@ import {
 } from '@vertexidea/ui'
 import { createJob, fetchJobs } from '../../api/jobs'
 import { fetchAssets, fetchTemplates } from '../../api/resources'
+import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './imagegen.module.css'
@@ -65,22 +66,42 @@ const GALLERY_TABS: { id: GalleryTab; label: string }[] = [
   { id: 'results', label: '生成结果' },
 ]
 
+const CATEGORIES = [
+  { id: 'all', label: '全部类目' },
+  { id: 'shoe', label: '女鞋' },
+  { id: 'apparel', label: '服饰' },
+  { id: 'home', label: '家居' },
+] as const
+
+type CategoryId = (typeof CATEGORIES)[number]['id']
+
+function matchesCategory(t: Template, category: CategoryId): boolean {
+  if (category === 'all') return true
+  if (category === 'shoe') {
+    return /靴|鞋|履/.test(t.title) || t.tags.some((x) => /鞋|靴/.test(x))
+  }
+  if (category === 'apparel') {
+    return t.tags.includes('穿搭') || /穿|装|衣|搭/.test(t.title)
+  }
+  return t.tags.includes('家居') || /家居|室内/.test(t.title)
+}
+
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   creative: {
-    title: '一张商品图，做出整套上新视觉',
-    sub: '上传参考图或直接描述画面，快速生成主图、场景图与详情素材。',
+    title: '女鞋上新，画面先到位',
+    sub: '顶点创想服务电商女鞋与鞋类商家——上传参考或口述款式、色系与场景，生成可上架的主图与详情素材。',
   },
   'product-set': {
-    title: '一键出齐商品套图',
-    sub: '基于商品或原始素材，批量生成 1:1 / 3:4 主图套图。',
+    title: '一双鞋，出齐上架套图',
+    sub: '按 1:1 / 3:4 等常用画幅，为同一款女鞋批量生成主图、侧拍与细节图。',
   },
   'bg-replace': {
-    title: '商品主体不变，场景随心换',
-    sub: '上传原图，挑选场景与画幅，生成可投放的换景成片。',
+    title: '鞋还是那双，场景随便换',
+    sub: '保留鞋面与版型细节，一键换成棚拍、街拍或节日场景，适配各投放位。',
   },
   selling: {
-    title: '卖点主图，模板一键合成',
-    sub: '选图选模板，叠加核心卖点文案，输出可直接上架的主图。',
+    title: '卖点写清楚，主图一次合成',
+    sub: '把材质、版型、显瘦等核心卖点叠进模板，输出可直接上架的女鞋主图。',
   },
 }
 
@@ -107,6 +128,7 @@ function heightTone(index: number): HeightTone {
 export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError } = useApiGuard()
+  const { refreshMe } = useAuth()
   const features = useMemo(
     () => [...module.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [module.features],
@@ -129,6 +151,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [loadingTpl, setLoadingTpl] = useState(false)
   const [loadingJobs, setLoadingJobs] = useState(false)
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('featured')
+  const [category, setCategory] = useState<CategoryId>('all')
   const [query, setQuery] = useState('')
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -248,6 +271,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         }
         return true
       })
+      .filter((t) => matchesCategory(t, category))
       .filter((t) => {
         if (!q) return true
         return (
@@ -264,7 +288,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         featureId: t.featureId,
         template: t,
       }))
-  }, [galleryTab, jobs, templates, favorites, query])
+  }, [galleryTab, jobs, templates, favorites, query, category])
 
   const applySameStyle = (item: GalleryItem) => {
     setSelectedId(item.id)
@@ -320,9 +344,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         },
         crypto.randomUUID(),
       )
-      setOk(`任务 ${job.id} 已排队 · 扣费 ${job.costPoints} 积分`)
+      setOk(`任务 ${job.id} 已排队 · 预估 ${job.costPoints} 积分（完成后结算）`)
       setGalleryTab('results')
       void loadJobs()
+      void refreshMe()
     } catch (err) {
       setError(onError(err))
     } finally {
@@ -385,6 +410,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             <div className={styles.composerMain}>
               <textarea
                 className={styles.prompt}
+                data-prompt
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="描述你要的画面，可上传参考图，或纯文生图…"
@@ -449,9 +475,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                 onClick={() => navigate(`/${module.id}/${wf.id}`)}
               >
                 <span className={styles.wfIcon}>
-                  <Icon size={18} />
+                  <Icon size={16} />
                 </span>
-                <span>{wf.label}</span>
+                <span className={styles.wfMeta}>
+                  <span className={styles.wfLabel}>{wf.label}</span>
+                  <span className={styles.wfHint}>{wf.hint}</span>
+                </span>
               </button>
             )
           })}
@@ -501,12 +530,14 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             </div>
             <Select
               aria-label="类目"
-              defaultValue="all"
-              onChange={() => undefined}
+              value={category}
+              onChange={(e) => setCategory(e.target.value as CategoryId)}
             >
-              <option value="all">全部类目</option>
-              <option value="shoes">女鞋</option>
-              <option value="bag">箱包</option>
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
             </Select>
           </div>
         </div>
@@ -516,12 +547,14 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         ) : loadingJobs && galleryTab === 'results' ? (
           <p className={styles.loading}>正在载入结果…</p>
         ) : items.length === 0 ? (
-          <p className={styles.empty}>
+          <p className={styles.empty} role="status">
             {galleryTab === 'mine'
-              ? '暂无收藏，悬停卡片点「更多」可收藏'
+              ? '暂无收藏'
               : galleryTab === 'results'
-                ? '还没有生成结果，先在上方提交一次'
-                : '暂无匹配画面'}
+                ? '还没有生成结果'
+                : query.trim()
+                  ? '没有匹配的画面'
+                  : '暂无画面'}
           </p>
         ) : (
           <div className={styles.masonry}>
@@ -659,7 +692,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             {loadingAssets ? (
               <p className={styles.loading}>加载素材…</p>
             ) : assets.length === 0 ? (
-              <p className={styles.empty}>暂无素材，可先去素材库登记</p>
+              <p className={styles.empty} role="status">
+                暂无素材
+              </p>
             ) : (
               <div className={styles.assetList}>
                 {assets.map((a) => (

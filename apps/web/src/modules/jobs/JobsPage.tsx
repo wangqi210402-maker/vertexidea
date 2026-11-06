@@ -15,6 +15,8 @@ import {
   Video,
 } from '@vertexidea/ui'
 import { fetchJobs } from '../../api/jobs'
+import { subscribeUserEvents } from '../../api/realtime'
+import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './jobs.module.css'
@@ -204,7 +206,8 @@ function JobCard({
 
 export default function JobsPage(_props: ModulePageProps) {
   const navigate = useNavigate()
-  const { requireToken, onError } = useApiGuard()
+  const { requireToken, onError, token } = useApiGuard()
+  const { refreshMe } = useAuth()
   const [items, setItems] = useState<Job[]>([])
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<JobKindFilter>('all')
@@ -216,8 +219,8 @@ export default function JobsPage(_props: ModulePageProps) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const token = requireToken()
-      const page = await fetchJobs(token, { q, pageSize: 50 })
+      const t = requireToken()
+      const page = await fetchJobs(t, { q, pageSize: 50 })
       setItems(page.items)
       setError(null)
     } catch (err) {
@@ -230,6 +233,25 @@ export default function JobsPage(_props: ModulePageProps) {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!token) return
+    const sub = subscribeUserEvents(token, {
+      onEvent: (ev) => {
+        if (
+          ev.type === 'job.progress' ||
+          ev.type === 'job.succeeded' ||
+          ev.type === 'job.failed'
+        ) {
+          void load()
+          if (ev.type === 'job.succeeded' || ev.type === 'job.failed') {
+            void refreshMe()
+          }
+        }
+      },
+    })
+    return () => sub.close()
+  }, [token, load, refreshMe])
 
   const kindCounts = useMemo(() => {
     const base = items.filter((j) => matchesStatus(j, status))

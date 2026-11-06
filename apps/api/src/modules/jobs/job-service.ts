@@ -48,7 +48,13 @@ export class JobService {
     private readonly redis: Redis,
     private readonly queue: Queue<JobQueuePayload>,
     private readonly wallet: WalletService,
+    private readonly resolveOutputUrl?: (
+      objectKey: string | null,
+      fallbackUrl: string | null,
+    ) => Promise<string | undefined>,
   ) {}
+
+  // resolveOutputUrl: prefer live signed URL from objectKey; fall back to stored url
 
   async create(auth: AuthContext, body: CreateJobRequest): Promise<Job> {
     if (!body.module || !isModuleId(body.module)) {
@@ -185,16 +191,26 @@ export class JobService {
       .select()
       .from(jobOutputs)
       .where(eq(jobOutputs.jobId, jobId))
-    return rows.map((o) => ({
-      id: o.id,
-      kind: o.kind as JobOutput['kind'],
-      url: o.url ?? undefined,
-      mimeType: o.mimeType ?? undefined,
-      width: o.width ?? undefined,
-      height: o.height ?? undefined,
-      durationMs: o.durationMs ?? undefined,
-      meta: o.meta ?? undefined,
-    }))
+    const out: JobOutput[] = []
+    for (const o of rows) {
+      let url = o.url ?? undefined
+      if (this.resolveOutputUrl) {
+        url = await this.resolveOutputUrl(o.objectKey, o.url)
+      } else if (o.objectKey && !url) {
+        url = undefined
+      }
+      out.push({
+        id: o.id,
+        kind: o.kind as JobOutput['kind'],
+        url,
+        mimeType: o.mimeType ?? undefined,
+        width: o.width ?? undefined,
+        height: o.height ?? undefined,
+        durationMs: o.durationMs ?? undefined,
+        meta: o.meta ?? undefined,
+      })
+    }
+    return out
   }
 
   private toDto(

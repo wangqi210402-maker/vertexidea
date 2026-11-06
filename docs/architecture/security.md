@@ -14,11 +14,12 @@ Policy summary: `.agents/standards/SECURITY.md` (short rule: `.cursor/rules/10-s
                   │ HTTPS + Bearer
                   │ Idempotency-Key on writes
 ┌─────────────────▼───────────────────────────┐
-│  Trusted: packages/mock (v0.0.0) / apps/api │
+│  Trusted: apps/api (+ worker)               │
 │  - authn/authz                              │
-│  - quota, jobs, assets                      │
-│  - provider & signing secrets               │
-│  - may use @vertexidea/shared/algo/server        │
+│  - quota, jobs, assets, object-store signs  │
+│  - provider & S3/MinIO credentials          │
+│  - may use @vertexidea/shared/algo/server   │
+│  packages/mock is not SPA authority         │
 └─────────────────────────────────────────────┘
 ```
 

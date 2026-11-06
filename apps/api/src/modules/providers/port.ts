@@ -24,8 +24,14 @@ export type ProviderExecuteContext = {
   signal?: AbortSignal
 }
 
+export type ProviderOutput = JobOutput & {
+  /** Internal object storage key — not part of public wire DTO. */
+  objectKey?: string
+  bucket?: string
+}
+
 export type ProviderExecuteResult = {
-  outputs: JobOutput[]
+  outputs: ProviderOutput[]
   providerRef?: string
 }
 

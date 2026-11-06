@@ -356,6 +356,23 @@
 }
 
 .select {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  min-width: 7.5rem;
+  width: max-content;
+  max-width: 100%;
+}
+
+.field > .select {
+  width: 100%;
+}
+
+.selectTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   height: var(--vi-control-h);
   padding: 0 10px;
@@ -363,13 +380,118 @@
   border-radius: var(--vi-r-xs);
   background: var(--vi-surface);
   color: var(--vi-fg);
+  font: inherit;
   font-size: var(--vi-font-ui);
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  outline: none;
+  transition:
+    border-color var(--vi-duration, 0.15s) var(--vi-ease, ease),
+    box-shadow var(--vi-duration, 0.15s) var(--vi-ease, ease);
+}
+
+.selectTrigger:hover:not(:disabled) {
+  border-color: var(--vi-line-strong);
+}
+
+.selectTrigger:focus-visible {
+  border-color: var(--vi-accent);
+  box-shadow: var(--vi-focus-ring);
+}
+
+.selectOpen .selectTrigger {
+  border-color: var(--vi-accent);
+  box-shadow: var(--vi-focus-ring);
+}
+
+.selectTrigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.selectValue {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectChevron {
+  flex-shrink: 0;
+  color: var(--vi-fg-mute);
+  transition: transform 0.15s ease;
+}
+
+.selectOpen .selectChevron {
+  transform: rotate(180deg);
+  color: var(--vi-fg);
+}
+
+.selectPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  max-height: 240px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow: auto;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.85) inset,
+    0 14px 36px rgb(11 12 15 / 0.12);
   outline: none;
 }
 
-.select:focus {
-  border-color: var(--vi-accent);
-  box-shadow: var(--vi-focus-ring);
+.selectOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--vi-fg);
+  font-size: var(--vi-font-ui);
+  cursor: pointer;
+  user-select: none;
+}
+
+.selectOptionLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectOptionActive {
+  background: var(--vi-surface-2);
+}
+
+.selectOptionOn {
+  font-weight: 600;
+}
+
+.selectOptionOn.selectOptionActive {
+  background: color-mix(in srgb, var(--vi-fg) 6%, var(--vi-surface-2));
+}
+
+.selectOptionDisabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.selectCheck {
+  flex-shrink: 0;
+  color: var(--vi-fg);
 }
 
 .field {

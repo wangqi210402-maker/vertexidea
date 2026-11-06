@@ -20,6 +20,7 @@ import {
 } from '@vertexidea/ui'
 import { createJob } from '../../api/jobs'
 import { createProduct, fetchProducts, fetchTemplates } from '../../api/resources'
+import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './replicate.module.css'
@@ -111,6 +112,7 @@ function packLabel(fileName: string): string {
 export default function ReplicatePage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError } = useApiGuard()
+  const { refreshMe } = useAuth()
   const packInputId = useId()
   const photoInputId = useId()
   const packInputRef = useRef<HTMLInputElement>(null)
@@ -287,8 +289,9 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
         crypto.randomUUID(),
       )
       setDraft((d) => ({ ...d, lastJob: job }))
-      setMessage(`任务已提交 ${job.id} · 扣费 ${job.costPoints} 积分`)
+      setMessage(`任务已提交 ${job.id} · 预估 ${job.costPoints} 积分`)
       setMessageOk(true)
+      void refreshMe()
       navigate(`/${module.id}/export`)
     } catch (err) {
       setMessage(onError(err))

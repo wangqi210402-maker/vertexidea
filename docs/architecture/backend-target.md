@@ -1,6 +1,6 @@
 # Backend target architecture
 
-Status: **foundation implemented** in `apps/api` + `packages/db` (v0.1.0 API). Local SPA traffic remains MSW (`packages/mock`) until a dedicated cutover acceptance.
+Status: **FE–BE cutover** — SPA talks to `apps/api` (Vite `/api` proxy). MSW is **not** the authority.
 
 ## Role
 
@@ -9,48 +9,43 @@ Status: **foundation implemented** in `apps/api` + `packages/db` (v0.1.0 API). L
 ## Shape
 
 ```
-Client (apps/web) — still MSW by default in v0.0.0
-  → HTTPS /api/v0
-      → apps/api (Fastify modular monolith)
-          → modules → ports → infra (Postgres, Redis, BullMQ)
-          → ProviderPort → StubProvider only
+Client (apps/web)
+  → Vite proxy /api → apps/api :3001
+      → modules → ports → infra (Postgres, Redis, BullMQ, MinIO/S3)
+      → ProviderPort → StubProvider (writes media to object store)
 ```
 
 ## Process topology
 
 - **api** — short HTTP + SSE subscribe
-- **worker** — BullMQ job consumer, StubProvider, quota commit/rollback, SSE publish
+- **worker** — BullMQ job consumer, StubProvider, quota commit/rollback, SSE publish, object put
 - **postgres:16** — durable SoT
 - **redis:7** — search index, quota, idempotency, queues, SSE fanout
-- **minio** — optional (`compose --profile object`)
+- **minio** — private bucket for assets / job outputs (signed URLs)
 
 ## How to run (local)
 
 ```bash
-# infra
 cp deploy/.env.example deploy/.env
-docker compose -f deploy/docker-compose.yml up -d postgres redis
+docker compose -f deploy/docker-compose.yml up -d postgres redis minio
 
-# migrate (compose also mounts 0001_init.sql on first postgres boot)
-psql "$DATABASE_URL" -f packages/db/migrations/0001_init.sql
+# apply 0002 if DB already existed before object-storage migration
+psql "$DATABASE_URL" -f packages/db/migrations/0002_object_storage.sql
 
-# install
 pnpm install
-
-# API + worker (two terminals)
 pnpm --filter @vertexidea/api dev
 pnpm --filter @vertexidea/api dev:worker
+pnpm --filter @vertexidea/web dev
 ```
 
-Demo login: `demo@vertexidea.local` / `demo1234`
+Demo login: `123@123.com` / `123456`
 
 Health: `GET /health`, ready: `GET /ready`
-
-Full stack: `docker compose -f deploy/docker-compose.yml up --build`
 
 ## Related
 
 - `docs/architecture/data-model.md`
+- `docs/architecture/object-storage.md`
 - `docs/architecture/realtime-sse.md`
 - `docs/architecture/provider-port.md`
 - `docs/ops/DEBUG_RUNBOOK.md`

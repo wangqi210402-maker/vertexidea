@@ -1,0 +1,133 @@
+import { eq, and, desc } from 'drizzle-orm'
+import { templates } from '@vertexidea/db'
+import type {
+  CreateTemplateRequest,
+  Page,
+  Template,
+} from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import { RedisEntitySearch } from '../../infra/search-index.js'
+import type { AuthContext } from '../identity/auth-service.js'
+
+const CATALOG_TYPE = 'templates'
+
+export class TemplateService {
+  constructor(
+    private readonly db: Db,
+    private readonly search: RedisEntitySearch,
+  ) {}
+
+  async list(
+    auth: AuthContext,
+    query: {
+      q?: string
+      page?: number
+      pageSize?: number
+      kind?: string
+    },
+  ): Promise<Page<Template>> {
+    const page = Math.max(1, query.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20))
+
+    let rows = await this.db
+      .select()
+      .from(templates)
+      .where(
+        and(
+          eq(templates.orgId, auth.orgId),
+          eq(templates.projectId, auth.projectId),
+        ),
+      )
+      .orderBy(desc(templates.updatedAt))
+
+    if (query.kind) rows = rows.filter((r) => r.kind === query.kind)
+    if (query.q?.trim()) {
+      const hits = await this.search.search(
+        auth.orgId,
+        CATALOG_TYPE,
+        query.q.trim(),
+        { limit: 500, projectId: auth.projectId },
+      )
+      const set = new Set(hits.map((h) => h.entity.id))
+      rows = rows.filter((r) => set.has(r.id))
+    }
+
+    const total = rows.length
+    const slice = rows.slice((page - 1) * pageSize, page * pageSize)
+    return {
+      items: slice.map(toDto),
+      page,
+      pageSize,
+      total,
+      nextCursor: null,
+    }
+  }
+
+  async get(auth: AuthContext, id: string): Promise<Template> {
+    const [row] = await this.db
+      .select()
+      .from(templates)
+      .where(
+        and(
+          eq(templates.id, id),
+          eq(templates.orgId, auth.orgId),
+          eq(templates.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Template not found')
+    return toDto(row)
+  }
+
+  async create(
+    auth: AuthContext,
+    body: CreateTemplateRequest,
+  ): Promise<Template> {
+    if (!body.title?.trim()) throw AppError.validation('title required')
+    if (!body.kind) throw AppError.validation('kind required')
+    if (!body.moduleId) throw AppError.validation('moduleId required')
+
+    const id = newId('tpl')
+    const now = new Date()
+    await this.db.insert(templates).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      title: body.title.trim(),
+      kind: body.kind,
+      moduleId: body.moduleId,
+      featureId: body.featureId ?? null,
+      thumbUrl: body.thumbUrl ?? null,
+      tags: body.tags ?? [],
+      visibility: 'project',
+      createdAt: now,
+      updatedAt: now,
+    })
+    const dto = await this.get(auth, id)
+    await this.search.upsert(auth.orgId, CATALOG_TYPE, {
+      id,
+      text: [dto.title, dto.moduleId, dto.featureId ?? '', dto.kind],
+      tags: dto.tags,
+      updatedAt: dto.updatedAt,
+      projectId: auth.projectId,
+    })
+    return dto
+  }
+}
+
+function toDto(row: typeof templates.$inferSelect): Template {
+  return {
+    id: row.id,
+    title: row.title,
+    kind: row.kind as Template['kind'],
+    moduleId: row.moduleId,
+    featureId: row.featureId,
+    thumbUrl: row.thumbUrl,
+    tags: row.tags ?? [],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}

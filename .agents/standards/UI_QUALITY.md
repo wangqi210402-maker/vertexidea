@@ -16,6 +16,27 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 - Forbidden: ad-hoc SVG in features, emoji icons, mixed icon styles/CDNs.
 - New icons: add under the icons directory + barrel export; keep naming consistent.
 
+## Native / system chrome ban
+
+**Rule:** Product UI must never show operating-system or browser built-in control chrome. Interactive controls use `@vertexidea/ui` (or equivalently project-styled DS surfaces).
+
+**Forbidden (visible):**
+
+- Native `<select>` / `<option>` popup menus (system blue highlight, OS menu chrome, default arrows).
+- Unstyled / default-skinned `button`, `input`, `textarea`, `checkbox`, `radio`, `date` / `datetime-local`, and `input[type=file]` trigger buttons.
+- Browser default focus rings replacing the DS `var(--vi-focus-ring)` on product controls.
+- Unstyled browser scrollbars on primary workbench surfaces when they dominate the UI chrome (prefer DS-aligned styling where the surface is product-owned).
+
+**Allowed:**
+
+- ARIA patterns (`listbox`, `combobox`, `menu`) and keyboard behavior modeled on native semantics.
+- The OS file-picker **dialog** itself when the user must choose a file — the **trigger** must still be a DS button / custom control.
+- Hidden native inputs used only as non-visible bridges (must never paint).
+
+**Baseline:** `appearance: none` (or equivalent) plus an explicit DS visual layer is mandatory for every visible form control. Native chrome as the only skin is not a shortcut.
+
+**FAIL:** Any screen that shows OS blue selection, system font menu bars, or an unstyled native select arrow/popup.
+
 ## Bar
 
 1. **One job per view**: clear title, primary action, no competing hero CTAs.
@@ -42,3 +63,4 @@ Hero + primary CTA + capability entries + stats + notifications (expand / mark-a
 - Unreadable contrast or clipped critical actions at 1280×720.
 - Using cards/overlays that obscure the only CTA without escape.
 - Shipping AI-slop visuals or scattered non-DS icons.
+- Visible native/system control chrome (select popup, default file button, unstyled form skins).

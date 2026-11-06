@@ -4,11 +4,12 @@
 
 ```bash
 cp deploy/.env.example deploy/.env
-docker compose -f deploy/docker-compose.yml up -d postgres redis
-# ports: Postgres 5432, Redis 6379, API 3001
+docker compose -f deploy/docker-compose.yml up -d postgres redis minio
+# ports: Postgres 5432, Redis 6379, MinIO 9000/9001, API 3001
+# Web: pnpm --filter @vertexidea/web dev (Vite proxies /api → :3001; no MSW)
 ```
 
-Seed on API boot (`SEED_ON_BOOT=true`): org `org_demo`, project `proj_demo`, user `demo@vertexidea.local` / `demo1234`.
+Seed on API boot (`SEED_ON_BOOT=true`): org `org_demo`, project `proj_demo`, user `123@123.com` / `123456`.
 
 ## 2. Health
 
@@ -24,7 +25,7 @@ curl -s http://127.0.0.1:3001/ready
 ```bash
 TOKEN=$(curl -s -X POST http://127.0.0.1:3001/api/v0/auth/login \
   -H 'content-type: application/json' \
-  -d '{"email":"demo@vertexidea.local","password":"demo1234"}' | jq -r .data.token)
+  -d '{"email":"123@123.com","password":"123456"}' | jq -r .data.token)
 curl -s http://127.0.0.1:3001/api/v0/me -H "Authorization: Bearer $TOKEN"
 ```
 
