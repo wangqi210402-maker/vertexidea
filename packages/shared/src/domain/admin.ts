@@ -7,6 +7,26 @@ export type AdminUserRow = Me & {
   status: 'active' | 'suspended'
 }
 
+export type AdminUserStatusRequest = {
+  status: 'active' | 'suspended'
+}
+
+export type AdminUserStatusResult = AdminUserRow
+
+export type AdminResetPasswordRequest = {
+  newPassword: string
+}
+
+export type AdminResetPasswordResult = { ok: true }
+
+export type AdminAdjustPointsRequest = {
+  /** Integer delta; positive credits, negative debits. */
+  delta: number
+  reason: string
+}
+
+export type AdminAdjustPointsResult = AdminUserRow
+
 export type AdminTemplateRow = Template & {
   moderation: 'pending' | 'approved' | 'rejected'
 }

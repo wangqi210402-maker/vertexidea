@@ -1,0 +1,38 @@
+---
+description: Keep agent rules/docs in sync with runtime truth — no stale phase claims
+alwaysApply: true
+---
+
+# Rule & docs sync (active)
+
+Agent guidance is **code**. When product reality changes, update rules in the **same change** (or immediately after) — do not leave always-on text that contradicts runtime.
+
+## Source of truth (phase / authority)
+
+1. Latest **ACCEPTED** record under `docs/acceptance/` (e.g. `v0.1.1-fe-be-cutover.md`)
+2. [`docs/architecture/backend-target.md`](../../docs/architecture/backend-target.md)
+3. Runnable wiring: `apps/web` Vite `/api` proxy → `apps/api` (not MSW boot)
+
+If these disagree with `.cursor/rules`, `AGENTS.md`, or standards openings — **rules are wrong; fix them**.
+
+## When you MUST update rules
+
+- API authority / bootstrap changes (MSW ↔ `apps/api`, proxy, authz home)
+- Package boundary or import matrix changes
+- New always-on FAIL conditions (security, channels, idempotency, envelopes)
+- Contract change order changes (`shared` → who implements HTTP → web)
+- Version / phase label used in always-on text (`v0.0.0` UI-mock, etc.)
+
+## How
+
+1. Patch the **thin** always-on / glob rule in `.cursor/rules/` first.
+2. Align `AGENTS.md` one-liner phase + hard-constraint pointers.
+3. Point deep detail at `.agents/standards/*` / `docs/architecture/*` — do not paste novels into rules.
+4. If a skill/workflow still teaches the old path, update or mark superseded in the same pass.
+5. Prefer one concern per rule; retire contradictory sentences instead of stacking both eras.
+
+## FAIL
+
+- Shipping a cutover or authority change while rules still say “MSW is the backend / API authority”.
+- Answering from stale always-on text when acceptance + `backend-target` already contradict it.
+- Reintroducing MSW/`packages/mock` as SPA authority, or implementing product mutations only outside `apps/api`.

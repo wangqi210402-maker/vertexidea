@@ -3,6 +3,9 @@ import { count, desc, sql } from 'drizzle-orm'
 import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
 import {
   ApiPath,
+  type AdminAdjustPointsRequest,
+  type AdminResetPasswordRequest,
+  type AdminUserStatusRequest,
   type BindPhoneRequest,
   type ChangePasswordRequest,
   type CreateAssetRequest,
@@ -11,8 +14,15 @@ import {
   type CreateTemplateRequest,
   type LoginRequest,
   type MarkNotificationsReadRequest,
+  type CreateProxyRequest,
+  type ModelModality,
+  type ProbeProxyRequest,
+  type UpdateChannelModelRequest,
+  type UpdateChannelRequest,
   type UpdateMeRequest,
   type UpdateProductRequest,
+  type UpdateProxyRequest,
+  type UpsertModelPriceRequest,
 } from '@vertexidea/shared'
 import type { AppContext } from '../app-context.js'
 import { sendSuccess } from './envelope.js'
@@ -205,6 +215,14 @@ export async function registerRoutes(
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
     return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.catalogModels, async (req, reply) => {
+    await requireAuth(ctx, req)
+    const q = req.query as { modality?: string }
+    const modality = q.modality as ModelModality | undefined
+    const items = await ctx.channels.listAvailableModels(modality)
+    return sendSuccess(reply, { items }, req.requestId)
   })
 
   app.get(ApiPath.jobs, async (req, reply) => {
@@ -417,22 +435,101 @@ export async function registerRoutes(
   app.get(ApiPath.adminUsers, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
-    const q = req.query as { page?: string; pageSize?: string }
+    const q = req.query as { page?: string; pageSize?: string; q?: string }
     const page = Math.max(1, Number(q.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20))
-    const rows = await ctx.db.select().from(users).orderBy(desc(users.createdAt))
+    const search = (q.q ?? '').trim().toLowerCase()
+    let rows = await ctx.db.select().from(users).orderBy(desc(users.createdAt))
+    if (search) {
+      rows = rows.filter(
+        (u) =>
+          u.displayName.toLowerCase().includes(search) ||
+          u.email.toLowerCase().includes(search) ||
+          u.id.toLowerCase().includes(search),
+      )
+    }
     const total = rows.length
     const slice = rows.slice((page - 1) * pageSize, page * pageSize)
     const items = []
     for (const u of slice) {
-      const me = await ctx.auth.toMe(u.id)
-      items.push({ ...me, status: 'active' as const })
+      items.push(await ctx.auth.toAdminUser(u.id))
     }
     return sendSuccess(
       reply,
       { items, page, pageSize, total, nextCursor: null },
       req.requestId,
     )
+  })
+
+  app.patch(ApiPath.adminUserStatus(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const id = (req.params as { id: string }).id
+    const route = `PATCH /admin/users/${id}/status`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as AdminUserStatusRequest
+    const row = await ctx.auth.setAccountStatus(
+      auth.userId,
+      id,
+      body?.status,
+    )
+    const envelope = {
+      ok: true as const,
+      data: row,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.adminUserPassword(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const id = (req.params as { id: string }).id
+    const route = `POST /admin/users/${id}/password`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as AdminResetPasswordRequest
+    await ctx.auth.adminResetPassword(id, body?.newPassword)
+    const envelope = {
+      ok: true as const,
+      data: { ok: true as const },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.adminUserPoints(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const id = (req.params as { id: string }).id
+    const route = `POST /admin/users/${id}/points`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as AdminAdjustPointsRequest
+    const scope = await ctx.auth.resolveDefaultScope(id)
+    await ctx.wallet.adminAdjustPoints({
+      orgId: scope.orgId,
+      userId: id,
+      delta: body?.delta,
+      reason: body?.reason ?? '',
+    })
+    const row = await ctx.auth.toAdminUser(id)
+    const envelope = {
+      ok: true as const,
+      data: row,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
   })
 
   app.get(ApiPath.adminJobs, async (req, reply) => {
@@ -487,6 +584,225 @@ export async function registerRoutes(
       req.requestId,
     )
   })
+
+  // --- Admin egress proxies ---
+
+  app.get(ApiPath.adminProxies, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const items = await ctx.proxies.list()
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.post(ApiPath.adminProxies, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /admin/proxies'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as CreateProxyRequest
+    const proxy = await ctx.proxies.create(body ?? ({} as CreateProxyRequest))
+    const envelope = {
+      ok: true as const,
+      data: proxy,
+      requestId: req.requestId,
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 201, envelope)
+    return reply.status(201).send(envelope)
+  })
+
+  // Register before :proxyId so "probe" is not captured as an id.
+  app.post(
+    ApiPath.adminProxiesProbe,
+    { bodyLimit: 2048 },
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const body = (req.body ?? {}) as ProbeProxyRequest
+      const result = await ctx.proxies.probe(null, body.proxyUrl)
+      return sendSuccess(reply, result, req.requestId)
+    },
+  )
+
+  app.post(
+    ApiPath.adminProxyProbe(':proxyId'),
+    { bodyLimit: 2048 },
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const { proxyId } = req.params as { proxyId: string }
+      const body = (req.body ?? {}) as ProbeProxyRequest
+      const result = await ctx.proxies.probe(proxyId, body.proxyUrl)
+      return sendSuccess(reply, result, req.requestId)
+    },
+  )
+
+  app.patch(ApiPath.adminProxy(':proxyId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const { proxyId } = req.params as { proxyId: string }
+    const route = `PATCH /admin/proxies/${proxyId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpdateProxyRequest
+    const proxy = await ctx.proxies.update(proxyId, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: proxy,
+      requestId: req.requestId,
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.adminProxy(':proxyId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const { proxyId } = req.params as { proxyId: string }
+    const route = `DELETE /admin/proxies/${proxyId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    await ctx.proxies.remove(proxyId)
+    const envelope = {
+      ok: true as const,
+      data: { id: proxyId },
+      requestId: req.requestId,
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  // --- Admin channel modules (APIMart / 奇星 / DeepSeek) ---
+
+  app.get(ApiPath.adminChannels, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const items = await ctx.channels.listChannels()
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.get(ApiPath.adminChannel(':channelId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const { channelId } = req.params as { channelId: string }
+    const channel = await ctx.channels.getChannel(channelId)
+    return sendSuccess(reply, channel, req.requestId)
+  })
+
+  app.patch(ApiPath.adminChannel(':channelId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const { channelId } = req.params as { channelId: string }
+    const route = `PATCH /admin/channels/${channelId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpdateChannelRequest
+    const channel = await ctx.channels.updateChannel(channelId, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: channel,
+      requestId: req.requestId,
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.adminChannelModels(':channelId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const { channelId } = req.params as { channelId: string }
+    const q = req.query as { modality?: string }
+    const modality = q.modality as ModelModality | undefined
+    const items = await ctx.channels.listModels(channelId, modality)
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.patch(
+    ApiPath.adminChannelModel(':channelId', ':modelId'),
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const idemKey = requireIdempotencyKey(req)
+      const { channelId, modelId } = req.params as {
+        channelId: string
+        modelId: string
+      }
+      const route = `PATCH /admin/channels/${channelId}/models/${modelId}`
+      const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+      if (cached) return reply.status(cached.status).send(cached.body)
+
+      const body = req.body as UpdateChannelModelRequest
+      const model = await ctx.channels.updateModel(channelId, modelId, body ?? {})
+      const envelope = {
+        ok: true as const,
+        data: model,
+        requestId: req.requestId,
+      }
+      await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+      return reply.status(200).send(envelope)
+    },
+  )
+
+  app.put(
+    ApiPath.adminChannelModelPrice(':channelId', ':modelId'),
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const idemKey = requireIdempotencyKey(req)
+      const { channelId, modelId } = req.params as {
+        channelId: string
+        modelId: string
+      }
+      // Ensure model belongs to channel
+      const models = await ctx.channels.listModels(channelId)
+      if (!models.some((m) => m.id === modelId)) {
+        throw AppError.notFound('Model not found')
+      }
+      const route = `PUT /admin/channels/${channelId}/models/${modelId}/price`
+      const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+      if (cached) return reply.status(cached.status).send(cached.body)
+
+      const body = req.body as UpsertModelPriceRequest
+      if (body?.points == null) {
+        throw AppError.validation('points required')
+      }
+      const price = await ctx.pricing.upsertPrice(
+        modelId,
+        body.points,
+        body.note,
+      )
+      const envelope = {
+        ok: true as const,
+        data: price,
+        requestId: req.requestId,
+      }
+      await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+      return reply.status(200).send(envelope)
+    },
+  )
+
+  app.post(
+    ApiPath.adminChannelHealth(':channelId'),
+    {
+      // Allow body-less POST from browsers / proxies without Content-Type.
+      bodyLimit: 1024,
+    },
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const { channelId } = req.params as { channelId: string }
+      const result = await ctx.channels.health(channelId)
+      return sendSuccess(reply, result, req.requestId)
+    },
+  )
 }
 
 function resolveLastEventId(req: {

@@ -35,11 +35,37 @@ export type JobQueuePayload = {
 const DEFAULT_JOB_COST = 30
 const MAX_ACTIVE_JOBS = 10
 
-export function estimateCost(req: CreateJobRequest): number {
+export function estimateCostFallback(req: CreateJobRequest): number {
   if (req.module === 'videogen') return 80
   if (req.feature === 'bg-replace') return 40
   if (req.feature === 'product-set') return 50
   return DEFAULT_JOB_COST
+}
+
+/** @deprecated use estimateCostFallback — kept for tests/callers */
+export function estimateCost(req: CreateJobRequest): number {
+  return estimateCostFallback(req)
+}
+
+export type JobPricingPort = {
+  quotePerCall(modelId: string | null | undefined): Promise<number | null>
+  quoteByChannelModelKey(
+    channelId: string,
+    modelKey: string,
+  ): Promise<number | null>
+}
+
+export type JobChannelPort = {
+  assertJobRoute(input: {
+    modelId?: string
+    modelKey?: string
+    channelId?: string
+    providerKey?: string
+  } | null): Promise<{
+    channelId: string
+    modelId: string
+    modelKey: string
+  } | null>
 }
 
 export class JobService {
@@ -52,9 +78,35 @@ export class JobService {
       objectKey: string | null,
       fallbackUrl: string | null,
     ) => Promise<string | undefined>,
+    private readonly pricing?: JobPricingPort,
+    private readonly channels?: JobChannelPort,
   ) {}
 
   // resolveOutputUrl: prefer live signed URL from objectKey; fall back to stored url
+
+  async resolveCostPoints(body: CreateJobRequest): Promise<number> {
+    const input = (body.input ?? {}) as {
+      modelId?: string
+      modelKey?: string
+      channelId?: string
+      providerKey?: string
+    }
+    if (this.pricing) {
+      if (input.modelId) {
+        const points = await this.pricing.quotePerCall(input.modelId)
+        if (points != null) return points
+      }
+      const channelId = input.channelId ?? input.providerKey
+      if (channelId && input.modelKey) {
+        const points = await this.pricing.quoteByChannelModelKey(
+          channelId,
+          input.modelKey,
+        )
+        if (points != null) return points
+      }
+    }
+    return estimateCostFallback(body)
+  }
 
   async create(auth: AuthContext, body: CreateJobRequest): Promise<Job> {
     if (!body.module || !isModuleId(body.module)) {
@@ -64,7 +116,28 @@ export class JobService {
       throw AppError.validation('feature required')
     }
 
-    const costPoints = estimateCost(body)
+    const input = (body.input ?? {}) as {
+      modelId?: string
+      modelKey?: string
+      channelId?: string
+      providerKey?: string
+    }
+
+    // Channel gate before reserve — closed channel ⇒ no enqueue
+    let providerKey: string | null =
+      typeof input.providerKey === 'string'
+        ? input.providerKey
+        : typeof input.channelId === 'string'
+          ? input.channelId
+          : null
+    if (this.channels) {
+      const route = await this.channels.assertJobRoute(input)
+      if (route) {
+        providerKey = route.channelId
+      }
+    }
+
+    const costPoints = await this.resolveCostPoints(body)
     await this.wallet.syncRedis(auth.orgId)
 
     const reserved = await reserveQuota(this.redis, auth.orgId, costPoints, {
@@ -89,7 +162,7 @@ export class JobService {
         progress: 0,
         costPoints,
         input: body.input ?? {},
-        providerKey: null,
+        providerKey,
         providerRef: null,
         createdAt: now,
         updatedAt: now,
@@ -106,7 +179,7 @@ export class JobService {
           feature: body.feature,
           input: body.input ?? {},
           costPoints,
-          providerKey: null,
+          providerKey,
         },
         {
           jobId: id,

@@ -21,8 +21,8 @@ Coding style that was previously split across CODING_STANDARDS lives here plus `
 
 | From | May import |
 |---|---|
-| `apps/web` | `@vertexidea/shared` (client paths), `@vertexidea/ui`, `@vertexidea/mock` (dev only) |
-| `packages/mock` / `apps/api` | `@vertexidea/shared` including `algo/server` |
+| `apps/web` | `@vertexidea/shared` (client paths), `@vertexidea/ui` |
+| `apps/api` | `@vertexidea/shared` including `algo/server` |
 | `packages/ui` | No API secrets; no server algo |
 
 Forbidden: circular packages; web → api source; ui → apps.

@@ -6,7 +6,7 @@ Canonical deep doc for adding modules/features. Procedural checklist: skill `ver
 
 1. **Declare** the module/feature in `@vertexidea/shared` (manifest + DTOs + error usage).
 2. **Contract** OpenAPI or equivalent under `packages/shared` if HTTP surface changes.
-3. **Mock** handlers in `packages/mock` implementing the contract (authority + authz).
+3. **API** handlers in `apps/api` implementing the contract (authority + authz).
 4. **UI** routes/views in `apps/web` + any `@vertexidea/ui` primitives.
 5. **Acceptance** update under `docs/acceptance/` when the version claims the feature.
 6. Run gates in `ACCEPTANCE.md` — FAIL ⇒ rework before calling done.

@@ -20,7 +20,7 @@ Copy and track:
 Extension progress:
 - [ ] 1. Declare manifest + DTOs in @vertexidea/shared
 - [ ] 2. Update OpenAPI / envelope types if HTTP changes
-- [ ] 3. Implement packages/mock handlers (authz + algo/server as needed)
+- [ ] 3. Implement `apps/api` handlers (authz + algo/server as needed)
 - [ ] 4. Wire apps/web routes/views + @vertexidea/ui primitives
 - [ ] 5. Update docs/acceptance for the version claim
 - [ ] 6. Run acceptance gates — FAIL ⇒ rework
@@ -37,5 +37,5 @@ Extension progress:
 
 - Deep doc: [FEATURE_EXTENSION.md](../../standards/FEATURE_EXTENSION.md)
 - Architecture: [ARCHITECTURE.md](../../standards/ARCHITECTURE.md)
-- Mock: skill `vertexidea-mock-contract`
+- API: `docs/architecture/backend-target.md` (mock package removed post-cutover)
 - Acceptance: skill `vertexidea-acceptance`

@@ -23,7 +23,16 @@ import { TemplateService } from './modules/catalog/template-service.js'
 import { NotificationService } from './modules/notify/notification-service.js'
 import { WorkbenchService } from './modules/workbench/workbench-service.js'
 import { SseHub } from './modules/realtime/sse-hub.js'
-import { createStubRegistry } from './modules/providers/stub.js'
+import {
+  buildChannelAdapters,
+  createProviderRegistry,
+} from './modules/providers/registry.js'
+import {
+  ChannelService,
+  PricingService,
+  ProxyService,
+  seedChannels,
+} from './modules/channels/index.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
 import { AppError } from './http/errors.js'
@@ -44,6 +53,21 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const search = new RedisEntitySearch(redis)
   const auth = new AuthService(pg.db, redis, config.SESSION_SECRET)
   const wallet = new WalletService(pg.db, redis)
+  const pricing = new PricingService(pg.db)
+
+  const proxies = new ProxyService(pg.db)
+  const channelHolder: { svc: ChannelService | null } = { svc: null }
+  const adapters = buildChannelAdapters(
+    (id) => async () => channelHolder.svc?.resolveRuntime(id) ?? null,
+  )
+  const channels = new ChannelService(
+    pg.db,
+    config.SESSION_SECRET,
+    adapters,
+    proxies,
+  )
+  channelHolder.svc = channels
+
   const jobQueue = new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
     connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
   })
@@ -65,6 +89,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
       }
       return fallback ?? undefined
     },
+    pricing,
+    channels,
   )
   const products = new ProductService(pg.db, search)
   const assets = new AssetService(
@@ -77,7 +103,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const notifications = new NotificationService(pg.db)
   const workbench = new WorkbenchService(pg.db, auth, jobs)
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
-  const providers = createStubRegistry(objects)
+  const providers = createProviderRegistry({ objects, channels, adapters })
 
   const ctx: AppContext = {
     config,
@@ -97,11 +123,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     workbench,
     sse,
     providers,
+    channels,
+    proxies,
+    pricing,
     jobQueue,
   }
 
   if (config.SEED_ON_BOOT) {
     await seedDemoTenant(pg.db, redis)
+    await seedChannels(pg.db)
   }
 
   await sse.start()

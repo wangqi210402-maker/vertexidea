@@ -2,15 +2,14 @@
 
 ## Goal
 
-Vertexidea is a **thin web client** over a versioned HTTP API (`/api/v0`). Business authority, quota, search aggregation, and secrets live on the server (or MSW mock authority in `v0.0.0`). The browser renders UI, holds a session token, and calls the API.
+Vertexidea is a **thin web client** over a versioned HTTP API (`/api/v0`). Business authority, quota, search aggregation, and secrets live on **`apps/api`** (post FE–BE cutover). The browser renders UI, holds a session token, and calls the API. Phase truth: latest ACCEPTED `docs/acceptance/*` + `docs/architecture/backend-target.md` — keep `.cursor/rules` in sync (`05-rule-sync`).
 
 ## Packages
 
 | Package | Role | Trust |
 |---|---|---|
-| `apps/web` | SPA shell, routes, forms, MSW consumer | **Untrusted** |
-| `apps/api` | Real HTTP API (stub until post-mock) | Trusted |
-| `packages/mock` | MSW handlers — **API authority in v0.0.0** | Trusted (dev) |
+| `apps/web` | SPA shell, routes, forms — Vite `/api` → `apps/api` | **Untrusted** |
+| `apps/api` | Trusted HTTP API + worker — **API authority** | Trusted |
 | `packages/shared` | Envelopes, error codes, DTOs, module manifests, pure algo | Split: client vs server |
 | `packages/ui` | Presentational design system | Untrusted (no secrets) |
 | `packages/config` | Tooling configs | N/A |
@@ -23,22 +22,22 @@ Vertexidea is a **thin web client** over a versioned HTTP API (`/api/v0`). Busin
 4. Domain DTOs in `@vertexidea/shared` are **public shapes** — no secret fields.
 5. Feature modules are declared in `packages/shared` manifests; web wires UI to API routes, not to hidden side channels.
 
-## Request path (v0.0.0)
+## Request path (current)
 
 ```
 UI (apps/web)
   → fetch /api/v0/*
-      → MSW (packages/mock)  [authority]
-          → uses @vertexidea/shared (incl. algo/server as needed)
+      → Vite proxy /api → apps/api :3001  [authority]
+          → modules → infra (Postgres, Redis, …)
 ```
 
-Later (target): MSW replaced by `apps/api` with the same contracts — see `docs/architecture/backend-target.md`.
+Detail: `docs/architecture/backend-target.md`. Pre-cutover MSW path is historical (`docs/acceptance/v0.0.0-foundation.md`).
 
 ## Auth model (boundary)
 
 - Client sends `Authorization: Bearer <token>` (helpers in `@vertexidea/shared` `api/auth`).
 - Mutating writes also send `Idempotency-Key` when required by API standard.
-- Server/mock validates token and enforces authorization; UI never “trusts itself.”
+- `apps/api` validates token and enforces authorization; UI never “trusts itself.”
 
 Detail: `.agents/standards/SECURITY.md`, `docs/architecture/security.md`.
 
@@ -48,8 +47,8 @@ Detail: `.agents/standards/SECURITY.md`, `docs/architecture/security.md`.
 UI components (packages/ui + apps/web views)
   → feature hooks / API client (apps/web)
       → HTTP /api/v0 (envelope types from @vertexidea/shared)
-          → mock or api
-              → domain + algo/server
+          → apps/api
+              → domain + algo/server + infra
 ```
 
 ## Module / Feature model
@@ -59,7 +58,11 @@ UI components (packages/ui + apps/web views)
 - Declare modules in `@vertexidea/shared` manifests; feature UI registers into the shell — do not hard-code giant `if/switch` page trees.
 - Shared UX shells live in `packages/ui` / web shared-features; billing/job submit **only** via API.
 
+## Channels / providers
+
+Upstream channel enablement gates **catalog visibility** and **job routing**. Disabled channel ⇒ models absent from product pickers and rejected on create/execute. See `.agents/standards/CHANNELS.md` and `docs/architecture/provider-port.md`.
+
 ## Non-goals (this phase)
 
-- Real model providers, billing gateways, or production auth IdP.
-- Shipping `apps/api` as production — stub only until contracts stabilize.
+- Production-grade multi-region / IdP federation (local demo auth remains seed-based).
+- Reintroducing MSW/`packages/mock` for SPA happy path.

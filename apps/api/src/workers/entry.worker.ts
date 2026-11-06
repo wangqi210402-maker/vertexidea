@@ -3,7 +3,15 @@ import { loadConfig } from '../config/env.js'
 import { createPg, closePg } from '../infra/pg.js'
 import { createRedis, closeRedis } from '../infra/redis.js'
 import { WalletService } from '../modules/billing/wallet-service.js'
-import { createStubRegistry } from '../modules/providers/stub.js'
+import {
+  buildChannelAdapters,
+  createProviderRegistry,
+} from '../modules/providers/registry.js'
+import {
+  ChannelService,
+  ProxyService,
+  seedChannels,
+} from '../modules/channels/index.js'
 import { SseHub } from '../modules/realtime/sse-hub.js'
 import {
   JOB_QUEUE_NAME,
@@ -20,12 +28,27 @@ async function main(): Promise<void> {
   const objects = await createObjectStoreReady(config)
 
   const wallet = new WalletService(pg.db, redis)
-  const providers = createStubRegistry(objects)
+
+  const proxies = new ProxyService(pg.db)
+  const channelHolder: { svc: ChannelService | null } = { svc: null }
+  const adapters = buildChannelAdapters(
+    (id) => async () => channelHolder.svc?.resolveRuntime(id) ?? null,
+  )
+  const channels = new ChannelService(
+    pg.db,
+    config.SESSION_SECRET,
+    adapters,
+    proxies,
+  )
+  channelHolder.svc = channels
+  const providers = createProviderRegistry({ objects, channels, adapters })
+
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
   await sse.start()
 
   if (config.SEED_ON_BOOT) {
     await seedDemoTenant(pg.db, redis)
+    await seedChannels(pg.db)
   }
 
   const worker = new Worker<JobQueuePayload>(

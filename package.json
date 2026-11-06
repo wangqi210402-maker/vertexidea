@@ -2,7 +2,7 @@
   "name": "vertexidea",
   "version": "0.0.0",
   "private": true,
-  "description": "Vertexidea monorepo — thin web client + API contracts (v0.0.0 UI-mock phase)",
+  "description": "Vertexidea monorepo — thin web client + apps/api (FE–BE cutover)",
   "packageManager": "pnpm@9.15.0",
   "engines": {
     "node": ">=20"

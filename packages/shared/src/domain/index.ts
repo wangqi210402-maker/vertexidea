@@ -13,6 +13,12 @@ export type {
 export type { LoginRequest, LoginResponse, LogoutResponse } from './auth.js'
 export type {
   AdminUserRow,
+  AdminUserStatusRequest,
+  AdminUserStatusResult,
+  AdminResetPasswordRequest,
+  AdminResetPasswordResult,
+  AdminAdjustPointsRequest,
+  AdminAdjustPointsResult,
   AdminTemplateRow,
   ModerateTemplateRequest,
   ModerateTemplateResult,
@@ -39,3 +45,22 @@ export type {
 } from './products.js'
 export type { TemplateKind, Template, CreateTemplateRequest } from './templates.js'
 export type { AssetKind, Asset, AssetSort, CreateAssetRequest } from './assets.js'
+export type {
+  ChannelId,
+  ModelModality,
+  BillUnit,
+  AdminChannel,
+  UpdateChannelRequest,
+  AdminChannelModel,
+  UpdateChannelModelRequest,
+  UpsertModelPriceRequest,
+  ChannelHealthResult,
+  CatalogModel,
+} from './channels.js'
+export type {
+  AdminProxy,
+  CreateProxyRequest,
+  UpdateProxyRequest,
+  ProxyProbeResult,
+  ProbeProxyRequest,
+} from './proxies.js'

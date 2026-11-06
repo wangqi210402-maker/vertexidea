@@ -12,8 +12,9 @@ docker compose -f deploy/docker-compose.yml up --build
 
 Local SPA: `pnpm --filter @vertexidea/web dev` proxies `/api` → `http://127.0.0.1:3001`.
 
-Postgres init mounts `0001_init.sql` and `0002_object_storage.sql` on first boot. Existing volumes need:
+Postgres init mounts `0001`–`0003` SQL on first boot. Existing volumes need:
 
 ```bash
 psql "$DATABASE_URL" -f packages/db/migrations/0002_object_storage.sql
+psql "$DATABASE_URL" -f packages/db/migrations/0003_provider_channels.sql
 ```

@@ -51,7 +51,7 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 
 ## Prototype vs product
 
-The folder `ShoesShore客户端UI原型-20261105/` is **visual/IA reference only**. Do not copy its inline DATA mocks into production packages; wire through `/api/v0` + `@vertexidea/mock`.
+The folder `ShoesShore客户端UI原型-20261105/` is **visual/IA reference only**. Do not copy its inline DATA mocks into production packages; wire through `/api/v0` → `apps/api`.
 
 ## Workbench scope (foundation)
 

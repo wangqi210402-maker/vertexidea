@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useState } from 'react'
+import type {
+  AdminChannel,
+  AdminChannelModel,
+  ChannelId,
+  ModelModality,
+} from '@vertexidea/shared'
+import { IconButton, Refresh } from '@vertexidea/ui'
+import {
+  fetchAdminChannelModels,
+  fetchAdminChannels,
+  patchAdminChannelModel,
+  putAdminChannelModelPrice,
+} from '../../api/admin-channels'
+import { useApiGuard } from '../../hooks/useApiGuard'
+import { ModalityTabs } from './shared/ModalityTabs'
+import { ModelPriceTable } from './shared/ModelPriceTable'
+import styles from './shared/channels.module.css'
+
+function newIdemKey(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+export function PricingPage() {
+  const { requireToken, onError } = useApiGuard()
+  const [channels, setChannels] = useState<AdminChannel[]>([])
+  const [channelId, setChannelId] = useState<ChannelId | null>(null)
+  const [modality, setModality] = useState<ModelModality>('text')
+  const [models, setModels] = useState<AdminChannelModel[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  const loadChannels = useCallback(async () => {
+    const token = requireToken()
+    const page = await fetchAdminChannels(token)
+    setChannels(page.items)
+    setChannelId((prev) => {
+      if (prev && page.items.some((c) => c.id === prev)) return prev
+      return page.items[0]?.id ?? null
+    })
+  }, [requireToken])
+
+  const loadModels = useCallback(async () => {
+    if (!channelId) {
+      setModels([])
+      return
+    }
+    const token = requireToken()
+    const page = await fetchAdminChannelModels(token, channelId, modality)
+    setModels(page.items)
+  }, [channelId, modality, requireToken])
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    try {
+      await loadChannels()
+      setError(null)
+    } catch (err) {
+      setError(onError(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [loadChannels, onError])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  useEffect(() => {
+    if (!channelId) return
+    let cancelled = false
+    void (async () => {
+      try {
+        await loadModels()
+        if (!cancelled) setError(null)
+      } catch (err) {
+        if (!cancelled) setError(onError(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [channelId, loadModels, onError])
+
+  const savePrice = useCallback(
+    async (modelId: string, points: number) => {
+      if (!channelId) return
+      setSaving(true)
+      try {
+        const token = requireToken()
+        await putAdminChannelModelPrice(
+          token,
+          channelId,
+          modelId,
+          { points },
+          newIdemKey('price'),
+        )
+        await loadModels()
+        setError(null)
+      } catch (err) {
+        setError(onError(err))
+        throw err
+      } finally {
+        setSaving(false)
+      }
+    },
+    [channelId, loadModels, onError, requireToken],
+  )
+
+  const toggleModel = useCallback(
+    async (modelId: string, enabled: boolean) => {
+      if (!channelId) return
+      setSaving(true)
+      try {
+        const token = requireToken()
+        await patchAdminChannelModel(
+          token,
+          channelId,
+          modelId,
+          { enabled },
+          newIdemKey('model'),
+        )
+        await loadModels()
+        setError(null)
+      } catch (err) {
+        setError(onError(err))
+        throw err
+      } finally {
+        setSaving(false)
+      }
+    },
+    [channelId, loadModels, onError, requireToken],
+  )
+
+  return (
+    <div className={styles.stack}>
+      <div className={styles.pageHead}>
+        <div className={styles.filterBar}>
+          <div className={styles.seg} role="tablist" aria-label="渠道">
+            {channels.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={channelId === c.id}
+                className={`${styles.segBtn}${channelId === c.id ? ` ${styles.segBtnActive}` : ''}`}
+                onClick={() => setChannelId(c.id)}
+              >
+                {c.title}
+              </button>
+            ))}
+          </div>
+          <ModalityTabs value={modality} onChange={setModality} compact />
+        </div>
+        <IconButton
+          icon={Refresh}
+          aria-label="刷新"
+          iconSize={16}
+          disabled={loading || saving}
+          onClick={() => void reload()}
+        />
+      </div>
+
+      {error ? <p className={styles.errorText}>{error}</p> : null}
+
+      {loading ? (
+        <p className={styles.stateBlock}>加载中…</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <ModelPriceTable
+            models={models}
+            saving={saving}
+            onSavePrice={savePrice}
+            onToggle={toggleModel}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

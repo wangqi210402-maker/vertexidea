@@ -7,6 +7,7 @@ import {
   IconButton,
   Layers,
   LogOut,
+  ExternalLink,
   Package,
   Settings,
   Sidebar,
@@ -39,6 +40,19 @@ const NAV: SidebarNavGroup[] = [
     ],
   },
   {
+    id: 'channels',
+    label: '渠道',
+    items: [
+      { id: 'channels', label: '渠道管理', icon: Package },
+      { id: 'pricing', label: '定价', icon: Zap },
+    ],
+  },
+  {
+    id: 'network',
+    label: '网络',
+    items: [{ id: 'proxies', label: '出站代理', icon: ExternalLink }],
+  },
+  {
     id: 'system',
     label: '系统',
     items: [{ id: 'settings', label: '设置', icon: Settings }],
@@ -52,12 +66,25 @@ const TITLES: Record<string, { title: string; description: string }> = {
   jobs: { title: '任务监管', description: '全站任务队列' },
   ledger: { title: '积分流水', description: '全局 ledger 明细' },
   templates: { title: '模板审核', description: '社区投稿 moderation' },
+  channels: {
+    title: '渠道管理',
+    description: '上游渠道开关、Base URL、密钥与连通性',
+  },
+  pricing: {
+    title: '定价',
+    description: '按渠道与模型类型配置按次积分',
+  },
+  proxies: {
+    title: '出站代理',
+    description: '管理 HTTP 代理档案，检测后绑定到渠道',
+  },
   settings: { title: '系统设置', description: '只读运营参数（mock）' },
 }
 
 function pathKey(pathname: string): string {
   const parts = pathname.split('/').filter(Boolean)
-  return parts[1] ?? ''
+  // /admin → ''; /admin/users → users; /admin/channels/apimart → channels/apimart
+  return parts.slice(1).join('/')
 }
 
 export function AdminLayout() {

@@ -128,7 +128,7 @@ const FAQS: ReadonlyArray<Faq> = [
     category: 'account',
     question: '演示账号与验证码是什么？',
     answer:
-      '用户 123@123.com / 123456；管理员 admin@vertexidea.local / admin1234。演示验证码为 123456。',
+      '超级管理员有且仅有一位：123@123.com / 123456（可进 /admin）。演示验证码为 123456。',
     href: '/login',
     cta: '登录页',
   },

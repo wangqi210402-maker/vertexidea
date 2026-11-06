@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AdminUserRow } from '@vertexidea/shared'
-import { Badge, IconButton, Refresh, SearchField } from '@vertexidea/ui'
+import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { AdminUserDrawer } from './AdminUserDrawer'
 import styles from './admin.module.css'
 
 function roleLabel(role: AdminUserRow['role']): string {
@@ -17,6 +18,7 @@ export function AdminUsersPage() {
   const [q, setQ] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -35,6 +37,14 @@ export function AdminUsersPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const selected = selectedId
+    ? (items.find((u) => u.id === selectedId) ?? null)
+    : null
+
+  const onUserUpdated = (next: AdminUserRow) => {
+    setItems((prev) => prev.map((u) => (u.id === next.id ? next : u)))
+  }
 
   return (
     <div>
@@ -79,6 +89,7 @@ export function AdminUsersPage() {
                   <th>套餐</th>
                   <th>积分</th>
                   <th>状态</th>
+                  <th className={styles.colActions}>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -111,6 +122,14 @@ export function AdminUsersPage() {
                         {u.status === 'active' ? '正常' : '停用'}
                       </Badge>
                     </td>
+                    <td className={styles.colActions}>
+                      <IconButton
+                        icon={MoreHorizontal}
+                        aria-label={`管理用户 ${u.displayName}`}
+                        iconSize={16}
+                        onClick={() => setSelectedId(u.id)}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -118,6 +137,12 @@ export function AdminUsersPage() {
           </div>
         )}
       </div>
+
+      <AdminUserDrawer
+        user={selected}
+        onClose={() => setSelectedId(null)}
+        onUserUpdated={onUserUpdated}
+      />
     </div>
   )
 }

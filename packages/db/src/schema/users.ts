@@ -19,6 +19,10 @@ export const users = pgTable(
     phoneMasked: varchar('phone_masked', { length: 32 }),
     phoneBound: boolean('phone_bound').notNull().default(false),
     roleGlobal: varchar('role_global', { length: 32 }).notNull().default('user'),
+    /** active | suspended — admin oversight; login rejects suspended. */
+    accountStatus: varchar('account_status', { length: 32 })
+      .notNull()
+      .default('active'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -10,6 +10,9 @@ import { AdminJobsPage } from './admin/AdminJobsPage'
 import { AdminLedgerPage } from './admin/AdminLedgerPage'
 import { AdminTemplatesPage } from './admin/AdminTemplatesPage'
 import { AdminSettingsPage } from './admin/AdminSettingsPage'
+import { ChannelsManagePage } from './admin/channels/ChannelsManagePage'
+import { PricingPage } from './admin/channels/PricingPage'
+import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { RootLayout } from './shell/RootLayout'
 
 export function App() {
@@ -25,6 +28,13 @@ export function App() {
           <Route path="jobs" element={<AdminJobsPage />} />
           <Route path="ledger" element={<AdminLedgerPage />} />
           <Route path="templates" element={<AdminTemplatesPage />} />
+          <Route path="channels" element={<ChannelsManagePage />} />
+          <Route path="pricing" element={<PricingPage />} />
+          <Route path="proxies" element={<ProxiesPage />} />
+          <Route
+            path="channels/:channelId"
+            element={<Navigate to="/admin/channels" replace />}
+          />
           <Route path="settings" element={<AdminSettingsPage />} />
         </Route>
       </Route>

@@ -70,4 +70,4 @@ HTTP status is authoritative on mock/api; mapping helpers exist in shared for co
 
 ## Mock parity
 
-In `v0.0.0`, `packages/mock` **is** the API. Handlers must obey this standard identically to the future `apps/api` so the SPA needs no fork. See `MOCK_CONTRACT.md`.
+`apps/api` **is** the API. Handlers must obey this standard. Historical MSW notes: `MOCK_CONTRACT.md` (deprecated).

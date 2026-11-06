@@ -8,7 +8,11 @@ import {
   projects,
   wallets,
 } from '@vertexidea/db'
-import type { Me, LoginResponse } from '@vertexidea/shared'
+import type {
+  AdminUserRow,
+  Me,
+  LoginResponse,
+} from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { hashToken, newAccessToken, newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
@@ -40,6 +44,9 @@ export class AuthService {
       .where(eq(users.email, email.trim().toLowerCase()))
       .limit(1)
     if (!user) throw AppError.unauthorized('Invalid email or password')
+    if (user.accountStatus === 'suspended') {
+      throw AppError.forbidden('Account suspended')
+    }
 
     const ok = await argon2.verify(user.passwordHash, password)
     if (!ok) throw AppError.unauthorized('Invalid email or password')
@@ -178,6 +185,81 @@ export class AuthService {
       .where(eq(users.id, userId))
   }
 
+  /** Admin reset — no current-password check. */
+  async adminResetPassword(userId: string, newPassword: string): Promise<void> {
+    if (!newPassword || newPassword.length < 8) {
+      throw AppError.validation('new password must be at least 8 characters')
+    }
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+    const passwordHash = await hashPassword(newPassword)
+    await this.db
+      .update(users)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+  }
+
+  async setAccountStatus(
+    actorUserId: string,
+    targetUserId: string,
+    status: 'active' | 'suspended',
+  ): Promise<AdminUserRow> {
+    if (status !== 'active' && status !== 'suspended') {
+      throw AppError.validation('status invalid')
+    }
+    if (status === 'suspended' && actorUserId === targetUserId) {
+      throw AppError.validation('Cannot suspend the signed-in account')
+    }
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+    await this.db
+      .update(users)
+      .set({ accountStatus: status, updatedAt: new Date() })
+      .where(eq(users.id, targetUserId))
+    return this.toAdminUser(targetUserId)
+  }
+
+  async toAdminUser(userId: string): Promise<AdminUserRow> {
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user) throw AppError.notFound('User not found')
+    const status =
+      user.accountStatus === 'suspended' ? 'suspended' : 'active'
+    try {
+      const me = await this.toMe(userId)
+      return { ...me, status }
+    } catch {
+      // Orphan (no org membership) still surfaces account_status as-is.
+      return {
+        id: user.id,
+        displayName: user.displayName,
+        email: user.email,
+        avatarUrl: user.avatarUrl,
+        phoneMasked: user.phoneMasked,
+        phoneBound: user.phoneBound,
+        role: (user.roleGlobal as Me['role']) ?? 'user',
+        pointsBalance: 0,
+        planName: '—',
+        planExpiresAt: new Date(0).toISOString(),
+        concurrencyImage: 0,
+        concurrencyVideo: 0,
+        createdAt: user.createdAt.toISOString(),
+        status,
+      }
+    }
+  }
+
   async bindPhone(
     userId: string,
     phone: string,
@@ -237,7 +319,7 @@ export class AuthService {
     }
   }
 
-  private async resolveDefaultScope(
+  async resolveDefaultScope(
     userId: string,
   ): Promise<{ orgId: string; projectId: string }> {
     const [m] = await this.db

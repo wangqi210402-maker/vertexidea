@@ -29,8 +29,11 @@ Client (apps/web)
 cp deploy/.env.example deploy/.env
 docker compose -f deploy/docker-compose.yml up -d postgres redis minio
 
-# apply 0002 if DB already existed before object-storage migration
+# Apply pending SQL migrations as needed (0002…0005)
 psql "$DATABASE_URL" -f packages/db/migrations/0002_object_storage.sql
+psql "$DATABASE_URL" -f packages/db/migrations/0003_provider_channels.sql
+psql "$DATABASE_URL" -f packages/db/migrations/0004_egress_proxies.sql
+psql "$DATABASE_URL" -f packages/db/migrations/0005_user_account_status.sql
 
 pnpm install
 pnpm --filter @vertexidea/api dev

@@ -1,6 +1,6 @@
 # `@vertexidea/api`
 
-Trusted Fastify modular monolith + BullMQ worker. MSW (`packages/mock`) remains the SPA default authority until cutover acceptance.
+Trusted Fastify modular monolith + BullMQ worker. SPA authority after FE–BE cutover (Vite proxies `/api` here).
 
 ## Run locally
 

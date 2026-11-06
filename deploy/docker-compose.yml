@@ -11,6 +11,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ../packages/db/migrations/0001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ../packages/db/migrations/0002_object_storage.sql:/docker-entrypoint-initdb.d/002_object_storage.sql:ro
+      - ../packages/db/migrations/0003_provider_channels.sql:/docker-entrypoint-initdb.d/003_provider_channels.sql:ro
+      - ../packages/db/migrations/0004_egress_proxies.sql:/docker-entrypoint-initdb.d/004_egress_proxies.sql:ro
+      - ../packages/db/migrations/0005_user_account_status.sql:/docker-entrypoint-initdb.d/005_user_account_status.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s

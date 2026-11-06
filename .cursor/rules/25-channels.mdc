@@ -1,0 +1,27 @@
+---
+description: Channel enablement gates catalog visibility and job routing
+alwaysApply: true
+---
+
+# Channels (availability)
+
+Upstream channels (`apimart` | `qixing` | `deepseek`) are **server authority**.
+
+**Routable** = `channel.enabled` ∧ secret configured ∧ `model.enabled`.
+
+Capabilities (e.g. `generateAudio` / 开声音) live on the **same** model row — never invent a second “audio” model for a video upstream.
+
+`apimart` requires **overseas egress** to `api.apimart.ai` — document via `settings.requiresOverseasNetwork` / admin hint; do not treat mainland-network timeouts as “key wrong” alone. Outbound proxies are admin profiles under `channels/egress` (`/admin/proxies`); channel `proxy_id` may be null (direct). Port/host are free-form — never hardcode `7897` in runtime paths.
+
+**FAIL if violated:**
+
+1. Workbench / job model pickers must consume **API catalog** (`GET /api/v0/catalog/models`) — never hardcode Shore lists or treat admin UI state as product truth.
+2. `createJob` with `modelId` / `channelId`+`modelKey` / `providerKey` must **reject** when not routable — no reserve, no enqueue.
+3. Worker must **re-check** routability; disabled channel/model ⇒ **fail job**, never upstream call, never Stub fake-success for an explicit `providerKey`.
+4. Stub is only for **null** `providerKey` (CI / unscoped). Web / jobs / routes must not call upstream HTTP; only `channels/{id}/http.ts` + `adapter.ts` via `fetchViaProxy`.
+5. Public DTOs: `secretConfigured` boolean only — never plaintext secrets or full proxy URLs with credentials (admin uses `proxyUrlMasked`).
+6. Proxy I/O only through `channels/egress`; channel packages must not import each other.
+
+Admin `/admin/channels` + `/admin/pricing` + `/admin/proxies` may list disabled rows for config.
+
+Detail: `.agents/standards/CHANNELS.md`, `docs/architecture/provider-port.md`.

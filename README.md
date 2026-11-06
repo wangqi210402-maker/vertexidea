@@ -1,6 +1,6 @@
 # Vertexidea
 
-Monorepo for **Vertexidea** — a thin web client plus shared API contracts. Current phase: **`v0.0.0` UI-mock** (MSW is the API authority; real `apps/api` is a stub).
+Monorepo for **Vertexidea** — thin web client + **`apps/api`** (FE–BE cutover; MSW/`packages/mock` removed).
 
 ## Agent / contributor standards
 
@@ -25,11 +25,11 @@ Architecture notes:
 
 ```
 apps/
-  web/          Vertexidea SPA (thin client)
-  api/          Real API (stub in v0.0.0)
+  web/          Vertexidea SPA (thin client → Vite /api proxy)
+  api/          Trusted HTTP API + worker
 packages/
   shared/       Contracts, domain DTOs, algo (client vs server split)
-  mock/         MSW mock authority
+  db/           Drizzle schema + SQL migrations
   ui/           Design system
   config/       ESLint / TS / Prettier shared config
 .cursor/rules/  Enforceable agent rules

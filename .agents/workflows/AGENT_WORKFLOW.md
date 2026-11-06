@@ -8,13 +8,14 @@ Respect package ownership notes in `package.json` descriptions. If another agent
 
 ## Loop
 
-1. **Read** `AGENTS.md` → applicable `.cursor/rules` → relevant `.agents/standards/*` and skills → existing code/contracts.
+1. **Read** `AGENTS.md` → applicable `.cursor/rules` → relevant `.agents/standards/*` and skills → existing code/contracts. Prefer latest **ACCEPTED** `docs/acceptance/*` + `docs/architecture/backend-target.md` over stale phase slogans.
 2. **Index** (when changing symbols/packages): follow [INDEXING.md](./INDEXING.md) before large edits.
 3. **Scope** the smallest change that satisfies the request; list files you will touch.
-4. **Implement** within ownership boundaries (docs-only tasks must not add app code).
-5. **Gate** with skill `vertexidea-acceptance` / `.agents/standards/ACCEPTANCE.md` and package scripts.
-6. **Stop** on FAIL: fix or report blockers — do not declare done.
-7. **Report** file list / PASS-FAIL summary to the parent or user.
+4. **Implement** within ownership boundaries (docs-only tasks must not add app code). Product HTTP: `apps/api`, not mock-only.
+5. **Sync rules** if authority/boundaries/phase changed — `.cursor/rules/05-rule-sync.mdc` (same change as the code).
+6. **Gate** with skill `vertexidea-acceptance` / `.agents/standards/ACCEPTANCE.md` and package scripts.
+7. **Stop** on FAIL: fix or report blockers — do not declare done.
+8. **Report** file list / PASS-FAIL summary to the parent or user.
 
 ## Parallel work
 

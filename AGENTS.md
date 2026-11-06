@@ -1,16 +1,16 @@
 # Vertexidea — Agent router
 
-**Vertexidea** monorepo · phase **`v0.0.0`** UI-mock (MSW is API authority).
+**Vertexidea** monorepo · runtime **FE–BE cutover** (`apps/api` is API authority; see `docs/acceptance/v0.1.1-fe-be-cutover.md`).
 
 ## Taxonomy
 
 | Kind | Where | Use |
 |---|---|---|
-| **Rules** | [`.cursor/rules/`](.cursor/rules/) | Always-on / glob constraints (thin client, security, architecture, UI, TS, API+mock) |
-| **Skills** | [`.agents/skills/`](.agents/skills/) | Procedural how-tos (feature, mock, acceptance, workbench) |
+| **Rules** | [`.cursor/rules/`](.cursor/rules/) | Always-on / glob constraints (thin client, security, architecture, UI, TS, API, **rule-sync**) |
+| **Skills** | [`.agents/skills/`](.agents/skills/) | Procedural how-tos (feature, mock parity, acceptance, workbench) |
 | **Workflows** | [`.agents/workflows/`](.agents/workflows/) | Session loop + indexing |
 | **Standards** | [`.agents/standards/`](.agents/standards/) | Deep reference — do not dump into rules |
-| **Acceptance** | [`docs/acceptance/`](docs/acceptance/) | Version PASS/FAIL records |
+| **Acceptance** | [`docs/acceptance/`](docs/acceptance/) | Version PASS/FAIL records — **phase truth** |
 
 Map and usage: [`.agents/README.md`](.agents/README.md).
 
@@ -23,17 +23,19 @@ Map and usage: [`.agents/README.md`](.agents/README.md).
 
 ## Architecture notes
 
-- [`docs/architecture/backend-target.md`](docs/architecture/backend-target.md)
+- [`docs/architecture/backend-target.md`](docs/architecture/backend-target.md) — SPA → `apps/api`; MSW not authority
 - [`docs/architecture/security.md`](docs/architecture/security.md)
 
 ## Hard constraints (pointer)
 
 Enforced in rules; detail in standards:
 
-1. Thin client — no `algo/server` / secrets / local authority in web  
-2. Zero-trust FE — Bearer + server/mock authz  
-3. Idempotency-Key on covered writes  
-4. **ACCEPTANCE FAIL ⇒ rework**
+1. Thin client — no `algo/server` / secrets / local authority in web 
+2. Zero-trust FE — Bearer + **`apps/api`** authz 
+3. Idempotency-Key on covered writes 
+4. Channel gate — closed channel ⇒ no catalog models, no job route/upstream (`.agents/standards/CHANNELS.md`)
+5. **ACCEPTANCE FAIL ⇒ rework**
+6. **Rule sync** — when runtime/authority changes, update `.cursor/rules` + this file (`05-rule-sync`)
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

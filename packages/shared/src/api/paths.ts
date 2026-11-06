@@ -20,15 +20,35 @@ export const ApiPath = {
   asset: (id: string) => `${API_BASE}/assets/${id}`,
   jobs: `${API_BASE}/jobs`,
   job: (id: string) => `${API_BASE}/jobs/${id}`,
+  /** Routable models for workbench / job pickers (channel gate). */
+  catalogModels: `${API_BASE}/catalog/models`,
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,
   adminUsers: `${API_BASE}/admin/users`,
+  adminUserStatus: (id: string) => `${API_BASE}/admin/users/${id}/status`,
+  adminUserPassword: (id: string) => `${API_BASE}/admin/users/${id}/password`,
+  adminUserPoints: (id: string) => `${API_BASE}/admin/users/${id}/points`,
   adminJobs: `${API_BASE}/admin/jobs`,
   adminLedger: `${API_BASE}/admin/points-ledger`,
   adminTemplates: `${API_BASE}/admin/templates`,
   adminTemplateModerate: (id: string) =>
     `${API_BASE}/admin/templates/${id}/moderate`,
+  adminChannels: `${API_BASE}/admin/channels`,
+  adminChannel: (id: string) => `${API_BASE}/admin/channels/${id}`,
+  adminChannelModels: (id: string) =>
+    `${API_BASE}/admin/channels/${id}/models`,
+  adminChannelModel: (channelId: string, modelId: string) =>
+    `${API_BASE}/admin/channels/${channelId}/models/${modelId}`,
+  adminChannelModelPrice: (channelId: string, modelId: string) =>
+    `${API_BASE}/admin/channels/${channelId}/models/${modelId}/price`,
+  adminChannelHealth: (id: string) =>
+    `${API_BASE}/admin/channels/${id}/health`,
+  adminProxies: `${API_BASE}/admin/proxies`,
+  adminProxy: (id: string) => `${API_BASE}/admin/proxies/${id}`,
+  /** Ad-hoc probe (body.proxyUrl) before save. */
+  adminProxiesProbe: `${API_BASE}/admin/proxies/probe`,
+  adminProxyProbe: (id: string) => `${API_BASE}/admin/proxies/${id}/probe`,
 } as const
 
 export type ApiPathKey = keyof typeof ApiPath

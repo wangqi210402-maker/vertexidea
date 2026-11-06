@@ -1,7 +1,7 @@
 /**
  * Server-authoritative pure algorithms.
  *
- * FOR `packages/mock` and future `apps/api` ONLY.
+ * FOR `apps/api` (and workers) ONLY.
  * `apps/web` must NOT import this entry — consume results via `/api/v0` HTTP.
  */
 export {

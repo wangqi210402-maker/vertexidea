@@ -16,7 +16,7 @@ import type { Redis } from 'ioredis'
 export const DEMO_USER_EMAIL = '123@123.com'
 export const DEMO_USER_PASSWORD = '123456'
 
-/** Deterministic local seed — demo + admin accounts. */
+/** Deterministic local seed — sole super-admin is DEMO_USER; staff account is non-admin. */
 export async function seedDemoTenant(
   db: Db,
   redis: Redis,
@@ -36,15 +36,59 @@ export async function seedDemoTenant(
     .where(eq(organizations.id, orgId))
     .limit(1)
   if (existing) {
-    // Re-align demo credentials on every boot (local/dev convenience).
+    // Sole super-admin: DEMO_USER only. Demote any other global admins on boot.
     await db
       .update(users)
       .set({
         email: DEMO_USER_EMAIL,
         passwordHash: demoHash,
+        roleGlobal: 'admin',
         updatedAt: now,
       })
       .where(eq(users.id, userId))
+    await db
+      .update(users)
+      .set({
+        roleGlobal: 'user',
+        passwordHash: adminHash,
+        updatedAt: now,
+      })
+      .where(eq(users.id, adminId))
+
+    const [mem] = await db
+      .select()
+      .from(memberships)
+      .where(eq(memberships.id, 'mem_demo'))
+      .limit(1)
+    if (mem) {
+      await db
+        .update(memberships)
+        .set({
+          orgId,
+          projectId,
+          userId,
+          role: 'owner',
+          status: 'active',
+          updatedAt: now,
+        })
+        .where(eq(memberships.id, 'mem_demo'))
+    } else {
+      await db.insert(memberships).values({
+        id: 'mem_demo',
+        orgId,
+        projectId,
+        userId,
+        role: 'owner',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    await db
+      .update(memberships)
+      .set({ role: 'member', status: 'active', updatedAt: now })
+      .where(eq(memberships.id, 'mem_admin'))
+
     const [w] = await db
       .select()
       .from(wallets)
@@ -83,7 +127,7 @@ export async function seedDemoTenant(
       email: DEMO_USER_EMAIL,
       passwordHash: demoHash,
       displayName: 'Demo User',
-      roleGlobal: 'user',
+      roleGlobal: 'admin',
       phoneBound: false,
       createdAt: now,
       updatedAt: now,
@@ -92,8 +136,8 @@ export async function seedDemoTenant(
       id: adminId,
       email: 'admin@vertexidea.local',
       passwordHash: adminHash,
-      displayName: 'Admin',
-      roleGlobal: 'admin',
+      displayName: 'Staff',
+      roleGlobal: 'user',
       phoneBound: false,
       createdAt: now,
       updatedAt: now,
@@ -116,7 +160,7 @@ export async function seedDemoTenant(
       orgId,
       projectId,
       userId: adminId,
-      role: 'admin',
+      role: 'member',
       status: 'active',
       createdAt: now,
       updatedAt: now,

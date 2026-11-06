@@ -96,6 +96,61 @@ export class WalletService {
     await this.syncRedis(params.orgId)
   }
 
+  /**
+   * Admin credit/debit against org wallet (positive or negative integer delta).
+   * Enforces non-negative balance via DB check + precheck.
+   */
+  async adminAdjustPoints(params: {
+    orgId: string
+    userId: string
+    delta: number
+    reason: string
+  }): Promise<number> {
+    const delta = Math.trunc(params.delta)
+    if (!Number.isInteger(delta) || delta === 0) {
+      throw AppError.validation('delta must be a non-zero integer')
+    }
+    const reason = params.reason.trim()
+    if (!reason) throw AppError.validation('reason required')
+
+    const balanceAfter = await this.db.transaction(async (tx) => {
+      const [w] = await tx
+        .select()
+        .from(wallets)
+        .where(eq(wallets.orgId, params.orgId))
+        .limit(1)
+      if (!w) throw AppError.notFound('Wallet not found')
+      const next = w.pointsBalance + delta
+      if (next < 0) {
+        throw AppError.validation('Insufficient points for this debit', {
+          pointsBalance: w.pointsBalance,
+          delta,
+        })
+      }
+      await tx
+        .update(wallets)
+        .set({
+          pointsBalance: next,
+          version: w.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(wallets.orgId, params.orgId))
+      await tx.insert(pointsLedger).values({
+        id: newId('led'),
+        orgId: params.orgId,
+        userId: params.userId,
+        delta,
+        balanceAfter: next,
+        category: '运营调整',
+        reason,
+        jobId: null,
+      })
+      return next
+    })
+    await this.syncRedis(params.orgId)
+    return balanceAfter
+  }
+
   async listLedger(
     orgId: string,
     userId: string,

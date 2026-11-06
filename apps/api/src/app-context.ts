@@ -15,6 +15,9 @@ import type { NotificationService } from './modules/notify/notification-service.
 import type { WorkbenchService } from './modules/workbench/workbench-service.js'
 import type { SseHub } from './modules/realtime/sse-hub.js'
 import type { ProviderRegistry } from './modules/providers/port.js'
+import type { ChannelService } from './modules/channels/catalog/channel-service.js'
+import type { PricingService } from './modules/channels/pricing/pricing-service.js'
+import type { ProxyService } from './modules/channels/egress/proxy-service.js'
 
 export type AppContext = {
   config: AppConfig
@@ -34,5 +37,8 @@ export type AppContext = {
   workbench: WorkbenchService
   sse: SseHub
   providers: ProviderRegistry
+  channels: ChannelService
+  proxies: ProxyService
+  pricing: PricingService
   jobQueue: Queue<JobQueuePayload>
 }

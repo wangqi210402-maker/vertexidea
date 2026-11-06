@@ -7,9 +7,8 @@ alwaysApply: true
 
 | Package | Role |
 |---|---|
-| `apps/web` | Untrusted SPA — HTTP consumer only |
-| `packages/mock` | **API authority in v0.0.0** (MSW) |
-| `apps/api` | Trusted HTTP (stub until post-mock) |
+| `apps/web` | Untrusted SPA — HTTP consumer only (Vite proxies `/api` → `apps/api`) |
+| `apps/api` | **API authority** — trusted HTTP + worker |
 | `packages/shared` | Contracts + DTOs + algo split |
 | `packages/ui` | Presentational DS — no secrets |
 
@@ -20,5 +19,6 @@ alwaysApply: true
 3. Web must **not** import mock stores or mutate authoritative state locally.
 4. Domain DTOs are public shapes — no secret fields.
 5. Features: declare in shared manifests; wire UI → `/api/v0` only.
+6. Channel models in product UX / jobs: only **routable** rows (channel on + secret + model on); see `25-channels` / `.agents/standards/CHANNELS.md`.
 
 Detail: `.agents/standards/ARCHITECTURE.md`.

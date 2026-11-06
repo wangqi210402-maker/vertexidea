@@ -1,9 +1,15 @@
 import {
   ApiPath,
   CONTENT_TYPE_JSON,
+  type AdminAdjustPointsRequest,
+  type AdminAdjustPointsResult,
   type AdminOverview,
+  type AdminResetPasswordRequest,
+  type AdminResetPasswordResult,
   type AdminTemplateRow,
   type AdminUserRow,
+  type AdminUserStatusRequest,
+  type AdminUserStatusResult,
   type Job,
   type ModerateTemplateRequest,
   type ModerateTemplateResult,
@@ -36,6 +42,51 @@ export function fetchAdminUsers(
     withQuery(ApiPath.adminUsers, opts.q, opts.page, opts.pageSize),
     { method: 'GET', token },
   )
+}
+
+export function patchAdminUserStatus(
+  token: string,
+  id: string,
+  body: AdminUserStatusRequest,
+  idempotencyKey: string,
+): Promise<AdminUserStatusResult> {
+  return apiFetch<AdminUserStatusResult>(ApiPath.adminUserStatus(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function resetAdminUserPassword(
+  token: string,
+  id: string,
+  body: AdminResetPasswordRequest,
+  idempotencyKey: string,
+): Promise<AdminResetPasswordResult> {
+  return apiFetch<AdminResetPasswordResult>(ApiPath.adminUserPassword(id), {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function adjustAdminUserPoints(
+  token: string,
+  id: string,
+  body: AdminAdjustPointsRequest,
+  idempotencyKey: string,
+): Promise<AdminAdjustPointsResult> {
+  return apiFetch<AdminAdjustPointsResult>(ApiPath.adminUserPoints(id), {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
 }
 
 export function fetchAdminJobs(
