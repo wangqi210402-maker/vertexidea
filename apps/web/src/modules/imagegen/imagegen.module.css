@@ -2,12 +2,11 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
 }
 
 .hero {
   text-align: center;
-  padding: 8px 12px 22px;
+  padding: 8px 12px 18px;
 }
 
 .heroTitle {
@@ -36,9 +35,7 @@
 }
 
 .composer {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 14px;
+  display: block;
   padding: 14px 14px 12px;
   border: 1px solid color-mix(in srgb, var(--vi-line) 80%, transparent);
   border-radius: 22px;
@@ -46,15 +43,43 @@
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.8) inset,
     0 18px 48px rgb(11 12 15 / 0.07);
+  animation: vi-composer-settle var(--vi-duration-med) var(--vi-ease-out) both;
 }
 
-.refSlot {
+@keyframes vi-composer-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.composerMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.attachStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 2px 4px;
+}
+
+.attach {
   position: relative;
-  aspect-ratio: 1;
-  border-radius: 14px;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border-radius: 12px;
   border: 1px dashed var(--vi-line-strong);
-  background:
-    linear-gradient(160deg, #f7f8fa 0%, #eef0f3 100%);
+  background: linear-gradient(160deg, #f7f8fa 0%, #eef0f3 100%);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -67,42 +92,43 @@
     transform var(--vi-duration) var(--vi-ease);
 }
 
-.refSlot:hover {
+.attach:hover {
   border-color: color-mix(in srgb, var(--vi-accent) 40%, var(--vi-line));
   transform: translateY(-1px);
 }
 
-.refSlotHas {
+.attachHas {
   border-style: solid;
   border-color: var(--vi-line);
+  background: #fff;
 }
 
-.refSlot img {
+.attach img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.refMeta {
+.attachMeta {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   place-items: center;
-  padding: 8px;
+  padding: 4px;
   text-align: center;
 }
 
-.refMeta span {
-  font-size: 11.5px;
-  line-height: 1.35;
+.attachMeta span {
+  font-size: 10px;
+  line-height: 1.2;
 }
 
-.refClear {
+.attachClear {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 3px;
+  right: 3px;
   z-index: 1;
-  width: 26px;
-  height: 26px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   border-radius: 999px;
@@ -114,15 +140,8 @@
   transition: opacity var(--vi-duration) var(--vi-ease);
 }
 
-.refSlot:hover .refClear {
+.attach:hover .attachClear {
   opacity: 1;
-}
-
-.composerMain {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 4px;
 }
 
 .prompt {
@@ -162,6 +181,7 @@
   background: #fafbfc;
   color: var(--vi-fg-dim);
   font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     border-color var(--vi-duration) var(--vi-ease),
@@ -174,10 +194,43 @@
   color: var(--vi-fg);
 }
 
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .chipOn {
   border-color: color-mix(in srgb, var(--vi-accent) 45%, var(--vi-line));
   color: var(--vi-accent);
   background: color-mix(in srgb, var(--vi-accent) 8%, var(--vi-surface));
+}
+
+.footSelect {
+  min-width: 0;
+  width: auto;
+  max-width: 12rem;
+}
+
+.footSelect button {
+  height: 32px;
+  gap: 5px;
+  padding: 0 11px;
+  border-color: var(--vi-line);
+  border-radius: var(--vi-r-full);
+  background: #fafbfc;
+  color: var(--vi-fg-dim);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+
+.footSelect button:hover:not(:disabled) {
+  border-color: var(--vi-line-strong);
+  color: var(--vi-fg);
+}
+
+.footSelect button:focus-visible {
+  border-color: var(--vi-line-strong);
+  box-shadow: var(--vi-focus-ring);
 }
 
 .footRight {
@@ -191,6 +244,7 @@
   font-size: 12px;
   color: var(--vi-fg-mute);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .go {
@@ -206,6 +260,7 @@
   color: var(--vi-surface);
   font-size: 13.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     filter var(--vi-duration) var(--vi-ease),
@@ -348,6 +403,8 @@
   padding: 0 4px;
   width: 100%;
   border-bottom: 1px solid var(--vi-line);
+  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
+  animation-delay: 40ms;
 }
 
 .tabs {
@@ -382,6 +439,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   padding-bottom: 8px;
 }
 
@@ -397,6 +455,8 @@
   margin: 0 auto;
   width: 100%;
   padding-bottom: 28px;
+  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
+  animation-delay: 40ms;
 }
 
 .card {
@@ -735,10 +795,6 @@
   .masonry {
     column-count: 3;
   }
-
-  .composer {
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 720px) {
@@ -747,18 +803,22 @@
     column-gap: 10px;
   }
 
-  .composer {
-    grid-template-columns: 1fr;
-  }
-
-  .refSlot {
-    max-width: 140px;
-  }
-
   .footRight {
     margin-left: 0;
     width: 100%;
     justify-content: flex-end;
+  }
+
+  .tools {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .search {
+    min-width: 0;
+    flex: 1;
+    max-width: none;
   }
 
   .actions {
@@ -769,7 +829,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .root,
+  .composer,
+  .galleryHead,
+  .masonry,
   .card,
   .drawerPanel {
     animation: none;

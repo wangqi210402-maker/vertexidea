@@ -7,6 +7,8 @@ import {
 import type {
   AdminChannel,
   AdminChannelModel,
+  AdminModelDebugRequest,
+  AdminModelDebugResult,
   CatalogModel,
   ChannelId,
   ChannelHealthResult,
@@ -28,6 +30,10 @@ import {
 } from './model-mapper.js'
 import type { ProviderPort } from '../../providers/port.js'
 import type { ProxyService } from '../egress/proxy-service.js'
+import { apimartDebugCall } from '../apimart/debug.js'
+import { deepseekDebugCall } from '../deepseek/debug.js'
+import { qixingDebugCall } from '../qixing/debug.js'
+import { normalizeDebugBody } from '../debug-shared.js'
 
 export type JobRouteInput = {
   modelId?: string
@@ -40,6 +46,12 @@ export type ResolvedJobRoute = {
   channelId: ChannelId
   modelId: string
   modelKey: string
+}
+
+/** Model row for channel adapter execute (server-side caps authority). */
+export type ExecuteModelRef = ResolvedJobRoute & {
+  modality: ModelModality
+  capabilities: Record<string, unknown>
 }
 
 function assertChannelId(id: string): ChannelId {
@@ -271,6 +283,45 @@ export class ChannelService {
   }
 
   /**
+   * Admin-only real minimal upstream call. Does not enqueue jobs or debit wallet.
+   */
+  async debugModel(
+    modelId: string,
+    body: AdminModelDebugRequest = {},
+  ): Promise<AdminModelDebugResult> {
+    const [model] = await this.db
+      .select()
+      .from(providerModels)
+      .where(eq(providerModels.id, modelId))
+      .limit(1)
+    if (!model) throw AppError.notFound('模型不存在')
+
+    const channelId = assertChannelId(model.channelId)
+    await this.assertRoutable({ channelId, modelId: model.id })
+
+    const runtime = await this.resolveRuntime(channelId)
+    if (!runtime?.enabled || !runtime.apiKey) {
+      throw AppError.validation('渠道未启用或未配置密钥')
+    }
+
+    const modality = model.modality as ModelModality
+    const capabilities =
+      (model.capabilitiesJson as Record<string, unknown>) ?? {}
+    const normalized = normalizeDebugBody(modality, body)
+    const input = {
+      modelKey: model.modelKey,
+      modality,
+      capabilities,
+      ...normalized,
+    }
+
+    if (channelId === 'apimart') return apimartDebugCall(runtime, input)
+    if (channelId === 'qixing') return qixingDebugCall(runtime, input)
+    if (channelId === 'deepseek') return deepseekDebugCall(runtime, input)
+    throw AppError.validation('未知渠道')
+  }
+
+  /**
    * Product catalog — only routable models
    * (channel enabled ∧ secret configured ∧ model enabled).
    */
@@ -323,6 +374,32 @@ export class ChannelService {
       return true
     } catch {
       return false
+    }
+  }
+
+  /**
+   * Routable model + modality/capabilities for worker execute.
+   * Caps are read server-side — clients may not invent wire modes.
+   */
+  async resolveExecuteModel(opts: {
+    channelId: string
+    modelId?: string
+    modelKey?: string
+  }): Promise<ExecuteModelRef> {
+    const route = await this.assertRoutable(opts)
+    const [model] = await this.db
+      .select()
+      .from(providerModels)
+      .where(eq(providerModels.id, route.modelId))
+      .limit(1)
+    if (!model) {
+      throw AppError.validation('模型不存在', { modelId: route.modelId })
+    }
+    return {
+      ...route,
+      modality: model.modality as ModelModality,
+      capabilities:
+        (model.capabilitiesJson as Record<string, unknown>) ?? {},
     }
   }
 

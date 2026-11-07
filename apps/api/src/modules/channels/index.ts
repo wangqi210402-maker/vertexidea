@@ -1,4 +1,8 @@
-export { ChannelService } from './catalog/channel-service.js'
+export {
+  ChannelService,
+  type ExecuteModelRef,
+  type ResolvedJobRoute,
+} from './catalog/channel-service.js'
 export { seedChannels } from './catalog/seed.js'
 export { PricingService } from './pricing/pricing-service.js'
 export {

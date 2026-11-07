@@ -1,4 +1,10 @@
-import type { Job, JobOutput } from '@vertexidea/shared'
+import {
+  isAbnormalJobStatus,
+  jobStatusLabelZh,
+  resolveExpectedOutputCount,
+  type Job,
+  type JobOutput,
+} from '@vertexidea/shared'
 
 export type JobKindFilter = 'all' | 'image' | 'video'
 
@@ -16,15 +22,6 @@ export type ThumbSlot = {
   fillPct: number
   output: JobOutput | null
   isVideo: boolean
-}
-
-const FEATURE_SLOTS: Record<string, number> = {
-  creative: 4,
-  'bg-replace': 4,
-  'product-set': 6,
-  selling: 4,
-  generate: 1,
-  replicate: 4,
 }
 
 export function jobKind(job: Job): 'image' | 'video' {
@@ -45,7 +42,7 @@ export function matchesStatus(job: Job, key: StatusFilterKey): boolean {
     case 'partial':
       return job.status === 'partial'
     case 'failed':
-      return job.status === 'failed' || job.status === 'cancelled'
+      return isAbnormalJobStatus(job.status)
     case 'succeeded':
       return job.status === 'succeeded'
     case 'archived':
@@ -55,15 +52,26 @@ export function matchesStatus(job: Job, key: StatusFilterKey): boolean {
   }
 }
 
+/**
+ * Slot count is server authority (`expectedOutputCount`), never a FE feature map.
+ * After success, prefer actual outputs so partial upstream returns stay honest.
+ */
 export function expectedSlotCount(job: Job): number {
+  const authoritative =
+    typeof job.expectedOutputCount === 'number' &&
+    Number.isFinite(job.expectedOutputCount) &&
+    job.expectedOutputCount >= 1
+      ? Math.trunc(job.expectedOutputCount)
+      : resolveExpectedOutputCount({
+          module: job.module,
+          feature: job.feature,
+          input: job.input,
+        })
+
   if (job.status === 'succeeded' || job.status === 'archived') {
     return Math.max(job.outputs.length, 1)
   }
-  if (job.module === 'videogen') {
-    return Math.max(job.outputs.length, 1)
-  }
-  const fromFeature = FEATURE_SLOTS[job.feature] ?? 4
-  return Math.max(fromFeature, job.outputs.length, 1)
+  return Math.max(authoritative, job.outputs.length, 1)
 }
 
 export function buildThumbSlots(job: Job): ThumbSlot[] {
@@ -98,6 +106,7 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
 export function jobTitle(job: Job): string {
   if (job.module === 'videogen' && job.feature === 'generate') return '视频生成'
   if (job.module === 'replicate' && job.feature === 'generate') return '复刻生成'
+  if (job.module === 'effectgen') return '效果生成'
   const featureLabels: Record<string, string> = {
     creative: '创意生图',
     'bg-replace': '背景替换',
@@ -108,29 +117,13 @@ export function jobTitle(job: Job): string {
     product: '新产品',
     template: '模板',
     export: '打包导出',
+    effect: '效果图',
   }
   return featureLabels[job.feature] ?? `${job.module}/${job.feature}`
 }
 
 export function statusLabel(status: Job['status']): string {
-  switch (status) {
-    case 'queued':
-      return '排队中'
-    case 'running':
-      return '执行中'
-    case 'partial':
-      return '部分完成'
-    case 'succeeded':
-      return '已完成'
-    case 'failed':
-      return '执行中断'
-    case 'cancelled':
-      return '已取消'
-    case 'archived':
-      return '已归档'
-    default:
-      return status
-  }
+  return jobStatusLabelZh(status)
 }
 
 export function statusTone(

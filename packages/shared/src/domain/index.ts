@@ -55,8 +55,64 @@ export type {
   UpdateChannelModelRequest,
   UpsertModelPriceRequest,
   ChannelHealthResult,
+  AdminDebugChatRole,
+  AdminDebugChatMessage,
+  AdminModelDebugBaseFields,
+  AdminModelDebugTextFields,
+  AdminModelDebugImageFields,
+  AdminModelDebugVideoFields,
+  AdminModelDebugAudioFields,
+  AdminModelDebugRequestByModality,
+  AdminModelDebugRequest,
+  AdminModelDebugResult,
   CatalogModel,
 } from './channels.js'
+export type {
+  ImageSizeWireMode,
+  ImageModelCapabilities,
+  ImageWireParams,
+} from './image-capabilities.js'
+export {
+  parseImageCapabilities,
+  defaultImageAspectRatio,
+  defaultImageResolution,
+  defaultImageSize,
+  resolveImageWireParams,
+  hasImageGeometryControls,
+} from './image-capabilities.js'
+export {
+  CAPS_GPT_IMAGE_25,
+  CAPS_NANO_BANANA_2,
+  CAPS_NANO_BANANA_21,
+  CAPS_NANO_BANANA_PRO,
+  CAPS_SEEDREAM_50_PRO_APIMART,
+  CAPS_SEEDREAM_ARK_PRO,
+  CAPS_SEEDREAM_ARK_LITE,
+  CAPS_QWEN_IMAGE,
+  CAPS_GEMINI_IMAGE_UNWIRED,
+} from './image-capability-presets.js'
+export type {
+  VideoSizeWireMode,
+  VideoModelCapabilities,
+  VideoDurationRange,
+  VideoWireParams,
+} from './video-capabilities.js'
+export {
+  parseVideoCapabilities,
+  defaultVideoAspectRatio,
+  defaultVideoResolution,
+  defaultVideoDuration,
+  videoDurationOptions,
+  videoDurationRange,
+  resolveVideoDuration,
+  resolveVideoWireParams,
+  hasVideoGeometryControls,
+} from './video-capabilities.js'
+export {
+  CAPS_SEEDANCE_25_APIMART,
+  CAPS_WAN30_VIDEO_APIMART,
+  CAPS_SEEDANCE_25_QIXING,
+} from './video-capability-presets.js'
 export type {
   AdminProxy,
   CreateProxyRequest,
@@ -64,3 +120,19 @@ export type {
   ProxyProbeResult,
   ProbeProxyRequest,
 } from './proxies.js'
+export type {
+  EffectgenResolution,
+  EffectgenFeatureId,
+  EffectgenJobInput,
+} from './effectgen.js'
+export {
+  EFFECT_STILL_SWAP_MODEL_KEY,
+  EFFECT_REAR_SWAP_MODEL_KEY,
+  normalizeEffectgenResolution,
+  parseEffectgenJobInput,
+} from './effectgen.js'
+export type {
+  GenerationPipelineId,
+  GenerationPipelineMeta,
+} from './generation-pipeline.js'
+export { EFFECTGEN_PIPELINE_META } from './generation-pipeline.js'

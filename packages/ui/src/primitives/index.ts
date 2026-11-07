@@ -17,7 +17,13 @@ export { Field, FieldLabel, type FieldProps, type FieldLabelProps } from './Fiel
 export { Input, type InputProps } from './Input';
 export { ModalConfirm, type ModalConfirmProps } from './ModalConfirm';
 export { SearchField, type SearchFieldProps } from './SearchField';
-export { Select, type SelectProps } from './Select';
+export { Select, type SelectPlacement, type SelectProps } from './Select';
+export {
+  Skeleton,
+  type SkeletonProps,
+  type SkeletonRounded,
+} from './Skeleton';
+export { Slider, type SliderProps } from './Slider';
 export { Stat, type StatProps } from './Stat';
 export { Stepper, type StepperProps, type StepperStep } from './Stepper';
 export { Textarea, type TextareaProps } from './Textarea';

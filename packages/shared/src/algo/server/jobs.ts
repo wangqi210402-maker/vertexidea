@@ -1,15 +1,18 @@
 import type { Job, JobStatus } from '../../api/job.js'
-import { isTerminalJobStatus } from '../../api/job.js'
+import { isAbnormalJobStatus, isTerminalJobStatus } from '../../api/job.js'
 
 /**
- * Aggregate progress across jobs for dashboards / workbench.
- * Terminal jobs count as 100 (succeeded/cancelled/archived) or keep progress (failed).
+ * Aggregate progress across jobs for dashboards / workbench / task-center strips.
+ * Counts are **job identities**, never invented output slots.
+ * Terminal jobs count as 100 (succeeded/archived) or keep progress (failed/cancelled).
  */
 export function aggregateJobProgress(jobs: readonly Job[]): {
   count: number
   averageProgress: number
   byStatus: Record<JobStatus, number>
   activeCount: number
+  /** failed + cancelled — task-center "异常" bucket (not "执行中断" alone). */
+  abnormalCount: number
 } {
   const byStatus: Record<JobStatus, number> = {
     queued: 0,
@@ -22,20 +25,28 @@ export function aggregateJobProgress(jobs: readonly Job[]): {
   }
 
   if (jobs.length === 0) {
-    return { count: 0, averageProgress: 0, byStatus, activeCount: 0 }
+    return {
+      count: 0,
+      averageProgress: 0,
+      byStatus,
+      activeCount: 0,
+      abnormalCount: 0,
+    }
   }
 
   let sum = 0
   let activeCount = 0
+  let abnormalCount = 0
 
   for (const job of jobs) {
     byStatus[job.status] = (byStatus[job.status] ?? 0) + 1
     if (!isTerminalJobStatus(job.status)) activeCount += 1
+    if (isAbnormalJobStatus(job.status)) abnormalCount += 1
 
     if (job.status === 'succeeded' || job.status === 'archived') {
       sum += 100
-    } else if (job.status === 'cancelled') {
-      sum += job.progress
+    } else if (job.status === 'cancelled' || job.status === 'failed') {
+      sum += clampProgress(job.progress)
     } else {
       sum += clampProgress(job.progress)
     }
@@ -46,6 +57,7 @@ export function aggregateJobProgress(jobs: readonly Job[]): {
     averageProgress: Math.round((sum / jobs.length) * 100) / 100,
     byStatus,
     activeCount,
+    abnormalCount,
   }
 }
 

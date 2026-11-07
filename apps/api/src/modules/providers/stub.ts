@@ -59,44 +59,58 @@ export class StubProvider implements ProviderPort {
           ? ('image' as const)
           : ('json' as const)
 
-    const outId = newId('out')
-    let objectKey: string | undefined
-    let bucket: string | undefined
-    let url: string | undefined
-    let mimeType =
-      kind === 'video'
-        ? 'video/mp4'
-        : kind === 'image'
-          ? 'image/png'
-          : 'application/json'
-
-    if (kind === 'image' || kind === 'video') {
-      // Stub video uses PNG bytes with video mime for display plumbing only.
-      objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.png`
-      const put = await this.objects.put({
-        key: objectKey,
-        body: PLACEHOLDER_PNG,
-        contentType: kind === 'image' ? 'image/png' : 'image/png',
-      })
-      bucket = put.bucket
-      mimeType = 'image/png'
-      url = await this.objects.getSignedUrl(objectKey)
+    const inputBag = (ctx.input ?? {}) as {
+      count?: number
+      expectedOutputCount?: number
     }
+    const requested =
+      typeof inputBag.expectedOutputCount === 'number' &&
+      Number.isFinite(inputBag.expectedOutputCount)
+        ? Math.trunc(inputBag.expectedOutputCount)
+        : typeof inputBag.count === 'number' && Number.isFinite(inputBag.count)
+          ? Math.trunc(inputBag.count)
+          : 1
+    const outputCount = Math.min(4, Math.max(1, requested))
 
-    const outputs = [
-      {
+    const outputs = []
+    for (let i = 0; i < outputCount; i++) {
+      const outId = newId('out')
+      let objectKey: string | undefined
+      let bucket: string | undefined
+      let url: string | undefined
+      let mimeType =
+        kind === 'video'
+          ? 'video/mp4'
+          : kind === 'image'
+            ? 'image/png'
+            : 'application/json'
+
+      if (kind === 'image' || kind === 'video') {
+        // Stub video uses PNG bytes with video mime for display plumbing only.
+        objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.png`
+        const put = await this.objects.put({
+          key: objectKey,
+          body: PLACEHOLDER_PNG,
+          contentType: 'image/png',
+        })
+        bucket = put.bucket
+        mimeType = 'image/png'
+        url = await this.objects.getSignedUrl(objectKey)
+      }
+
+      outputs.push({
         id: outId,
         kind: kind === 'video' ? ('image' as const) : kind,
         url,
         objectKey,
-        bucket: bucket,
+        bucket,
         mimeType,
         width: kind === 'json' ? undefined : 1,
         height: kind === 'json' ? undefined : 1,
         durationMs: ctx.module === 'videogen' ? 4000 : undefined,
-        meta: { feature: ctx.feature, stub: true },
-      },
-    ]
+        meta: { feature: ctx.feature, stub: true, index: i },
+      })
+    }
 
     await ctx.onEvent({ type: 'done', progress: 100, outputs })
     return { outputs, providerRef: `stub:${ctx.jobId}` }

@@ -7,11 +7,7 @@ import {
   moduleIndex,
   type ModulePageProps,
 } from '../registry'
-import styles from '../shell/shell.module.css'
-
-function LoadingFallback() {
-  return <div className={styles.loadingPane}>加载中…</div>
-}
+import { ModuleRouteSkeleton } from '../shell/ModuleRouteSkeleton'
 
 const lazyCache = new Map<
   string,
@@ -51,7 +47,7 @@ export function ModuleRoute() {
   }
 
   return (
-    <Suspense fallback={<LoadingFallback />}>
+    <Suspense fallback={<ModuleRouteSkeleton moduleId={moduleId} />}>
       <LazyPage
         key={moduleId}
         module={resolved.module}

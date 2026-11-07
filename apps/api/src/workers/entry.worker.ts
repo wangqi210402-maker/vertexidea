@@ -12,6 +12,7 @@ import {
   ProxyService,
   seedChannels,
 } from '../modules/channels/index.js'
+import { closeSharedProxyAgents } from '../modules/channels/egress/proxy-fetch.js'
 import { SseHub } from '../modules/realtime/sse-hub.js'
 import {
   JOB_QUEUE_NAME,
@@ -33,6 +34,14 @@ async function main(): Promise<void> {
   const channelHolder: { svc: ChannelService | null } = { svc: null }
   const adapters = buildChannelAdapters(
     (id) => async () => channelHolder.svc?.resolveRuntime(id) ?? null,
+    {
+      objects,
+      resolveModel: async (opts) => {
+        const svc = channelHolder.svc
+        if (!svc) throw new Error('ChannelService not ready')
+        return svc.resolveExecuteModel(opts)
+      },
+    },
   )
   const channels = new ChannelService(
     pg.db,
@@ -55,12 +64,14 @@ async function main(): Promise<void> {
     JOB_QUEUE_NAME,
     async (bullJob) => {
       await processJob({
-        db: pg.db,
-        wallet,
-        providers,
-        sse,
-        payload: bullJob.data,
-      })
+          db: pg.db,
+          wallet,
+          providers,
+          sse,
+          payload: bullJob.data,
+          objects,
+          channels,
+        })
     },
     {
       connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
@@ -80,6 +91,7 @@ async function main(): Promise<void> {
   const shutdown = async () => {
     await worker.close()
     await sse.stop()
+    await closeSharedProxyAgents()
     await closeRedis(redis)
     await closePg(pg)
     process.exit(0)

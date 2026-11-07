@@ -65,6 +65,128 @@ export type ChannelHealthResult = {
   checkedAt: string
 }
 
+/** Chat roles accepted by admin model debug (OpenAI-style). */
+export type AdminDebugChatRole = 'system' | 'user' | 'assistant'
+
+/** One turn in a multi-turn admin debug conversation. */
+export type AdminDebugChatMessage = {
+  role: AdminDebugChatRole
+  content: string
+}
+
+/** Shared optional overrides on every admin debug call. */
+export type AdminModelDebugBaseFields = {
+  /** Single-turn prompt; used when `messages` is absent/empty, and as media prompt. */
+  prompt?: string
+  /**
+   * Client hint; server clamps.
+   * Text/image/audio: default ~25s, max 60s.
+   * Video: default ~120s, max 180s (async poll).
+   */
+  timeoutMs?: number
+}
+
+/** Text modality fields — prefer `messages[]` over a lone prompt. */
+export type AdminModelDebugTextFields = {
+  /**
+   * Multi-turn chat. When non-empty, server prefers these over `prompt`
+   * for upstream chat messages; last user content may still seed media prompts.
+   */
+  messages?: AdminDebugChatMessage[]
+}
+
+/** Image modality fields. */
+export type AdminModelDebugImageFields = {
+  /** Preferred aspect ratio, e.g. `1:1`, `16:9`, `9:16`. */
+  aspectRatio?: string
+  /**
+   * Alias of `aspectRatio` — kept for early panel drafts; server prefers `aspectRatio`.
+   */
+  aspect?: string
+  /**
+   * Upstream `size` — meaning depends on model `capabilities.sizeWire`:
+   * aspect ratio (`1:1`), resolution tier (`2K`), or pixels (`1024x1024`).
+   * Never invent a WxH list when the catalog row does not advertise `sizes`.
+   */
+  size?: string
+  /** Resolution tier, e.g. `1K` / `2K` / `4K` (APIMart extension field). */
+  resolution?: string
+  /** Optional RNG seed when upstream supports it. */
+  seed?: number
+}
+
+/** Video modality fields (audio capability stays on the same model row). */
+export type AdminModelDebugVideoFields = {
+  aspectRatio?: string
+  aspect?: string
+  /**
+   * Upstream `size` when wire mode is `size_as_aspect` (APIMart: aspect enum).
+   * Prefer resolving via `resolveVideoWireParams` from catalog capabilities.
+   */
+  size?: string
+  /**
+   * Resolution tier from video capabilities (e.g. `480p` / `720p` / `1080p`).
+   * Never invent `4k` when the model does not advertise it.
+   */
+  resolution?: string
+  /**
+   * Duration in seconds (positive finite), or `-1` when the model allows
+   * auto duration (`capabilities.durationAuto`).
+   */
+  duration?: number
+  /**
+   * Prefer audio generation when the model capability allows
+   * (same model row — never a separate “audio” catalog id).
+   */
+  generateAudio?: boolean
+}
+
+/** Audio modality fields when the channel exposes voice/format knobs. */
+export type AdminModelDebugAudioFields = {
+  voice?: string
+  /** Output container/codec hint, e.g. `mp3`, `wav`. */
+  format?: string
+  duration?: number
+  generateAudio?: boolean
+}
+
+/**
+ * Per-modality request shapes for panel builders.
+ * Wire body stays a flat bag (`AdminModelDebugRequest`); modality comes from the model row.
+ */
+export type AdminModelDebugRequestByModality = {
+  text: AdminModelDebugBaseFields & AdminModelDebugTextFields
+  image: AdminModelDebugBaseFields & AdminModelDebugImageFields
+  video: AdminModelDebugBaseFields & AdminModelDebugVideoFields
+  audio: AdminModelDebugBaseFields & AdminModelDebugAudioFields
+}
+
+/**
+ * Admin model debug — modality-discriminated field bag for a real minimal upstream call.
+ * Server resolves modality from the model row; clients should only send fields for that modality.
+ */
+export type AdminModelDebugRequest = AdminModelDebugBaseFields &
+  AdminModelDebugTextFields &
+  AdminModelDebugImageFields &
+  AdminModelDebugVideoFields &
+  AdminModelDebugAudioFields
+
+/** Admin model debug result — never includes secrets or full proxy URLs. */
+export type AdminModelDebugResult = {
+  ok: boolean
+  latencyMs: number
+  channelId: ChannelId
+  modelKey: string
+  modality: ModelModality
+  summary: string
+  /** Truncated upstream JSON/text for ops; no secrets. */
+  responsePreview: string
+  /** Extracted assistant reply for text multi-turn continuity. */
+  assistantText?: string
+  upstreamStatus?: number
+  taskId?: string
+}
+
 /**
  * Product-facing catalog row — only returned when routable
  * (channel enabled + secret configured + model enabled).

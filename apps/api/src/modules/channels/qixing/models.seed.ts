@@ -1,4 +1,12 @@
 import type { ChannelSeed } from '../types.js'
+import {
+  CAPS_GEMINI_IMAGE_UNWIRED,
+  CAPS_GPT_IMAGE_25,
+  CAPS_QWEN_IMAGE,
+  CAPS_SEEDANCE_25_QIXING,
+  CAPS_SEEDREAM_ARK_LITE,
+  CAPS_SEEDREAM_ARK_PRO,
+} from '@vertexidea/shared'
 
 export const QIXING_SEED: ChannelSeed = {
   id: 'qixing',
@@ -46,6 +54,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'GPT Image 2 C',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 10,
     },
     {
@@ -53,6 +62,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'GPT Image 2',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 20,
     },
     {
@@ -60,6 +70,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'GPT Image 2.5 Sunburst',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 30,
     },
     {
@@ -67,6 +78,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'GPT Image 2.5 Sunburst C',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 40,
     },
     {
@@ -74,6 +86,8 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Nano Banana 2',
       modality: 'image',
       defaultPoints: 1,
+      // 奇星走 generateContent，尚未映射 size/resolution — 空表，勿伪造选项。
+      capabilities: { ...CAPS_GEMINI_IMAGE_UNWIRED },
       sort: 50,
     },
     {
@@ -81,6 +95,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Nano Banana Pro',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GEMINI_IMAGE_UNWIRED },
       sort: 60,
     },
     {
@@ -88,6 +103,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Nano Banana 2 (legacy)',
       modality: 'image',
       defaultPoints: 1,
+      capabilities: { ...CAPS_GEMINI_IMAGE_UNWIRED },
       sort: 70,
     },
     {
@@ -95,6 +111,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Nano Banana 2 Lite',
       modality: 'image',
       defaultPoints: 1,
+      capabilities: { ...CAPS_GEMINI_IMAGE_UNWIRED },
       sort: 80,
     },
     {
@@ -102,6 +119,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Seedream 5.0 Pro',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_SEEDREAM_ARK_PRO },
       sort: 90,
     },
     {
@@ -109,6 +127,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Seedream 5.0',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_SEEDREAM_ARK_LITE },
       sort: 100,
     },
     {
@@ -116,6 +135,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Qwen Image 3.0 Pro',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_QWEN_IMAGE },
       sort: 110,
     },
     {
@@ -123,6 +143,7 @@ export const QIXING_SEED: ChannelSeed = {
       label: 'Qwen Image 3.0',
       modality: 'image',
       defaultPoints: 1,
+      capabilities: { ...CAPS_QWEN_IMAGE },
       sort: 120,
     },
     {
@@ -138,7 +159,7 @@ export const QIXING_SEED: ChannelSeed = {
       modality: 'video',
       defaultPoints: 30,
       // 开声音是能力开关，不是独立模型行
-      capabilities: { generateAudio: true },
+      capabilities: { ...CAPS_SEEDANCE_25_QIXING },
       sort: 20,
     },
     {

@@ -8,8 +8,8 @@ import {
   Layers,
   LogOut,
   ExternalLink,
+  Filter,
   Package,
-  Settings,
   Sidebar,
   User,
   Viewport,
@@ -45,17 +45,13 @@ const NAV: SidebarNavGroup[] = [
     items: [
       { id: 'channels', label: '渠道管理', icon: Package },
       { id: 'pricing', label: '定价', icon: Zap },
+      { id: 'debug', label: '调试', icon: Filter },
     ],
   },
   {
     id: 'network',
     label: '网络',
     items: [{ id: 'proxies', label: '出站代理', icon: ExternalLink }],
-  },
-  {
-    id: 'system',
-    label: '系统',
-    items: [{ id: 'settings', label: '设置', icon: Settings }],
   },
 ]
 
@@ -74,11 +70,14 @@ const TITLES: Record<string, { title: string; description: string }> = {
     title: '定价',
     description: '按渠道与模型类型配置按次积分',
   },
+  debug: {
+    title: '渠道调试',
+    description: '按模态选择可路由模型，发起真实最小上游调用',
+  },
   proxies: {
     title: '出站代理',
     description: '管理 HTTP 代理档案，检测后绑定到渠道',
   },
-  settings: { title: '系统设置', description: '只读运营参数（mock）' },
 }
 
 function pathKey(pathname: string): string {

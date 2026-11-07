@@ -104,3 +104,4 @@ Their live tokens lean **lime accent + sky radial canvas glows**, not classic pu
 3. Template library as responsive equal-column grid (4 image / denser for video), 18×24 gaps, 16px media radius, caption under media.
 4. Quiet filter chips + scroll-discover chip bridging composer → waterfall.
 5. Motion: gentle media zoom and 1px CTA lift — never purple/glow aurora chrome.
+6. **Route-switch chunk load:** Suspense fallbacks should echo the silhouette above (composer card + gallery grid bones), not a centered spinner — see `ModuleRouteSkeleton` / `docs/architecture/user-nav-transitions.md`.

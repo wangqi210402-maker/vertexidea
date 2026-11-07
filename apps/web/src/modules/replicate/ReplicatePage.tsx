@@ -132,6 +132,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
   const [templates, setTemplates] = useState<Template[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const submitIdempotencyKey = useRef<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [messageOk, setMessageOk] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -261,6 +262,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
   }
 
   const onGenerate = async () => {
+    if (pending) return
     if (!draft.pack || !draft.productId || !draft.templateId) {
       setMessage('请先完成数据包、新产品与模板')
       setMessageOk(false)
@@ -268,6 +270,8 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
     }
     setPending(true)
     setMessage(null)
+    const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+    submitIdempotencyKey.current = idemKey
     try {
       const token = requireToken()
       const job = await createJob(
@@ -286,10 +290,13 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
             sku: draft.sku,
           },
         },
-        crypto.randomUUID(),
+        idemKey,
       )
+      submitIdempotencyKey.current = null
       setDraft((d) => ({ ...d, lastJob: job }))
-      setMessage(`任务已提交 ${job.id} · 预估 ${job.costPoints} 积分`)
+      setMessage(
+        `任务已提交 ${job.id} · 预期 ${job.expectedOutputCount} 个产出 · 预估 ${job.costPoints} 积分`,
+      )
       setMessageOk(true)
       void refreshMe()
       navigate(`/${module.id}/export`)

@@ -2,16 +2,22 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type MouseEvent,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Asset, Job, Template } from '@vertexidea/shared'
+import type { Asset, CatalogModel, Job, Template } from '@vertexidea/shared'
+import {
+  JOB_MAX_OUTPUTS_PHASE_A,
+  defaultImageAspectRatio,
+  defaultImageResolution,
+  parseImageCapabilities,
+} from '@vertexidea/shared'
 import {
   Badge,
   Button,
-  ChevronDown,
   Eye,
   IconButton,
   Image,
@@ -28,6 +34,7 @@ import {
   Zap,
   cx,
 } from '@vertexidea/ui'
+import { fetchCatalogModels } from '../../api/catalog'
 import { createJob, fetchJobs } from '../../api/jobs'
 import { fetchAssets, fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
@@ -37,13 +44,12 @@ import styles from './imagegen.module.css'
 
 type FeatureKey = 'creative' | 'product-set' | 'bg-replace' | 'selling'
 type GalleryTab = 'featured' | 'scene' | 'product' | 'selling' | 'mine' | 'results'
-type Aspect = '1:1' | '3:4' | '4:3' | '9:16'
-type Resolution = '1K' | '2K'
 type HeightTone = 'hTall' | 'hSquare' | 'hWide' | 'hHero'
 
-const ASPECTS: Aspect[] = ['1:1', '3:4', '4:3', '9:16']
-const RESOLUTIONS: Resolution[] = ['1K', '2K']
 const HEIGHTS: HeightTone[] = ['hTall', 'hSquare', 'hWide', 'hHero', 'hTall', 'hSquare']
+
+/** Phase A: server clamps to JOB_MAX_OUTPUTS_PHASE_A (1). Do not offer ghost counts. */
+const COUNT_OPTIONS = [JOB_MAX_OUTPUTS_PHASE_A] as const
 
 const WORKFLOWS: {
   id: FeatureKey
@@ -116,11 +122,6 @@ type GalleryItem = {
   job?: Job
 }
 
-function cycle<T>(list: readonly T[], value: T): T {
-  const i = list.indexOf(value)
-  return list[(i + 1) % list.length]!
-}
-
 function heightTone(index: number): HeightTone {
   return HEIGHTS[index % HEIGHTS.length]!
 }
@@ -138,13 +139,28 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const hero = HERO[featureKey]
 
   const [prompt, setPrompt] = useState('')
-  const [aspect, setAspect] = useState<Aspect>('3:4')
-  const [resolution, setResolution] = useState<Resolution>('2K')
-  const [count, setCount] = useState(4)
+  const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
+  const [modelId, setModelId] = useState<string>('')
+  const [aspect, setAspect] = useState('')
+  const [resolution, setResolution] = useState('')
+  const [count, setCount] = useState<number>(JOB_MAX_OUTPUTS_PHASE_A)
+  /** Reuse across retry of the same submit until success (Idempotency-Key contract). */
+  const submitIdempotencyKey = useRef<string | null>(null)
   const [refAsset, setRefAsset] = useState<Asset | null>(null)
   const [assetOpen, setAssetOpen] = useState(false)
   const [assets, setAssets] = useState<Asset[]>([])
   const [loadingAssets, setLoadingAssets] = useState(false)
+
+  const selectedModel = useMemo(
+    () => catalogModels.find((m) => m.id === modelId) ?? null,
+    [catalogModels, modelId],
+  )
+  const imageCaps = useMemo(
+    () => parseImageCapabilities(selectedModel?.capabilities),
+    [selectedModel?.capabilities],
+  )
+  const aspectOptions = imageCaps.aspectRatios ?? []
+  const resolutionOptions = imageCaps.resolutions ?? []
 
   const [templates, setTemplates] = useState<Template[]>([])
   const [jobs, setJobs] = useState<Job[]>([])
@@ -211,9 +227,32 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
   }, [requireToken, onError])
 
+  const loadCatalog = useCallback(async () => {
+    try {
+      const token = requireToken()
+      const page = await fetchCatalogModels(token, 'image')
+      setCatalogModels(page.items)
+      setModelId((prev) => {
+        if (prev && page.items.some((m) => m.id === prev)) return prev
+        return page.items[0]?.id ?? ''
+      })
+    } catch (err) {
+      setError(onError(err))
+    }
+  }, [requireToken, onError])
+
   useEffect(() => {
     void loadTemplates()
   }, [loadTemplates])
+
+  useEffect(() => {
+    void loadCatalog()
+  }, [loadCatalog])
+
+  useEffect(() => {
+    setAspect(defaultImageAspectRatio(imageCaps))
+    setResolution(defaultImageResolution(imageCaps))
+  }, [modelId, imageCaps])
 
   useEffect(() => {
     if (galleryTab === 'results') void loadJobs()
@@ -313,13 +352,20 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
 
   const onSubmit = async (e?: FormEvent) => {
     e?.preventDefault()
+    if (pending) return
     if (!prompt.trim()) {
       setError('请描述你要的画面')
+      return
+    }
+    if (!modelId) {
+      setError('暂无可用图片模型（请检查通道密钥与模型开关）')
       return
     }
     setPending(true)
     setError(null)
     setOk(null)
+    const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+    submitIdempotencyKey.current = idemKey
     try {
       const token = requireToken()
       const selected = items.find((x) => x.id === selectedId)
@@ -330,8 +376,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           feature: featureKey,
           input: {
             prompt: prompt.trim(),
-            aspect,
-            resolution,
+            modelId,
+            aspect: aspect || undefined,
+            resolution: resolution || undefined,
             count,
             refAssetId: refAsset?.id ?? null,
             templateId: selected?.template?.id ?? null,
@@ -342,9 +389,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               featureKey === 'selling' ? prompt.trim() : undefined,
           },
         },
-        crypto.randomUUID(),
+        idemKey,
       )
-      setOk(`任务 ${job.id} 已排队 · 预估 ${job.costPoints} 积分（完成后结算）`)
+      submitIdempotencyKey.current = null
+      setOk(
+        `任务 ${job.id} 已排队 · 预期 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分（完成后结算）`,
+      )
       setGalleryTab('results')
       void loadJobs()
       void refreshMe()
@@ -358,7 +408,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const stop = (e: MouseEvent) => e.stopPropagation()
 
   return (
-    <Page>
+    <Page data-nav-enter="fade-up" data-nav-exit="fade">
       <div className={styles.root}>
         <header className={styles.hero}>
           <h1 className={styles.heroTitle}>{hero.title}</h1>
@@ -370,44 +420,49 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             className={styles.composer}
             onSubmit={(e) => void onSubmit(e)}
           >
-            <button
-              type="button"
-              className={cx(styles.refSlot, refAsset && styles.refSlotHas)}
-              onClick={openAssets}
-              aria-label="添加参考图"
-            >
-              {refAsset?.url ? (
-                <>
-                  <img src={refAsset.url} alt="" />
-                  <span
-                    className={styles.refClear}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="清除参考图"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setRefAsset(null)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        setRefAsset(null)
-                      }
-                    }}
-                  >
-                    <X size={14} />
-                  </span>
-                </>
-              ) : (
-                <span className={styles.refMeta}>
-                  <Upload size={18} />
-                  <span>添加参考图</span>
-                </span>
-              )}
-            </button>
-
             <div className={styles.composerMain}>
+              <div className={styles.attachStrip} aria-label="参考素材">
+                <button
+                  type="button"
+                  className={cx(
+                    styles.attach,
+                    refAsset && styles.attachHas,
+                  )}
+                  onClick={openAssets}
+                  aria-label="添加参考图"
+                >
+                  {refAsset?.url ? (
+                    <>
+                      <img src={refAsset.url} alt="" />
+                      <span
+                        className={styles.attachClear}
+                        role="button"
+                        tabIndex={0}
+                        aria-label="清除参考图"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setRefAsset(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setRefAsset(null)
+                          }
+                        }}
+                      >
+                        <X size={12} />
+                      </span>
+                    </>
+                  ) : (
+                    <span className={styles.attachMeta}>
+                      <Upload size={14} />
+                      <span>参考图</span>
+                    </span>
+                  )}
+                </button>
+              </div>
+
               <textarea
                 className={styles.prompt}
                 data-prompt
@@ -417,37 +472,92 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                 rows={3}
                 aria-label="创意描述"
               />
-              <div className={styles.composerFoot}>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  onClick={() => setAspect(cycle(ASPECTS, aspect))}
+              <div
+                className={styles.composerFoot}
+                role="group"
+                aria-label="生成参数"
+              >
+                {catalogModels.length > 0 ? (
+                  <Select
+                    id="imagegen-model"
+                    className={styles.footSelect}
+                    value={modelId}
+                    onChange={(e) => setModelId(e.target.value)}
+                    aria-label="图片模型"
+                    placement="top"
+                  >
+                    {catalogModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {catalogModels.length > 1 &&
+                        catalogModels.some(
+                          (o) => o.id !== m.id && o.label === m.label,
+                        )
+                          ? `${m.channelTitle} · ${m.label}`
+                          : m.label}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span className={styles.chip}>无可用模型</span>
+                )}
+                {aspectOptions.length > 0 ? (
+                  <Select
+                    id="imagegen-aspect"
+                    className={styles.footSelect}
+                    value={aspect}
+                    disabled={!modelId}
+                    onChange={(e) => setAspect(e.target.value)}
+                    aria-label="画幅"
+                    placement="top"
+                  >
+                    {aspectOptions.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
+                {resolutionOptions.length > 0 ? (
+                  <Select
+                    id="imagegen-resolution"
+                    className={styles.footSelect}
+                    value={resolution}
+                    disabled={!modelId}
+                    onChange={(e) => setResolution(e.target.value)}
+                    aria-label="分辨率"
+                    placement="top"
+                  >
+                    {resolutionOptions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
+                <Select
+                  id="imagegen-count"
+                  className={styles.footSelect}
+                  value={String(count)}
+                  onChange={(e) => setCount(Number(e.target.value))}
+                  aria-label="生成张数"
+                  placement="top"
                 >
-                  <Image size={13} />
-                  {aspect}
-                  <ChevronDown size={12} />
-                </button>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  onClick={() => setResolution(cycle(RESOLUTIONS, resolution))}
-                >
-                  {resolution}
-                  <ChevronDown size={12} />
-                </button>
-                <button
-                  type="button"
-                  className={cx(styles.chip, count === 4 && styles.chipOn)}
-                  onClick={() => setCount((c) => (c === 4 ? 1 : c === 1 ? 2 : 4))}
-                >
-                  {count} 张
-                </button>
+                  {COUNT_OPTIONS.map((n) => (
+                    <option key={n} value={String(n)}>
+                      {`${n} 张`}
+                    </option>
+                  ))}
+                </Select>
                 <div className={styles.footRight}>
-                  <span className={styles.cost}>约 12 积分</span>
+                  <span className={styles.cost}>
+                    {selectedModel
+                      ? `约 ${selectedModel.pricePoints} 积分`
+                      : '—'}
+                  </span>
                   <button
                     type="submit"
                     className={styles.go}
-                    disabled={pending}
+                    disabled={pending || !modelId}
                   >
                     <Sparkles size={15} />
                     {pending ? '提交中…' : '开始生成'}

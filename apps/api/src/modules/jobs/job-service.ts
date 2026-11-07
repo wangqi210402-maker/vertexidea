@@ -2,7 +2,11 @@ import { Queue } from 'bullmq'
 import { eq, desc, and } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
+  EFFECT_STILL_SWAP_MODEL_KEY,
   isModuleId,
+  normalizeJobCreateInput,
+  parseEffectgenJobInput,
+  resolveExpectedOutputCount,
   type CreateJobRequest,
   type Job,
   type JobOutput,
@@ -37,6 +41,7 @@ const MAX_ACTIVE_JOBS = 10
 
 export function estimateCostFallback(req: CreateJobRequest): number {
   if (req.module === 'videogen') return 80
+  if (req.module === 'effectgen') return 40
   if (req.feature === 'bg-replace') return 40
   if (req.feature === 'product-set') return 50
   return DEFAULT_JOB_COST
@@ -116,7 +121,45 @@ export class JobService {
       throw AppError.validation('feature required')
     }
 
-    const input = (body.input ?? {}) as {
+    // effectgen: validate shape + reject boots before debit/enqueue.
+    // Recognition must NOT run here — worker only.
+    let rawInput: unknown = body.input ?? {}
+    if (body.module === 'effectgen') {
+      try {
+        const parsed = parseEffectgenJobInput({
+          ...(typeof body.input === 'object' && body.input && !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+          feature: body.feature,
+        })
+        if ((parsed.feature ?? body.feature) === 'boots') {
+          throw AppError.validation(
+            'effectgen feature=boots 尚未启用（本期仅 stub 槽位；请使用 feature=effect）',
+          )
+        }
+        // Default image route for pricing / channel gate (no DeepSeek at create).
+        rawInput = {
+          ...parsed,
+          channelId: parsed.channelId ?? parsed.providerKey ?? 'apimart',
+          modelKey: parsed.modelKey ?? EFFECT_STILL_SWAP_MODEL_KEY,
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : 'effectgen input invalid',
+        )
+      }
+    }
+
+    // Single source of truth for output cardinality (Phase A ⇒ clamp to 1).
+    const { input: normalizedInput, expectedOutputCount } =
+      normalizeJobCreateInput({
+        module: body.module,
+        feature: body.feature,
+        input: rawInput,
+      })
+
+    const input = normalizedInput as {
       modelId?: string
       modelKey?: string
       channelId?: string
@@ -137,7 +180,10 @@ export class JobService {
       }
     }
 
-    const costPoints = await this.resolveCostPoints(body)
+    const costPoints = await this.resolveCostPoints({
+      ...body,
+      input: normalizedInput,
+    })
     await this.wallet.syncRedis(auth.orgId)
 
     const reserved = await reserveQuota(this.redis, auth.orgId, costPoints, {
@@ -161,7 +207,7 @@ export class JobService {
         status: 'queued',
         progress: 0,
         costPoints,
-        input: body.input ?? {},
+        input: normalizedInput,
         providerKey,
         providerRef: null,
         createdAt: now,
@@ -177,7 +223,7 @@ export class JobService {
           userId: auth.userId,
           module: body.module,
           feature: body.feature,
-          input: body.input ?? {},
+          input: normalizedInput,
           costPoints,
           providerKey,
         },
@@ -203,9 +249,10 @@ export class JobService {
       status: 'queued',
       progress: 0,
       costPoints,
+      expectedOutputCount,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
-      input: body.input ?? {},
+      input: normalizedInput,
       outputs: [],
     }
   }
@@ -229,6 +276,7 @@ export class JobService {
       module?: string
       feature?: string
       status?: string
+      q?: string
     },
   ): Promise<Page<Job>> {
     const page = Math.max(1, query.page ?? 1)
@@ -247,6 +295,15 @@ export class JobService {
     if (query.status) {
       const statuses = query.status.split(',').map((s) => s.trim())
       filtered = filtered.filter((r) => statuses.includes(r.status))
+    }
+    if (query.q?.trim()) {
+      const needle = query.q.trim().toLowerCase()
+      filtered = filtered.filter(
+        (r) =>
+          r.id.toLowerCase().includes(needle) ||
+          r.module.toLowerCase().includes(needle) ||
+          r.feature.toLowerCase().includes(needle),
+      )
     }
 
     const total = filtered.length
@@ -290,6 +347,11 @@ export class JobService {
     row: typeof jobs.$inferSelect,
     outputs: JobOutput[],
   ): Job {
+    const expectedOutputCount = resolveExpectedOutputCount({
+      module: row.module,
+      feature: row.feature,
+      input: row.input,
+    })
     return {
       id: row.id,
       module: row.module as Job['module'],
@@ -297,6 +359,7 @@ export class JobService {
       status: row.status as JobStatus,
       progress: row.progress,
       costPoints: row.costPoints,
+      expectedOutputCount,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       input: row.input,

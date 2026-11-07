@@ -37,6 +37,8 @@ A model is **routable** only when:
 | `qixing` | `modules/channels/qixing` | configurable | text / image / video / audio |
 | `deepseek` | `modules/channels/deepseek` | `https://api.deepseek.com` | text (+ vision capability) |
 
+Video catalog rows (e.g. APIMart `wan3.0-video`, `seedance-2.5`) carry `VideoModelCapabilities` on `capabilities_json` — duration / aspect / resolution / `generateAudio`. Admin `/admin/debug` video tab and product videogen must read those tables; see `.agents/standards/CHANNELS.md`.
+
 Hard rules:
 
 1. Channel packages **must not** import each other.
@@ -53,12 +55,20 @@ Hard rules:
 
 - `/admin/channels` — 渠道管理（开关 / Base URL / 密钥 / 出站代理选用 / health）；可看禁用行
 - `/admin/pricing` — 定价（按渠道 + 模态 Tab 改按次积分）
+- `/admin/debug` — 渠道调试（四模态 Tab · 可路由模型 · 真实最小上游调用；不入队、不扣平台积分）
 - `/admin/proxies` — 出站代理档案（完整自定义 URL，主机/端口任意；禁用则引用渠道直连）
 - Routes require `auth.role === 'admin'`.
 - Runtime: `ChannelService.resolveRuntime` → `proxyUrl`; channel `http.ts` uses `fetchViaProxy` only.
+- Admin debug may call upstream via channel `debug.ts`; responses are truncated and never include secrets.
+
+## Product image / video upstream
+
+Design for workbench **imagegen / videogen** → catalog → createJob → worker → channel adapter (vs admin debug only): [image-video-upstream.md](./image-video-upstream.md).
 
 ## Non-goals (this phase)
 
 - Second-based / resolution auto pricing matrices
-- Live image/video generation without keys
+- Live **qixing** image/video execute *(Phase C — see image-video-upstream.md)*
 - Putting channel config in user template center
+
+**Done (Phase A/B):** APIMart image/video live `adapter.execute` + product imagegen/videogen catalog+caps — see [image-video-upstream.md](./image-video-upstream.md).

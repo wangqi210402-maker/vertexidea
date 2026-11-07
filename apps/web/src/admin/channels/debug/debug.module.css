@@ -1,0 +1,249 @@
+/* Shared layout tokens for admin channel debug workbench + modality panels. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pageHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vi-fg-mute);
+  line-height: 1.45;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 12.5px;
+  color: #b42318;
+}
+
+.stateBlock {
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: 13px;
+}
+
+.empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vi-fg-mute);
+  line-height: 1.45;
+}
+
+.workbench {
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-sm);
+  background: var(--vi-surface);
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.panelSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panelForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.metaLine {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--vi-fg-mute);
+}
+
+.stubBanner {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  background: color-mix(in srgb, var(--vi-fg) 3%, var(--vi-surface));
+  font-size: 12.5px;
+  color: var(--vi-fg-mute);
+  line-height: 1.45;
+}
+
+.pickerBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+
+.runRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* composer|params | preview (panel)  +  ops log (shell) */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.85fr);
+  gap: 16px 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.panelColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+  border-right: 1px solid var(--vi-line);
+}
+
+.opsColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.opsPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.opsTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--vi-fg-mute);
+  text-transform: uppercase;
+}
+
+.resultOk,
+.resultBad,
+.resultAsync {
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.resultOk {
+  border-color: color-mix(in srgb, #1a7f37 35%, var(--vi-line));
+  background: color-mix(in srgb, #1a7f37 6%, var(--vi-surface));
+}
+
+.resultBad {
+  border-color: color-mix(in srgb, #b42318 35%, var(--vi-line));
+  background: color-mix(in srgb, #b42318 6%, var(--vi-surface));
+}
+
+/* Honest async / JSON-only media — not fake green */
+.resultAsync {
+  border-color: color-mix(in srgb, var(--vi-fg) 18%, var(--vi-line));
+  background: color-mix(in srgb, var(--vi-fg) 3%, var(--vi-surface));
+}
+
+.resultHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.resultSummary {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vi-fg);
+}
+
+.resultPreview {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--vi-r-xs);
+  background: #f6f7f9;
+  border: 1px solid var(--vi-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--vi-fg-dim);
+}
+
+.historyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.historyItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--vi-r-xs);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+}
+
+.historyItem:hover {
+  background: color-mix(in srgb, var(--vi-fg) 4%, transparent);
+}
+
+.historyItemActive {
+  border-color: var(--vi-line);
+  background: color-mix(in srgb, var(--vi-fg) 5%, var(--vi-surface));
+}
+
+.historyMain {
+  font-size: 12.5px;
+  color: var(--vi-fg);
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .panelColumn {
+    border-right: none;
+    padding-right: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--vi-line);
+  }
+}

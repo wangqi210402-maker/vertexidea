@@ -1,4 +1,12 @@
 import type { ChannelSeed } from '../types.js'
+import {
+  CAPS_GPT_IMAGE_25,
+  CAPS_NANO_BANANA_2,
+  CAPS_NANO_BANANA_21,
+  CAPS_SEEDANCE_25_APIMART,
+  CAPS_SEEDREAM_50_PRO_APIMART,
+  CAPS_WAN30_VIDEO_APIMART,
+} from '@vertexidea/shared'
 
 export const APIMART_SEED: ChannelSeed = {
   id: 'apimart',
@@ -30,6 +38,7 @@ export const APIMART_SEED: ChannelSeed = {
       label: 'Nano Banana 2',
       modality: 'image',
       defaultPoints: 1,
+      capabilities: { ...CAPS_NANO_BANANA_2 },
       sort: 10,
     },
     {
@@ -37,6 +46,7 @@ export const APIMART_SEED: ChannelSeed = {
       label: 'Nano Banana 2.1',
       modality: 'image',
       defaultPoints: 1,
+      capabilities: { ...CAPS_NANO_BANANA_21 },
       sort: 20,
     },
     {
@@ -44,6 +54,7 @@ export const APIMART_SEED: ChannelSeed = {
       label: 'GPT Image 2.5 Flare',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 30,
     },
     {
@@ -51,6 +62,7 @@ export const APIMART_SEED: ChannelSeed = {
       label: 'GPT Image 2.5 Sunburst',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
       sort: 40,
     },
     {
@@ -58,6 +70,7 @@ export const APIMART_SEED: ChannelSeed = {
       label: 'Seedream 5.0 Pro',
       modality: 'image',
       defaultPoints: 2,
+      capabilities: { ...CAPS_SEEDREAM_50_PRO_APIMART },
       sort: 50,
     },
     {
@@ -68,13 +81,23 @@ export const APIMART_SEED: ChannelSeed = {
       // 开声音 / Prime 档都是同模型上的选项，不是额外目录行。
       // 上游 request 的 model 字段：standard → wan3.0-video；prime → wan3.0-video-prime
       capabilities: {
-        generateAudio: true,
+        ...CAPS_WAN30_VIDEO_APIMART,
         qualityTiers: [
           { id: 'standard', upstreamModel: 'wan3.0-video', points: 20 },
           { id: 'prime', upstreamModel: 'wan3.0-video-prime', points: 30 },
         ],
       },
       sort: 10,
+    },
+    {
+      // docs.apimart.ai …/videos/seedance-2-5/generation — fixed model id
+      modelKey: 'seedance-2.5',
+      label: 'Seedance 2.5',
+      modality: 'video',
+      // Align with qixing Seedance 2.5 sibling (30); not Wan standard/prime tiers.
+      defaultPoints: 30,
+      capabilities: { ...CAPS_SEEDANCE_25_APIMART },
+      sort: 20,
     },
   ],
 }

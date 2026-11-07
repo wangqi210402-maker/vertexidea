@@ -274,7 +274,7 @@ Several modules already apply `animation: vi-fade-up …` on their root/composer
 
 1. Prefer **shell owns module enter**; remove redundant root-level `vi-fade-up` on the same element to avoid double rise (critical for `imagegen` / `videogen` / `replicate`).
 2. Keep staggered `.shore-enter` / delay utilities for **sections inside** the page (workbench Hero→能力→统计→双列).
-3. Loading fallback (`shell.module.css` `.loadingPane`) stays fade-in only; if Suspense flashes during nav, host may suppress enter until resolved or treat fallback as non-animated placeholder (implementation detail).
+3. **Chunk-load Suspense** (`ModuleRoute`): do **not** use centered「加载中」/ spinner. Show a per-module **skeleton silhouette** (`ModuleRouteSkeleton`) that matches the target layout (composer+gallery, wizard rail, asset grid, jobs list, profile/help). Bones use `@vertexidea/ui` `Skeleton` (light gray shimmer; `prefers-reduced-motion` → static blocks). Data-fetch skeletons inside pages (e.g. Workbench summary) stay page-owned.
 
 ---
 
@@ -294,3 +294,5 @@ Several modules already apply `animation: vi-fade-up …` on their root/composer
 ## Implementation note
 
 Landed in `apps/web/src/shell/PageTransitionOutlet.tsx` (CSS single-slot enter-only on `moduleId`). Dual-slot concurrent exit was removed because stacked pages overlapped and were unusable. Nav tokens + enter keyframes in `packages/ui`. Verify: click sidebar between modules — one page visible, enter fade only, chrome static.
+
+**Route skeletons:** `ModuleRoute` Suspense → `apps/web/src/shell/ModuleRouteSkeleton.tsx` keyed by `moduleId`. DS primitive: `packages/ui` `Skeleton`. Hard-refresh or throttle network + click an uncached module to see the silhouette instead of a spinner.

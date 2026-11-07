@@ -1,0 +1,226 @@
+.panelHint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--vi-fg-mute);
+}
+
+.paramRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .paramRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.errorText {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.pendingText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--vi-fg-mute);
+}
+
+.taskId {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--vi-fg);
+  background: color-mix(in srgb, var(--vi-fg) 5%, var(--vi-surface));
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  padding: 2px 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.resultOk,
+.resultBad {
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.resultOk {
+  border-color: color-mix(in srgb, #1a7f37 35%, var(--vi-line));
+  background: color-mix(in srgb, #1a7f37 6%, var(--vi-surface));
+}
+
+.resultBad {
+  border-color: color-mix(in srgb, #b42318 35%, var(--vi-line));
+  background: color-mix(in srgb, #b42318 6%, var(--vi-surface));
+}
+
+.resultHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.summary {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vi-fg);
+}
+
+/* Dominant stage — not a product gallery grid. */
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.stageFigure {
+  margin: 0;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  background: #eef0f3;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stageFigure img {
+  display: block;
+  width: 100%;
+  max-height: min(68vh, 720px);
+  object-fit: contain;
+  background: #e8eaee;
+}
+
+.stageLink {
+  display: block;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--vi-fg-dim);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--vi-surface);
+  border-top: 1px solid var(--vi-line);
+}
+
+.stageLink:hover {
+  color: var(--vi-fg);
+  text-decoration: underline;
+}
+
+.preview {
+  margin: 0;
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--vi-r-xs);
+  background: #f6f7f9;
+  border: 1px solid var(--vi-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--vi-fg-dim);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.historyLabel {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--vi-fg-mute);
+}
+
+.historyStrip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.historyItem {
+  flex: 0 0 auto;
+  width: 88px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  background: var(--vi-surface);
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  overflow: hidden;
+  appearance: none;
+}
+
+.historyItem:hover {
+  border-color: color-mix(in srgb, var(--vi-fg) 28%, var(--vi-line));
+}
+
+.historyItemActive {
+  border-color: color-mix(in srgb, var(--vi-fg) 45%, var(--vi-line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vi-fg) 18%, transparent);
+}
+
+.historyThumb {
+  display: block;
+  width: 100%;
+  height: 64px;
+  object-fit: cover;
+  background: #eef0f3;
+}
+
+.historyThumbEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 64px;
+  background: #f0f2f5;
+  font-size: 10px;
+  color: var(--vi-fg-mute);
+}
+
+.historyMeta {
+  display: block;
+  padding: 4px 6px 5px;
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--vi-fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyOk {
+  color: #1a7f37;
+}
+
+.historyBad {
+  color: #b42318;
+}

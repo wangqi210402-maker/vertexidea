@@ -8,15 +8,6 @@
   overflow: hidden;
 }
 
-.loadingPane {
-  display: grid;
-  place-items: center;
-  min-height: 40vh;
-  color: var(--vi-fg-mute);
-  font-size: 13px;
-  animation: vi-fade-in var(--vi-duration-med) var(--vi-ease) both;
-}
-
 .topbar {
   display: flex;
   align-items: center;

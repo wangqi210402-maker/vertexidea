@@ -38,12 +38,17 @@ export {
 
 export {
   JobStatus,
+  JOB_MAX_OUTPUTS_PHASE_A,
   type Job,
   type JobOutput,
   type CreateJobRequest,
   type JobListQuery,
   TERMINAL_JOB_STATUSES,
   isTerminalJobStatus,
+  resolveExpectedOutputCount,
+  normalizeJobCreateInput,
+  jobStatusLabelZh,
+  isAbnormalJobStatus,
 } from './job.js'
 
 export {

@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import {
+  defaultImageAspectRatio,
+  defaultImageResolution,
+  parseImageCapabilities,
+  resolveImageWireParams,
+} from './image-capabilities.js'
+import {
+  CAPS_GPT_IMAGE_25,
+  CAPS_SEEDREAM_ARK_PRO,
+} from './image-capability-presets.js'
+
+describe('parseImageCapabilities', () => {
+  it('returns empty for missing bag', () => {
+    expect(parseImageCapabilities(undefined)).toEqual({})
+    expect(parseImageCapabilities(null)).toEqual({})
+  })
+
+  it('parses lists and wire mode', () => {
+    const caps = parseImageCapabilities({
+      sizeWire: 'aspect_and_resolution',
+      aspectRatios: ['1:1', '16:9', ''],
+      resolutions: ['1K', '2K'],
+      defaultAspectRatio: '1:1',
+      defaultResolution: '2K',
+      seed: true,
+    })
+    expect(caps.aspectRatios).toEqual(['1:1', '16:9'])
+    expect(caps.resolutions).toEqual(['1K', '2K'])
+    expect(caps.defaultAspectRatio).toBe('1:1')
+    expect(caps.defaultResolution).toBe('2K')
+    expect(caps.seed).toBe(true)
+    expect(caps.sizeWire).toBe('aspect_and_resolution')
+  })
+})
+
+describe('resolveImageWireParams', () => {
+  it('maps APIMart aspect_and_resolution: size carries aspect', () => {
+    const wire = resolveImageWireParams(CAPS_GPT_IMAGE_25, {
+      aspectRatio: '16:9',
+      resolution: '2k',
+    })
+    expect(wire).toEqual({
+      size: '16:9',
+      aspectRatio: '16:9',
+      resolution: '2k',
+    })
+  })
+
+  it('maps Ark resolution_as_size to pixel when aspect known', () => {
+    const wire = resolveImageWireParams(CAPS_SEEDREAM_ARK_PRO, {
+      aspectRatio: '16:9',
+      resolution: '2K',
+    })
+    expect(wire.size).toBe('2816x1584')
+    expect(wire.resolution).toBe('2K')
+    expect(wire.aspectRatio).toBe('16:9')
+  })
+
+  it('falls back to defaults for unknown UI values', () => {
+    expect(defaultImageAspectRatio(CAPS_GPT_IMAGE_25)).toBe('1:1')
+    expect(defaultImageResolution(CAPS_GPT_IMAGE_25)).toBe('1k')
+    const wire = resolveImageWireParams(CAPS_GPT_IMAGE_25, {
+      aspectRatio: 'nope',
+      resolution: 'nope',
+    })
+    expect(wire.size).toBe('1:1')
+    expect(wire.resolution).toBe('1k')
+  })
+})

@@ -17,11 +17,15 @@ import { Check, ChevronDown } from '../icons';
 import { cx } from '../utils/cx';
 import styles from './primitives.module.css';
 
+export type SelectPlacement = 'bottom' | 'top' | 'auto';
+
 export type SelectProps = Omit<
   SelectHTMLAttributes<HTMLSelectElement>,
   'size'
 > & {
   children?: ReactNode;
+  /** Preferred panel side. `auto` flips when space below the trigger is insufficient. */
+  placement?: SelectPlacement;
 };
 
 type OptionItem = {
@@ -30,6 +34,17 @@ type OptionItem = {
   disabled: boolean;
 };
 
+function flattenOptionLabel(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(flattenOptionLabel).join('');
+  if (isValidElement(node)) {
+    const props = node.props as { children?: ReactNode };
+    return flattenOptionLabel(props.children);
+  }
+  return '';
+}
+
 function readOption(node: ReactElement): OptionItem | null {
   if (typeof node.type !== 'string' || node.type !== 'option') return null;
   const props = node.props as {
@@ -37,7 +52,12 @@ function readOption(node: ReactElement): OptionItem | null {
     disabled?: boolean;
     children?: ReactNode;
   };
-  const label = String(props.children ?? props.value ?? '');
+  const fromChildren = flattenOptionLabel(props.children);
+  const label =
+    fromChildren ||
+    (props.value !== undefined && props.value !== null
+      ? String(props.value)
+      : '');
   const value =
     props.value !== undefined && props.value !== null
       ? String(props.value)
@@ -74,6 +94,35 @@ function emitChange(
   onChange(event);
 }
 
+const PANEL_MAX_HEIGHT = 240;
+const PANEL_ITEM_ESTIMATE = 40;
+const PANEL_PAD = 12;
+const PANEL_GAP = 6;
+
+function estimatePanelHeight(optionCount: number): number {
+  return Math.min(
+    PANEL_MAX_HEIGHT,
+    Math.max(PANEL_PAD, optionCount * PANEL_ITEM_ESTIMATE + PANEL_PAD),
+  );
+}
+
+function resolveSide(
+  placement: SelectPlacement,
+  root: HTMLElement | null,
+  optionCount: number,
+): 'bottom' | 'top' {
+  if (placement === 'top') return 'top';
+  if (placement === 'bottom') return 'bottom';
+  if (!root) return 'bottom';
+  const rect = root.getBoundingClientRect();
+  const needed = estimatePanelHeight(optionCount) + PANEL_GAP;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const spaceAbove = rect.top;
+  if (spaceBelow >= needed) return 'bottom';
+  if (spaceAbove > spaceBelow) return 'top';
+  return 'bottom';
+}
+
 export function Select({
   className,
   children,
@@ -83,6 +132,7 @@ export function Select({
   disabled,
   id,
   name,
+  placement = 'auto',
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
   required,
@@ -98,6 +148,7 @@ export function Select({
     String(defaultValue ?? options[0]?.value ?? ''),
   );
   const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<'bottom' | 'top'>('bottom');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const current = isControlled ? String(value) : uncontrolled;
@@ -113,6 +164,17 @@ export function Select({
   );
 
   const close = useCallback(() => setOpen(false), []);
+
+  const openList = useCallback(() => {
+    setSide(resolveSide(placement, rootRef.current, options.length));
+    setOpen(true);
+  }, [options.length, placement]);
+
+  const toggleOpen = useCallback(() => {
+    if (disabled) return;
+    if (open) close();
+    else openList();
+  }, [close, disabled, open, openList]);
 
   const selectAt = useCallback(
     (index: number) => {
@@ -142,6 +204,19 @@ export function Select({
   }, [open, close]);
 
   useEffect(() => {
+    if (!open || placement !== 'auto') return;
+    const recompute = () => {
+      setSide(resolveSide('auto', rootRef.current, options.length));
+    };
+    window.addEventListener('resize', recompute);
+    window.addEventListener('scroll', recompute, true);
+    return () => {
+      window.removeEventListener('resize', recompute);
+      window.removeEventListener('scroll', recompute, true);
+    };
+  }, [open, options.length, placement]);
+
+  useEffect(() => {
     if (!open) return;
     const idx = options.findIndex((o) => o.value === current && !o.disabled);
     setActiveIndex(idx >= 0 ? idx : (enabledIndexes[0] ?? 0));
@@ -162,12 +237,12 @@ export function Select({
     if (disabled) return;
     if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (!open) setOpen(true);
+      if (!open) openList();
       else if (e.key === 'Enter' || e.key === ' ') selectAt(activeIndex);
       else moveActive(1);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!open) setOpen(true);
+      if (!open) openList();
       else moveActive(-1);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -207,9 +282,7 @@ export function Select({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-required={required}
-        onClick={() => {
-          if (!disabled) setOpen((v) => !v);
-        }}
+        onClick={toggleOpen}
         onKeyDown={onTriggerKeyDown}
       >
         <span className={styles.selectValue}>{selectedLabel}</span>
@@ -220,10 +293,14 @@ export function Select({
         <ul
           ref={listRef}
           id={listboxId}
-          className={styles.selectPanel}
+          className={cx(
+            styles.selectPanel,
+            side === 'top' && styles.selectPanelTop,
+          )}
           role="listbox"
           tabIndex={-1}
           aria-activedescendant={`${listboxId}-opt-${activeIndex}`}
+          data-placement={side}
           onKeyDown={onListKeyDown}
         >
           {options.map((opt, index) => {

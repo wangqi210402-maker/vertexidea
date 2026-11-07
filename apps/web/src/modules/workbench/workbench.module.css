@@ -754,7 +754,8 @@ a.guideLink:hover {
 .skeletonHero,
 .skeletonRow {
   border-radius: var(--vi-r);
-  background: linear-gradient(
+  background: var(--vi-surface-2);
+  background-image: linear-gradient(
     90deg,
     var(--vi-surface-2) 0%,
     var(--vi-surface) 50%,
@@ -778,6 +779,15 @@ a.guideLink:hover {
   }
   100% {
     background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonHero,
+  .skeletonRow {
+    animation: none;
+    background-image: none;
+    background: var(--vi-surface-2);
   }
 }
 

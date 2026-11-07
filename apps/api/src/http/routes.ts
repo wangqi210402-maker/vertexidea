@@ -4,6 +4,7 @@ import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
 import {
   ApiPath,
   type AdminAdjustPointsRequest,
+  type AdminModelDebugRequest,
   type AdminResetPasswordRequest,
   type AdminUserStatusRequest,
   type BindPhoneRequest,
@@ -234,6 +235,7 @@ export async function registerRoutes(
       module: q.module,
       feature: q.feature,
       status: q.status,
+      q: q.q,
     })
     return sendSuccess(reply, page, req.requestId)
   })
@@ -803,6 +805,26 @@ export async function registerRoutes(
       return sendSuccess(reply, result, req.requestId)
     },
   )
+
+  app.post(ApiPath.adminModelDebug(':modelId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const { modelId } = req.params as { modelId: string }
+    const route = `POST /admin/models/${modelId}/debug`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = (req.body ?? {}) as AdminModelDebugRequest
+    const result = await ctx.channels.debugModel(modelId, body)
+    const envelope = {
+      ok: true as const,
+      data: result,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
 }
 
 function resolveLastEventId(req: {

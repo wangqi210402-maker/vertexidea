@@ -1,18 +1,150 @@
+import {
+  parseImageCapabilities,
+  parseVideoCapabilities,
+  resolveImageWireParams,
+  resolveVideoWireParams,
+  type ModelModality,
+} from '@vertexidea/shared'
+import { newId } from '../../../infra/ids.js'
+import type { ObjectStorePort } from '../../../infra/object-store.js'
 import type {
   ProviderExecuteContext,
   ProviderExecuteResult,
+  ProviderOutput,
   ProviderPort,
 } from '../../providers/port.js'
+import { clampTimeoutMs, extractMediaUrls } from '../debug-shared.js'
+import { fetchViaProxy, mapProxyBodyError } from '../egress/proxy-fetch.js'
 import type { ChannelRuntimeResolver } from '../types.js'
 import { apimartHealth } from './health.js'
-import type { ApimartHttpConfig } from './http.js'
+import {
+  awaitApimartTaskResult,
+  imageGenerations,
+  videoGenerations,
+  type ApimartHttpConfig,
+} from './http.js'
+
+export type ApimartExecuteModel = {
+  modelId: string
+  modelKey: string
+  modality: ModelModality
+  capabilities: Record<string, unknown>
+}
+
+export type ApimartAdapterDeps = {
+  objects: ObjectStorePort
+  resolveModel: (opts: {
+    modelId?: string
+    modelKey?: string
+  }) => Promise<ApimartExecuteModel>
+}
+
+type JobInputBag = {
+  modelId?: string
+  modelKey?: string
+  prompt?: string
+  aspect?: string
+  aspectRatio?: string
+  resolution?: string
+  size?: string
+  seed?: number
+  count?: number
+  duration?: number
+  durationSec?: number
+  generateAudio?: boolean
+}
+
+function asPrompt(input: JobInputBag): string {
+  const p = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+  if (!p) throw new Error('缺少 prompt')
+  return p
+}
+
+function asFiniteInt(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined
+  return Math.trunc(raw)
+}
+
+async function downloadMedia(
+  remoteUrl: string,
+  proxyUrl: string | null,
+  kind: 'image' | 'video',
+): Promise<{ body: Buffer; mimeType: string }> {
+  if (remoteUrl.startsWith('data:')) {
+    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
+    if (!match) throw new Error('无效 data URI')
+    const mimeType = match[1]?.trim() || (kind === 'video' ? 'video/mp4' : 'image/png')
+    const isB64 = Boolean(match[2])
+    const data = match[3] ?? ''
+    const body = isB64
+      ? Buffer.from(data, 'base64')
+      : Buffer.from(decodeURIComponent(data), 'utf8')
+    return { body, mimeType }
+  }
+
+  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
+  if (!res.ok) {
+    throw new Error(`下载上游媒体失败 (${res.status})`)
+  }
+  let ab: ArrayBuffer
+  try {
+    ab = await res.arrayBuffer()
+  } catch (err) {
+    throw mapProxyBodyError(err, '下载上游媒体失败')
+  }
+  const headerType = res.headers.get('content-type')?.split(';')[0]?.trim()
+  const mimeType =
+    headerType && headerType !== 'application/octet-stream'
+      ? headerType
+      : kind === 'video'
+        ? 'video/mp4'
+        : 'image/png'
+  return { body: Buffer.from(ab), mimeType }
+}
+
+async function persistMedia(params: {
+  objects: ObjectStorePort
+  proxyUrl: string | null
+  remoteUrl: string
+  objectKey: string
+  kind: 'image' | 'video'
+}): Promise<ProviderOutput> {
+  const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
+  const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
+  const put = await objects.put({
+    key: objectKey,
+    body,
+    contentType: mimeType,
+  })
+  let url = remoteUrl
+  try {
+    const signed = await objects.getSignedUrl(objectKey)
+    // MemoryObjectStore yields data: URLs that are process-local and can
+    // bloat job_outputs for video — keep upstream http(s) for display.
+    if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
+      url = signed
+    }
+  } catch {
+    url = remoteUrl
+  }
+  return {
+    id: newId('out'),
+    kind,
+    url,
+    objectKey: put.key,
+    bucket: put.bucket,
+    mimeType,
+    meta: { sourceUrl: remoteUrl.startsWith('http') ? remoteUrl : undefined },
+  }
+}
 
 /**
- * APIMart adapter skeleton — health probes upstream; live execute is gated
- * until channel is enabled with a key (registry falls back to Stub otherwise).
+ * APIMart adapter — health + live image/video execute (Phase A).
+ * Text stays stubbed; qixing/deepseek remain gated.
  */
 export function createApimartAdapter(
   resolve: ChannelRuntimeResolver,
+  deps: ApimartAdapterDeps,
 ): ProviderPort {
   return {
     key: 'apimart',
@@ -28,10 +160,154 @@ export function createApimartAdapter(
         : null
       return apimartHealth(cfg)
     },
-    async execute(_ctx: ProviderExecuteContext): Promise<ProviderExecuteResult> {
-      throw new Error(
-        'apimart live execute not enabled in this phase — use Stub or enable after key wiring',
-      )
+    async execute(ctx: ProviderExecuteContext): Promise<ProviderExecuteResult> {
+      const rt = await resolve()
+      if (!rt?.enabled || !rt.apiKey) {
+        throw new Error('apimart channel disabled or missing API key')
+      }
+      const cfg: ApimartHttpConfig = {
+        baseUrl: rt.baseUrl,
+        apiKey: rt.apiKey,
+        proxyUrl: rt.proxyUrl,
+      }
+
+      const input = (ctx.input ?? {}) as JobInputBag
+      const model = await deps.resolveModel({
+        modelId: input.modelId,
+        modelKey: input.modelKey,
+      })
+
+      const modality: ModelModality =
+        model.modality === 'image' || model.modality === 'video'
+          ? model.modality
+          : ctx.module === 'videogen'
+            ? 'video'
+            : ctx.module === 'imagegen'
+              ? 'image'
+              : model.modality
+
+      if (modality !== 'image' && modality !== 'video') {
+        throw new Error(
+          `apimart live execute not enabled for modality=${modality}`,
+        )
+      }
+
+      const prompt = asPrompt(input)
+      await ctx.onEvent({ type: 'progress', progress: 5, message: 'submitting' })
+
+      if (modality === 'image') {
+        const caps = parseImageCapabilities(model.capabilities)
+        const wire = resolveImageWireParams(caps, {
+          aspectRatio: input.aspectRatio ?? input.aspect,
+          resolution: input.resolution,
+          size: input.size,
+        })
+        // Phase A: expectedOutputCount / count already clamped to 1 at create.
+        const nRaw = asFiniteInt(input.count)
+        const n = nRaw != null && nRaw >= 1 ? Math.min(nRaw, 1) : 1
+        const imageBody: Record<string, unknown> = {
+          model: model.modelKey,
+          prompt,
+          n,
+        }
+        if (wire.size) imageBody.size = wire.size
+        if (wire.resolution) imageBody.resolution = wire.resolution
+        const seed = asFiniteInt(input.seed)
+        if (caps.seed && seed != null && seed >= 0) imageBody.seed = seed
+
+        const created = await imageGenerations(cfg, imageBody)
+        await ctx.onEvent({
+          type: 'progress',
+          progress: 10,
+          message: 'polling',
+        })
+        const { taskId, payload } = await awaitApimartTaskResult({
+          cfg,
+          created,
+          timeoutMs: clampTimeoutMs(undefined, 'image'),
+          onProgress: async (progress) => {
+            await ctx.onEvent({ type: 'progress', progress })
+          },
+        })
+
+        const urls = extractMediaUrls(payload, 'image')
+        if (urls.length === 0) {
+          throw new Error(`APIMart 图片任务完成但无可用 URL · taskId=${taskId}`)
+        }
+        const outId = newId('out')
+        const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+        const output = await persistMedia({
+          objects: deps.objects,
+          proxyUrl: cfg.proxyUrl ?? null,
+          remoteUrl: urls[0]!,
+          objectKey,
+          kind: 'image',
+        })
+        output.id = outId
+        await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
+        return { outputs: [output], providerRef: `apimart:${taskId}` }
+      }
+
+      // video
+      const caps = parseVideoCapabilities(model.capabilities)
+      const durationRaw =
+        asFiniteInt(input.duration) ?? asFiniteInt(input.durationSec)
+      const wire = resolveVideoWireParams(caps, {
+        aspectRatio: input.aspectRatio ?? input.aspect,
+        resolution: input.resolution,
+        duration: durationRaw,
+        generateAudio:
+          typeof input.generateAudio === 'boolean'
+            ? input.generateAudio
+            : undefined,
+      })
+      const videoBody: Record<string, unknown> = {
+        model: model.modelKey,
+        prompt,
+      }
+      if (wire.size) {
+        videoBody.size = wire.size
+        videoBody.aspect_ratio = wire.size
+      } else if (wire.aspectRatio) {
+        videoBody.aspect_ratio = wire.aspectRatio
+      }
+      if (wire.resolution) videoBody.resolution = wire.resolution
+      if (wire.duration != null) videoBody.duration = wire.duration
+      if (typeof wire.generateAudio === 'boolean') {
+        videoBody.generate_audio = wire.generateAudio
+        videoBody.audio = wire.generateAudio
+      }
+
+      const created = await videoGenerations(cfg, videoBody)
+      await ctx.onEvent({ type: 'progress', progress: 10, message: 'polling' })
+      const { taskId, payload } = await awaitApimartTaskResult({
+        cfg,
+        created,
+        timeoutMs: clampTimeoutMs(undefined, 'video'),
+        onProgress: async (progress) => {
+          await ctx.onEvent({ type: 'progress', progress })
+        },
+      })
+
+      const urls = extractMediaUrls(payload, 'video')
+      if (urls.length === 0) {
+        throw new Error(`APIMart 视频任务完成但无可用 URL · taskId=${taskId}`)
+      }
+      const outId = newId('out')
+      const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.mp4`
+      const output = await persistMedia({
+        objects: deps.objects,
+        proxyUrl: cfg.proxyUrl ?? null,
+        remoteUrl: urls[0]!,
+        objectKey,
+        kind: 'video',
+      })
+      output.id = outId
+      if (wire.duration != null && wire.duration > 0) {
+        output.durationMs = wire.duration * 1000
+      }
+      await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
+      return { outputs: [output], providerRef: `apimart:${taskId}` }
     },
   }
 }

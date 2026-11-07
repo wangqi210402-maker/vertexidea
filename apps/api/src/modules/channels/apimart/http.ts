@@ -1,3 +1,4 @@
+import { extractTaskId } from '../debug-shared.js'
 import { fetchViaProxy } from '../egress/proxy-fetch.js'
 
 export type ApimartHttpConfig = {
@@ -33,9 +34,11 @@ export async function chatCompletions(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  // APIMart defaults to SSE (`data: {...}`) unless stream is forced off;
+  // callers expect a single JSON object via res.json().
   const res = await apimartFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, stream: false }),
   })
   if (!res.ok) {
     throw new Error(`apimart chat ${res.status}`)
@@ -58,7 +61,7 @@ export async function imageGenerations(
   return res.json()
 }
 
-/** Video generations (Wan) — Shore-aligned path. */
+/** Video generations (Wan / Seedance) — Shore-aligned path. */
 export async function videoGenerations(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
@@ -85,6 +88,180 @@ export async function getTask(
     throw new Error(`apimart task ${res.status}`)
   }
   return res.json()
+}
+
+/** Shore-aligned task lifecycle for `GET /v1/tasks/{id}`. */
+export type ApimartTaskClass =
+  | { kind: 'pending'; status: string }
+  | { kind: 'completed'; status: string }
+  | { kind: 'failed'; status: string; message: string }
+
+function apimartTaskRecord(payload: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object') return null
+  const data = (payload as { data?: unknown }).data
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    return data as Record<string, unknown>
+  }
+  // Submit ack may wrap a one-element array; treat first row as the record.
+  if (Array.isArray(data) && data[0] && typeof data[0] === 'object') {
+    return data[0] as Record<string, unknown>
+  }
+  return payload as Record<string, unknown>
+}
+
+function apimartErrorMessage(data: unknown, fallback: string): string {
+  if (!data || typeof data !== 'object') return fallback
+  const top = (data as { error?: unknown }).error
+  if (top && typeof top === 'object') {
+    const msg = (top as { message?: unknown }).message
+    if (typeof msg === 'string' && msg.trim()) return msg.trim()
+  }
+  const nested = (data as { data?: { error?: unknown } }).data?.error
+  if (nested && typeof nested === 'object') {
+    const msg = (nested as { message?: unknown }).message
+    if (typeof msg === 'string' && msg.trim()) return msg.trim()
+  }
+  const record = apimartTaskRecord(data)
+  const recordMsg = record?.message
+  if (typeof recordMsg === 'string' && recordMsg.trim()) return recordMsg.trim()
+  return fallback
+}
+
+/**
+ * Classify APIMart task JSON — same status vocabulary as Shore
+ * (`submitted` | `pending` | `processing` | `completed` | `success` | `failed` | `cancelled`).
+ */
+export function classifyApimartTask(payload: unknown): ApimartTaskClass {
+  const record = apimartTaskRecord(payload)
+  const status = String(record?.status ?? '')
+    .trim()
+    .toLowerCase()
+  if (
+    status === 'submitted' ||
+    status === 'pending' ||
+    status === 'processing'
+  ) {
+    return { kind: 'pending', status: status || 'pending' }
+  }
+  if (status === 'failed' || status === 'cancelled' || status === 'error') {
+    return {
+      kind: 'failed',
+      status: status || 'failed',
+      message: apimartErrorMessage(
+        payload,
+        status === 'cancelled' ? 'APIMart 任务已取消' : 'APIMart 任务失败',
+      ),
+    }
+  }
+  if (status === 'completed' || status === 'success' || status === 'succeed') {
+    return { kind: 'completed', status }
+  }
+  // Unknown status — keep polling until timeout rather than false-complete.
+  return { kind: 'pending', status: status || 'unknown' }
+}
+
+const DEFAULT_POLL_INTERVAL_MS = 3_000
+
+export type PollApimartTaskOptions = {
+  intervalMs?: number
+  /** Fired after each poll (pending / terminal). */
+  onPoll?: (info: {
+    classification: ApimartTaskClass
+    elapsedMs: number
+    attempt: number
+  }) => void | Promise<void>
+}
+
+/**
+ * Poll `getTask` until completed / failed / deadline.
+ * Reuses the same `/v1/tasks/{id}` path as Shore image/video providers.
+ */
+export async function pollApimartTask(
+  cfg: ApimartHttpConfig,
+  taskId: string,
+  deadlineMs: number,
+  opts: PollApimartTaskOptions | number = DEFAULT_POLL_INTERVAL_MS,
+): Promise<{
+  payload: unknown
+  timedOut: boolean
+  classification: ApimartTaskClass
+}> {
+  const options: PollApimartTaskOptions =
+    typeof opts === 'number' ? { intervalMs: opts } : opts
+  const intervalMs = options.intervalMs ?? DEFAULT_POLL_INTERVAL_MS
+  const startedAt = Date.now()
+  let last: unknown = { id: taskId }
+  let classification: ApimartTaskClass = {
+    kind: 'pending',
+    status: 'submitted',
+  }
+  let attempt = 0
+  while (Date.now() < deadlineMs) {
+    attempt += 1
+    last = await getTask(cfg, taskId)
+    classification = classifyApimartTask(last)
+    await options.onPoll?.({
+      classification,
+      elapsedMs: Date.now() - startedAt,
+      attempt,
+    })
+    if (classification.kind === 'completed' || classification.kind === 'failed') {
+      return { payload: last, timedOut: false, classification }
+    }
+    const remaining = deadlineMs - Date.now()
+    if (remaining <= 0) break
+    await new Promise((r) =>
+      setTimeout(r, Math.min(intervalMs, Math.max(200, remaining))),
+    )
+  }
+  return {
+    payload: last,
+    timedOut: true,
+    classification: classifyApimartTask(last),
+  }
+}
+
+/**
+ * Shared submit-ack → poll path for admin debug and job adapter.
+ * Throws on missing taskId, upstream failure, or timeout.
+ */
+export async function awaitApimartTaskResult(params: {
+  cfg: ApimartHttpConfig
+  created: unknown
+  timeoutMs: number
+  startedAt?: number
+  onProgress?: (progress: number) => void | Promise<void>
+}): Promise<{ taskId: string; payload: unknown }> {
+  const { cfg, created, timeoutMs, onProgress } = params
+  const startedAt = params.startedAt ?? Date.now()
+  const taskId = extractTaskId(created)
+  if (!taskId) {
+    throw new Error('APIMart 提交成功但未返回 taskId')
+  }
+
+  const deadline = startedAt + timeoutMs
+  const polled = await pollApimartTask(cfg, taskId, deadline, {
+    onPoll: async ({ elapsedMs, classification }) => {
+      if (!onProgress) return
+      if (classification.kind === 'completed') {
+        await onProgress(90)
+        return
+      }
+      if (classification.kind === 'failed') return
+      const ratio = Math.min(1, Math.max(0, elapsedMs / timeoutMs))
+      await onProgress(Math.min(85, Math.round(10 + ratio * 75)))
+    },
+  })
+
+  if (polled.classification.kind === 'failed') {
+    throw new Error(
+      `APIMart 任务失败 · taskId=${taskId} · ${polled.classification.message}`,
+    )
+  }
+  if (polled.timedOut || polled.classification.kind === 'pending') {
+    throw new Error(`APIMart 任务轮询超时 · taskId=${taskId}`)
+  }
+  return { taskId, payload: polled.payload }
 }
 
 export async function probe(

@@ -44,6 +44,8 @@ export const ApiPath = {
     `${API_BASE}/admin/channels/${channelId}/models/${modelId}/price`,
   adminChannelHealth: (id: string) =>
     `${API_BASE}/admin/channels/${id}/health`,
+  adminModelDebug: (modelId: string) =>
+    `${API_BASE}/admin/models/${modelId}/debug`,
   adminProxies: `${API_BASE}/admin/proxies`,
   adminProxy: (id: string) => `${API_BASE}/admin/proxies/${id}`,
   /** Ad-hoc probe (body.proxyUrl) before save. */

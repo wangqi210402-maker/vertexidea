@@ -8,12 +8,48 @@ Authority for upstream **channels** (`apimart` | `qixing` | `deepseek`) and thei
 |---|---|
 | **Channel** | Upstream adapter + config row (`provider_channels`) |
 | **Model** | Catalog row under a channel (`provider_models`) + per-call price |
-| **Capability** | Flag on a model (`capabilities_json`, e.g. `generateAudio`) — **not** a separate catalog row |
+| **Capability** | Flag / table on a model (`capabilities_json`, e.g. `generateAudio`, image `aspectRatios`) — **not** a separate catalog row |
 | **Routable** | Allowed in user job UX **and** allowed to execute / charge |
 
 Do **not** invent extra model rows for toggles like “开声音” or quality tiers (e.g. Wan Prime).  
 Same product model → **one** catalog row; options live in `capabilities` (e.g. `generateAudio`, `qualityTiers[].upstreamModel`).  
 Job execute maps the chosen option to the upstream `model` string — catalog count ≠ upstream ID count.
+
+### Image geometry capabilities
+
+Each **image** model row should declare a capability table (typed as `ImageModelCapabilities` in `@vertexidea/shared`):
+
+| Field | Meaning |
+|---|---|
+| `aspectRatios[]` / `defaultAspectRatio` | UI aspect enums (e.g. `1:1`, `16:9`) |
+| `resolutions[]` / `defaultResolution` | Resolution tiers (e.g. `1K`, `2K`, `4K`) |
+| `sizes[]` / `defaultSize` | Exact pixel enums when wire mode is `pixels` |
+| `pixelSizes` | Optional `resolution → aspect → WxH` map (Ark Seedream) |
+| `sizeWire` | `aspect_and_resolution` (APIMart: size=aspect) · `resolution_as_size` (Ark) · `pixels` |
+| `seed` | Whether numeric seed is supported |
+
+Admin `/admin/debug` image tab and product imagegen **must** drive size/aspect/resolution UI from these fields. Empty capabilities → honest empty/disabled controls — never invent `512x512` / `1024x1024` lists.
+
+### Video geometry capabilities
+
+Each **video** model row should declare a capability table (typed as `VideoModelCapabilities` in `@vertexidea/shared`):
+
+| Field | Meaning |
+|---|---|
+| `aspectRatios[]` / `defaultAspectRatio` | UI aspect enums (e.g. `16:9`, `adaptive`) |
+| `resolutions[]` / `defaultResolution` | Resolution tiers (e.g. `480p`, `720p`, `1080p`) — **no invented 4k** |
+| `durations[]` / `defaultDuration` | Discrete second presets within the model’s range |
+| `minDuration` / `maxDuration` | Documented bounds (e.g. Seedance 2.5: 4–30) |
+| `durationAuto` | When true, UI may send `duration: -1` (model-chosen) |
+| `generateAudio` / `defaultGenerateAudio` | Same-row audio toggle — never a second catalog model |
+| `sizeWire` | `size_as_aspect` (APIMart: `size`=aspect + `resolution`) · `ratio` (Qixing Seedance) |
+
+Admin `/admin/debug` video tab **must** drive duration / aspect / resolution / generateAudio from these fields. Empty capabilities → honest empty/disabled controls — never hardcode `4/6/8/12` or invent pixel sizes.
+
+APIMart family notes (docs.apimart.ai):
+
+- `seedance-2.5` — `POST /v1/videos/generations`; size aspects include `adaptive` + `21:9`; resolution **only** `480p`/`720p`/`1080p` (2.0’s `4k` is **not** on 2.5); duration 4–30 or `-1`.
+- `wan3.0-video` — same wire shape; resolution enums uppercase (`480P`…); duration 2–30 or `-1`.
 
 A model is **routable** iff **all** hold:
 
@@ -89,8 +125,11 @@ Re-check routability at execute time (channel may have been closed after enqueue
 | Surface | Sees disabled channel / model? | Can edit secret / price? |
 |---|---|---|
 | `/admin/channels`, `/admin/pricing` | Yes | Yes (admin role) |
+| `/admin/debug` | Only **routable** models (same as catalog) | No config edit; real minimal upstream call |
 | Workbench / module pickers | No | No |
 | Health probe | Admin only; disabled → `ok: false` | — |
+
+Admin model debug (`POST /admin/models/:id/debug`) may hit upstream through channel `debug.ts`. It does **not** enqueue jobs or debit org points; responses are truncated and never include secrets.
 
 Closing a channel is **immediate** for new catalog reads and new creates; in-flight jobs fail at worker re-check.
 
@@ -106,7 +145,7 @@ providers/registry    →  adapter | fail | stub(null key)
 channels/{apimart,qixing,deepseek}  →  upstream via fetchViaProxy only
 ```
 
-Channel packages **must not** import each other. Jobs / routes / web **must not** call upstream HTTP.
+Channel packages **must not** import each other. Jobs / web **must not** call upstream HTTP. Admin debug is server-side only via channel `debug.ts` + `fetchViaProxy`.
 
 ## Checklist for agents
 

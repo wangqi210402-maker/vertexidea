@@ -33,6 +33,7 @@ import {
   ProxyService,
   seedChannels,
 } from './modules/channels/index.js'
+import { closeSharedProxyAgents } from './modules/channels/egress/proxy-fetch.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
 import { AppError } from './http/errors.js'
@@ -59,6 +60,14 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const channelHolder: { svc: ChannelService | null } = { svc: null }
   const adapters = buildChannelAdapters(
     (id) => async () => channelHolder.svc?.resolveRuntime(id) ?? null,
+    {
+      objects,
+      resolveModel: async (opts) => {
+        const svc = channelHolder.svc
+        if (!svc) throw new Error('ChannelService not ready')
+        return svc.resolveExecuteModel(opts)
+      },
+    },
   )
   const channels = new ChannelService(
     pg.db,
@@ -169,6 +178,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     await sse.stop()
     await jobQueue.close()
     await app.close()
+    await closeSharedProxyAgents()
     await closeRedis(redis)
     await closePg(pg)
   }

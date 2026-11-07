@@ -45,7 +45,8 @@ const STATUS_OPTIONS: { key: StatusFilterKey; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'active', label: '执行中' },
   { key: 'partial', label: '部分完成' },
-  { key: 'failed', label: '执行中断' },
+  /** failed + cancelled — not the misleading prototype label「执行中断」 */
+  { key: 'failed', label: '异常' },
   { key: 'succeeded', label: '已完成' },
   { key: 'archived', label: '已归档' },
 ]
@@ -154,12 +155,18 @@ function JobCard({
           <div className={styles.prog} aria-hidden>
             <i className={styles.progFill} style={{ width: `${job.progress}%` }} />
           </div>
-          <span className={styles.mono}>
+          <span className={styles.mono} title="已产出 / 预期产出（服务端权威）">
             {doneCount}/{slots.length}
           </span>
           <span className={styles.mono}>{formatUpdatedAt(job.updatedAt)}</span>
         </div>
       </header>
+
+      {job.errorMessage ? (
+        <p className={styles.jobError} role="status">
+          {job.errorMessage}
+        </p>
+      ) : null}
 
       <div className={styles.thumbs}>
         {slots.map((slot) => (
@@ -216,19 +223,23 @@ export default function JobsPage(_props: ModulePageProps) {
   const [error, setError] = useState<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const t = requireToken()
-      const page = await fetchJobs(t, { q, pageSize: 50 })
-      setItems(page.items)
-      setError(null)
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [requireToken, onError, q])
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) setLoading(true)
+      try {
+        const t = requireToken()
+        const page = await fetchJobs(t, { q, pageSize: 50 })
+        // Replace by server page — never merge/invent client rows.
+        setItems(page.items)
+        setError(null)
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        if (!opts?.silent) setLoading(false)
+      }
+    },
+    [requireToken, onError, q],
+  )
 
   useEffect(() => {
     void load()
@@ -243,7 +254,8 @@ export default function JobsPage(_props: ModulePageProps) {
           ev.type === 'job.succeeded' ||
           ev.type === 'job.failed'
         ) {
-          void load()
+          // Silent refresh avoids full-page flash / duplicate optimistic rows.
+          void load({ silent: true })
           if (ev.type === 'job.succeeded' || ev.type === 'job.failed') {
             void refreshMe()
           }
@@ -307,7 +319,7 @@ export default function JobsPage(_props: ModulePageProps) {
   return (
     <Page
       title="任务中心"
-      description="缩略图水位即生成进度 · 队列与扣费由服务端权威"
+      description="一任务一卡片 · 产出槽位数与状态以服务端为准"
       data-nav-enter="fade"
       data-nav-exit="fade"
       actions={

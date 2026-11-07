@@ -23,6 +23,13 @@ export type JobOutput = {
   meta?: Record<string, unknown>
 }
 
+/**
+ * Phase A product paths: one Vertexidea job ⇒ one upstream generation.
+ * Multi-output (`count>1`) stays server-gated until adapters honor `n`.
+ * UI must never invent placeholder slots beyond this authority.
+ */
+export const JOB_MAX_OUTPUTS_PHASE_A = 1 as const
+
 export type Job = {
   id: string
   module: ModuleId
@@ -32,6 +39,11 @@ export type Job = {
   progress: number
   /** Integer points charged for this job (server authority). */
   costPoints: number
+  /**
+   * Authoritative expected output count for this job (normalized at create).
+   * Task-center thumb slots MUST use this — never hardcode feature→N maps.
+   */
+  expectedOutputCount: number
   createdAt: string
   updatedAt: string
   /** Feature-specific input DTO; narrowed per feature schema. */
@@ -64,4 +76,92 @@ export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
 
 export function isTerminalJobStatus(status: JobStatus): boolean {
   return (TERMINAL_JOB_STATUSES as readonly string[]).includes(status)
+}
+
+function asPositiveInt(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback
+  const n = Math.trunc(raw)
+  return n >= 1 ? n : fallback
+}
+
+function maxOutputsForModule(module: string): number {
+  // videogen / effectgen are single-artifact pipelines today.
+  if (module === 'videogen' || module === 'effectgen') return 1
+  return JOB_MAX_OUTPUTS_PHASE_A
+}
+
+/**
+ * Derive expected outputs from module + input. Pure; safe for api + web.
+ * Clamps client `count`/`n` to the phase/module ceiling so task center
+ * never paints N ghost slots for a 1-output job.
+ */
+export function resolveExpectedOutputCount(args: {
+  module: string
+  feature?: string
+  input?: unknown
+}): number {
+  const bag =
+    args.input && typeof args.input === 'object' && !Array.isArray(args.input)
+      ? (args.input as Record<string, unknown>)
+      : {}
+  const requested = asPositiveInt(
+    bag.expectedOutputCount ?? bag.count ?? bag.n,
+    1,
+  )
+  const max = maxOutputsForModule(args.module)
+  return Math.min(max, requested)
+}
+
+/**
+ * Normalize create payload: stamp authoritative `count` / `expectedOutputCount`
+ * into input so list/detail/worker share one identity for output cardinality.
+ */
+export function normalizeJobCreateInput(args: {
+  module: string
+  feature: string
+  input?: unknown
+}): { input: Record<string, unknown>; expectedOutputCount: number } {
+  const base =
+    args.input && typeof args.input === 'object' && !Array.isArray(args.input)
+      ? { ...(args.input as Record<string, unknown>) }
+      : {}
+  const expectedOutputCount = resolveExpectedOutputCount({
+    module: args.module,
+    feature: args.feature,
+    input: base,
+  })
+  return {
+    input: {
+      ...base,
+      count: expectedOutputCount,
+      expectedOutputCount,
+    },
+    expectedOutputCount,
+  }
+}
+
+/** Chinese status labels — shared FE/BE vocabulary (failed ≠ cancelled). */
+export function jobStatusLabelZh(status: JobStatus): string {
+  switch (status) {
+    case JobStatus.Queued:
+      return '排队中'
+    case JobStatus.Running:
+      return '执行中'
+    case JobStatus.Partial:
+      return '部分完成'
+    case JobStatus.Succeeded:
+      return '已完成'
+    case JobStatus.Failed:
+      return '失败'
+    case JobStatus.Cancelled:
+      return '已取消'
+    case JobStatus.Archived:
+      return '已归档'
+    default:
+      return status
+  }
+}
+
+export function isAbnormalJobStatus(status: JobStatus): boolean {
+  return status === JobStatus.Failed || status === JobStatus.Cancelled
 }

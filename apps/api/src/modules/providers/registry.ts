@@ -1,5 +1,8 @@
 import type { ObjectStorePort } from '../../infra/object-store.js'
-import type { ChannelService } from '../channels/catalog/channel-service.js'
+import type {
+  ChannelService,
+  ExecuteModelRef,
+} from '../channels/catalog/channel-service.js'
 import { createApimartAdapter } from '../channels/apimart/index.js'
 import { createQixingAdapter } from '../channels/qixing/index.js'
 import { createDeepseekAdapter } from '../channels/deepseek/index.js'
@@ -12,11 +15,28 @@ import type {
 } from './port.js'
 import { StubProvider } from './stub.js'
 
+export type BuildChannelAdaptersOpts = {
+  objects: ObjectStorePort
+  resolveModel: (opts: {
+    channelId: string
+    modelId?: string
+    modelKey?: string
+  }) => Promise<ExecuteModelRef>
+}
+
 export function buildChannelAdapters(
   resolve: (channelId: string) => ChannelRuntimeResolver,
+  opts: BuildChannelAdaptersOpts,
 ): Map<string, ProviderPort> {
   return new Map<string, ProviderPort>([
-    ['apimart', createApimartAdapter(resolve('apimart'))],
+    [
+      'apimart',
+      createApimartAdapter(resolve('apimart'), {
+        objects: opts.objects,
+        resolveModel: (m) =>
+          opts.resolveModel({ channelId: 'apimart', ...m }),
+      }),
+    ],
     ['qixing', createQixingAdapter(resolve('qixing'))],
     ['deepseek', createDeepseekAdapter(resolve('deepseek'))],
   ])

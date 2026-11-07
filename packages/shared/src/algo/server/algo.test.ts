@@ -80,23 +80,26 @@ describe('aggregateJobProgress', () => {
     module: 'imagegen' as const,
     feature: 'creative',
     costPoints: 10,
+    expectedOutputCount: 1,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     input: {},
     outputs: [],
   }
 
-  it('averages progress and counts active', () => {
+  it('averages progress and counts active / abnormal', () => {
     const jobs: Job[] = [
       { ...base, id: '1', status: 'running', progress: 40 },
       { ...base, id: '2', status: 'succeeded', progress: 100 },
       { ...base, id: '3', status: 'queued', progress: 0 },
+      { ...base, id: '4', status: 'failed', progress: 10 },
     ]
     const agg = aggregateJobProgress(jobs)
-    expect(agg.count).toBe(3)
+    expect(agg.count).toBe(4)
     expect(agg.activeCount).toBe(2)
+    expect(agg.abnormalCount).toBe(1)
     expect(agg.byStatus.succeeded).toBe(1)
-    expect(agg.averageProgress).toBeCloseTo((40 + 100 + 0) / 3)
+    expect(agg.averageProgress).toBeCloseTo((40 + 100 + 0 + 10) / 4)
   })
 })
 
@@ -133,6 +136,7 @@ describe('buildWorkbenchSummary + markNotificationsRead', () => {
           status: 'running',
           progress: 20,
           costPoints: 5,
+          expectedOutputCount: 1,
           createdAt: '2026-01-01T00:00:00.000Z',
           updatedAt: '2026-01-01T00:00:00.000Z',
           input: {},

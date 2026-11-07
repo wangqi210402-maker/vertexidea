@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AdminOverview } from '@vertexidea/shared'
-import { Button, IconButton, Refresh, Stat } from '@vertexidea/ui'
+import { IconButton, Refresh, Stat } from '@vertexidea/ui'
 import { useNavigate } from 'react-router-dom'
 import { fetchAdminOverview } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
@@ -116,36 +116,6 @@ export function AdminHomePage() {
             </div>
           </div>
 
-          <div className={styles.panel}>
-            <div className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>运营提示</h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void navigate('/admin/settings')}
-              >
-                查看设置
-              </Button>
-            </div>
-            <div className={styles.settingRow}>
-              <div className={styles.settingLabel}>
-                <span className={styles.settingName}>权限边界</span>
-                <span className={styles.settingHint}>
-                  管理接口由 mock 校验 Bearer + admin 角色，前端不可作为权威
-                </span>
-              </div>
-              <span className={styles.settingValue}>zero-trust</span>
-            </div>
-            <div className={styles.settingRow}>
-              <div className={styles.settingLabel}>
-                <span className={styles.settingName}>写操作</span>
-                <span className={styles.settingHint}>
-                  模板审核等变更必须携带 Idempotency-Key
-                </span>
-              </div>
-              <span className={styles.settingValue}>required</span>
-            </div>
-          </div>
         </>
       )}
     </div>

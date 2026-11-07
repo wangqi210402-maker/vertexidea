@@ -4,6 +4,8 @@ export const ModuleId = {
   Replicate: 'replicate',
   Imagegen: 'imagegen',
   Videogen: 'videogen',
+  /** Shoe effect-swap pipeline (backend); web module deferred. */
+  Effectgen: 'effectgen',
   Products: 'products',
   Models: 'models',
   Assets: 'assets',

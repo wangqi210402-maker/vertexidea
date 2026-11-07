@@ -3,6 +3,8 @@ import {
   CONTENT_TYPE_JSON,
   type AdminChannel,
   type AdminChannelModel,
+  type AdminModelDebugRequest,
+  type AdminModelDebugResult,
   type ChannelHealthResult,
   type ChannelId,
   type ModelModality,
@@ -103,5 +105,20 @@ export function postAdminChannelHealth(
     // Empty JSON body so Fastify accepts application/json (no 415).
     headers: { 'Content-Type': CONTENT_TYPE_JSON },
     body: '{}',
+  })
+}
+
+export function postAdminModelDebug(
+  token: string,
+  modelId: string,
+  body: AdminModelDebugRequest,
+  idempotencyKey: string,
+): Promise<AdminModelDebugResult> {
+  return apiFetch<AdminModelDebugResult>(ApiPath.adminModelDebug(modelId), {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
   })
 }
