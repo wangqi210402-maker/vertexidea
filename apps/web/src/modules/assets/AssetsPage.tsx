@@ -321,6 +321,8 @@ export default function AssetsPage(_props: ModulePageProps) {
     <Page
       title="素材库"
       description="生成结果自动入库 · 规整卡牌与货号成组"
+      data-nav-enter="fade-up"
+      data-nav-exit="fade"
       actions={
         <div className={styles.pageActions}>
           <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />

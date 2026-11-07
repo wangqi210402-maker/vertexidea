@@ -366,6 +366,9 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
       title={module.title}
       description="数据包复刻 · 五步向导"
       actions={<Badge tone="ok">live</Badge>}
+      data-nav-enter="fade-up"
+      data-nav-exit="fade-down"
+      data-nav-exit-duration="compact"
     >
       <div className={styles.shell}>
         <div className={styles.main}>
@@ -403,7 +406,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
             <p className={messageOk ? styles.stateOk : styles.stateErr}>{message}</p>
           ) : null}
 
-          <div className={styles.body}>
+          <div className={styles.body} key={currentId}>
             {currentId === 'pack' ? (
               <>
                 <Card>

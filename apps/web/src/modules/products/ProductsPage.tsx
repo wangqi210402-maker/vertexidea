@@ -138,6 +138,8 @@ export default function ProductsPage(_props: ModulePageProps) {
     <Page
       title="商品库"
       description="沉浸式封面瀑布流 · 悬停操作"
+      data-nav-enter="fade-up"
+      data-nav-exit="fade"
       actions={
         <div className={styles.toolbarMeta}>
           <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />

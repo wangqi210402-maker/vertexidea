@@ -191,6 +191,8 @@ export default function HelpPage(_props: ModulePageProps) {
     <Page
       title="帮助"
       description="分类 FAQ、快捷跳转与 mock 约定说明"
+      data-nav-enter="fade"
+      data-nav-exit="fade"
       actions={
         <Badge tone="ok" dot>
           live

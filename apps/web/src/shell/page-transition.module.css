@@ -1,0 +1,30 @@
+.host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+}
+
+.slotEnter {
+  min-width: 0;
+  animation: vi-fade-up var(--vi-nav-duration) var(--vi-nav-ease) both;
+}
+
+/* Enter variants (default: fade-up when attr omitted) */
+.slotEnter:has([data-nav-enter='fade']) {
+  animation-name: vi-fade-in;
+}
+
+.slotEnter:has([data-nav-enter='fade-drift']) {
+  animation-name: vi-nav-fade-drift-in;
+}
+
+.slotEnter:has([data-nav-enter='fade-down']) {
+  animation-name: vi-nav-fade-down;
+  animation-direction: reverse;
+  animation-fill-mode: both;
+}
+
+.slotEnter:has([data-nav-enter='none']) {
+  animation: none;
+}

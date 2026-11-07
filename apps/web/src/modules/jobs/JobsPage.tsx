@@ -308,6 +308,8 @@ export default function JobsPage(_props: ModulePageProps) {
     <Page
       title="任务中心"
       description="缩略图水位即生成进度 · 队列与扣费由服务端权威"
+      data-nav-enter="fade"
+      data-nav-exit="fade"
       actions={
         <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
       }

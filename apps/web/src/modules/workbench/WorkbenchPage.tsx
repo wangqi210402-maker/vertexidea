@@ -164,6 +164,8 @@ export default function WorkbenchPage(_props: ModulePageProps) {
   return (
     <Page
       className={styles.page}
+      data-nav-enter="fade-up"
+      data-nav-exit="fade"
       actions={
         <IconButton icon={Refresh} aria-label="刷新工作台" onClick={() => void load()} />
       }

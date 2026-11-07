@@ -131,7 +131,7 @@ svg {
 @keyframes vi-fade-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--vi-nav-shift, 6px));
   }
   to {
     opacity: 1;
@@ -145,6 +145,48 @@ svg {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes vi-nav-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vi-nav-fade-down {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--vi-nav-shift, 6px));
+  }
+}
+
+@keyframes vi-nav-fade-drift-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vi-nav-drift-enter, 10px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vi-nav-fade-drift-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--vi-nav-drift-exit, -8px));
   }
 }
 

@@ -55,6 +55,15 @@
   --vi-duration-med: 240ms;
   --vi-duration-slow: 360ms;
 
+  /* Shell module-switch nav (PageTransitionOutlet) */
+  --vi-nav-duration: var(--vi-duration-med);
+  --vi-nav-duration-exit-compact: 200ms;
+  --vi-nav-ease: var(--vi-ease-out);
+  --vi-nav-ease-exit: var(--vi-ease);
+  --vi-nav-shift: 6px;
+  --vi-nav-drift-enter: 10px;
+  --vi-nav-drift-exit: -8px;
+
   --vi-sidebar-w: 196px;
   --vi-brand-h: 56px;
   --vi-topbar-h: var(--vi-brand-h);

@@ -140,6 +140,8 @@ export default function ModelsPage(_props: ModulePageProps) {
     <Page
       title="模板中心"
       description="规整卡牌选模板 · 悬停操作 · 点击查看"
+      data-nav-enter="fade-up"
+      data-nav-exit="fade"
       actions={
         <div className={styles.actions}>
           <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />

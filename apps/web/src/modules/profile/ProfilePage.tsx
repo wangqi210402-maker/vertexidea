@@ -310,7 +310,12 @@ export default function ProfilePage(_props: ModulePageProps) {
   ]
 
   return (
-    <Page title="个人中心" description="账号信息与积分明细">
+    <Page
+      title="个人中心"
+      description="账号信息与积分明细"
+      data-nav-enter="fade"
+      data-nav-exit="fade"
+    >
       <div className={styles.stack}>
         {message ? (
           <p className={`${styles.flash} ${styles.flashOk}`}>{message}</p>
