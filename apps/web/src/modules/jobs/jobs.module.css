@@ -202,12 +202,36 @@
   box-shadow: 0 0 0 2px var(--vi-accent);
 }
 
+.thumbPreviewable {
+  cursor: zoom-in;
+}
+
+.thumbHit {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  display: block;
+}
+
+.thumbHit:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: -2px;
+}
+
 .thumbImg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.thumbHit .thumbImg {
+  position: absolute;
 }
 
 .thumbPending .thumbImg {
@@ -220,6 +244,62 @@
   inset: 0;
   background:
     linear-gradient(135deg, var(--vi-surface-2) 0%, #e8ebf1 100%);
+}
+
+.thumbFailed {
+  border-color: color-mix(in srgb, var(--vi-danger, #b42318) 35%, var(--vi-line));
+  background: color-mix(in srgb, var(--vi-danger, #b42318) 6%, var(--vi-surface-2));
+}
+
+.thumbFailed .thumbPlaceholder {
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--vi-danger, #b42318) 8%, var(--vi-surface-2)) 0%,
+      color-mix(in srgb, var(--vi-danger, #b42318) 4%, #e8ebf1) 100%
+    );
+}
+
+.thumbFail {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  pointer-events: none;
+}
+
+.thumbFailBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--vi-danger, #b42318) 40%, transparent);
+  background: color-mix(in srgb, var(--vi-danger, #b42318) 12%, #fff);
+  color: var(--vi-danger, #b42318);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.thumbFailMsg {
+  max-width: 100%;
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
 }
 
 .water {
@@ -394,6 +474,94 @@
   font-size: 12.5px;
 }
 
+/* Fullscreen zoom + pan viewer */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: rgb(12 14 18 / 0.88);
+  animation: vi-fade-in var(--vi-duration) var(--vi-ease) both;
+}
+
+.viewerBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(255 255 255 / 0.94);
+  color: var(--vi-fg);
+}
+
+.viewerTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewerPct {
+  min-width: 52px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-sm);
+  background: var(--vi-surface);
+  color: var(--vi-fg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--vi-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  cursor: pointer;
+}
+
+.viewerPct:hover {
+  border-color: var(--vi-line-strong);
+  background: var(--vi-surface-2);
+}
+
+.viewerHint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--vi-fg-mute);
+  white-space: nowrap;
+}
+
+.viewerClose {
+  flex: 0 0 auto;
+}
+
+.viewerStage {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewerStageGrab {
+  cursor: grab;
+}
+
+.viewerStageGrab:active {
+  cursor: grabbing;
+}
+
+.viewerImg {
+  max-width: min(96vw, 100%);
+  max-height: min(calc(100vh - 56px), 100%);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 @keyframes jobsWaterShine {
   0% {
     transform: translateY(110%);
@@ -421,6 +589,10 @@
   .meta .prog {
     display: none;
   }
+
+  .viewerHint {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -428,7 +600,8 @@
   .strip,
   .card,
   .state,
-  .empty {
+  .empty,
+  .viewer {
     animation: none;
   }
 

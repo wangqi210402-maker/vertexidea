@@ -19,11 +19,16 @@ import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import {
+  JobOutputLightbox,
+  type JobOutputPreview,
+} from './JobOutputLightbox'
 import styles from './jobs.module.css'
 import {
   buildThumbSlots,
   downloadUrl,
   formatUpdatedAt,
+  jobDisplayProgress,
   jobKind,
   jobTitle,
   matchesKind,
@@ -52,7 +57,21 @@ const STATUS_OPTIONS: { key: StatusFilterKey; label: string }[] = [
 ]
 
 function slotSelectable(slot: ThumbSlot): boolean {
-  return slot.done && Boolean(slot.output?.url)
+  return slot.phase === 'ready' && Boolean(slot.output?.url)
+}
+
+/** Real image outputs only — empty slots and video thumbs stay non-previewable. */
+function canPreviewSlot(slot: ThumbSlot): boolean {
+  return slot.phase === 'ready' && Boolean(slot.output?.url) && !slot.isVideo
+}
+
+function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean): string {
+  const parts = [styles.thumb]
+  if (slot.phase === 'pending' || slot.phase === 'running') parts.push(styles.thumbPending)
+  if (slot.phase === 'failed') parts.push(styles.thumbFailed)
+  if (selected) parts.push(styles.thumbOn)
+  if (previewable) parts.push(styles.thumbPreviewable)
+  return parts.join(' ')
 }
 
 function JobThumb({
@@ -60,23 +79,43 @@ function JobThumb({
   selected,
   onToggle,
   onDownload,
+  onPreview,
 }: {
   slot: ThumbSlot
   selected: boolean
   onToggle: () => void
   onDownload: () => void
+  onPreview: () => void
 }) {
   const url = slot.output?.url
+  const previewable = canPreviewSlot(slot)
   return (
     <div
-      className={`${styles.thumb} ${slot.done ? '' : styles.thumbPending} ${selected ? styles.thumbOn : ''}`}
+      className={thumbClassName(slot, selected, previewable)}
+      title={slot.phase === 'failed' ? (slot.failLabel ?? undefined) : undefined}
     >
       {url ? (
-        <img className={styles.thumbImg} src={url} alt="" draggable={false} />
+        previewable ? (
+          <button
+            type="button"
+            className={styles.thumbHit}
+            aria-label="放大预览"
+            onClick={onPreview}
+          >
+            <img
+              className={styles.thumbImg}
+              src={url}
+              alt="任务产出"
+              draggable={false}
+            />
+          </button>
+        ) : (
+          <img className={styles.thumbImg} src={url} alt="" draggable={false} />
+        )
       ) : (
         <div className={styles.thumbPlaceholder} aria-hidden />
       )}
-      {slot.done && url ? (
+      {slot.phase === 'ready' && url ? (
         <>
           <button
             type="button"
@@ -107,14 +146,27 @@ function JobThumb({
             </span>
           ) : null}
         </>
-      ) : (
+      ) : null}
+      {slot.phase === 'running' || slot.phase === 'pending' ? (
         <>
           <div className={styles.water} style={{ height: `${slot.fillPct}%` }} />
           <span className={styles.pct}>
-            {slot.fillPct > 0 ? `${slot.fillPct}%` : '排队中'}
+            {slot.phase === 'running' && slot.fillPct > 0
+              ? `${slot.fillPct}%`
+              : '排队中'}
           </span>
         </>
-      )}
+      ) : null}
+      {slot.phase === 'failed' ? (
+        <div className={styles.thumbFail} role="status">
+          {slot.failBadge ? (
+            <span className={styles.thumbFailBadge}>{slot.failBadge}</span>
+          ) : null}
+          {slot.failLabel && slot.failLabel !== slot.failBadge ? (
+            <span className={styles.thumbFailMsg}>{slot.failLabel}</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -126,6 +178,7 @@ function JobCard({
   onToggleSlot,
   onSelectGenerated,
   onDownloadSelected,
+  onPreviewSlot,
 }: {
   job: Job
   index: number
@@ -133,12 +186,16 @@ function JobCard({
   onToggleSlot: (key: string) => void
   onSelectGenerated: (keys: string[]) => void
   onDownloadSelected: (slots: ThumbSlot[]) => void
+  onPreviewSlot: (preview: JobOutputPreview) => void
 }) {
   const slots = useMemo(() => buildThumbSlots(job), [job])
   const generated = slots.filter(slotSelectable)
   const selectedInCard = generated.filter((s) => selectedKeys.has(s.key))
   const KindIcon = jobKind(job) === 'video' ? Video : Image
-  const doneCount = slots.filter((s) => s.done).length
+  const doneCount = slots.filter((s) => s.phase === 'ready').length
+  const title = jobTitle(job)
+  const displayProgress = jobDisplayProgress(job)
+  const errorText = job.errorMessage?.trim() || null
 
   return (
     <article
@@ -148,12 +205,15 @@ function JobCard({
       <header className={styles.cardHead}>
         <div className={styles.title}>
           <KindIcon className={styles.titleIcon} size={15} />
-          <span className={styles.titleText}>{jobTitle(job)}</span>
+          <span className={styles.titleText}>{title}</span>
         </div>
         <div className={styles.meta}>
           <Badge tone={statusTone(job.status)}>{statusLabel(job.status)}</Badge>
           <div className={styles.prog} aria-hidden>
-            <i className={styles.progFill} style={{ width: `${job.progress}%` }} />
+            <i
+              className={styles.progFill}
+              style={{ width: `${displayProgress}%` }}
+            />
           </div>
           <span className={styles.mono} title="已产出 / 预期产出（服务端权威）">
             {doneCount}/{slots.length}
@@ -162,9 +222,9 @@ function JobCard({
         </div>
       </header>
 
-      {job.errorMessage ? (
+      {errorText ? (
         <p className={styles.jobError} role="status">
-          {job.errorMessage}
+          {errorText}
         </p>
       ) : null}
 
@@ -179,6 +239,14 @@ function JobCard({
               if (slot.output?.url) {
                 downloadUrl(slot.output.url, `${job.id}-${slot.output.id}`)
               }
+            }}
+            onPreview={() => {
+              const previewUrl = slot.output?.url
+              if (!previewUrl || !canPreviewSlot(slot)) return
+              onPreviewSlot({
+                url: previewUrl,
+                alt: `${title} 产出`,
+              })
             }}
           />
         ))}
@@ -222,6 +290,7 @@ export default function JobsPage(_props: ModulePageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
+  const [preview, setPreview] = useState<JobOutputPreview | null>(null)
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -316,6 +385,8 @@ export default function JobsPage(_props: ModulePageProps) {
     }
   }, [])
 
+  const closePreview = useCallback(() => setPreview(null), [])
+
   return (
     <Page
       title="任务中心"
@@ -403,11 +474,16 @@ export default function JobsPage(_props: ModulePageProps) {
                 onToggleSlot={toggleSlot}
                 onSelectGenerated={selectGenerated}
                 onDownloadSelected={downloadSlots}
+                onPreviewSlot={setPreview}
               />
             ))}
           </div>
         )}
       </div>
+
+      {preview ? (
+        <JobOutputLightbox preview={preview} onClose={closePreview} />
+      ) : null}
     </Page>
   )
 }

@@ -3,6 +3,7 @@ import { eq, desc, and } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
+  getVertexProductForJob,
   isModuleId,
   normalizeJobCreateInput,
   parseEffectgenJobInput,
@@ -41,7 +42,7 @@ const MAX_ACTIVE_JOBS = 10
 
 export function estimateCostFallback(req: CreateJobRequest): number {
   if (req.module === 'videogen') return 80
-  if (req.module === 'effectgen') return 40
+  // effectgen / vertex products must not use this path — product_prices only.
   if (req.feature === 'bg-replace') return 40
   if (req.feature === 'product-set') return 50
   return DEFAULT_JOB_COST
@@ -58,6 +59,8 @@ export type JobPricingPort = {
     channelId: string,
     modelKey: string,
   ): Promise<number | null>
+  /** Vertex product per-call quote (product_prices). */
+  quoteProduct?(code: string): Promise<number | null>
 }
 
 export type JobChannelPort = {
@@ -90,6 +93,21 @@ export class JobService {
   // resolveOutputUrl: prefer live signed URL from objectKey; fall back to stored url
 
   async resolveCostPoints(body: CreateJobRequest): Promise<number> {
+    const product = getVertexProductForJob(body.module, body.feature)
+    if (product?.billMode === 'product') {
+      if (!this.pricing?.quoteProduct) {
+        throw AppError.internal('产品定价服务未配置')
+      }
+      const points = await this.pricing.quoteProduct(product.code)
+      if (points == null) {
+        throw AppError.validation(
+          `产品「${product.displayName}」未配置按次积分或已停用（管理后台 → 顶点创想）`,
+        )
+      }
+      // Hard rule: never fall through to model_prices / upstream for product workflows.
+      return points
+    }
+
     const input = (body.input ?? {}) as {
       modelId?: string
       modelKey?: string

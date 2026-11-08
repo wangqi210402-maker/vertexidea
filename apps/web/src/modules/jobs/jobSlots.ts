@@ -1,5 +1,6 @@
 import {
   isAbnormalJobStatus,
+  isTerminalJobStatus,
   jobStatusLabelZh,
   resolveExpectedOutputCount,
   type Job,
@@ -16,12 +17,23 @@ export type StatusFilterKey =
   | 'succeeded'
   | 'archived'
 
+/**
+ * Thumb slot state machine — progress overlay only for `running`.
+ * Stale `job.progress` on failed/cancelled must never map to a loading fill.
+ */
+export type ThumbSlotPhase = 'pending' | 'running' | 'ready' | 'failed'
+
 export type ThumbSlot = {
   key: string
-  done: boolean
+  phase: ThumbSlotPhase
+  /** 0..100 fill for `running` only; ignored for other phases. */
   fillPct: number
   output: JobOutput | null
   isVideo: boolean
+  /** Compact status chip on failed empty slots (失败 / 已取消 / 无产出). */
+  failBadge: string | null
+  /** Longer error or status text shown under the badge. */
+  failLabel: string | null
 }
 
 export function jobKind(job: Job): 'image' | 'video' {
@@ -74,31 +86,108 @@ export function expectedSlotCount(job: Job): number {
   return Math.max(authoritative, job.outputs.length, 1)
 }
 
+function clampProgress(progress: number): number {
+  if (!Number.isFinite(progress)) return 0
+  return Math.min(100, Math.max(0, progress))
+}
+
+/**
+ * Header progress bar width — never echo stale % on abnormal terminal jobs.
+ */
+export function jobDisplayProgress(job: Job): number {
+  if (isAbnormalJobStatus(job.status)) return 0
+  if (job.status === 'succeeded' || job.status === 'archived') return 100
+  return clampProgress(job.progress)
+}
+
+function slotFailBadge(job: Job): string {
+  if (isAbnormalJobStatus(job.status)) return jobStatusLabelZh(job.status)
+  return '无产出'
+}
+
+function slotFailLabel(job: Job): string {
+  const err = job.errorMessage?.trim()
+  if (err) return err
+  return jobStatusLabelZh(job.status)
+}
+
+/**
+ * Map a job + index into a single slot phase.
+ * Progress-derived fill applies only while the job is non-terminal (queued/running/partial).
+ */
 export function buildThumbSlots(job: Job): ThumbSlot[] {
   const total = expectedSlotCount(job)
-  const doneExact = (total * Math.min(100, Math.max(0, job.progress))) / 100
+  const videoJob = jobKind(job) === 'video'
+  const terminal = isTerminalJobStatus(job.status)
+  const progress = clampProgress(job.progress)
+  // Ignore progress for terminal jobs so stale DB values (e.g. 90 after download fail)
+  // cannot paint a loading overlay.
+  const doneExact = terminal ? 0 : (total * progress) / 100
   const doneFloor = Math.floor(doneExact)
   const partial = Math.round((doneExact - doneFloor) * 100)
-  const videoJob = jobKind(job) === 'video'
 
   return Array.from({ length: total }, (_, i) => {
     const output = job.outputs[i] ?? null
     const hasUrl = Boolean(output?.url)
-    const visuallyDone = hasUrl || i < doneFloor
-    const fill = visuallyDone
-      ? 100
-      : i === doneFloor
-        ? job.progress === 0
-          ? 0
-          : Math.max(partial, 6)
-        : 0
+    const key = output?.id ?? `${job.id}:slot:${i}`
+    const isVideo = output?.kind === 'video' || (!output && videoJob)
+
+    if (hasUrl) {
+      return {
+        key,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+      }
+    }
+
+    // Terminal without artifact: never show in-progress water/% .
+    if (terminal) {
+      return {
+        key,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo,
+        failBadge: slotFailBadge(job),
+        failLabel: slotFailLabel(job),
+      }
+    }
+
+    // Non-terminal: pending (queued / not yet this slot) vs running (active fill).
+    const fill =
+      i < doneFloor
+        ? 100
+        : i === doneFloor
+          ? progress === 0
+            ? 0
+            : Math.max(partial, 6)
+          : 0
+
+    // URL-less slots with fill stay "running" until the artifact lands — never "ready".
+    if (fill > 0) {
+      return {
+        key,
+        phase: 'running' as const,
+        fillPct: fill,
+        output: null,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+      }
+    }
 
     return {
-      key: output?.id ?? `${job.id}:slot:${i}`,
-      done: visuallyDone,
-      fillPct: fill,
-      output: hasUrl ? output : null,
-      isVideo: output?.kind === 'video' || (!output && videoJob),
+      key,
+      phase: 'pending' as const,
+      fillPct: 0,
+      output: null,
+      isVideo,
+      failBadge: null,
+      failLabel: null,
     }
   })
 }

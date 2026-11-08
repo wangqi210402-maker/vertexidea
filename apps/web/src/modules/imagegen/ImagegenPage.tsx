@@ -8,7 +8,13 @@ import {
   type MouseEvent,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Asset, CatalogModel, Job, Template } from '@vertexidea/shared'
+import type {
+  Asset,
+  CatalogModel,
+  CatalogProduct,
+  Job,
+  Template,
+} from '@vertexidea/shared'
 import {
   JOB_MAX_OUTPUTS_PHASE_A,
   defaultImageAspectRatio,
@@ -18,6 +24,7 @@ import {
 import {
   Badge,
   Button,
+  Copy,
   Eye,
   IconButton,
   Image,
@@ -34,15 +41,25 @@ import {
   Zap,
   cx,
 } from '@vertexidea/ui'
-import { fetchCatalogModels } from '../../api/catalog'
+import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
 import { createJob, fetchJobs } from '../../api/jobs'
 import { fetchAssets, fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { EffectSwapComposer } from './products/EffectSwapComposer'
+import {
+  isVertexProductFeature,
+  vertexProductForImagegenFeature,
+} from './products/bind'
 import styles from './imagegen.module.css'
 
-type FeatureKey = 'creative' | 'product-set' | 'bg-replace' | 'selling'
+type FeatureKey =
+  | 'creative'
+  | 'product-set'
+  | 'one-to-one-replace'
+  | 'bg-replace'
+  | 'selling'
 type GalleryTab = 'featured' | 'scene' | 'product' | 'selling' | 'mine' | 'results'
 type HeightTone = 'hTall' | 'hSquare' | 'hWide' | 'hHero'
 
@@ -59,6 +76,12 @@ const WORKFLOWS: {
 }[] = [
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
+  {
+    id: 'one-to-one-replace',
+    label: '1:1替换',
+    hint: '效果图换鞋',
+    icon: Copy,
+  },
   { id: 'bg-replace', label: '背景替换', hint: '场景一键换', icon: Layers },
   { id: 'selling', label: '卖点合图', hint: '模板合成', icon: Zap },
 ]
@@ -101,6 +124,10 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     title: '一双鞋，出齐上架套图',
     sub: '按 1:1 / 3:4 等常用画幅，为同一款女鞋批量生成主图、侧拍与细节图。',
   },
+  'one-to-one-replace': {
+    title: '效果图在，款式随心换',
+    sub: '上传效果图与商品鞋图，由顶点替换完成识图与换鞋；比例跟随效果图，默认 2K 出图。',
+  },
   'bg-replace': {
     title: '鞋还是那双，场景随便换',
     sub: '保留鞋面与版型细节，一键换成棚拍、街拍或节日场景，适配各投放位。',
@@ -122,8 +149,9 @@ type GalleryItem = {
   job?: Job
 }
 
-function heightTone(index: number): HeightTone {
-  return HEIGHTS[index % HEIGHTS.length]!
+function heightToneClass(index: number): string {
+  const tone = HEIGHTS[index % HEIGHTS.length]!
+  return styles[tone] ?? ''
 }
 
 export default function ImagegenPage({ module, featureId }: ModulePageProps) {
@@ -136,7 +164,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   )
   const active = features.find((f) => f.id === featureId) ?? features[0]
   const featureKey = (active?.id ?? 'creative') as FeatureKey
-  const hero = HERO[featureKey]
+  const hero = HERO[featureKey] ?? HERO.creative
+  const vertexProduct = vertexProductForImagegenFeature(featureKey)
+  const isReplace = isVertexProductFeature(featureKey)
 
   const [prompt, setPrompt] = useState('')
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
@@ -147,6 +177,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   /** Reuse across retry of the same submit until success (Idempotency-Key contract). */
   const submitIdempotencyKey = useRef<string | null>(null)
   const [refAsset, setRefAsset] = useState<Asset | null>(null)
+  const [effectAsset, setEffectAsset] = useState<Asset | null>(null)
+  const [productAssets, setProductAssets] = useState<Asset[]>([])
+  const [replaceResolution, setReplaceResolution] = useState('2K')
+  const [assetPickMode, setAssetPickMode] = useState<
+    'ref' | 'effect' | 'product'
+  >('ref')
   const [assetOpen, setAssetOpen] = useState(false)
   const [assets, setAssets] = useState<Asset[]>([])
   const [loadingAssets, setLoadingAssets] = useState(false)
@@ -176,6 +212,15 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
+  /** Page-scoped product quotes — loaded once with models, not per feature enter. */
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([])
+
+  const productCostHint = useMemo(() => {
+    if (!vertexProduct) return null
+    const quoted = catalogProducts.find((p) => p.code === vertexProduct.code)
+    const points = quoted?.points ?? vertexProduct.defaultPoints
+    return `约 ${points} 积分`
+  }, [vertexProduct, catalogProducts])
 
   const loadTemplates = useCallback(async () => {
     setLoadingTpl(true)
@@ -203,7 +248,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     try {
       const token = requireToken()
       const page = await fetchJobs(token, {
-        module: 'imagegen',
+        module: isReplace ? 'effectgen' : 'imagegen',
         pageSize: 40,
       })
       setJobs(page.items)
@@ -212,7 +257,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     } finally {
       setLoadingJobs(false)
     }
-  }, [requireToken, onError])
+  }, [requireToken, onError, isReplace])
 
   const loadAssets = useCallback(async () => {
     setLoadingAssets(true)
@@ -230,11 +275,15 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const loadCatalog = useCallback(async () => {
     try {
       const token = requireToken()
-      const page = await fetchCatalogModels(token, 'image')
-      setCatalogModels(page.items)
+      const [modelsPage, productsPage] = await Promise.all([
+        fetchCatalogModels(token, 'image'),
+        fetchCatalogProducts(token),
+      ])
+      setCatalogModels(modelsPage.items)
+      setCatalogProducts(productsPage.items)
       setModelId((prev) => {
-        if (prev && page.items.some((m) => m.id === prev)) return prev
-        return page.items[0]?.id ?? ''
+        if (prev && modelsPage.items.some((m) => m.id === prev)) return prev
+        return modelsPage.items[0]?.id ?? ''
       })
     } catch (err) {
       setError(onError(err))
@@ -253,6 +302,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     setAspect(defaultImageAspectRatio(imageCaps))
     setResolution(defaultImageResolution(imageCaps))
   }, [modelId, imageCaps])
+
+  useEffect(() => {
+    if (vertexProduct) {
+      setReplaceResolution(vertexProduct.locks.defaultResolution)
+    }
+  }, [vertexProduct])
 
   useEffect(() => {
     if (galleryTab === 'results') void loadJobs()
@@ -345,7 +400,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
   }
 
-  const openAssets = () => {
+  const openAssets = (mode: 'ref' | 'effect' | 'product' = 'ref') => {
+    setAssetPickMode(mode)
     setAssetOpen(true)
     void loadAssets()
   }
@@ -353,6 +409,56 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const onSubmit = async (e?: FormEvent) => {
     e?.preventDefault()
     if (pending) return
+
+    if (isReplace && vertexProduct) {
+      if (!effectAsset?.url) {
+        setError('请选择效果图')
+        return
+      }
+      const productUrls = productAssets
+        .map((a) => a.url)
+        .filter((u): u is string => Boolean(u))
+      if (productUrls.length === 0) {
+        setError('请至少选择一张商品图')
+        return
+      }
+      setPending(true)
+      setError(null)
+      setOk(null)
+      const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+      submitIdempotencyKey.current = idemKey
+      try {
+        const token = requireToken()
+        const job = await createJob(
+          token,
+          {
+            module: vertexProduct.pipeline.module,
+            feature: vertexProduct.pipeline.feature,
+            input: {
+              feature: vertexProduct.pipeline.feature,
+              effectImageUrls: [effectAsset.url],
+              productImageUrls: productUrls,
+              resolution: replaceResolution,
+              ratio: vertexProduct.locks.ratio,
+            },
+          },
+          idemKey,
+        )
+        submitIdempotencyKey.current = null
+        setOk(
+          `任务 ${job.id} 已排队 · 顶点替换 · 预估 ${job.costPoints} 积分（完成后结算）`,
+        )
+        setGalleryTab('results')
+        void loadJobs()
+        void refreshMe()
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
     if (!prompt.trim()) {
       setError('请描述你要的画面')
       return
@@ -421,149 +527,169 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             onSubmit={(e) => void onSubmit(e)}
           >
             <div className={styles.composerMain}>
-              <div className={styles.attachStrip} aria-label="参考素材">
-                <button
-                  type="button"
-                  className={cx(
-                    styles.attach,
-                    refAsset && styles.attachHas,
-                  )}
-                  onClick={openAssets}
-                  aria-label="添加参考图"
-                >
-                  {refAsset?.url ? (
-                    <>
-                      <img src={refAsset.url} alt="" />
-                      <span
-                        className={styles.attachClear}
-                        role="button"
-                        tabIndex={0}
-                        aria-label="清除参考图"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setRefAsset(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            setRefAsset(null)
-                          }
-                        }}
-                      >
-                        <X size={12} />
-                      </span>
-                    </>
-                  ) : (
-                    <span className={styles.attachMeta}>
-                      <Upload size={14} />
-                      <span>参考图</span>
-                    </span>
-                  )}
-                </button>
-              </div>
+              {isReplace && vertexProduct ? (
+                <EffectSwapComposer
+                  product={vertexProduct}
+                  effectAsset={effectAsset}
+                  productAssets={productAssets}
+                  resolution={replaceResolution}
+                  pending={pending}
+                  costHint={productCostHint}
+                  onPickEffect={() => openAssets('effect')}
+                  onPickProduct={() => openAssets('product')}
+                  onClearEffect={() => setEffectAsset(null)}
+                  onRemoveProduct={(id) =>
+                    setProductAssets((prev) => prev.filter((a) => a.id !== id))
+                  }
+                  onResolutionChange={setReplaceResolution}
+                />
+              ) : (
+                <>
+                  <div className={styles.attachStrip} aria-label="参考素材">
+                    <button
+                      type="button"
+                      className={cx(
+                        styles.attach,
+                        refAsset && styles.attachHas,
+                      )}
+                      onClick={() => openAssets('ref')}
+                      aria-label="添加参考图"
+                    >
+                      {refAsset?.url ? (
+                        <>
+                          <img src={refAsset.url} alt="" />
+                          <span
+                            className={styles.attachClear}
+                            role="button"
+                            tabIndex={0}
+                            aria-label="清除参考图"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setRefAsset(null)
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setRefAsset(null)
+                              }
+                            }}
+                          >
+                            <X size={12} />
+                          </span>
+                        </>
+                      ) : (
+                        <span className={styles.attachMeta}>
+                          <Upload size={14} />
+                          <span>参考图</span>
+                        </span>
+                      )}
+                    </button>
+                  </div>
 
-              <textarea
-                className={styles.prompt}
-                data-prompt
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="描述你要的画面，可上传参考图，或纯文生图…"
-                rows={3}
-                aria-label="创意描述"
-              />
-              <div
-                className={styles.composerFoot}
-                role="group"
-                aria-label="生成参数"
-              >
-                {catalogModels.length > 0 ? (
-                  <Select
-                    id="imagegen-model"
-                    className={styles.footSelect}
-                    value={modelId}
-                    onChange={(e) => setModelId(e.target.value)}
-                    aria-label="图片模型"
-                    placement="top"
+                  <textarea
+                    className={styles.prompt}
+                    data-prompt
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="描述你要的画面，可上传参考图，或纯文生图…"
+                    rows={3}
+                    aria-label="创意描述"
+                  />
+                  <div
+                    className={styles.composerFoot}
+                    role="group"
+                    aria-label="生成参数"
                   >
-                    {catalogModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {catalogModels.length > 1 &&
-                        catalogModels.some(
-                          (o) => o.id !== m.id && o.label === m.label,
-                        )
-                          ? `${m.channelTitle} · ${m.label}`
-                          : m.label}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <span className={styles.chip}>无可用模型</span>
-                )}
-                {aspectOptions.length > 0 ? (
-                  <Select
-                    id="imagegen-aspect"
-                    className={styles.footSelect}
-                    value={aspect}
-                    disabled={!modelId}
-                    onChange={(e) => setAspect(e.target.value)}
-                    aria-label="画幅"
-                    placement="top"
-                  >
-                    {aspectOptions.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                {resolutionOptions.length > 0 ? (
-                  <Select
-                    id="imagegen-resolution"
-                    className={styles.footSelect}
-                    value={resolution}
-                    disabled={!modelId}
-                    onChange={(e) => setResolution(e.target.value)}
-                    aria-label="分辨率"
-                    placement="top"
-                  >
-                    {resolutionOptions.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                <Select
-                  id="imagegen-count"
-                  className={styles.footSelect}
-                  value={String(count)}
-                  onChange={(e) => setCount(Number(e.target.value))}
-                  aria-label="生成张数"
-                  placement="top"
-                >
-                  {COUNT_OPTIONS.map((n) => (
-                    <option key={n} value={String(n)}>
-                      {`${n} 张`}
-                    </option>
-                  ))}
-                </Select>
-                <div className={styles.footRight}>
-                  <span className={styles.cost}>
-                    {selectedModel
-                      ? `约 ${selectedModel.pricePoints} 积分`
-                      : '—'}
-                  </span>
-                  <button
-                    type="submit"
-                    className={styles.go}
-                    disabled={pending || !modelId}
-                  >
-                    <Sparkles size={15} />
-                    {pending ? '提交中…' : '开始生成'}
-                  </button>
-                </div>
-              </div>
+                    {catalogModels.length > 0 ? (
+                      <Select
+                        id="imagegen-model"
+                        className={styles.footSelect}
+                        value={modelId}
+                        onChange={(e) => setModelId(e.target.value)}
+                        aria-label="图片模型"
+                        placement="top"
+                      >
+                        {catalogModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {catalogModels.length > 1 &&
+                            catalogModels.some(
+                              (o) => o.id !== m.id && o.label === m.label,
+                            )
+                              ? `${m.channelTitle} · ${m.label}`
+                              : m.label}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <span className={styles.chip}>无可用模型</span>
+                    )}
+                    {aspectOptions.length > 0 ? (
+                      <Select
+                        id="imagegen-aspect"
+                        className={styles.footSelect}
+                        value={aspect}
+                        disabled={!modelId}
+                        onChange={(e) => setAspect(e.target.value)}
+                        aria-label="画幅"
+                        placement="top"
+                      >
+                        {aspectOptions.map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : null}
+                    {resolutionOptions.length > 0 ? (
+                      <Select
+                        id="imagegen-resolution"
+                        className={styles.footSelect}
+                        value={resolution}
+                        disabled={!modelId}
+                        onChange={(e) => setResolution(e.target.value)}
+                        aria-label="分辨率"
+                        placement="top"
+                      >
+                        {resolutionOptions.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : null}
+                    <Select
+                      id="imagegen-count"
+                      className={styles.footSelect}
+                      value={String(count)}
+                      onChange={(e) => setCount(Number(e.target.value))}
+                      aria-label="生成张数"
+                      placement="top"
+                    >
+                      {COUNT_OPTIONS.map((n) => (
+                        <option key={n} value={String(n)}>
+                          {`${n} 张`}
+                        </option>
+                      ))}
+                    </Select>
+                    <div className={styles.footRight}>
+                      <span className={styles.cost}>
+                        {selectedModel
+                          ? `约 ${selectedModel.pricePoints} 积分`
+                          : '—'}
+                      </span>
+                      <button
+                        type="submit"
+                        className={styles.go}
+                        disabled={pending || !modelId}
+                      >
+                        <Sparkles size={15} />
+                        {pending ? '提交中…' : '开始生成'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </form>
         </div>
@@ -673,7 +799,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                 key={item.id}
                 className={cx(
                   styles.card,
-                  heightTone(i),
+                  heightToneClass(i),
                   selectedId === item.id && styles.cardOn,
                 )}
                 style={{ animationDelay: `${Math.min(i, 14) * 28}ms` }}
@@ -791,14 +917,26 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           className={styles.drawer}
           role="dialog"
           aria-modal="true"
-          aria-label="选择参考图"
+          aria-label={
+            assetPickMode === 'effect'
+              ? '选择效果图'
+              : assetPickMode === 'product'
+                ? '选择商品图'
+                : '选择参考图'
+          }
           onClick={() => setAssetOpen(false)}
         >
           <div
             className={styles.drawerPanel}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className={styles.drawerTitle}>选择参考图</h2>
+            <h2 className={styles.drawerTitle}>
+              {assetPickMode === 'effect'
+                ? '选择效果图'
+                : assetPickMode === 'product'
+                  ? '选择商品图'
+                  : '选择参考图'}
+            </h2>
             {loadingAssets ? (
               <p className={styles.loading}>加载素材…</p>
             ) : assets.length === 0 ? (
@@ -807,29 +945,45 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               </p>
             ) : (
               <div className={styles.assetList}>
-                {assets.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    className={cx(
-                      styles.assetRow,
-                      refAsset?.id === a.id && styles.assetRowOn,
-                    )}
-                    onClick={() => {
-                      setRefAsset(a)
-                      setAssetOpen(false)
-                    }}
-                  >
-                    {a.url ? <img src={a.url} alt="" /> : <span />}
-                    <div>
-                      <strong>{a.name}</strong>
-                      <span>{a.sku ?? a.kind}</span>
-                    </div>
-                    {refAsset?.id === a.id ? (
-                      <Badge tone="accent">已选</Badge>
-                    ) : null}
-                  </button>
-                ))}
+                {assets.map((a) => {
+                  const selected =
+                    assetPickMode === 'effect'
+                      ? effectAsset?.id === a.id
+                      : assetPickMode === 'product'
+                        ? productAssets.some((p) => p.id === a.id)
+                        : refAsset?.id === a.id
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className={cx(
+                        styles.assetRow,
+                        selected && styles.assetRowOn,
+                      )}
+                      onClick={() => {
+                        if (assetPickMode === 'effect') {
+                          setEffectAsset(a)
+                        } else if (assetPickMode === 'product') {
+                          setProductAssets((prev) =>
+                            prev.some((p) => p.id === a.id)
+                              ? prev
+                              : [...prev, a],
+                          )
+                        } else {
+                          setRefAsset(a)
+                        }
+                        setAssetOpen(false)
+                      }}
+                    >
+                      {a.url ? <img src={a.url} alt="" /> : <span />}
+                      <div>
+                        <strong>{a.name}</strong>
+                        <span>{a.sku ?? a.kind}</span>
+                      </div>
+                      {selected ? <Badge tone="accent">已选</Badge> : null}
+                    </button>
+                  )
+                })}
               </div>
             )}
             <Button variant="ghost" onClick={() => setAssetOpen(false)}>

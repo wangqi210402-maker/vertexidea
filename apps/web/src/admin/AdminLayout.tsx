@@ -68,7 +68,7 @@ const TITLES: Record<string, { title: string; description: string }> = {
   },
   pricing: {
     title: '定价',
-    description: '按渠道与模型类型配置按次积分',
+    description: '渠道模型按次积分，或顶点创想产品按次价',
   },
   debug: {
     title: '渠道调试',

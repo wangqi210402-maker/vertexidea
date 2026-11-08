@@ -34,6 +34,7 @@ import {
   seedChannels,
 } from './modules/channels/index.js'
 import { closeSharedProxyAgents } from './modules/channels/egress/proxy-fetch.js'
+import { ProductPricingService } from './modules/products/index.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
 import { AppError } from './http/errors.js'
@@ -55,6 +56,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const auth = new AuthService(pg.db, redis, config.SESSION_SECRET)
   const wallet = new WalletService(pg.db, redis)
   const pricing = new PricingService(pg.db)
+  const productPricing = new ProductPricingService(pg.db)
 
   const proxies = new ProxyService(pg.db)
   const channelHolder: { svc: ChannelService | null } = { svc: null }
@@ -98,7 +100,11 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
       }
       return fallback ?? undefined
     },
-    pricing,
+    {
+      quotePerCall: (id) => pricing.quotePerCall(id),
+      quoteByChannelModelKey: (c, k) => pricing.quoteByChannelModelKey(c, k),
+      quoteProduct: (code) => productPricing.quote(code),
+    },
     channels,
   )
   const products = new ProductService(pg.db, search)
@@ -135,12 +141,22 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     channels,
     proxies,
     pricing,
+    productPricing,
     jobQueue,
   }
 
   if (config.SEED_ON_BOOT) {
     await seedDemoTenant(pg.db, redis)
     await seedChannels(pg.db)
+  }
+  // Product prices seed must not block API boot / login if migration lagging.
+  try {
+    await productPricing.seedDefaults()
+  } catch (err) {
+    console.warn(
+      '[boot] product_prices seed skipped:',
+      err instanceof Error ? err.message : err,
+    )
   }
 
   await sse.start()

@@ -1,0 +1,116 @@
+/**
+ * Vertex Imagine（顶点创想）product registry — static metadata, no secrets / points.
+ * User-facing per-call price lives in DB `product_prices`; upstream model_prices
+ * must not bill product workflows.
+ */
+
+import type { ModuleId } from '../modules/ids.js'
+
+export const VertexProductCategory = {
+  VertexImagine: 'vertex_imagine',
+} as const
+
+export type VertexProductCategory =
+  (typeof VertexProductCategory)[keyof typeof VertexProductCategory]
+
+export const VERTEX_PRODUCT_CATEGORY_LABEL: Record<
+  VertexProductCategory,
+  string
+> = {
+  vertex_imagine: '顶点创想',
+}
+
+export type VertexBillMode = 'product'
+
+export type VertexComposerKind = 'effect_swap'
+
+export type VertexProductLocks = {
+  ratio: string
+  ratioLocked: boolean
+  defaultResolution: '1K' | '2K'
+  count: number
+}
+
+export type VertexProductPipeline = {
+  module: ModuleId
+  feature: string
+}
+
+export type VertexProductUiEntry = {
+  module: ModuleId
+  feature: string
+}
+
+export type VertexProductDef = {
+  code: string
+  category: VertexProductCategory
+  displayName: string
+  billMode: VertexBillMode
+  pipeline: VertexProductPipeline
+  composer: VertexComposerKind
+  locks: VertexProductLocks
+  uiEntry: VertexProductUiEntry
+  /** Default points when seeding product_prices (admin may override). */
+  defaultPoints: number
+}
+
+/** First-party product: 顶点替换 → effectgen still-swap pipeline. */
+export const VERTEX_REPLACE_CODE = 'vertex.replace' as const
+
+export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
+  {
+    code: VERTEX_REPLACE_CODE,
+    category: VertexProductCategory.VertexImagine,
+    displayName: '顶点替换',
+    billMode: 'product',
+    pipeline: { module: 'effectgen', feature: 'effect' },
+    composer: 'effect_swap',
+    locks: {
+      ratio: 'auto',
+      ratioLocked: true,
+      defaultResolution: '2K',
+      count: 1,
+    },
+    uiEntry: { module: 'imagegen', feature: 'one-to-one-replace' },
+    defaultPoints: 40,
+  },
+] as const
+
+const BY_CODE = new Map(VERTEX_PRODUCTS.map((p) => [p.code, p]))
+
+export function getVertexProduct(code: string): VertexProductDef | undefined {
+  return BY_CODE.get(code)
+}
+
+export function listVertexProductsByCategory(
+  category: VertexProductCategory,
+): VertexProductDef[] {
+  return VERTEX_PRODUCTS.filter((p) => p.category === category)
+}
+
+/**
+ * Resolve product code for a createJob module/feature pair.
+ * Matches either pipeline target or uiEntry (imagegen feature that submits effectgen).
+ */
+export function resolveProductCodeForJob(
+  module: string,
+  feature: string,
+): string | undefined {
+  for (const p of VERTEX_PRODUCTS) {
+    if (p.pipeline.module === module && p.pipeline.feature === feature) {
+      return p.code
+    }
+    if (p.uiEntry.module === module && p.uiEntry.feature === feature) {
+      return p.code
+    }
+  }
+  return undefined
+}
+
+export function getVertexProductForJob(
+  module: string,
+  feature: string,
+): VertexProductDef | undefined {
+  const code = resolveProductCodeForJob(module, feature)
+  return code ? getVertexProduct(code) : undefined
+}

@@ -8,6 +8,41 @@
       "when": 1730880000000,
       "tag": "0001_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1730900000000,
+      "tag": "0002_object_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1730920000000,
+      "tag": "0003_provider_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1730940000000,
+      "tag": "0004_egress_proxies",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1730960000000,
+      "tag": "0005_user_account_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1762520000000,
+      "tag": "0006_product_prices",
+      "breakpoints": true
     }
   ]
 }

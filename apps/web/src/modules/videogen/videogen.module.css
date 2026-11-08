@@ -521,19 +521,25 @@
   position: relative;
   display: block;
   width: 100%;
+  overflow: hidden;
+  background:
+    linear-gradient(145deg, #dfe2e8 0%, #c8ccd4 55%, #b4b9c3 100%);
 }
 
-.media img {
+/* Fill the irregular aspect shell — do not use natural image height. */
+.mediaImg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  vertical-align: middle;
+  height: 100%;
+  object-fit: cover;
 }
 
 .ph {
+  position: absolute;
+  inset: 0;
   display: block;
-  width: 100%;
-  aspect-ratio: 3 / 4;
   background:
     linear-gradient(145deg, #f4f5f7 0%, #e4e7ee 100%);
 }

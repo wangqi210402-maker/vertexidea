@@ -74,3 +74,10 @@ export type {
 } from './realtime.js'
 
 export { API_BASE, ApiPath, type ApiPathKey } from './paths.js'
+
+export type {
+  CatalogProduct,
+  AdminProductPrice,
+  UpsertProductPriceRequest,
+  ListProductPricesQuery,
+} from './product-pricing.js'

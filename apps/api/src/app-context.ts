@@ -18,6 +18,7 @@ import type { ProviderRegistry } from './modules/providers/port.js'
 import type { ChannelService } from './modules/channels/catalog/channel-service.js'
 import type { PricingService } from './modules/channels/pricing/pricing-service.js'
 import type { ProxyService } from './modules/channels/egress/proxy-service.js'
+import type { ProductPricingService } from './modules/products/product-pricing-service.js'
 
 export type AppContext = {
   config: AppConfig
@@ -40,5 +41,6 @@ export type AppContext = {
   channels: ChannelService
   proxies: ProxyService
   pricing: PricingService
+  productPricing: ProductPricingService
   jobQueue: Queue<JobQueuePayload>
 }

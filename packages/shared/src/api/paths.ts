@@ -22,6 +22,8 @@ export const ApiPath = {
   job: (id: string) => `${API_BASE}/jobs/${id}`,
   /** Routable models for workbench / job pickers (channel gate). */
   catalogModels: `${API_BASE}/catalog/models`,
+  /** Vertex product per-call quotes for workbench (enabled rows only). */
+  catalogProducts: `${API_BASE}/catalog/products`,
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,
@@ -51,6 +53,10 @@ export const ApiPath = {
   /** Ad-hoc probe (body.proxyUrl) before save. */
   adminProxiesProbe: `${API_BASE}/admin/proxies/probe`,
   adminProxyProbe: (id: string) => `${API_BASE}/admin/proxies/${id}/probe`,
+  /** Vertex Imagine product per-call prices (not channel model_prices). */
+  adminProductPrices: `${API_BASE}/admin/product-prices`,
+  adminProductPrice: (code: string) =>
+    `${API_BASE}/admin/product-prices/${encodeURIComponent(code)}`,
 } as const
 
 export type ApiPathKey = keyof typeof ApiPath

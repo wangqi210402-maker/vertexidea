@@ -136,3 +136,22 @@ export type {
   GenerationPipelineMeta,
 } from './generation-pipeline.js'
 export { EFFECTGEN_PIPELINE_META } from './generation-pipeline.js'
+export type {
+  VertexBillMode,
+  VertexComposerKind,
+  VertexProductLocks,
+  VertexProductPipeline,
+  VertexProductUiEntry,
+  VertexProductDef,
+} from './vertex-products.js'
+export {
+  VertexProductCategory,
+  VERTEX_PRODUCT_CATEGORY_LABEL,
+  VERTEX_REPLACE_CODE,
+  VERTEX_PRODUCTS,
+  getVertexProduct,
+  listVertexProductsByCategory,
+  resolveProductCodeForJob,
+  getVertexProductForJob,
+} from './vertex-products.js'
+export type { VertexProductCategory as VertexProductCategoryId } from './vertex-products.js'

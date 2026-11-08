@@ -24,6 +24,8 @@ import {
   type UpdateProductRequest,
   type UpdateProxyRequest,
   type UpsertModelPriceRequest,
+  type UpsertProductPriceRequest,
+  VertexProductCategory,
 } from '@vertexidea/shared'
 import type { AppContext } from '../app-context.js'
 import { sendSuccess } from './envelope.js'
@@ -223,6 +225,30 @@ export async function registerRoutes(
     const q = req.query as { modality?: string }
     const modality = q.modality as ModelModality | undefined
     const items = await ctx.channels.listAvailableModels(modality)
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.get(ApiPath.catalogProducts, async (req, reply) => {
+    await requireAuth(ctx, req)
+    const q = req.query as { category?: string }
+    if (
+      q.category &&
+      q.category !== VertexProductCategory.VertexImagine
+    ) {
+      throw AppError.validation('category invalid')
+    }
+    const rows = await ctx.productPricing.listByCategory(
+      VertexProductCategory.VertexImagine,
+    )
+    const items = rows
+      .filter((r) => r.enabled)
+      .map((r) => ({
+        code: r.code,
+        category: r.category,
+        name: r.name,
+        points: r.points,
+        billUnit: r.billUnit,
+      }))
     return sendSuccess(reply, { items }, req.requestId)
   })
 
@@ -790,6 +816,45 @@ export async function registerRoutes(
       return reply.status(200).send(envelope)
     },
   )
+
+  app.get(ApiPath.adminProductPrices, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const q = req.query as { category?: string }
+    if (
+      q.category &&
+      q.category !== VertexProductCategory.VertexImagine
+    ) {
+      throw AppError.validation('category invalid')
+    }
+    const rows = await ctx.productPricing.listByCategory(
+      VertexProductCategory.VertexImagine,
+    )
+    return sendSuccess(reply, { items: rows }, req.requestId)
+  })
+
+  app.put(ApiPath.adminProductPrice(':code'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const { code } = req.params as { code: string }
+    const route = `PUT /admin/product-prices/${code}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpsertProductPriceRequest
+    if (body?.points == null) {
+      throw AppError.validation('points required')
+    }
+    const price = await ctx.productPricing.upsert(code, body)
+    const envelope = {
+      ok: true as const,
+      data: price,
+      requestId: req.requestId,
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
 
   app.post(
     ApiPath.adminChannelHealth(':channelId'),

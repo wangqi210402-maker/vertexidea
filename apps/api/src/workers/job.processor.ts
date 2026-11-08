@@ -109,9 +109,11 @@ export async function processJob(deps: {
       category:
         payload.module === 'videogen'
           ? 'videogen'
-          : payload.module === 'imagegen' || payload.module === 'effectgen'
-            ? 'imagegen'
-            : 'job',
+          : payload.module === 'effectgen'
+            ? 'vertex_imagine'
+            : payload.module === 'imagegen'
+              ? 'imagegen'
+              : 'job',
     })
 
     await publish(RealtimeEventType.JobSucceeded, { outputIds })

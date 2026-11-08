@@ -13,9 +13,12 @@ import {
   putAdminChannelModelPrice,
 } from '../../api/admin-channels'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { VertexImaginePricingPanel } from '../products/VertexImaginePricingPanel'
 import { ModalityTabs } from './shared/ModalityTabs'
 import { ModelPriceTable } from './shared/ModelPriceTable'
 import styles from './shared/channels.module.css'
+
+type PricingScope = 'channels' | 'vertex_imagine'
 
 function newIdemKey(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
@@ -23,6 +26,7 @@ function newIdemKey(prefix: string): string {
 
 export function PricingPage() {
   const { requireToken, onError } = useApiGuard()
+  const [scope, setScope] = useState<PricingScope>('channels')
   const [channels, setChannels] = useState<AdminChannel[]>([])
   const [channelId, setChannelId] = useState<ChannelId | null>(null)
   const [modality, setModality] = useState<ModelModality>('text')
@@ -64,11 +68,12 @@ export function PricingPage() {
   }, [loadChannels, onError])
 
   useEffect(() => {
+    if (scope !== 'channels') return
     void reload()
-  }, [reload])
+  }, [reload, scope])
 
   useEffect(() => {
-    if (!channelId) return
+    if (scope !== 'channels' || !channelId) return
     let cancelled = false
     void (async () => {
       try {
@@ -81,7 +86,7 @@ export function PricingPage() {
     return () => {
       cancelled = true
     }
-  }, [channelId, loadModels, onError])
+  }, [channelId, loadModels, onError, scope])
 
   const savePrice = useCallback(
     async (modelId: string, points: number) => {
@@ -137,44 +142,75 @@ export function PricingPage() {
     <div className={styles.stack}>
       <div className={styles.pageHead}>
         <div className={styles.filterBar}>
-          <div className={styles.seg} role="tablist" aria-label="渠道">
-            {channels.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={channelId === c.id}
-                className={`${styles.segBtn}${channelId === c.id ? ` ${styles.segBtnActive}` : ''}`}
-                onClick={() => setChannelId(c.id)}
-              >
-                {c.title}
-              </button>
-            ))}
+          <div className={styles.seg} role="tablist" aria-label="定价范围">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === 'channels'}
+              className={`${styles.segBtn}${scope === 'channels' ? ` ${styles.segBtnActive}` : ''}`}
+              onClick={() => setScope('channels')}
+            >
+              渠道模型
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === 'vertex_imagine'}
+              className={`${styles.segBtn}${scope === 'vertex_imagine' ? ` ${styles.segBtnActive}` : ''}`}
+              onClick={() => setScope('vertex_imagine')}
+            >
+              顶点创想
+            </button>
           </div>
-          <ModalityTabs value={modality} onChange={setModality} compact />
+          {scope === 'channels' ? (
+            <>
+              <div className={styles.seg} role="tablist" aria-label="渠道">
+                {channels.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={channelId === c.id}
+                    className={`${styles.segBtn}${channelId === c.id ? ` ${styles.segBtnActive}` : ''}`}
+                    onClick={() => setChannelId(c.id)}
+                  >
+                    {c.title}
+                  </button>
+                ))}
+              </div>
+              <ModalityTabs value={modality} onChange={setModality} compact />
+            </>
+          ) : null}
         </div>
-        <IconButton
-          icon={Refresh}
-          aria-label="刷新"
-          iconSize={16}
-          disabled={loading || saving}
-          onClick={() => void reload()}
-        />
+        {scope === 'channels' ? (
+          <IconButton
+            icon={Refresh}
+            aria-label="刷新"
+            iconSize={16}
+            disabled={loading || saving}
+            onClick={() => void reload()}
+          />
+        ) : null}
       </div>
 
-      {error ? <p className={styles.errorText}>{error}</p> : null}
-
-      {loading ? (
-        <p className={styles.stateBlock}>加载中…</p>
+      {scope === 'vertex_imagine' ? (
+        <VertexImaginePricingPanel />
       ) : (
-        <div className={styles.tableWrap}>
-          <ModelPriceTable
-            models={models}
-            saving={saving}
-            onSavePrice={savePrice}
-            onToggle={toggleModel}
-          />
-        </div>
+        <>
+          {error ? <p className={styles.errorText}>{error}</p> : null}
+          {loading ? (
+            <p className={styles.stateBlock}>加载中…</p>
+          ) : (
+            <div className={styles.tableWrap}>
+              <ModelPriceTable
+                models={models}
+                saving={saving}
+                onSavePrice={savePrice}
+                onToggle={toggleModel}
+              />
+            </div>
+          )}
+        </>
       )}
     </div>
   )

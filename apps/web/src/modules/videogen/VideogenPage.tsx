@@ -727,19 +727,17 @@ export default function VideogenPage(_props: ModulePageProps) {
                 >
                   <div
                     className={styles.media}
-                    style={
-                      tpl.thumbUrl
-                        ? undefined
-                        : { aspectRatio: cardRatio(tpl) }
-                    }
+                    style={{ aspectRatio: cardRatio(tpl) }}
                   >
                     {tpl.thumbUrl ? (
-                      <img src={tpl.thumbUrl} alt="" />
-                    ) : (
-                      <span
-                        className={styles.ph}
-                        style={{ aspectRatio: cardRatio(tpl) }}
+                      <img
+                        className={styles.mediaImg}
+                        src={tpl.thumbUrl}
+                        alt=""
+                        loading="lazy"
                       />
+                    ) : (
+                      <span className={styles.ph} />
                     )}
                     <span className={styles.dur}>
                       {formatDur(templateDuration(tpl))}

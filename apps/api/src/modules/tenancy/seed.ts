@@ -10,6 +10,7 @@ import {
 import type { Db } from '../../infra/pg.js'
 import { hashPassword } from '../identity/auth-service.js'
 import { syncQuotaBalance } from '../../infra/quota.js'
+import { seedDemoTemplates } from '../catalog/templates.seed.js'
 import type { Redis } from 'ioredis'
 
 /** Local demo login — keep in sync with docs / Help page. */
@@ -95,6 +96,7 @@ export async function seedDemoTenant(
       .where(eq(wallets.orgId, orgId))
       .limit(1)
     await syncQuotaBalance(redis, orgId, w?.pointsBalance ?? 12800)
+    await seedDemoTemplates(db, redis, { orgId, projectId, userId })
     return { orgId, projectId, userId }
   }
 
@@ -188,5 +190,6 @@ export async function seedDemoTenant(
   })
 
   await syncQuotaBalance(redis, orgId, balance)
+  await seedDemoTemplates(db, redis, { orgId, projectId, userId })
   return { orgId, projectId, userId }
 }

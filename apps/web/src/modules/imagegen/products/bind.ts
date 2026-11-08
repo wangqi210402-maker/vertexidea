@@ -1,0 +1,27 @@
+import {
+  getVertexProduct,
+  VERTEX_REPLACE_CODE,
+  type VertexProductDef,
+} from '@vertexidea/shared'
+
+/** Imagegen feature id → vertex product code (single binding point). */
+const FEATURE_PRODUCT: Record<string, string> = {
+  'one-to-one-replace': VERTEX_REPLACE_CODE,
+}
+
+export function productCodeForImagegenFeature(
+  featureId: string,
+): string | undefined {
+  return FEATURE_PRODUCT[featureId]
+}
+
+export function vertexProductForImagegenFeature(
+  featureId: string,
+): VertexProductDef | undefined {
+  const code = productCodeForImagegenFeature(featureId)
+  return code ? getVertexProduct(code) : undefined
+}
+
+export function isVertexProductFeature(featureId: string): boolean {
+  return productCodeForImagegenFeature(featureId) != null
+}

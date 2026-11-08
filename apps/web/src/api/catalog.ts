@@ -1,7 +1,9 @@
 import {
   ApiPath,
   type CatalogModel,
+  type CatalogProduct,
   type ModelModality,
+  type VertexProductCategory,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
 
@@ -15,4 +17,16 @@ export function fetchCatalogModels(
     method: 'GET',
     token,
   })
+}
+
+/** Vertex product per-call quotes for workbench composers. */
+export function fetchCatalogProducts(
+  token: string,
+  category?: VertexProductCategory,
+): Promise<{ items: CatalogProduct[] }> {
+  const qs = category ? `?category=${encodeURIComponent(category)}` : ''
+  return apiFetch<{ items: CatalogProduct[] }>(
+    `${ApiPath.catalogProducts}${qs}`,
+    { method: 'GET', token },
+  )
 }
