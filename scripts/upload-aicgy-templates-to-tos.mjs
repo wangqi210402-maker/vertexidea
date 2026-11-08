@@ -29,11 +29,29 @@ for (const k of [
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(__dirname, '..')
+const root = path.resolve(__dirname, '../../..')
 const packRoot = path.join(root, 'assets', 'aicgy-templates', 'image')
 
 const ONLY = (process.env.AICGY_UPLOAD_ONLY || 'all').toLowerCase()
 const SKIP_EXISTING = process.env.AICGY_SKIP_EXISTING !== '0'
+const CONCURRENCY = Math.max(
+  1,
+  Math.min(64, Number(process.env.AICGY_CONCURRENCY || 12) || 12),
+)
+
+/** Run async work with a fixed concurrency limit. */
+async function runPool(items, limit, worker) {
+  if (items.length === 0) return
+  let next = 0
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const i = next++
+      if (i >= items.length) return
+      await worker(items[i], i)
+    }
+  })
+  await Promise.all(runners)
+}
 
 function requireEnv(name) {
   const v = process.env[name]
@@ -133,6 +151,7 @@ async function main() {
       prefix,
       only: ONLY,
       skipExisting: SKIP_EXISTING,
+      concurrency: CONCURRENCY,
     }),
   )
 
@@ -232,25 +251,43 @@ async function main() {
   let uploaded = 1
   let skipped = 0
   let failed = 0
+  let reported = 0
 
+  /** @type {Array<{ logical: string, absPath: string }>} */
+  const jobs = []
   for (const { group, setId, files } of work) {
     const setDir = path.join(packRoot, group, setId)
     for (const file of files) {
       if (!shouldUpload(file)) continue
-      const logical = `aicgy/image/${group}/${setId}/${file}`
-      try {
-        const r = await putFile(logical, path.join(setDir, file))
-        if (r.skipped) skipped += 1
-        else uploaded += 1
-        if ((uploaded + skipped) % 50 === 0) {
-          console.log(`progress uploaded=${uploaded} skipped=${skipped}`)
-        }
-      } catch (err) {
-        failed += 1
-        console.warn(`fail ${logical}:`, err instanceof Error ? err.message : err)
-      }
+      jobs.push({
+        logical: `aicgy/image/${group}/${setId}/${file}`,
+        absPath: path.join(setDir, file),
+      })
     }
   }
+
+  console.log(`upload_jobs=${jobs.length} concurrency=${CONCURRENCY}`)
+
+  await runPool(jobs, CONCURRENCY, async (job) => {
+    try {
+      const r = await putFile(job.logical, job.absPath)
+      if (r.skipped) skipped += 1
+      else uploaded += 1
+    } catch (err) {
+      failed += 1
+      console.warn(
+        `fail ${job.logical}:`,
+        err instanceof Error ? err.message : err,
+      )
+    }
+    const done = uploaded + skipped
+    if (done - reported >= 50) {
+      reported = done
+      console.log(
+        `progress uploaded=${uploaded} skipped=${skipped} failed=${failed}`,
+      )
+    }
+  })
 
   await putIndex()
 
