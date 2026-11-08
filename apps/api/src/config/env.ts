@@ -34,6 +34,18 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  /**
+   * Physical key prefix for shared buckets (e.g. shore-storage).
+   * DB stores logical keys; put/sign prepend this. Example: `vertexidea/dev`.
+   */
+  S3_OBJECT_PREFIX: z.string().default(''),
+  /**
+   * Fail closed when object store is unreachable (also auto for TOS / production).
+   */
+  S3_REQUIRED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Use in-memory object store (unit tests). */
   S3_MEMORY: z
     .enum(['true', 'false'])

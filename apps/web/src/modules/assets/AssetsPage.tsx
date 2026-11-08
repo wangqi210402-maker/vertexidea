@@ -24,6 +24,7 @@ import {
   cx,
 } from '@vertexidea/ui'
 import { createAsset, fetchAssets } from '../../api/resources'
+import { uploadFileDirect } from '../../api/upload'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './assets.module.css'
@@ -213,6 +214,7 @@ export default function AssetsPage(_props: ModulePageProps) {
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
   const [kind, setKind] = useState<'image' | 'video' | 'file'>('image')
+  const [file, setFile] = useState<File | null>(null)
   const [pending, setPending] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [previewId, setPreviewId] = useState<string | null>(null)
@@ -280,33 +282,30 @@ export default function AssetsPage(_props: ModulePageProps) {
 
   const onCreate = async (e: FormEvent) => {
     e.preventDefault()
+    if (!file) {
+      setError('请选择要上传的文件')
+      return
+    }
     setPending(true)
     try {
       const token = requireToken()
-      const mime =
-        kind === 'video'
-          ? 'video/mp4'
-          : kind === 'file'
-            ? 'application/octet-stream'
-            : 'image/jpeg'
+      const uploaded = await uploadFileDirect(token, file, kind)
       const asset = await createAsset(
         token,
         {
-          name: name.trim(),
+          name: name.trim() || file.name,
           kind,
-          mimeType: mime,
-          sizeBytes: 1024 * (kind === 'video' ? 800 : 240),
-          url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect fill="%23eef1f6" width="640" height="480"/><text x="50%" y="52%" fill="%238a909c" font-size="22" text-anchor="middle">${kind}</text></svg>`)}`,
+          mimeType: uploaded.contentType,
+          sizeBytes: uploaded.sizeBytes,
+          objectKey: uploaded.key,
           sku: sku.trim() || null,
-          width: kind === 'image' ? 1024 : kind === 'video' ? 1280 : null,
-          height: kind === 'image' ? 1024 : kind === 'video' ? 720 : null,
-          durationMs: kind === 'video' ? 12_000 : null,
           tags: ['upload'],
         },
         crypto.randomUUID(),
       )
       setName('')
       setSku('')
+      setFile(null)
       setCreateOpen(false)
       setPreviewId(asset.id)
       await load()
@@ -458,7 +457,7 @@ export default function AssetsPage(_props: ModulePageProps) {
       <Drawer
         open={createOpen}
         title="登记素材"
-        description="v0.0.0 以元数据登记模拟上传"
+        description="文件直传对象存储（TOS），API 只签发上传地址"
         onClose={() => setCreateOpen(false)}
         footer={
           <>
@@ -468,18 +467,37 @@ export default function AssetsPage(_props: ModulePageProps) {
             <Button
               variant="primary"
               leadingIcon={<Plus size={14} />}
-              disabled={pending || !name.trim()}
+              disabled={pending || !file}
               onClick={() => {
                 const form = document.getElementById('ast-create-form') as HTMLFormElement | null
                 form?.requestSubmit()
               }}
             >
-              {pending ? '提交中…' : '登记'}
+              {pending ? '上传中…' : '上传'}
             </Button>
           </>
         }
       >
         <form id="ast-create-form" className={styles.formGrid} onSubmit={(e) => void onCreate(e)}>
+          <Field label="文件" htmlFor="ast-file">
+            <Input
+              id="ast-file"
+              type="file"
+              accept={
+                kind === 'video'
+                  ? 'video/mp4,video/webm,video/quicktime'
+                  : kind === 'image'
+                    ? 'image/jpeg,image/png,image/webp,image/gif'
+                    : undefined
+              }
+              required
+              onChange={(e) => {
+                const next = e.target.files?.[0] ?? null
+                setFile(next)
+                if (next && !name.trim()) setName(next.name.replace(/\.[^.]+$/, ''))
+              }}
+            />
+          </Field>
           <Field label="名称" htmlFor="ast-name">
             <Input
               id="ast-name"

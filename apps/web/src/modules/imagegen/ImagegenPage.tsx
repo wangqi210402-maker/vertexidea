@@ -7,12 +7,13 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import type {
   Asset,
   CatalogModel,
   CatalogProduct,
   Job,
+  ProductSetSummary,
   Template,
 } from '@vertexidea/shared'
 import {
@@ -43,11 +44,16 @@ import {
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
 import { createJob, fetchJobs } from '../../api/jobs'
-import { fetchAssets, fetchTemplates } from '../../api/resources'
+import {
+  fetchAssets,
+  fetchProductSets,
+  fetchTemplates,
+} from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { EffectSwapComposer } from './products/EffectSwapComposer'
+import { ProductSetDetail } from './products/ProductSetDetail'
 import {
   isVertexProductFeature,
   vertexProductForImagegenFeature,
@@ -115,6 +121,13 @@ function matchesCategory(t: Template, category: CategoryId): boolean {
   return t.tags.includes('家居') || /家居|室内/.test(t.title)
 }
 
+function parseSetQuery(raw: string | null): { group: string; id: string } | null {
+  if (!raw) return null
+  const i = raw.indexOf('/')
+  if (i <= 0 || i >= raw.length - 1) return null
+  return { group: raw.slice(0, i), id: raw.slice(i + 1) }
+}
+
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   creative: {
     title: '女鞋上新，画面先到位',
@@ -156,6 +169,7 @@ function heightToneClass(index: number): string {
 
 export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
   const features = useMemo(
@@ -167,6 +181,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const hero = HERO[featureKey] ?? HERO.creative
   const vertexProduct = vertexProductForImagegenFeature(featureKey)
   const isReplace = isVertexProductFeature(featureKey)
+  const isProductSetFeature = featureKey === 'product-set'
+  const activeSet = parseSetQuery(searchParams.get('set'))
 
   const [prompt, setPrompt] = useState('')
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
@@ -203,11 +219,19 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [loadingTpl, setLoadingTpl] = useState(false)
   const [loadingJobs, setLoadingJobs] = useState(false)
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('featured')
-  const [category, setCategory] = useState<CategoryId>('all')
+  const [category, setCategory] = useState<CategoryId | string>('all')
   const [query, setQuery] = useState('')
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [preview, setPreview] = useState<GalleryItem | null>(null)
+  const [productSets, setProductSets] = useState<ProductSetSummary[]>([])
+  const [productSetGroups, setProductSetGroups] = useState<string[]>([])
+  const [loadingSets, setLoadingSets] = useState(false)
+  /** TOS aicgy sets — not seeded /mock templates. */
+  const showProductSetWall =
+    (isProductSetFeature || galleryTab === 'product') &&
+    galleryTab !== 'results' &&
+    galleryTab !== 'mine'
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -242,6 +266,25 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setLoadingTpl(false)
     }
   }, [requireToken, onError, query])
+
+  const loadProductSets = useCallback(async () => {
+    setLoadingSets(true)
+    try {
+      const token = requireToken()
+      const data = await fetchProductSets(token, {
+        group: category === 'all' ? undefined : String(category),
+        q: query || undefined,
+      })
+      setProductSetGroups(data.groups)
+      setProductSets(data.sets)
+      setError(null)
+    } catch (err) {
+      setError(onError(err))
+      setProductSets([])
+    } finally {
+      setLoadingSets(false)
+    }
+  }, [requireToken, onError, category, query])
 
   const loadJobs = useCallback(async () => {
     setLoadingJobs(true)
@@ -291,8 +334,22 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }, [requireToken, onError])
 
   useEffect(() => {
+    if (showProductSetWall) return
     void loadTemplates()
-  }, [loadTemplates])
+  }, [loadTemplates, showProductSetWall])
+
+  useEffect(() => {
+    if (!isProductSetFeature) return
+    setCategory('all')
+    setGalleryTab((prev) =>
+      prev === 'results' || prev === 'mine' ? prev : 'product',
+    )
+  }, [isProductSetFeature])
+
+  useEffect(() => {
+    if (!showProductSetWall) return
+    void loadProductSets()
+  }, [showProductSetWall, category, query, loadProductSets])
 
   useEffect(() => {
     void loadCatalog()
@@ -365,7 +422,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         }
         return true
       })
-      .filter((t) => matchesCategory(t, category))
+      .filter((t) => matchesCategory(t, (category as CategoryId) || 'all'))
       .filter((t) => {
         if (!q) return true
         return (
@@ -731,7 +788,23 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                 role="tab"
                 aria-selected={galleryTab === t.id}
                 className={cx(styles.tab, galleryTab === t.id && styles.tabOn)}
-                onClick={() => setGalleryTab(t.id)}
+                onClick={() => {
+                  if (t.id === 'product') {
+                    if (!isProductSetFeature) {
+                      navigate(`/${module.id}/product-set`)
+                    }
+                    setGalleryTab('product')
+                    return
+                  }
+                  if (
+                    isProductSetFeature &&
+                    t.id !== 'mine' &&
+                    t.id !== 'results'
+                  ) {
+                    navigate(`/${module.id}/creative`)
+                  }
+                  setGalleryTab(t.id)
+                }}
               >
                 {t.label}
               </button>
@@ -743,6 +816,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               aria-label="刷新"
               onClick={() => {
                 if (galleryTab === 'results') void loadJobs()
+                else if (showProductSetWall) void loadProductSets()
                 else void loadTemplates()
               }}
             />
@@ -751,34 +825,101 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                 ? loadingJobs
                   ? '刷新中…'
                   : `${items.length}`
-                : loadingTpl
-                  ? '加载中…'
-                  : `${items.length}`}
+                : showProductSetWall
+                  ? loadingSets
+                    ? '加载中…'
+                    : `${productSets.length}`
+                  : loadingTpl
+                    ? '加载中…'
+                    : `${items.length}`}
             </Badge>
             <div className={styles.search}>
               <SearchField
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索画面"
-                aria-label="搜索画面"
+                placeholder={showProductSetWall ? '搜索套图' : '搜索画面'}
+                aria-label={showProductSetWall ? '搜索套图' : '搜索画面'}
                 onClear={() => setQuery('')}
               />
             </div>
             <Select
               aria-label="类目"
               value={category}
-              onChange={(e) => setCategory(e.target.value as CategoryId)}
+              onChange={(e) => setCategory(e.target.value)}
             >
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
+              {showProductSetWall ? (
+                <>
+                  <option value="all">全部类目</option>
+                  {productSetGroups.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </>
+              ) : (
+                CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))
+              )}
             </Select>
           </div>
         </div>
 
-        {loadingTpl && galleryTab !== 'results' ? (
+        {showProductSetWall && activeSet ? (
+          <ProductSetDetail
+            group={activeSet.group}
+            setId={activeSet.id}
+            onBack={() => {
+              const next = new URLSearchParams(searchParams)
+              next.delete('set')
+              setSearchParams(next, { replace: true })
+            }}
+          />
+        ) : showProductSetWall ? (
+          loadingSets ? (
+            <p className={styles.loading}>正在载入套图…</p>
+          ) : productSets.length === 0 ? (
+            <p className={styles.empty} role="status">
+              {query.trim()
+                ? '没有匹配的套图'
+                : '暂无套图目录 — 请先运行 pnpm upload:aicgy-tos'}
+            </p>
+          ) : (
+            <div className={styles.masonry}>
+              {productSets.map((set, i) => (
+                <article
+                  key={`${set.group}/${set.id}`}
+                  className={cx(styles.card, heightToneClass(i))}
+                  style={{ animationDelay: `${Math.min(i, 14) * 28}ms` }}
+                  onClick={() => {
+                    const next = new URLSearchParams(searchParams)
+                    next.set('set', `${set.group}/${set.id}`)
+                    setSearchParams(next)
+                  }}
+                >
+                  {set.coverUrl ? (
+                    <img
+                      className={styles.cardMediaImg}
+                      src={set.coverUrl}
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className={styles.cardMedia} />
+                  )}
+                  <div className={styles.cardMeta}>
+                    <span className={styles.cardTitle}>{set.name}</span>
+                    <span className={styles.cardBadge}>
+                      {set.group} · {set.count} 张
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )
+        ) : loadingTpl && galleryTab !== 'results' ? (
           <p className={styles.loading}>正在载入场景…</p>
         ) : loadingJobs && galleryTab === 'results' ? (
           <p className={styles.loading}>正在载入结果…</p>

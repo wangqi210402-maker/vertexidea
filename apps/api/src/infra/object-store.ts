@@ -7,6 +7,13 @@ import {
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
+export type PresignPutResult = {
+  /** Logical key (no S3_OBJECT_PREFIX); store this in DB. */
+  key: string
+  putUrl: string
+  headers: Record<string, string>
+}
+
 export type ObjectStorePort = {
   ensureBucket(): Promise<void>
   put(input: {
@@ -14,7 +21,13 @@ export type ObjectStorePort = {
     body: Buffer | Uint8Array
     contentType: string
   }): Promise<{ bucket: string; key: string }>
+  getObject(key: string): Promise<{ body: Buffer; contentType?: string }>
   getSignedUrl(key: string, expiresInSec?: number): Promise<string>
+  presignPut(input: {
+    key: string
+    contentType: string
+    expiresInSec?: number
+  }): Promise<PresignPutResult>
   delete?(key: string): Promise<void>
 }
 
@@ -27,31 +40,76 @@ export type ObjectStoreConfig = {
   /** Public browser-facing endpoint for signed URLs (may differ from internal). */
   publicEndpoint?: string
   forcePathStyle?: boolean
+  /** Physical key prefix; DB stores logical keys without it. */
+  objectPrefix?: string
+  /** When false (shared TOS bucket), only HeadBucket — never CreateBucket. */
+  createBucketIfMissing?: boolean
+}
+
+function normalizeObjectPrefix(raw: string | undefined): string {
+  if (!raw) return ''
+  return raw.replace(/^\/+|\/+$/g, '')
+}
+
+function physicalKey(prefix: string, logicalKey: string): string {
+  if (!prefix) return logicalKey
+  if (logicalKey === prefix || logicalKey.startsWith(`${prefix}/`)) {
+    return logicalKey
+  }
+  return `${prefix}/${logicalKey}`
+}
+
+function makeS3Client(opts: {
+  endpoint: string
+  region: string
+  accessKeyId: string
+  secretAccessKey: string
+  forcePathStyle: boolean
+}): S3Client {
+  return new S3Client({
+    region: opts.region,
+    endpoint: opts.endpoint,
+    forcePathStyle: opts.forcePathStyle,
+    credentials: {
+      accessKeyId: opts.accessKeyId,
+      secretAccessKey: opts.secretAccessKey,
+    },
+    // Avoid CRC32 query params that break browser presigned PUTs (TOS/MinIO).
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  })
 }
 
 export class S3ObjectStore implements ObjectStorePort {
   private readonly client: S3Client
   private readonly signClient: S3Client
+  private readonly keyPrefix: string
+  private readonly createBucketIfMissing: boolean
   readonly bucket: string
 
   constructor(private readonly cfg: ObjectStoreConfig) {
     this.bucket = cfg.bucket
+    this.keyPrefix = normalizeObjectPrefix(cfg.objectPrefix)
+    this.createBucketIfMissing = cfg.createBucketIfMissing ?? true
+    const forcePathStyle = cfg.forcePathStyle ?? true
     const base = {
       region: cfg.region,
-      credentials: {
-        accessKeyId: cfg.accessKeyId,
-        secretAccessKey: cfg.secretAccessKey,
-      },
-      forcePathStyle: cfg.forcePathStyle ?? true,
+      accessKeyId: cfg.accessKeyId,
+      secretAccessKey: cfg.secretAccessKey,
+      forcePathStyle,
     }
-    this.client = new S3Client({
+    this.client = makeS3Client({
       ...base,
       endpoint: cfg.endpoint,
     })
-    this.signClient = new S3Client({
+    this.signClient = makeS3Client({
       ...base,
       endpoint: cfg.publicEndpoint ?? cfg.endpoint,
     })
+  }
+
+  private toPhysical(logicalKey: string): string {
+    return physicalKey(this.keyPrefix, logicalKey)
   }
 
   async ensureBucket(): Promise<void> {
@@ -59,7 +117,14 @@ export class S3ObjectStore implements ObjectStorePort {
       await this.client.send(
         new HeadBucketCommand({ Bucket: this.bucket }),
       )
-    } catch {
+    } catch (err) {
+      if (!this.createBucketIfMissing) {
+        throw new Error(
+          `S3 bucket "${this.bucket}" not reachable (shared/TOS mode does not create buckets): ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        )
+      }
       await this.client.send(
         new CreateBucketCommand({ Bucket: this.bucket }),
       )
@@ -74,7 +139,7 @@ export class S3ObjectStore implements ObjectStorePort {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
-        Key: input.key,
+        Key: this.toPhysical(input.key),
         Body: input.body,
         ContentType: input.contentType,
       }),
@@ -82,9 +147,53 @@ export class S3ObjectStore implements ObjectStorePort {
     return { bucket: this.bucket, key: input.key }
   }
 
+  async getObject(
+    key: string,
+  ): Promise<{ body: Buffer; contentType?: string }> {
+    const res = await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: this.toPhysical(key),
+      }),
+    )
+    const chunks: Buffer[] = []
+    const body = res.Body as AsyncIterable<Uint8Array> | undefined
+    if (body) {
+      for await (const chunk of body) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      }
+    }
+    return {
+      body: Buffer.concat(chunks),
+      contentType: res.ContentType,
+    }
+  }
+
   async getSignedUrl(key: string, expiresInSec = 900): Promise<string> {
-    const cmd = new GetObjectCommand({ Bucket: this.bucket, Key: key })
+    const cmd = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: this.toPhysical(key),
+    })
     return getSignedUrl(this.signClient, cmd, { expiresIn: expiresInSec })
+  }
+
+  async presignPut(input: {
+    key: string
+    contentType: string
+    expiresInSec?: number
+  }): Promise<PresignPutResult> {
+    const expiresIn = input.expiresInSec ?? 600
+    const cmd = new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: this.toPhysical(input.key),
+      ContentType: input.contentType,
+    })
+    const putUrl = await getSignedUrl(this.signClient, cmd, { expiresIn })
+    return {
+      key: input.key,
+      putUrl,
+      headers: { 'Content-Type': input.contentType },
+    }
   }
 }
 
@@ -117,10 +226,31 @@ export class MemoryObjectStore implements ObjectStorePort {
     return { bucket: this.bucket, key: input.key }
   }
 
+  async getObject(
+    key: string,
+  ): Promise<{ body: Buffer; contentType?: string }> {
+    const obj = this.objects.get(key)
+    if (!obj) throw new Error(`object not found: ${key}`)
+    return { body: obj.body, contentType: obj.contentType }
+  }
+
   async getSignedUrl(key: string, _expiresInSec = 900): Promise<string> {
     const obj = this.objects.get(key)
     if (!obj) throw new Error(`object not found: ${key}`)
     return `data:${obj.contentType};base64,${obj.body.toString('base64')}`
+  }
+
+  async presignPut(input: {
+    key: string
+    contentType: string
+    expiresInSec?: number
+  }): Promise<PresignPutResult> {
+    // No external host — browser must use same-origin PUT fallback.
+    return {
+      key: input.key,
+      putUrl: `/api/v0/uploads/put?key=${encodeURIComponent(input.key)}`,
+      headers: { 'Content-Type': input.contentType },
+    }
   }
 }
 
@@ -130,7 +260,7 @@ export const PLACEHOLDER_PNG = Buffer.from(
   'base64',
 )
 
-export function createObjectStoreFromEnv(cfg: {
+export type ObjectStoreEnv = {
   S3_MEMORY: boolean
   S3_ENDPOINT: string
   S3_PUBLIC_ENDPOINT?: string
@@ -139,11 +269,21 @@ export function createObjectStoreFromEnv(cfg: {
   S3_SECRET_KEY: string
   S3_BUCKET: string
   S3_FORCE_PATH_STYLE: boolean
+  S3_OBJECT_PREFIX?: string
+  /** Fail closed on connect errors (TOS / production). */
+  S3_REQUIRED?: boolean
   NODE_ENV?: string
-}): ObjectStorePort {
+}
+
+export function isTosEndpoint(endpoint: string): boolean {
+  return /volces\.com/i.test(endpoint)
+}
+
+export function createObjectStoreFromEnv(cfg: ObjectStoreEnv): ObjectStorePort {
   if (cfg.S3_MEMORY) {
     return new MemoryObjectStore(cfg.S3_BUCKET)
   }
+  const tos = isTosEndpoint(cfg.S3_ENDPOINT)
   return new S3ObjectStore({
     endpoint: cfg.S3_ENDPOINT,
     publicEndpoint: cfg.S3_PUBLIC_ENDPOINT ?? cfg.S3_ENDPOINT,
@@ -152,21 +292,22 @@ export function createObjectStoreFromEnv(cfg: {
     secretAccessKey: cfg.S3_SECRET_KEY,
     bucket: cfg.S3_BUCKET,
     forcePathStyle: cfg.S3_FORCE_PATH_STYLE,
+    objectPrefix: cfg.S3_OBJECT_PREFIX,
+    // Shared TOS bucket must already exist — never CreateBucket.
+    createBucketIfMissing: !tos && !(cfg.S3_REQUIRED ?? false),
   })
 }
 
-/** Prefer S3; on connect failure in non-production, fall back to memory. */
-export async function createObjectStoreReady(cfg: {
-  S3_MEMORY: boolean
-  S3_ENDPOINT: string
-  S3_PUBLIC_ENDPOINT?: string
-  S3_REGION: string
-  S3_ACCESS_KEY: string
-  S3_SECRET_KEY: string
-  S3_BUCKET: string
-  S3_FORCE_PATH_STYLE: boolean
-  NODE_ENV: string
-}): Promise<ObjectStorePort> {
+function failClosed(cfg: ObjectStoreEnv): boolean {
+  if (cfg.S3_REQUIRED) return true
+  if (cfg.NODE_ENV === 'production') return true
+  return isTosEndpoint(cfg.S3_ENDPOINT)
+}
+
+/** Prefer S3; on connect failure in non-TOS local dev, fall back to memory. */
+export async function createObjectStoreReady(
+  cfg: ObjectStoreEnv & { NODE_ENV: string },
+): Promise<ObjectStorePort> {
   if (cfg.S3_MEMORY) {
     const mem = new MemoryObjectStore(cfg.S3_BUCKET)
     await mem.ensureBucket()
@@ -177,7 +318,7 @@ export async function createObjectStoreReady(cfg: {
     await s3.ensureBucket()
     return s3
   } catch (err) {
-    if (cfg.NODE_ENV === 'production') throw err
+    if (failClosed(cfg)) throw err
     console.warn(
       '[object-store] S3/MinIO unavailable — using MemoryObjectStore for local media',
       err instanceof Error ? err.message : err,

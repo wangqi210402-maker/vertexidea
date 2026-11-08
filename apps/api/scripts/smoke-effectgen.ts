@@ -62,7 +62,13 @@ async function smokeContract(): Promise<void> {
       objects: {
         ensureBucket: async () => {},
         put: async () => ({ bucket: 'b', key: 'k' }),
+        getObject: async () => ({ body: Buffer.from('{}'), contentType: 'application/json' }),
         getSignedUrl: async () => 'https://example.com/signed',
+        presignPut: async ({ key, contentType }) => ({
+          key,
+          putUrl: 'https://example.com/put',
+          headers: { 'Content-Type': contentType },
+        }),
       },
       channels: {} as never,
     })

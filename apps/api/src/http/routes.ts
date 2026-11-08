@@ -11,6 +11,7 @@ import {
   type ChangePasswordRequest,
   type CreateAssetRequest,
   type CreateJobRequest,
+  type PresignUploadRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
   type LoginRequest,
@@ -252,6 +253,26 @@ export async function registerRoutes(
     return sendSuccess(reply, { items }, req.requestId)
   })
 
+  app.get(ApiPath.catalogProductSets, async (req, reply) => {
+    await requireAuth(ctx, req)
+    const q = req.query as { group?: string; q?: string }
+    const data = await ctx.productSets.list({
+      group: q.group,
+      q: q.q,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.get(ApiPath.catalogProductSet(':group', ':id'), async (req, reply) => {
+    await requireAuth(ctx, req)
+    const { group, id } = req.params as { group: string; id: string }
+    const data = await ctx.productSets.get(
+      decodeURIComponent(group),
+      decodeURIComponent(id),
+    )
+    return sendSuccess(reply, data, req.requestId)
+  })
+
   app.get(ApiPath.jobs, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const q = req.query as Record<string, string | undefined>
@@ -391,6 +412,36 @@ export async function registerRoutes(
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
     return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.uploadsPresign, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as PresignUploadRequest
+    if (!body?.contentType) {
+      throw AppError.validation('contentType required')
+    }
+    const data = await ctx.uploads.presign(auth, body)
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.put(ApiPath.uploadsPut, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as { key?: string }
+    if (!q.key?.trim()) throw AppError.validation('key required')
+    const raw = req.body
+    const buf = Buffer.isBuffer(raw)
+      ? raw
+      : raw instanceof Uint8Array
+        ? Buffer.from(raw)
+        : Buffer.from(
+            typeof raw === 'string' ? raw : JSON.stringify(raw ?? ''),
+          )
+    const contentType =
+      typeof req.headers['content-type'] === 'string'
+        ? req.headers['content-type']
+        : 'application/octet-stream'
+    const data = await ctx.uploads.putProxy(auth, q.key.trim(), buf, contentType)
+    return sendSuccess(reply, data, req.requestId)
   })
 
   app.get(ApiPath.templates, async (req, reply) => {

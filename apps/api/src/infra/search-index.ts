@@ -10,9 +10,9 @@ import {
  * Redis entity index aligned with createEntityIndex / searchRank semantics.
  *
  * Keys:
- *   idx:{org}:{type}:inv:{token} â†?SET entityIds
- *   idx:{org}:{type}:doc:{id}    â†?HASH text fields / boost / updatedAt / tags
- *   idx:{org}:{type}:ordered     â†?ZSET id â†?score (updatedAt ms)
+ *   idx:{org}:{type}:inv:{token} ï¿½?SET entityIds
+ *   idx:{org}:{type}:doc:{id}    ï¿½?HASH text fields / boost / updatedAt / tags
+ *   idx:{org}:{type}:ordered     ï¿½?ZSET id ï¿½?score (updatedAt ms)
  */
 
 function tokenize(value: string): string[] {

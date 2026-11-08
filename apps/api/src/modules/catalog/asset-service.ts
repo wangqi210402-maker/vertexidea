@@ -111,27 +111,39 @@ export class AssetService {
     let sizeBytes = body.sizeBytes ?? 0
     let storedUrl = body.url ?? ''
 
-    const bytes = tryDecodeDataUrl(body.url)
-    if (bytes) {
-      objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
-      const put = await this.objects.put({
-        key: objectKey,
-        body: bytes,
-        contentType: body.mimeType,
-      })
-      bucket = put.bucket
-      sizeBytes = bytes.byteLength
+    const claimed = body.objectKey?.trim()
+    if (claimed) {
+      const prefix = `${auth.orgId}/${auth.projectId}/`
+      if (!claimed.startsWith(prefix)) {
+        throw AppError.validation('objectKey outside tenant scope')
+      }
+      // Client already PUT bytes via presigned URL (or upload proxy).
+      objectKey = claimed
+      bucket = null
       storedUrl = ''
-    } else if (!body.url?.trim()) {
-      objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
-      const put = await this.objects.put({
-        key: objectKey,
-        body: PLACEHOLDER_PNG,
-        contentType: 'image/png',
-      })
-      bucket = put.bucket
-      sizeBytes = PLACEHOLDER_PNG.byteLength
-      storedUrl = ''
+    } else {
+      const bytes = tryDecodeDataUrl(body.url)
+      if (bytes) {
+        objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
+        const put = await this.objects.put({
+          key: objectKey,
+          body: bytes,
+          contentType: body.mimeType,
+        })
+        bucket = put.bucket
+        sizeBytes = bytes.byteLength
+        storedUrl = ''
+      } else if (!body.url?.trim()) {
+        objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
+        const put = await this.objects.put({
+          key: objectKey,
+          body: PLACEHOLDER_PNG,
+          contentType: 'image/png',
+        })
+        bucket = put.bucket
+        sizeBytes = PLACEHOLDER_PNG.byteLength
+        storedUrl = ''
+      }
     }
 
     await this.db.insert(assets).values({

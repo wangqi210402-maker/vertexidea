@@ -19,6 +19,8 @@ import {
 } from './modules/jobs/job-service.js'
 import { ProductService } from './modules/catalog/product-service.js'
 import { AssetService } from './modules/catalog/asset-service.js'
+import { UploadService } from './modules/catalog/upload-service.js'
+import { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
 import { TemplateService } from './modules/catalog/template-service.js'
 import { NotificationService } from './modules/notify/notification-service.js'
 import { WorkbenchService } from './modules/workbench/workbench-service.js'
@@ -114,6 +116,11 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     objects,
     config.SIGNED_URL_TTL_SEC,
   )
+  const uploads = new UploadService(objects)
+  const productSets = new ProductSetCatalogService(
+    objects,
+    config.SIGNED_URL_TTL_SEC,
+  )
   const templates = new TemplateService(pg.db, search)
   const notifications = new NotificationService(pg.db)
   const workbench = new WorkbenchService(pg.db, auth, jobs)
@@ -133,6 +140,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     jobs,
     products,
     assets,
+    uploads,
+    productSets,
     templates,
     notifications,
     workbench,
@@ -174,6 +183,20 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   await app.register(multipart, {
     limits: { fileSize: 50 * 1024 * 1024 },
   })
+
+  // Browser upload proxy + raw image/video bodies for PUT /uploads/put.
+  const asBuffer = (
+    _req: unknown,
+    body: Buffer,
+    done: (err: Error | null, body?: Buffer) => void,
+  ) => {
+    done(null, body)
+  }
+  app.addContentTypeParser(
+    ['application/octet-stream', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime'],
+    { parseAs: 'buffer' },
+    asBuffer,
+  )
 
   app.addHook('onRequest', async (req) => {
     req.requestId = String(req.id)

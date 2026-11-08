@@ -29,3 +29,9 @@ coverage/
 # Misc
 *.local
 .cache/
+
+# Local aicgy template pack downloads (large binaries)
+assets/aicgy-templates/
+tmp-aicgy-*
+scripts/.aicgy-cookie.txt
+

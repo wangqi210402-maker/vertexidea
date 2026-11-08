@@ -1,0 +1,126 @@
+import type { AssetKind, PresignUploadRequest, PresignUploadResponse } from '@vertexidea/shared'
+import { AppError } from '../../http/errors.js'
+import { newId } from '../../infra/ids.js'
+import type { ObjectStorePort } from '../../infra/object-store.js'
+import type { AuthContext } from '../identity/auth-service.js'
+
+const MAX_BYTES = 50 * 1024 * 1024
+
+const IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
+const VIDEO_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+])
+
+export function normalizeUploadContentType(raw: string | undefined): string {
+  const t = String(raw ?? '')
+    .split(';')[0]
+    ?.trim()
+    .toLowerCase() ?? ''
+  if (!t || t === 'application/octet-stream') return 'image/jpeg'
+  if (t === 'image/jpg' || t === 'image/pjpeg') return 'image/jpeg'
+  return t
+}
+
+function extFor(contentType: string): string {
+  switch (contentType) {
+    case 'image/png':
+      return 'png'
+    case 'image/webp':
+      return 'webp'
+    case 'image/gif':
+      return 'gif'
+    case 'video/mp4':
+      return 'mp4'
+    case 'video/webm':
+      return 'webm'
+    case 'video/quicktime':
+      return 'mov'
+    default:
+      return 'jpg'
+  }
+}
+
+export function assertUploadMime(
+  kind: AssetKind,
+  contentType: string,
+  contentLength?: number,
+): void {
+  if (contentLength != null && contentLength > MAX_BYTES) {
+    throw AppError.validation('file too large')
+  }
+  if (contentLength != null && contentLength <= 0) {
+    throw AppError.validation('file empty')
+  }
+  if (kind === 'video') {
+    if (!VIDEO_TYPES.has(contentType) && !IMAGE_TYPES.has(contentType)) {
+      throw AppError.validation('unsupported video/image mime')
+    }
+    return
+  }
+  if (kind === 'image' || kind === 'other') {
+    if (!IMAGE_TYPES.has(contentType)) {
+      throw AppError.validation('unsupported image mime')
+    }
+    return
+  }
+  // file / other: allow images + generic octet later
+  if (!IMAGE_TYPES.has(contentType) && contentType !== 'application/octet-stream') {
+    throw AppError.validation('unsupported mime')
+  }
+}
+
+export function assertTenantObjectKey(
+  auth: AuthContext,
+  key: string,
+): void {
+  const prefix = `${auth.orgId}/${auth.projectId}/`
+  if (!key || key.includes('..') || key.startsWith('/') || !key.startsWith(prefix)) {
+    throw AppError.forbidden('object key outside tenant scope')
+  }
+}
+
+export class UploadService {
+  constructor(private readonly objects: ObjectStorePort) {}
+
+  async presign(
+    auth: AuthContext,
+    body: PresignUploadRequest,
+  ): Promise<PresignUploadResponse> {
+    const kind = body.kind ?? 'image'
+    const contentType = normalizeUploadContentType(body.contentType)
+    assertUploadMime(kind, contentType, body.contentLength)
+
+    const id = newId('upl')
+    const key = `${auth.orgId}/${auth.projectId}/assets/${id}.${extFor(contentType)}`
+    return this.objects.presignPut({
+      key,
+      contentType,
+      expiresInSec: 600,
+    })
+  }
+
+  async putProxy(
+    auth: AuthContext,
+    key: string,
+    body: Buffer,
+    contentTypeRaw: string,
+  ): Promise<{ key: string }> {
+    assertTenantObjectKey(auth, key)
+    const contentType = normalizeUploadContentType(contentTypeRaw)
+    if (body.byteLength > MAX_BYTES) {
+      throw AppError.validation('file too large')
+    }
+    if (body.byteLength <= 0) {
+      throw AppError.validation('file empty')
+    }
+    await this.objects.put({ key, body, contentType })
+    return { key }
+  }
+}

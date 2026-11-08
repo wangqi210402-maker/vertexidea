@@ -10,6 +10,8 @@ import type { WalletService } from './modules/billing/wallet-service.js'
 import type { JobService, JobQueuePayload } from './modules/jobs/job-service.js'
 import type { ProductService } from './modules/catalog/product-service.js'
 import type { AssetService } from './modules/catalog/asset-service.js'
+import type { UploadService } from './modules/catalog/upload-service.js'
+import type { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
 import type { TemplateService } from './modules/catalog/template-service.js'
 import type { NotificationService } from './modules/notify/notification-service.js'
 import type { WorkbenchService } from './modules/workbench/workbench-service.js'
@@ -33,6 +35,8 @@ export type AppContext = {
   jobs: JobService
   products: ProductService
   assets: AssetService
+  uploads: UploadService
+  productSets: ProductSetCatalogService
   templates: TemplateService
   notifications: NotificationService
   workbench: WorkbenchService

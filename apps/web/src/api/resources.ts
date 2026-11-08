@@ -8,6 +8,8 @@ import {
   type CreateTemplateRequest,
   type Page,
   type Product,
+  type ProductSetDetail,
+  type ProductSetListResponse,
   type Template,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
@@ -116,4 +118,32 @@ export function createAsset(
     headers: { 'Content-Type': CONTENT_TYPE_JSON },
     body: JSON.stringify(body),
   })
+}
+
+export function fetchProductSets(
+  token: string,
+  opts: { group?: string; q?: string } = {},
+): Promise<ProductSetListResponse> {
+  const search = new URLSearchParams()
+  if (opts.group && opts.group !== 'all') search.set('group', opts.group)
+  if (opts.q) search.set('q', opts.q)
+  const qs = search.toString()
+  return apiFetch<ProductSetListResponse>(
+    `${ApiPath.catalogProductSets}${qs ? `?${qs}` : ''}`,
+    { method: 'GET', token },
+  )
+}
+
+export function fetchProductSet(
+  token: string,
+  group: string,
+  id: string,
+): Promise<ProductSetDetail> {
+  return apiFetch<ProductSetDetail>(
+    ApiPath.catalogProductSet(
+      encodeURIComponent(group),
+      encodeURIComponent(id),
+    ),
+    { method: 'GET', token },
+  )
 }

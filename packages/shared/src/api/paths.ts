@@ -18,12 +18,20 @@ export const ApiPath = {
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,
   asset: (id: string) => `${API_BASE}/assets/${id}`,
+  /** Mint browser→TOS presigned PUT (auth). */
+  uploadsPresign: `${API_BASE}/uploads/presign`,
+  /** Fallback server PUT when browser→TOS CORS fails (auth + key ACL). */
+  uploadsPut: `${API_BASE}/uploads/put`,
   jobs: `${API_BASE}/jobs`,
   job: (id: string) => `${API_BASE}/jobs/${id}`,
   /** Routable models for workbench / job pickers (channel gate). */
   catalogModels: `${API_BASE}/catalog/models`,
   /** Vertex product per-call quotes for workbench (enabled rows only). */
   catalogProducts: `${API_BASE}/catalog/products`,
+  /** Aicgy product-set packs (signed TOS covers). */
+  catalogProductSets: `${API_BASE}/catalog/product-sets`,
+  catalogProductSet: (group: string, id: string) =>
+    `${API_BASE}/catalog/product-sets/${group}/${id}`,
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,

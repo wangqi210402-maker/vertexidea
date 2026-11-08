@@ -25,10 +25,33 @@ export type CreateAssetRequest = {
   kind: AssetKind
   mimeType: string
   sizeBytes: number
-  url: string
+  /**
+   * Optional legacy/data-URL body. Prefer direct TOS upload:
+   * presign → PUT → pass `objectKey` (leave url empty).
+   */
+  url?: string
+  /**
+   * Logical object key already written via presigned PUT
+   * (`{orgId}/{projectId}/assets/...`). When set, API skips byte ingest.
+   */
+  objectKey?: string
   sku?: string | null
   width?: number | null
   height?: number | null
   durationMs?: number | null
   tags?: string[]
+}
+
+/** Browser → API: mint a short-lived TOS/S3 PUT URL (bytes never transit API). */
+export type PresignUploadRequest = {
+  kind: AssetKind
+  contentType: string
+  contentLength?: number
+  fileName?: string
+}
+
+export type PresignUploadResponse = {
+  key: string
+  putUrl: string
+  headers: Record<string, string>
 }

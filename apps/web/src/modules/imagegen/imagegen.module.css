@@ -833,6 +833,82 @@
   }
 }
 
+.setDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 8px 28px;
+}
+
+.setDetailHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.setDetailTitleBlock {
+  min-width: 0;
+}
+
+.setDetailTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.setDetailMeta {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--vi-fg-dim);
+}
+
+.cardMeta {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 20px 10px 10px;
+  background: linear-gradient(180deg, transparent, rgb(12 14 18 / 0.7));
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cardTitle {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.cardBadge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgb(255 255 255 / 0.85);
+}
+
+.previewScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgb(8 10 14 / 0.72);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  cursor: zoom-out;
+}
+
+.previewImg {
+  max-width: min(960px, 100%);
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .composer,
   .galleryHead,

@@ -1,5 +1,6 @@
 import {
   Children,
+  Fragment,
   isValidElement,
   useCallback,
   useEffect,
@@ -69,6 +70,12 @@ function collectOptions(children: ReactNode): OptionItem[] {
   const items: OptionItem[] = [];
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return;
+    // <>...</> / Fragment must be flattened — otherwise options are dropped.
+    if (child.type === Fragment) {
+      const fragProps = child.props as { children?: ReactNode };
+      items.push(...collectOptions(fragProps.children));
+      return;
+    }
     if (child.type === 'optgroup') {
       const groupProps = child.props as { children?: ReactNode };
       items.push(...collectOptions(groupProps.children));

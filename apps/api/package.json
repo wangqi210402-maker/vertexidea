@@ -5,16 +5,18 @@
   "description": "Vertexidea trusted HTTP API + worker (modular monolith)",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
-    "dev:worker": "tsx watch src/workers/entry.worker.ts",
+    "dev": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs watch src/main.ts",
+    "dev:worker": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs watch src/workers/entry.worker.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/main.js",
-    "start:worker": "node dist/workers/entry.worker.js",
+    "start": "node --env-file=../../deploy/.env dist/main.js",
+    "start:worker": "node --env-file=../../deploy/.env dist/workers/entry.worker.js",
     "lint": "node -e \"process.exit(0)\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:realtime": "vitest run src/modules/realtime",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "smoke:tos": "node --env-file=../../deploy/.env ./scripts/smoke-tos-storage.mjs",
+    "upload:aicgy-tos": "node --env-file=../../deploy/.env ./scripts/upload-aicgy-templates-to-tos.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1163.0",

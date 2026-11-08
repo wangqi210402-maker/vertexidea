@@ -44,7 +44,14 @@ export type {
   UpdateProductRequest,
 } from './products.js'
 export type { TemplateKind, Template, CreateTemplateRequest } from './templates.js'
-export type { AssetKind, Asset, AssetSort, CreateAssetRequest } from './assets.js'
+export type {
+  AssetKind,
+  Asset,
+  AssetSort,
+  CreateAssetRequest,
+  PresignUploadRequest,
+  PresignUploadResponse,
+} from './assets.js'
 export type {
   ChannelId,
   ModelModality,

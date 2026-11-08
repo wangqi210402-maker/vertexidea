@@ -81,3 +81,10 @@ export type {
   UpsertProductPriceRequest,
   ListProductPricesQuery,
 } from './product-pricing.js'
+
+export type {
+  ProductSetSummary,
+  ProductSetScene,
+  ProductSetDetail,
+  ProductSetListResponse,
+} from './product-sets.js'
