@@ -37,6 +37,11 @@ import { fetchCatalogModels } from '../../api/catalog'
 import { createJob } from '../../api/jobs'
 import { fetchAssets, fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  MediaWall,
+  mediaWallAct,
+  wallAspectRatio,
+} from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './videogen.module.css'
@@ -122,8 +127,6 @@ const HERO = {
   sub: '顶点创想为电商女鞋短视频而生——上传鞋子图或参考片，描述运镜、节奏与卖点即可成片。',
 } as const
 
-const SPAN_RATIOS = ['3 / 4', '9 / 16', '4 / 5', '1 / 1', '3 / 5'] as const
-
 function formatDur(sec: number): string {
   const m = Math.floor(sec / 60)
   const s = sec % 60
@@ -143,11 +146,6 @@ function templateDuration(t: Template): number {
   }
   const hash = [...t.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
   return 12 + (hash % 11)
-}
-
-function cardRatio(t: Template): string {
-  const hash = [...t.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
-  return SPAN_RATIOS[hash % SPAN_RATIOS.length]!
 }
 
 function matchesCategory(
@@ -714,63 +712,49 @@ export default function VideogenPage(_props: ModulePageProps) {
                 : '暂无模板'}
           </p>
         ) : (
-          <div className={styles.wall}>
-            {filteredTemplates.map((tpl) => {
-              const fav = favorites.has(tpl.id)
+          <MediaWall
+            aria-label="视频模板"
+            items={filteredTemplates.map((tpl) => ({
+              id: tpl.id,
+              title: tpl.title,
+              thumbUrl: tpl.thumbUrl,
+              aspectRatio: wallAspectRatio(tpl.id),
+              badge: formatDur(templateDuration(tpl)),
+              selected: selectedTpl?.id === tpl.id,
+            }))}
+            onItemClick={(item) => {
+              const tpl = filteredTemplates.find((t) => t.id === item.id)
+              if (tpl) applyTemplate(tpl)
+            }}
+            renderActions={(item) => {
+              const fav = favorites.has(item.id)
+              const tpl = filteredTemplates.find((t) => t.id === item.id)
+              if (!tpl) return null
               return (
-                <article
-                  key={tpl.id}
-                  className={cx(
-                    styles.card,
-                    selectedTpl?.id === tpl.id && styles.cardOn,
-                  )}
-                >
-                  <div
-                    className={styles.media}
-                    style={{ aspectRatio: cardRatio(tpl) }}
+                <>
+                  <button
+                    type="button"
+                    className={mediaWallAct.act}
+                    onClick={() => applyTemplate(tpl)}
                   >
-                    {tpl.thumbUrl ? (
-                      <img
-                        className={styles.mediaImg}
-                        src={tpl.thumbUrl}
-                        alt=""
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className={styles.ph} />
+                    做同款
+                  </button>
+                  <button
+                    type="button"
+                    className={cx(
+                      mediaWallAct.act,
+                      mediaWallAct.ghost,
+                      fav && mediaWallAct.on,
                     )}
-                    <span className={styles.dur}>
-                      {formatDur(templateDuration(tpl))}
-                    </span>
-                    <div className={styles.scrim}>
-                      <p className={styles.title}>{tpl.title}</p>
-                    </div>
-                    <div className={styles.hoverActs}>
-                      <button
-                        type="button"
-                        className={styles.act}
-                        onClick={() => applyTemplate(tpl)}
-                      >
-                        做同款
-                      </button>
-                      <button
-                        type="button"
-                        className={cx(
-                          styles.act,
-                          styles.actGhost,
-                          fav && styles.actOn,
-                        )}
-                        aria-label={fav ? '取消收藏' : '收藏'}
-                        onClick={() => toggleFavorite(tpl.id)}
-                      >
-                        {fav ? '已藏' : '收藏'}
-                      </button>
-                    </div>
-                  </div>
-                </article>
+                    aria-label={fav ? '取消收藏' : '收藏'}
+                    onClick={() => toggleFavorite(item.id)}
+                  >
+                    {fav ? '已藏' : '收藏'}
+                  </button>
+                </>
               )
-            })}
-          </div>
+            }}
+          />
         )}
       </div>
 

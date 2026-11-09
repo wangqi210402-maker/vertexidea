@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   RealtimeEventType,
+  jobLedgerLabels,
   parseEffectgenJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
@@ -100,20 +101,14 @@ export async function processJob(deps: {
       })
       .where(eq(jobs.id, jobId))
 
+    const ledger = jobLedgerLabels(payload.module, payload.feature)
     await wallet.commitJobDebit({
       orgId,
       userId,
       cost: costPoints,
       jobId,
-      reason: `Job debit ${payload.module}/${payload.feature}`,
-      category:
-        payload.module === 'videogen'
-          ? 'videogen'
-          : payload.module === 'effectgen'
-            ? 'vertex_imagine'
-            : payload.module === 'imagegen'
-              ? 'imagegen'
-              : 'job',
+      reason: ledger.projectName,
+      category: ledger.category,
     })
 
     await publish(RealtimeEventType.JobSucceeded, { outputIds })

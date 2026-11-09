@@ -13,17 +13,20 @@
     "test": "node -e \"process.exit(0)\""
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.26",
     "@vertexidea/shared": "workspace:*",
     "@vertexidea/ui": "workspace:*",
+    "jszip": "^3.10.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.1"
   },
   "devDependencies": {
-    "@vertexidea/config": "workspace:*",
+    "@types/jszip": "^3.4.0",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@typescript-eslint/parser": "^8.18.0",
+    "@vertexidea/config": "workspace:*",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^8.57.1",
     "typescript": "^5.7.2",

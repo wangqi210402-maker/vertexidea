@@ -33,6 +33,15 @@ async function smokeContract(): Promise<void> {
   })
   assert(parsed.effectImageUrls.length === 1, 'effect urls')
   assert(parsed.productImageUrls.length === 1, 'product urls')
+  assert(parsed.resolution === '2K', 'resolution 2K')
+
+  const parsed4k = parseEffectgenJobInput({
+    feature: 'effect',
+    effectImageUrls: ['https://example.com/effect.jpg'],
+    productImageUrls: ['https://example.com/product.jpg'],
+    resolution: '4K',
+  })
+  assert(parsed4k.resolution === '4K', 'resolution 4K')
 
   let bootsRejected = false
   try {

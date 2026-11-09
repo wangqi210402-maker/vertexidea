@@ -365,7 +365,7 @@
   max-width: 100%;
 }
 
-.field > .select {
+.field .select {
   width: 100%;
 }
 
@@ -653,6 +653,95 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
+}
+
+.dialogRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.dialogBackdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgb(11 12 15 / 0.45);
+  cursor: pointer;
+  animation: vi-fade-in var(--vi-duration) var(--vi-ease) both;
+}
+
+.dialogPanel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  max-height: min(86vh, 100%);
+  background: var(--vi-surface);
+  border: 1px solid var(--vi-line);
+  border-radius: 14px;
+  box-shadow: var(--vi-shadow-lift);
+  overflow: hidden;
+  animation: vi-scale-in var(--vi-duration-med) var(--vi-ease-out) both;
+}
+
+.dialogSm {
+  width: min(420px, 100%);
+}
+
+.dialogLg {
+  width: min(720px, 100%);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--vi-line);
+}
+
+.dialogHeading {
+  min-width: 0;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-family: var(--vi-font-title);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.dialogDesc {
+  margin: 6px 0 0;
+  color: var(--vi-fg-mute);
+  font-size: var(--vi-font-meta);
+  line-height: 1.45;
+}
+
+.dialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px;
+}
+
+.dialogFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 12px 16px;
+  border-top: 1px solid var(--vi-line);
+  background: var(--vi-surface-2);
 }
 
 .drawerRoot {

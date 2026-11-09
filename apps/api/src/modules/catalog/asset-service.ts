@@ -179,6 +179,32 @@ export class AssetService {
     return dto
   }
 
+  async delete(auth: AuthContext, id: string): Promise<{ deleted: string }> {
+    const [row] = await this.db
+      .select()
+      .from(assets)
+      .where(
+        and(
+          eq(assets.id, id),
+          eq(assets.orgId, auth.orgId),
+          eq(assets.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Asset not found')
+
+    await this.db.delete(assets).where(eq(assets.id, id))
+    await this.search.remove(auth.orgId, CATALOG_TYPE, id)
+    if (row.objectKey && this.objects.delete) {
+      try {
+        await this.objects.delete(row.objectKey)
+      } catch {
+        /* object GC is best-effort; DB row already gone */
+      }
+    }
+    return { deleted: id }
+  }
+
   private async toDto(row: typeof assets.$inferSelect): Promise<Asset> {
     let url = row.url
     if (row.objectKey) {
@@ -191,6 +217,7 @@ export class AssetService {
       mimeType: row.mimeType,
       sizeBytes: row.sizeBytes,
       url,
+      objectKey: row.objectKey,
       sku: row.sku,
       width: row.width,
       height: row.height,

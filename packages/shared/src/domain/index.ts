@@ -10,6 +10,11 @@ export type {
   ChangePasswordResult,
   BindPhoneResult,
 } from './me.js'
+export type { JobLedgerLabels } from './points-ledger-labels.js'
+export {
+  jobLedgerLabels,
+  formatPointsLedgerEntry,
+} from './points-ledger-labels.js'
 export type { LoginRequest, LoginResponse, LogoutResponse } from './auth.js'
 export type {
   AdminUserRow,
@@ -39,9 +44,24 @@ export type {
 } from './workbench.js'
 export type {
   ProductStatus,
+  ProductAssetAngle,
+  ProductAssetInput,
   Product,
+  ProductDetailAsset,
+  ProductDetail,
   CreateProductRequest,
   UpdateProductRequest,
+  DeleteProductsRequest,
+  DeleteProductsResult,
+  AddProductAssetsRequest,
+  UpdateProductAssetRequest,
+  ProductCategory,
+  CreateProductCategoryRequest,
+  ExportDownloadRequest,
+} from './products.js'
+export {
+  PRODUCT_ASSET_ANGLES,
+  defaultTitleForAngle,
 } from './products.js'
 export type { TemplateKind, Template, CreateTemplateRequest } from './templates.js'
 export type {
@@ -138,6 +158,14 @@ export {
   normalizeEffectgenResolution,
   parseEffectgenJobInput,
 } from './effectgen.js'
+export type {
+  ProductSetMatrixGroup,
+  ProductSetMatrixPair,
+} from './product-set-matrix.js'
+export {
+  countProductSetMatrixJobs,
+  expandProductSetMatrix,
+} from './product-set-matrix.js'
 export type {
   GenerationPipelineId,
   GenerationPipelineMeta,

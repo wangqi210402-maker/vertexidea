@@ -1,0 +1,141 @@
+import { uploadFileWithProgress, type UploadProgress } from '../../../api/upload'
+
+export type TransferUploadJob = {
+  id: string
+  label: string
+  total: number
+  completed: number
+  running: boolean
+  failures: string[]
+}
+
+export type TransferUploadItemResult = {
+  file: File
+  objectKey: string
+  index: number
+}
+
+export type RunUploadJobInput = {
+  token: string
+  label: string
+  files: File[]
+  onUploaded?: (result: TransferUploadItemResult) => void | Promise<void>
+}
+
+export type RunUploadJobResult = {
+  keys: (string | null)[]
+  failures: string[]
+}
+
+let jobs: TransferUploadJob[] = []
+const listeners = new Set<() => void>()
+
+function emit(next: TransferUploadJob[]) {
+  jobs = next
+  for (const listener of listeners) listener()
+}
+
+export function subscribeTransferUploadJobs(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function getTransferUploadJobs(): TransferUploadJob[] {
+  return jobs
+}
+
+export function dismissTransferUploadJob(id: string) {
+  emit(jobs.filter((job) => job.id !== id || job.running))
+}
+
+function patchJob(
+  id: string,
+  patch: (job: TransferUploadJob) => TransferUploadJob,
+) {
+  emit(jobs.map((job) => (job.id === id ? patch(job) : job)))
+}
+
+export function friendlyTransferUploadError(raw: unknown): string {
+  const msg =
+    typeof raw === 'string'
+      ? raw
+      : raw instanceof Error
+        ? raw.message
+        : '上传失败，请稍后重试'
+  if (msg.includes('\n') || msg.length > 120) return '上传失败，请稍后重试'
+  return msg
+}
+
+function setFileProgress(id: string, fileIndex: number, ratio: number) {
+  const clamped = Math.min(1, Math.max(0, ratio))
+  patchJob(id, (job) => ({
+    ...job,
+    completed: Math.min(job.total, fileIndex + clamped),
+  }))
+}
+
+async function runJob(
+  id: string,
+  input: RunUploadJobInput,
+): Promise<RunUploadJobResult> {
+  const { files, token, onUploaded } = input
+  const keys: (string | null)[] = Array.from({ length: files.length }, () => null)
+  const failures: string[] = []
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!
+    try {
+      setFileProgress(id, i, 0)
+      const { key } = await uploadFileWithProgress(token, file, 'image', {
+        onProgress: (p: UploadProgress) => {
+          setFileProgress(id, i, p.percent / 100)
+        },
+      })
+      if (onUploaded) {
+        await onUploaded({ file, objectKey: key, index: i })
+      }
+      keys[i] = key
+      setFileProgress(id, i, 1)
+    } catch (err) {
+      const message = friendlyTransferUploadError(err)
+      const line = `${file.name || `文件 ${i + 1}`}：${message}`
+      failures.push(line)
+      patchJob(id, (job) => ({
+        ...job,
+        completed: Math.min(job.total, i + 1),
+        failures: [...job.failures, line],
+      }))
+    }
+  }
+
+  patchJob(id, (job) => ({
+    ...job,
+    completed: job.total,
+    running: false,
+  }))
+
+  return { keys, failures }
+}
+
+export function runUploadJob(
+  input: RunUploadJobInput,
+): Promise<RunUploadJobResult> {
+  if (input.files.length === 0) {
+    return Promise.resolve({ keys: [], failures: [] })
+  }
+  const id = crypto.randomUUID()
+  emit([
+    ...jobs,
+    {
+      id,
+      label: input.label,
+      total: input.files.length,
+      completed: 0,
+      running: true,
+      failures: [],
+    },
+  ])
+  return runJob(id, input)
+}

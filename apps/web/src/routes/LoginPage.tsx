@@ -1,19 +1,32 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { isModuleId } from '@vertexidea/shared'
 import { Button, Field, Input } from '@vertexidea/ui'
 import { ApiClientError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { moduleIndex } from '../registry'
 import styles from './login.module.css'
+
+function safePostLoginPath(candidate: string | undefined): string {
+  if (!candidate || candidate.startsWith('/login')) return '/workbench'
+  if (candidate === '/workspace' || candidate.startsWith('/workspace/')) {
+    return '/workbench'
+  }
+  if (candidate === '/admin' || candidate.startsWith('/admin/')) return candidate
+  const segment = candidate.split('/').filter(Boolean)[0]
+  if (segment && isModuleId(segment) && moduleIndex.byId.has(segment)) {
+    return candidate
+  }
+  return '/workbench'
+}
 
 export function LoginPage() {
   const { status, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const from =
-    (location.state as { from?: string } | null)?.from &&
-    !(location.state as { from?: string }).from?.startsWith('/login')
-      ? (location.state as { from: string }).from
-      : '/workbench'
+  const from = safePostLoginPath(
+    (location.state as { from?: string } | null)?.from,
+  )
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

@@ -27,7 +27,7 @@ export type VertexComposerKind = 'effect_swap'
 export type VertexProductLocks = {
   ratio: string
   ratioLocked: boolean
-  defaultResolution: '1K' | '2K'
+  defaultResolution: '1K' | '2K' | '4K'
   count: number
 }
 

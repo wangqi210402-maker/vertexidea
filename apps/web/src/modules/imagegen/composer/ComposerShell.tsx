@@ -1,0 +1,36 @@
+import type { FormEvent, ReactNode } from 'react'
+import styles from '../imagegen.module.css'
+
+export type ComposerSlots = {
+  attach: ReactNode
+  body: ReactNode
+  foot: ReactNode
+}
+
+type Props = ComposerSlots & {
+  onSubmit: (e: FormEvent) => void
+}
+
+/**
+ * Fixed three-slot composer frame — attach / body / foot.
+ * Modes only fill slots; they must not wrap their own outer height shell.
+ */
+export function ComposerShell({ attach, body, foot, onSubmit }: Props) {
+  return (
+    <div className={styles.composerWrap}>
+      <form
+        className={styles.composer}
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSubmit(e)
+        }}
+      >
+        <div className={styles.composerMain}>
+          <div className={styles.composerAttach}>{attach}</div>
+          <div className={styles.composerBody}>{body}</div>
+          <div className={styles.composerFootSlot}>{foot}</div>
+        </div>
+      </form>
+    </div>
+  )
+}

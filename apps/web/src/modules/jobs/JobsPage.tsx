@@ -390,7 +390,6 @@ export default function JobsPage(_props: ModulePageProps) {
   return (
     <Page
       title="任务中心"
-      description="一任务一卡片 · 产出槽位数与状态以服务端为准"
       data-nav-enter="fade"
       data-nav-exit="fade"
       actions={

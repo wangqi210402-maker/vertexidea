@@ -109,7 +109,12 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     },
     channels,
   )
-  const products = new ProductService(pg.db, search)
+  const products = new ProductService(
+    pg.db,
+    search,
+    objects,
+    config.SIGNED_URL_TTL_SEC,
+  )
   const assets = new AssetService(
     pg.db,
     search,

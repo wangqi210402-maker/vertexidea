@@ -8,13 +8,11 @@ export function ShellTopbar() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const points = (user?.pointsBalance ?? 0).toLocaleString('zh-CN')
-  const plan = user?.planName?.trim()
   const displayName = user?.displayName ?? '未登录'
 
   return (
     <header className={styles.topbar}>
       <div className={styles.topbarStart}>
-        {plan ? <span className={styles.planHint}>{plan}</span> : null}
         <span className={styles.version}>v0.0.0</span>
       </div>
       <div className={styles.topbarEnd}>

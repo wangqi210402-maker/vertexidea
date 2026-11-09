@@ -1,12 +1,19 @@
 .host {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-width: 0;
+  height: 100%;
+  min-height: 100%;
   position: relative;
 }
 
 .slotEnter {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
   animation: vi-fade-up var(--vi-nav-duration) var(--vi-nav-ease) both;
 }
 

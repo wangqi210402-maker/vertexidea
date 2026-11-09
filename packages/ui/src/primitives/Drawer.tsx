@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { X } from '../icons';
 import { cx } from '../utils/cx';
 import { IconButton } from './IconButton';
@@ -24,14 +24,18 @@ export function Drawer({
   onClose,
   className,
 }: DrawerProps) {
+  const handleEscape = useEffectEvent(() => {
+    onClose();
+  });
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') handleEscape();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -8,6 +8,8 @@ export type Asset = {
   /** Byte size; server-validated. */
   sizeBytes: number
   url: string
+  /** Tenant-scoped object key for zip / exports download (no credentials). */
+  objectKey?: string | null
   /** Product SKU for group view; null when unlinked. */
   sku?: string | null
   width?: number | null

@@ -12,6 +12,7 @@ export {
 } from './Card';
 export { Chip, type ChipProps } from './Chip';
 export { IconButton, type IconButtonProps } from './IconButton';
+export { Dialog, type DialogProps, type DialogSize } from './Dialog';
 export { Drawer, type DrawerProps } from './Drawer';
 export { Field, FieldLabel, type FieldProps, type FieldLabelProps } from './Field';
 export { Input, type InputProps } from './Input';

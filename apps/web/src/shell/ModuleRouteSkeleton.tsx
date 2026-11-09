@@ -164,9 +164,7 @@ function ProfileBones() {
         </div>
         <div className={styles.panel}>
           <Skeleton height={14} width="36%" rounded="xs" />
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} height={40} width="100%" rounded="sm" />
-          ))}
+          <Skeleton height={40} width="100%" rounded="sm" />
         </div>
       </div>
     </>

@@ -42,6 +42,10 @@ export function App() {
       <Route element={<RequireAuth />}>
         <Route element={<RootLayout />}>
           <Route index element={<Navigate to="/workbench" replace />} />
+          <Route
+            path="workspace"
+            element={<Navigate to="/workbench" replace />}
+          />
           <Route path=":moduleId" element={<ModuleRoute />} />
           <Route path=":moduleId/:featureId" element={<ModuleRoute />} />
         </Route>

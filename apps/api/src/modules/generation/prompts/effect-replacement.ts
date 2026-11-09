@@ -17,6 +17,10 @@ export const EFFECT_REAR_REPLACEMENT_PROMPT = EFFECT_REPLACEMENT_PROMPT.replace(
   '图1只提供逐鞋位置、朝向、视角、遮挡与承托关系，不提供旧鞋的体积。新鞋鞋头与后跟对应同一原鞋的方向，不互换，也不锁死原鞋两端的位置。按商品图还原鞋头长短、鞋身宽厚、筒形及鞋跟高度比例，整体缩放适配原场景；不为贴合旧鞋轮廓压低鞋跟、加宽鞋身或改变部件比例。原鞋的鞋底、鞋跟及附着装饰一并替换。',
 )
 
-/** Banana 2K upscale after GPT 1K rear swap — no re-swap. */
-export const EFFECT_REAR_UPSCALE_PROMPT =
-  '仅将输入图片高清放大至2K，保持原图内容不变。不重新换鞋、不重新构图；鞋款、颜色、材质、装饰、数量、位置、朝向、遮挡、光影、背景和画面比例均保持不变，不添加或移除任何内容。'
+/** Banana 2K/4K upscale after GPT 1K rear swap — no re-swap. */
+export function rearUpscalePrompt(tier: '2K' | '4K'): string {
+  return `仅将输入图片高清放大至${tier}，保持原图内容不变。不重新换鞋、不重新构图；鞋款、颜色、材质、装饰、数量、位置、朝向、遮挡、光影、背景和画面比例均保持不变，不添加或移除任何内容。`
+}
+
+/** @deprecated Prefer `rearUpscalePrompt(tier)` — kept for 2K callers. */
+export const EFFECT_REAR_UPSCALE_PROMPT = rearUpscalePrompt('2K')

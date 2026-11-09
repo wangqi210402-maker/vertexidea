@@ -26,8 +26,9 @@ export type PointsLedgerEntry = {
   /** Positive credit / negative debit; integer points. */
   delta: number
   balanceAfter: number
+  /** 项目名称 — product / feature the user paid for (e.g. 顶点替换 / 创意生图). */
   reason: string
-  /** Display category, e.g. 充值 / 图片生成 / 视频生成. */
+  /** 扣费类目 — product line / module family (e.g. 顶点创想 / 生图 / 视频生成). */
   category: string
   jobId?: string | null
   createdAt: string

@@ -77,27 +77,28 @@ export class ProductSetCatalogService {
       )
     }
 
-    const out: ProductSetSummary[] = []
-    for (const s of sets) {
-      let coverUrl: string | null = null
-      if (s.coverKey) {
-        try {
-          coverUrl = await this.objects.getSignedUrl(
-            s.coverKey,
-            this.signedTtlSec,
-          )
-        } catch {
-          coverUrl = null
+    const out: ProductSetSummary[] = await Promise.all(
+      sets.map(async (s) => {
+        let coverUrl: string | null = null
+        if (s.coverKey) {
+          try {
+            coverUrl = await this.objects.getSignedUrl(
+              s.coverKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            coverUrl = null
+          }
         }
-      }
-      out.push({
-        id: s.id,
-        group: s.group,
-        name: s.name,
-        count: s.count,
-        coverUrl,
-      })
-    }
+        return {
+          id: s.id,
+          group: s.group,
+          name: s.name,
+          count: s.count,
+          coverUrl,
+        }
+      }),
+    )
     return { groups: doc.groups, sets: out }
   }
 
@@ -118,25 +119,26 @@ export class ProductSetCatalogService {
       }
     }
 
-    const scenes = []
-    for (const sc of s.scenes) {
-      const thumbUrl = await this.objects.getSignedUrl(
-        sc.thumbKey,
-        this.signedTtlSec,
-      )
-      let imageUrl: string | null = null
-      if (sc.imageKey) {
-        try {
-          imageUrl = await this.objects.getSignedUrl(
-            sc.imageKey,
-            this.signedTtlSec,
-          )
-        } catch {
-          imageUrl = null
+    const scenes = await Promise.all(
+      s.scenes.map(async (sc) => {
+        const thumbUrl = await this.objects.getSignedUrl(
+          sc.thumbKey,
+          this.signedTtlSec,
+        )
+        let imageUrl: string | null = null
+        if (sc.imageKey) {
+          try {
+            imageUrl = await this.objects.getSignedUrl(
+              sc.imageKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            imageUrl = null
+          }
         }
-      }
-      scenes.push({ name: sc.name, thumbUrl, imageUrl })
-    }
+        return { name: sc.name, thumbUrl, imageUrl }
+      }),
+    )
 
     return {
       id: s.id,

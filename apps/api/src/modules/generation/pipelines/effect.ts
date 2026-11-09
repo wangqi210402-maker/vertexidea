@@ -27,7 +27,7 @@ import {
 } from '../recognition/joint-effect.js'
 import {
   EFFECT_REAR_REPLACEMENT_PROMPT,
-  EFFECT_REAR_UPSCALE_PROMPT,
+  rearUpscalePrompt,
 } from '../prompts/effect-replacement.js'
 import { orderReferenceImageUrls } from '../ref-order.js'
 import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
@@ -251,7 +251,7 @@ async function generateStill(params: {
 /**
  * Effect shoe-swap pipeline (Shore-aligned):
  * DeepSeek joint recognition → EDIT_PROMPT inject → Banana 2.1
- * or rear: GPT 1K → optional Banana 2K upscale.
+ * or rear: GPT 1K → optional Banana 2K/4K upscale.
  */
 export const effectPipeline: GenerationPipeline = {
   id: 'reference_swap',
@@ -337,7 +337,7 @@ export const effectPipeline: GenerationPipeline = {
       return { outputs: [output], providerRef }
     }
 
-    // Rear branch: GPT 1K → optional Banana 2K
+    // Rear branch: GPT 1K → optional Banana 2K/4K upscale
     const rearModel = EFFECT_REAR_SWAP_MODEL_KEY
     await ctx.channels.assertRoutable({
       channelId: 'apimart',
@@ -385,7 +385,8 @@ export const effectPipeline: GenerationPipeline = {
       return { outputs: [output], providerRef: `apimart:${oneK.taskId}` }
     }
 
-    // 2K: upscale via Banana with only the 1K intermediate as reference
+    // 2K/4K: upscale via Banana with only the 1K intermediate as reference
+    const upscaleTier = resolution as '2K' | '4K'
     const { body, mimeType } = await downloadMedia(
       oneK.imageUrl,
       apimartCfg.proxyUrl ?? null,
@@ -404,12 +405,12 @@ export const effectPipeline: GenerationPipeline = {
       channelId: 'apimart',
       modelKey: upscaleModel,
     })
-    const twoK = await runApimartImage({
+    const upscaled = await runApimartImage({
       cfg: apimartCfg,
       modelKey: upscaleModel,
-      prompt: EFFECT_REAR_UPSCALE_PROMPT,
+      prompt: rearUpscalePrompt(upscaleTier),
       imageUrls: [mid.url],
-      resolution: '2K',
+      resolution: upscaleTier,
       size: 'auto',
       onProgress: async (p) => {
         await ctx.onEvent({
@@ -424,7 +425,7 @@ export const effectPipeline: GenerationPipeline = {
     const output = await persistImage({
       objects: ctx.objects,
       proxyUrl: apimartCfg.proxyUrl ?? null,
-      remoteUrl: twoK.imageUrl,
+      remoteUrl: upscaled.imageUrl,
       objectKey,
     })
     output.id = outId
@@ -432,11 +433,12 @@ export const effectPipeline: GenerationPipeline = {
       ...(output.meta ?? {}),
       effectStage: 'rear_upscale',
       rearOneKKey: mid.objectKey,
+      upscaleResolution: upscaleTier,
     }
     await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
     return {
       outputs: [output],
-      providerRef: `apimart:${oneK.taskId}+${twoK.taskId}`,
+      providerRef: `apimart:${oneK.taskId}+${upscaled.taskId}`,
     }
   },
 }

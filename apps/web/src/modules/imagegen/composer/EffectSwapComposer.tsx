@@ -1,8 +1,9 @@
 import type { Asset, VertexProductDef } from '@vertexidea/shared'
 import { Select, Upload, X, cx } from '@vertexidea/ui'
 import styles from '../imagegen.module.css'
+import type { ComposerSlots } from './ComposerShell'
 
-const RESOLUTION_OPTIONS = ['1K', '2K'] as const
+const RESOLUTION_OPTIONS = ['1K', '2K', '4K'] as const
 
 type Props = {
   product: VertexProductDef
@@ -18,10 +19,8 @@ type Props = {
   onResolutionChange: (value: string) => void
 }
 
-/**
- * Composer body for vertex.replace (效果图 + 商品图) with locked product foot.
- */
-export function EffectSwapComposer({
+/** Slot content for vertex.replace — fills ComposerShell without own outer frame. */
+export function effectSwapComposerSlots({
   product,
   effectAsset,
   productAssets,
@@ -33,11 +32,11 @@ export function EffectSwapComposer({
   onClearEffect,
   onRemoveProduct,
   onResolutionChange,
-}: Props) {
+}: Props): ComposerSlots {
   const { locks } = product
 
-  return (
-    <>
+  return {
+    attach: (
       <div className={styles.attachStrip} aria-label="替换素材">
         <button
           type="button"
@@ -119,11 +118,13 @@ export function EffectSwapComposer({
           </span>
         </button>
       </div>
-
-      <p className={styles.heroSub} style={{ margin: '0 0 4px', padding: 0 }}>
+    ),
+    body: (
+      <p className={styles.composerBodyHint}>
         上传一张效果图与至少一张商品图；识图与换鞋在服务端完成，无需手写提示词。
       </p>
-
+    ),
+    foot: (
       <div
         className={styles.composerFoot}
         role="group"
@@ -165,6 +166,6 @@ export function EffectSwapComposer({
           </button>
         </div>
       </div>
-    </>
-  )
+    ),
+  }
 }

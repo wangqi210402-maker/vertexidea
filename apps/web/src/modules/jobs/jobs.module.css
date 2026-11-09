@@ -474,14 +474,19 @@
   font-size: 12.5px;
 }
 
-/* Fullscreen zoom + pan viewer */
+/* Fullscreen zoom + pan viewer (portaled to document.body — see JobOutputLightbox) */
 .viewer {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 200;
   display: grid;
   grid-template-rows: auto 1fr;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   background: rgb(12 14 18 / 0.88);
+  /* Opacity-only enter — avoid transform so fixed descendants stay viewport-relative
+     if this node is ever mounted without a portal. */
   animation: vi-fade-in var(--vi-duration) var(--vi-ease) both;
 }
 
@@ -534,8 +539,12 @@
 .viewerStage {
   position: relative;
   overflow: hidden;
-  display: grid;
-  place-items: center;
+  /* flex — not grid. Grid max-content was sizing the row to ~96vw×aspect
+     (square → ~1362px) before max-height clamped paint, so place-items:center
+     put the visible 840px image midway down an oversized row and clipped half. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: zoom-in;
   touch-action: none;
   user-select: none;
@@ -550,8 +559,10 @@
 }
 
 .viewerImg {
-  max-width: min(96vw, 100%);
-  max-height: min(calc(100vh - 56px), 100%);
+  /* Constrain to the stage only (toolbar already excluded by grid row).
+     Keep a small inset so edge content doesn't look cropped at 100%. */
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
   width: auto;
   height: auto;
   object-fit: contain;

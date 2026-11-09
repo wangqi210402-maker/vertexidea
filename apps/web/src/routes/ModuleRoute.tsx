@@ -34,7 +34,12 @@ export function ModuleRoute() {
   const resolved = resolveFeatureRoute(moduleIndex, moduleId, featureId)
   const LazyPage = getLazyModule(moduleId)
 
-  if (!resolved || !LazyPage) {
+  // Unknown moduleIds match `/:moduleId` before App's `*` catch-all — send home.
+  if (!LazyPage) {
+    return <Navigate to="/workbench" replace />
+  }
+
+  if (!resolved) {
     return (
       <Page title="未找到" description="模块或功能不存在。">
         <p className="shore-dim">请从左侧导航进入可用模块。</p>

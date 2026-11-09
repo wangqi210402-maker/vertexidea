@@ -14,6 +14,13 @@ export const ApiPath = {
   workbenchSummary: `${API_BASE}/workbench/summary`,
   products: `${API_BASE}/products`,
   product: (id: string) => `${API_BASE}/products/${id}`,
+  productAssets: (id: string) => `${API_BASE}/products/${id}/assets`,
+  productAsset: (id: string, assetId: string) =>
+    `${API_BASE}/products/${id}/assets/${assetId}`,
+  productCategories: `${API_BASE}/product-categories`,
+  productCategory: (id: string) => `${API_BASE}/product-categories/${id}`,
+  /** Stream object bytes for authenticated download / client zip. */
+  exportsDownload: `${API_BASE}/exports/download`,
   templates: `${API_BASE}/templates`,
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,

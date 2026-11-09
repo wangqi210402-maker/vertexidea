@@ -65,6 +65,8 @@ export const Plus = createIcon(
 
 export const Check = createIcon(<path d="m5 12 5 5L20 7" />, 'Check');
 
+export const Minus = createIcon(<path d="M5 12h14" />, 'Minus');
+
 export const ChevronDown = createIcon(<path d="m6 9 6 6 6-6" />, 'ChevronDown');
 
 export const ChevronRight = createIcon(<path d="m9 6 6 6-6 6" />, 'ChevronRight');

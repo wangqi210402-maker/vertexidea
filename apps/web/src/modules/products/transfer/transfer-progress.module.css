@@ -1,0 +1,107 @@
+.stack {
+  pointer-events: none;
+  position: fixed;
+  right: 16px;
+  bottom: 96px;
+  z-index: 60;
+  display: flex;
+  width: 18rem;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .stack {
+    right: 24px;
+  }
+}
+
+/** Sit above upload toasts so both can be visible. */
+.stackDownload {
+  bottom: 220px;
+}
+
+.card {
+  pointer-events: auto;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface);
+  padding: 10px 12px;
+  box-shadow: var(--vi-shadow-1, 0 8px 24px rgb(0 0 0 / 0.08));
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vi-fg);
+}
+
+.count {
+  flex-shrink: 0;
+  font-family: var(--vi-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--vi-fg-mute);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--vi-fg);
+}
+
+.track {
+  margin-top: 8px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--vi-surface-2, #ececec);
+}
+
+.bar {
+  height: 100%;
+  background: var(--vi-fg);
+  transition: width 200ms ease;
+}
+
+.barDone {
+  background: var(--vi-ok, #1a7f4b);
+}
+
+.fails {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fail {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--vi-danger, #b42318);
+}

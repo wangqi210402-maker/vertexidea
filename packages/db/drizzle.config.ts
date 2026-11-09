@@ -7,7 +7,8 @@ export default defineConfig({
   dbCredentials: {
     url:
       process.env.DATABASE_URL ??
-      'postgresql://vertexidea:vertexidea@127.0.0.1:5432/vertexidea',
+      // Local compose maps host 5433 → container 5432 (see deploy/.env).
+      'postgresql://vertexidea:vertexidea@127.0.0.1:5433/vertexidea',
   },
   strict: true,
   verbose: true,

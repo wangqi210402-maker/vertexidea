@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PointsLedgerEntry } from '@vertexidea/shared'
+import {
+  formatPointsLedgerEntry,
+  type PointsLedgerEntry,
+} from '@vertexidea/shared'
 import { IconButton, Refresh } from '@vertexidea/ui'
 import { fetchAdminLedger } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
@@ -62,8 +65,8 @@ export function AdminLedgerPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>事由</th>
-                  <th>分类</th>
+                  <th>项目名称</th>
+                  <th>扣费类目</th>
                   <th>变动</th>
                   <th>余额</th>
                   <th>关联任务</th>
@@ -71,31 +74,36 @@ export function AdminLedgerPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <span className={styles.cellTitle}>{row.reason}</span>
-                    </td>
-                    <td className={styles.cellMeta}>{row.category}</td>
-                    <td>
-                      <span
-                        className={
-                          row.delta >= 0 ? styles.deltaPos : styles.deltaNeg
-                        }
-                      >
-                        {row.delta > 0 ? '+' : ''}
-                        {row.delta.toLocaleString('zh-CN')}
-                      </span>
-                    </td>
-                    <td className={styles.mono}>
-                      {row.balanceAfter.toLocaleString('zh-CN')}
-                    </td>
-                    <td className={styles.mono}>{row.jobId ?? '—'}</td>
-                    <td className={styles.cellMeta}>
-                      {row.createdAt.replace('T', ' ').slice(0, 16)}
-                    </td>
-                  </tr>
-                ))}
+                {items.map((row) => {
+                  const label = formatPointsLedgerEntry(row)
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        <span className={styles.cellTitle}>
+                          {label.projectName}
+                        </span>
+                      </td>
+                      <td className={styles.cellMeta}>{label.category}</td>
+                      <td>
+                        <span
+                          className={
+                            row.delta >= 0 ? styles.deltaPos : styles.deltaNeg
+                          }
+                        >
+                          {row.delta > 0 ? '+' : ''}
+                          {row.delta.toLocaleString('zh-CN')}
+                        </span>
+                      </td>
+                      <td className={styles.mono}>
+                        {row.balanceAfter.toLocaleString('zh-CN')}
+                      </td>
+                      <td className={styles.mono}>{row.jobId ?? '—'}</td>
+                      <td className={styles.cellMeta}>
+                        {row.createdAt.replace('T', ' ').slice(0, 16)}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -5,6 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { createIcon, IconButton, Plus, X } from '@vertexidea/ui'
 import styles from './jobs.module.css'
 
@@ -62,9 +63,12 @@ function zoomAt(
 export function JobOutputLightbox({
   preview,
   onClose,
+  label = '产出全屏预览',
 }: {
   preview: JobOutputPreview
   onClose: () => void
+  /** Dialog accessible name. */
+  label?: string
 }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(INITIAL_VIEW)
@@ -307,12 +311,15 @@ export function JobOutputLightbox({
   const canZoomIn = view.scale < MAX_SCALE - 0.001
   const grabbing = view.scale > 1.001
 
-  return (
+  // Must portal to body: shell page-transition keeps `transform` on ancestors
+  // (vi-fade-up fill-mode), which makes `position:fixed` cover only the main
+  // pane — zoom then looks half-off-screen under the sidebar.
+  return createPortal(
     <div
       className={styles.viewer}
       role="dialog"
       aria-modal="true"
-      aria-label="产出全屏预览"
+      aria-label={label}
     >
       <header className={styles.viewerBar}>
         <div className={styles.viewerTools} role="group" aria-label="缩放">
@@ -370,6 +377,7 @@ export function JobOutputLightbox({
           onDragStart={(e) => e.preventDefault()}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

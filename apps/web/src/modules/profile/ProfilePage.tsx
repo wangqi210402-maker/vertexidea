@@ -6,9 +6,10 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import type {
-  PointsLedgerEntry,
-  PointsLedgerKind,
+import {
+  formatPointsLedgerEntry,
+  type PointsLedgerEntry,
+  type PointsLedgerKind,
 } from '@vertexidea/shared'
 import {
   Avatar,
@@ -57,18 +58,19 @@ function formatWhen(iso: string): string {
 }
 
 function exportCsv(rows: PointsLedgerEntry[]): void {
-  const header = ['时间', '类别', '说明', '变动', '余额']
-  const lines = rows.map((r) =>
-    [
+  const header = ['时间', '项目名称', '扣费类目', '变动', '余额']
+  const lines = rows.map((r) => {
+    const label = formatPointsLedgerEntry(r)
+    return [
       r.createdAt,
-      r.category,
-      r.reason,
+      label.projectName,
+      label.category,
       String(r.delta),
       String(r.balanceAfter),
     ]
       .map((cell) => `"${cell.replaceAll('"', '""')}"`)
-      .join(','),
-  )
+      .join(',')
+  })
   const csv = `\uFEFF${[header.join(','), ...lines].join('\n')}`
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -430,24 +432,9 @@ export default function ProfilePage(_props: ModulePageProps) {
 
           <div className={styles.grid}>
             <div className={styles.cell}>
-              <span className={styles.cellLabel}>套餐</span>
-              <b className={styles.cellValue}>{user?.planName ?? '—'}</b>
-            </div>
-            <div className={styles.cell}>
               <span className={styles.cellLabel}>剩余积分</span>
               <b className={`${styles.cellValue} ${styles.cellAccent}`}>
                 {(user?.pointsBalance ?? 0).toLocaleString('zh-CN')}
-              </b>
-            </div>
-            <div className={styles.cell}>
-              <span className={styles.cellLabel}>有效期</span>
-              <b className={styles.cellValue}>{user?.planExpiresAt ?? '—'}</b>
-            </div>
-            <div className={styles.cell}>
-              <span className={styles.cellLabel}>并发</span>
-              <b className={styles.cellValue}>
-                图片 {user?.concurrencyImage ?? 0} · 视频{' '}
-                {user?.concurrencyVideo ?? 0}
               </b>
             </div>
           </div>
@@ -500,21 +487,34 @@ export default function ProfilePage(_props: ModulePageProps) {
             <div className={styles.empty}>这个条件下没有记录</div>
           ) : (
             <div className={styles.ledger}>
-              {ledger.map((row) => (
-                <div key={row.id} className={styles.ledgerRow}>
-                  <div className={styles.ledgerMain}>
-                    <strong>{row.reason}</strong>
-                    <span className={styles.ledgerMeta}>
-                      {row.category} · {formatWhen(row.createdAt)}
+              <div className={styles.ledgerHead} aria-hidden>
+                <span>项目名称</span>
+                <span>扣费类目</span>
+                <span>变动</span>
+              </div>
+              {ledger.map((row) => {
+                const label = formatPointsLedgerEntry(row)
+                return (
+                  <div key={row.id} className={styles.ledgerRow}>
+                    <div className={styles.ledgerMain}>
+                      <strong className={styles.ledgerProject}>
+                        {label.projectName}
+                      </strong>
+                      <span className={styles.ledgerMeta}>
+                        {formatWhen(row.createdAt)}
+                      </span>
+                    </div>
+                    <span className={styles.ledgerCategory}>
+                      {label.category}
+                    </span>
+                    <span
+                      className={`${styles.amt} ${row.delta > 0 ? styles.amtUp : ''}`}
+                    >
+                      {formatAmt(row.delta)}
                     </span>
                   </div>
-                  <span
-                    className={`${styles.amt} ${row.delta > 0 ? styles.amtUp : ''}`}
-                  >
-                    {formatAmt(row.delta)}
-                  </span>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
 

@@ -3,7 +3,7 @@
  * Create path must not run recognition; worker does DeepSeek → Banana.
  */
 
-export type EffectgenResolution = '1K' | '2K'
+export type EffectgenResolution = '1K' | '2K' | '4K'
 
 export type EffectgenFeatureId = 'effect' | 'boots'
 
@@ -48,8 +48,8 @@ export function normalizeEffectgenResolution(
   raw?: string | null,
 ): EffectgenResolution {
   const value = (raw ?? '2K').trim().toUpperCase()
-  if (value === '1K' || value === '2K') return value
-  throw new Error('效果图清晰度仅支持 1K 或 2K')
+  if (value === '1K' || value === '2K' || value === '4K') return value
+  throw new Error('效果图清晰度仅支持 1K / 2K / 4K')
 }
 
 function asUrlList(raw: unknown, field: string): string[] {

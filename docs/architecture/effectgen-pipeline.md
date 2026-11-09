@@ -18,8 +18,8 @@ Create (debit + enqueue)
   → Worker
     → DeepSeek joint recognition (VIEW=rear|other|uncertain + EDIT_PROMPT)
     → EFFECT_REPLACEMENT_PROMPT / EFFECT_REAR_REPLACEMENT_PROMPT ({{EDIT_PROMPT}} only)
-    → if VIEW=rear: GPT 1K (gpt-image-2.5-sunburst) → optional Banana 2K upscale
-      else: Banana 2.1 (gemini-nano-banana-2.1)
+    → if VIEW=rear: GPT 1K (gpt-image-2.5-sunburst) → optional Banana 2K/4K upscale
+      else: Banana 2.1 (gemini-nano-banana-2.1) @ target resolution (1K/2K/4K)
     → ObjectStore JobOutput
 ```
 
@@ -51,8 +51,8 @@ apps/api/src/modules/generation/
 
 ## Defaults
 
-- Still / non-rear modelKey: `gemini-nano-banana-2.1`
-- Rear modelKey: `gpt-image-2.5-sunburst` (1K), then Banana 2.1 for 2K upscale
+- Still / non-rear modelKey: `gemini-nano-banana-2.1` at job resolution (`1K` / `2K` / `4K`)
+- Rear modelKey: `gpt-image-2.5-sunburst` (always 1K), then Banana 2.1 upscale when target is `2K` or `4K`
 - Channel: `apimart` for images; `deepseek` for recognition only
 - Input flag `skipRecognition: true` skips DeepSeek (dev/smoke; fixed EDIT_PROMPT)
 - Input flag `forceView: "rear" | "other"` switches rear vs Banana branch for tests

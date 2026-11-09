@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatPointsLedgerEntry,
+  jobLedgerLabels,
+} from './points-ledger-labels.js'
+
+describe('jobLedgerLabels', () => {
+  it('uses vertex product display name + category', () => {
+    expect(jobLedgerLabels('effectgen', 'effect')).toEqual({
+      projectName: '顶点替换',
+      category: '顶点创想',
+    })
+    expect(jobLedgerLabels('imagegen', 'one-to-one-replace')).toEqual({
+      projectName: '顶点替换',
+      category: '顶点创想',
+    })
+  })
+
+  it('labels ordinary imagegen / videogen features', () => {
+    expect(jobLedgerLabels('imagegen', 'creative')).toEqual({
+      projectName: '创意生图',
+      category: '生图',
+    })
+    expect(jobLedgerLabels('videogen', 'generate')).toEqual({
+      projectName: '视频生成',
+      category: '视频生成',
+    })
+  })
+})
+
+describe('formatPointsLedgerEntry', () => {
+  it('rewrites legacy Job debit rows', () => {
+    expect(
+      formatPointsLedgerEntry({
+        id: 'led_1',
+        delta: -40,
+        balanceAfter: 100,
+        reason: 'Job debit effectgen/effect',
+        category: 'vertex_imagine',
+        createdAt: '2026-11-09T01:03:00.000Z',
+      }),
+    ).toEqual({ projectName: '顶点替换', category: '顶点创想' })
+  })
+
+  it('keeps already-friendly rows and maps legacy category keys', () => {
+    expect(
+      formatPointsLedgerEntry({
+        id: 'led_2',
+        delta: -30,
+        balanceAfter: 70,
+        reason: '创意生图',
+        category: 'imagegen',
+        createdAt: '2026-11-09T01:03:00.000Z',
+      }),
+    ).toEqual({ projectName: '创意生图', category: '生图' })
+  })
+})

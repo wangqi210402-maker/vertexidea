@@ -12,8 +12,13 @@ import {
   type CreateAssetRequest,
   type CreateJobRequest,
   type PresignUploadRequest,
+  type AddProductAssetsRequest,
+  type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
+  type DeleteProductsRequest,
+  type ExportDownloadRequest,
+  type UpdateProductAssetRequest,
   type LoginRequest,
   type MarkNotificationsReadRequest,
   type CreateProxyRequest,
@@ -28,6 +33,7 @@ import {
   type UpsertProductPriceRequest,
   VertexProductCategory,
 } from '@vertexidea/shared'
+import { assertTenantObjectKey } from '../modules/catalog/upload-service.js'
 import type { AppContext } from '../app-context.js'
 import { sendSuccess } from './envelope.js'
 import { AppError } from './errors.js'
@@ -336,6 +342,7 @@ export async function registerRoutes(
     const q = req.query as Record<string, string | undefined>
     const page = await ctx.products.list(auth, {
       q: q.q,
+      category: q.category,
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
     })
@@ -345,7 +352,7 @@ export async function registerRoutes(
   app.get(ApiPath.product(':id'), async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const { id } = req.params as { id: string }
-    const product = await ctx.products.get(auth, id)
+    const product = await ctx.products.getDetail(auth, id)
     return sendSuccess(reply, product, req.requestId)
   })
 
@@ -374,6 +381,138 @@ export async function registerRoutes(
     const body = req.body as UpdateProductRequest
     const product = await ctx.products.update(auth, id, body)
     return sendSuccess(reply, product, req.requestId)
+  })
+
+  app.post(ApiPath.productAssets(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = getIdempotencyKey(req)
+    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    const { id } = req.params as { id: string }
+    const route = `POST /products/${id}/assets`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as AddProductAssetsRequest
+    const product = await ctx.products.addAssets(auth, id, body?.assets ?? [])
+    const envelope = {
+      ok: true as const,
+      data: product,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.patch(ApiPath.productAsset(':id', ':assetId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id, assetId } = req.params as { id: string; assetId: string }
+    const body = req.body as UpdateProductAssetRequest
+    const product = await ctx.products.updateAsset(auth, id, assetId, body ?? {})
+    return sendSuccess(reply, product, req.requestId)
+  })
+
+  app.delete(ApiPath.productAsset(':id', ':assetId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = getIdempotencyKey(req)
+    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    const { id, assetId } = req.params as { id: string; assetId: string }
+    const route = `DELETE /products/${id}/assets/${assetId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const product = await ctx.products.deleteAsset(auth, id, assetId)
+    const envelope = {
+      ok: true as const,
+      data: product,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.productCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const items = await ctx.products.listCategories(auth)
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.post(ApiPath.productCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = getIdempotencyKey(req)
+    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    const route = 'POST /product-categories'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as CreateProductCategoryRequest
+    const category = await ctx.products.createCategory(auth, body?.name ?? '')
+    const envelope = {
+      ok: true as const,
+      data: category,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.productCategory(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = getIdempotencyKey(req)
+    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    const { id } = req.params as { id: string }
+    const route = `DELETE /product-categories/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    await ctx.products.deleteCategory(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.products, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = getIdempotencyKey(req)
+    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    const route = 'DELETE /products'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as DeleteProductsRequest
+    const result = await ctx.products.deleteMany(auth, body?.ids ?? [])
+    const envelope = {
+      ok: true as const,
+      data: result,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  /** Authenticated object download (tenant ACL) for product zip / single save. */
+  app.post(ApiPath.exportsDownload, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as ExportDownloadRequest
+    const objectKey = String(body?.objectKey ?? '').trim()
+    if (!objectKey) throw AppError.validation('objectKey required')
+    assertTenantObjectKey(auth, objectKey)
+    const obj = await ctx.objects.getObject(objectKey)
+    const filename = sanitizeDownloadFilename(
+      body?.filename?.trim() || objectKey.split('/').pop() || 'download.bin',
+    )
+    const contentType = obj.contentType || 'application/octet-stream'
+    return reply
+      .header('Content-Type', contentType)
+      .header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      )
+      .header('Cache-Control', 'private, no-store')
+      .send(obj.body)
   })
 
   app.get(ApiPath.assets, async (req, reply) => {
@@ -408,6 +547,24 @@ export async function registerRoutes(
     const envelope = {
       ok: true as const,
       data: asset,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.asset(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `DELETE /assets/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const data = await ctx.assets.delete(auth, id)
+    const envelope = {
+      ok: true as const,
+      data,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
@@ -941,6 +1098,11 @@ export async function registerRoutes(
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
     return reply.status(200).send(envelope)
   })
+}
+
+function sanitizeDownloadFilename(raw: string): string {
+  const base = raw.replace(/[/\\?%*:|"<>]/g, '_').trim() || 'download.bin'
+  return base.slice(0, 180)
 }
 
 function resolveLastEventId(req: {
