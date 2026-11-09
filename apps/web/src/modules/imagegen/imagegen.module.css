@@ -273,10 +273,33 @@
   background: color-mix(in srgb, var(--vi-accent) 8%, var(--vi-surface));
 }
 
+.composerBodyHintBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composerInlineError {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #b42318;
+}
+
 .footSelect {
   min-width: 0;
   width: auto;
   max-width: 12rem;
+}
+
+/* Mockup-style pale-green selected row for 换装模式 */
+.footSelectSwap [role='option'][aria-selected='true'] {
+  background: color-mix(in srgb, #7cb98a 22%, #fff);
+  font-weight: 600;
+}
+
+.footSelectSwap [role='option'][aria-selected='true'] svg {
+  color: #3d8f55;
 }
 
 .footSelect button {
@@ -1219,13 +1242,6 @@
 .psPickGridFx {
   grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
   gap: 8px;
-}
-
-.psGroupHint {
-  margin: 0 0 8px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--vi-fg-mute);
 }
 
 .psFolderStatus {

@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ImageSetGroup, Template } from '@vertexidea/shared'
+import {
+  fetchImageSets,
+  fetchProductSets,
+  fetchTemplates,
+} from '../../api/resources'
+import { useApiGuard } from '../../hooks/useApiGuard'
+import {
+  invalidateCatalogCache,
+  mergeGroupLabels,
+  readCatalogCache,
+  toPrivateCards,
+  toPrivateFolderCards,
+  toPublicCards,
+  writeCatalogCache,
+  type CatalogSetCard,
+  type ImageSetsCache,
+  type PrivateFolderCard,
+  type ProductSetsCache,
+  type SetScope,
+  type VideoTemplatesCache,
+} from './catalogCache'
+
+export type ModelsKind = 'image' | 'video'
+export type { CatalogSetCard, PrivateFolderCard, SetScope }
+
+const SEARCH_DEBOUNCE_MS = 300
+
+function filterSets(
+  sets: CatalogSetCard[],
+  scope: SetScope,
+  groupName: string,
+  q: string,
+): CatalogSetCard[] {
+  const needle = q.trim().toLowerCase()
+  return sets.filter((s) => {
+    if (scope !== 'all' && s.source !== scope) return false
+    if (groupName && s.group !== groupName) return false
+    if (!needle) return true
+    return (
+      s.name.toLowerCase().includes(needle) ||
+      s.group.toLowerCase().includes(needle)
+    )
+  })
+}
+
+function filterVideos(items: Template[], tag: string, q: string): Template[] {
+  const needle = q.trim().toLowerCase()
+  return items.filter((t) => {
+    if (tag && !t.tags.includes(tag)) return false
+    if (!needle) return true
+    return (
+      t.title.toLowerCase().includes(needle) ||
+      t.tags.some((tg) => tg.toLowerCase().includes(needle))
+    )
+  })
+}
+
+function warmSetsFromCache(): {
+  privateCards: CatalogSetCard[]
+  publicCards: CatalogSetCard[]
+  privateGroups: ImageSetGroup[]
+  publicGroups: string[]
+} {
+  const priv = readCatalogCache<ImageSetsCache>('image-sets')
+  const pub = readCatalogCache<ProductSetsCache>('product-sets')
+  return {
+    privateCards:
+      priv && !priv.stale ? toPrivateCards(priv.data) : [],
+    publicCards: pub && !pub.stale ? toPublicCards(pub.data) : [],
+    privateGroups: priv && !priv.stale ? priv.data.groups : [],
+    publicGroups: pub && !pub.stale ? pub.data.groups : [],
+  }
+}
+
+export function useModelsCatalog(kind: ModelsKind) {
+  const { requireToken, onError } = useApiGuard()
+
+  const warm = warmSetsFromCache()
+  const [privateCards, setPrivateCards] = useState<CatalogSetCard[]>(
+    () => warm.privateCards,
+  )
+  const [publicCards, setPublicCards] = useState<CatalogSetCard[]>(
+    () => warm.publicCards,
+  )
+  const [privateGroups, setPrivateGroups] = useState<ImageSetGroup[]>(
+    () => warm.privateGroups,
+  )
+  const [publicGroups, setPublicGroups] = useState<string[]>(
+    () => warm.publicGroups,
+  )
+  const [allVideos, setAllVideos] = useState<Template[]>(() => {
+    const hit = readCatalogCache<VideoTemplatesCache>('templates:video')
+    return hit && !hit.stale ? hit.data.items : []
+  })
+
+  const [q, setQ] = useState('')
+  const [debouncedQ, setDebouncedQ] = useState('')
+  const [tag, setTag] = useState('')
+  const [setScope, setSetScope] = useState<SetScope>('all')
+  const [setGroup, setSetGroup] = useState('')
+  const [loading, setLoading] = useState(() => {
+    const priv = readCatalogCache<ImageSetsCache>('image-sets')
+    const pub = readCatalogCache<ProductSetsCache>('product-sets')
+    return !(
+      (priv && !priv.stale) ||
+      (pub && !pub.stale)
+    )
+  })
+  const [error, setError] = useState<string | null>(null)
+
+  const requireTokenRef = useRef(requireToken)
+  const onErrorRef = useRef(onError)
+  requireTokenRef.current = requireToken
+  onErrorRef.current = onError
+
+  const inFlightRef = useRef<{ sets?: Promise<void>; videos?: Promise<void> }>(
+    {},
+  )
+  const setsLenRef = useRef(privateCards.length + publicCards.length)
+  const videosLenRef = useRef(allVideos.length)
+  setsLenRef.current = privateCards.length + publicCards.length
+  videosLenRef.current = allVideos.length
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(q), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [q])
+
+  const applyPrivate = useCallback((data: ImageSetsCache) => {
+    writeCatalogCache('image-sets', data)
+    setPrivateCards(toPrivateCards(data))
+    setPrivateGroups(data.groups)
+  }, [])
+
+  const applyPublic = useCallback((data: ProductSetsCache) => {
+    writeCatalogCache('product-sets', data)
+    setPublicCards(toPublicCards(data))
+    setPublicGroups(data.groups)
+  }, [])
+
+  const fetchSets = useCallback(
+    async (force: boolean) => {
+      const privHit = readCatalogCache<ImageSetsCache>('image-sets')
+      const pubHit = readCatalogCache<ProductSetsCache>('product-sets')
+      const privFresh = Boolean(privHit && !privHit.stale)
+      const pubFresh = Boolean(pubHit && !pubHit.stale)
+
+      if (!force && privFresh && pubFresh) {
+        if (privHit) applyPrivate(privHit.data)
+        if (pubHit) applyPublic(pubHit.data)
+        const needBg =
+          (privHit?.halfStale || pubHit?.halfStale) &&
+          !inFlightRef.current.sets
+        if (needBg) {
+          const p = (async () => {
+            try {
+              const token = requireTokenRef.current()
+              const [priv, pub] = await Promise.all([
+                fetchImageSets(token),
+                fetchProductSets(token).catch(() => null),
+              ])
+              applyPrivate(priv)
+              if (pub) applyPublic(pub)
+            } catch {
+              /* keep warm cache */
+            } finally {
+              inFlightRef.current.sets = undefined
+            }
+          })()
+          inFlightRef.current.sets = p
+        }
+        return
+      }
+
+      if (inFlightRef.current.sets) {
+        await inFlightRef.current.sets
+        return
+      }
+
+      const showSpinner = force || setsLenRef.current === 0
+      if (showSpinner) setLoading(true)
+      const p = (async () => {
+        try {
+          const token = requireTokenRef.current()
+          const [privResult, pubResult] = await Promise.allSettled([
+            fetchImageSets(token),
+            fetchProductSets(token),
+          ])
+          if (privResult.status === 'fulfilled') {
+            applyPrivate(privResult.value)
+          } else if (!privFresh) {
+            throw privResult.reason
+          }
+          if (pubResult.status === 'fulfilled') {
+            applyPublic(pubResult.value)
+          }
+          // Public catalog missing is non-fatal when private loads.
+          setError(null)
+        } catch (err) {
+          setError(onErrorRef.current(err))
+        } finally {
+          inFlightRef.current.sets = undefined
+          if (showSpinner) setLoading(false)
+        }
+      })()
+      inFlightRef.current.sets = p
+      await p
+    },
+    [applyPrivate, applyPublic],
+  )
+
+  const fetchVideos = useCallback(async (force: boolean) => {
+    const hit = readCatalogCache<VideoTemplatesCache>('templates:video')
+    if (!force && hit && !hit.stale) {
+      setAllVideos(hit.data.items)
+      if (hit.halfStale && !inFlightRef.current.videos) {
+        const p = (async () => {
+          try {
+            const token = requireTokenRef.current()
+            const page = await fetchTemplates(token, {
+              kind: 'video',
+              pageSize: 80,
+            })
+            const data: VideoTemplatesCache = { items: page.items }
+            writeCatalogCache('templates:video', data)
+            setAllVideos(data.items)
+          } catch {
+            /* keep warm cache */
+          } finally {
+            inFlightRef.current.videos = undefined
+          }
+        })()
+        inFlightRef.current.videos = p
+      }
+      return
+    }
+
+    if (inFlightRef.current.videos) {
+      await inFlightRef.current.videos
+      return
+    }
+
+    const showSpinner = force || videosLenRef.current === 0
+    if (showSpinner) setLoading(true)
+    const p = (async () => {
+      try {
+        const token = requireTokenRef.current()
+        const page = await fetchTemplates(token, {
+          kind: 'video',
+          pageSize: 80,
+        })
+        const data: VideoTemplatesCache = { items: page.items }
+        writeCatalogCache('templates:video', data)
+        setAllVideos(data.items)
+        setError(null)
+      } catch (err) {
+        setError(onErrorRef.current(err))
+      } finally {
+        inFlightRef.current.videos = undefined
+        if (showSpinner) setLoading(false)
+      }
+    })()
+    inFlightRef.current.videos = p
+    await p
+  }, [])
+
+  useEffect(() => {
+    if (kind === 'image') void fetchSets(false)
+    else void fetchVideos(false)
+  }, [kind, fetchSets, fetchVideos])
+
+  const allSets = useMemo(
+    () => [...privateCards, ...publicCards],
+    [privateCards, publicCards],
+  )
+
+  const sets = useMemo(
+    () => filterSets(allSets, setScope, setGroup, debouncedQ),
+    [allSets, setScope, setGroup, debouncedQ],
+  )
+
+  const privateFolders = useMemo(
+    () => toPrivateFolderCards(privateGroups, privateCards),
+    [privateGroups, privateCards],
+  )
+
+  const groupLabels = useMemo(
+    () => mergeGroupLabels(privateGroups, publicGroups, setScope),
+    [privateGroups, publicGroups, setScope],
+  )
+
+  const videos = useMemo(
+    () => filterVideos(allVideos, tag, debouncedQ),
+    [allVideos, tag, debouncedQ],
+  )
+
+  const refresh = useCallback(async () => {
+    if (kind === 'image') {
+      invalidateCatalogCache('image-sets')
+      invalidateCatalogCache('product-sets')
+      await fetchSets(true)
+    } else {
+      invalidateCatalogCache('templates:video')
+      await fetchVideos(true)
+    }
+  }, [kind, fetchSets, fetchVideos])
+
+  const invalidateVideos = useCallback(async () => {
+    invalidateCatalogCache('templates:video')
+    await fetchVideos(true)
+  }, [fetchVideos])
+
+  const invalidateSets = useCallback(async () => {
+    invalidateCatalogCache('image-sets')
+    await fetchSets(true)
+  }, [fetchSets])
+
+  const onKindChange = useCallback((next: ModelsKind) => {
+    if (next === 'video') {
+      setSetGroup('')
+      setSetScope('all')
+    }
+    if (next === 'image') setTag('')
+  }, [])
+
+  const onScopeChange = useCallback((next: SetScope) => {
+    setSetScope((prev) => {
+      if (prev === next) return prev
+      return next
+    })
+    // Chip filter is only for all/public flat walls; clear when leaving that mode.
+    if (next === 'private') setSetGroup('')
+  }, [])
+
+  return {
+    sets,
+    privateCards,
+    privateFolders,
+    /** Private groups for create/manage dialogs. */
+    setGroups: privateGroups,
+    setSetGroups: setPrivateGroups,
+    groupLabels,
+    setScope,
+    setSetScope: onScopeChange,
+    videos,
+    q,
+    setQ,
+    tag,
+    setTag,
+    setGroup,
+    setSetGroup,
+    loading,
+    error,
+    setError,
+    refresh,
+    invalidateVideos,
+    invalidateSets,
+    onKindChange,
+  }
+}

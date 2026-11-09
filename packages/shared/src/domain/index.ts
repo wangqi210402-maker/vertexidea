@@ -106,6 +106,7 @@ export {
   defaultImageSize,
   resolveImageWireParams,
   hasImageGeometryControls,
+  maxEffectgenInputImages,
 } from './image-capabilities.js'
 export {
   CAPS_GPT_IMAGE_25,
@@ -150,12 +151,19 @@ export type {
 export type {
   EffectgenResolution,
   EffectgenFeatureId,
+  EffectgenSwapMode,
   EffectgenJobInput,
 } from './effectgen.js'
 export {
   EFFECT_STILL_SWAP_MODEL_KEY,
   EFFECT_REAR_SWAP_MODEL_KEY,
+  EFFECT_STILL_MAX_INPUT_IMAGES,
+  EFFECT_REAR_MAX_INPUT_IMAGES,
   normalizeEffectgenResolution,
+  normalizeEffectgenSwapMode,
+  countEffectgenInputImages,
+  maxInputImagesForEffectgen,
+  assertEffectgenInputImageBudget,
   parseEffectgenJobInput,
 } from './effectgen.js'
 export type {
@@ -166,6 +174,18 @@ export {
   countProductSetMatrixJobs,
   expandProductSetMatrix,
 } from './product-set-matrix.js'
+export type {
+  VideogenMode,
+  VideogenJobInput,
+  VideogenReverseResult,
+} from './videogen.js'
+export {
+  VIDEOGEN_MODES,
+  isVideogenMode,
+  videogenNeedsApparel,
+  videogenNeedsFace,
+  parseVideogenJobInput,
+} from './videogen.js'
 export type {
   GenerationPipelineId,
   GenerationPipelineMeta,

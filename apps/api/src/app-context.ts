@@ -12,6 +12,7 @@ import type { ProductService } from './modules/catalog/product-service.js'
 import type { AssetService } from './modules/catalog/asset-service.js'
 import type { UploadService } from './modules/catalog/upload-service.js'
 import type { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
+import type { ImageSetService } from './modules/catalog/image-set-service.js'
 import type { TemplateService } from './modules/catalog/template-service.js'
 import type { NotificationService } from './modules/notify/notification-service.js'
 import type { WorkbenchService } from './modules/workbench/workbench-service.js'
@@ -37,6 +38,7 @@ export type AppContext = {
   assets: AssetService
   uploads: UploadService
   productSets: ProductSetCatalogService
+  imageSets: ImageSetService
   templates: TemplateService
   notifications: NotificationService
   workbench: WorkbenchService

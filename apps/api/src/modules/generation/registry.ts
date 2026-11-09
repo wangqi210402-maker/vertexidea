@@ -1,22 +1,37 @@
 import { effectPipeline } from './pipelines/effect.js'
 import { bootsPipeline } from './pipelines/boots.js'
+import { videogenShoeSwapPipeline } from './pipelines/videogen-shoe-swap.js'
 import type { GenerationPipeline } from './types.js'
 
 const PIPELINES: readonly GenerationPipeline[] = [
   effectPipeline,
   bootsPipeline,
+  videogenShoeSwapPipeline,
 ]
 
 /**
- * Resolve effectgen feature → pipeline.
+ * Resolve module feature → pipeline.
  * Unknown features throw a clear validation-style error.
  */
-export function getPipeline(feature: string): GenerationPipeline {
-  const key = (feature || 'effect').trim()
-  const found = PIPELINES.find((p) => p.features.includes(key))
+export function getPipeline(
+  feature: string,
+  moduleId?: string,
+): GenerationPipeline {
+  const key = (feature || (moduleId === 'videogen' ? 'generate' : 'effect')).trim()
+  const found = PIPELINES.find((p) => {
+    if (moduleId === 'videogen') {
+      return p.id === 'videogen_shoe_swap' && p.features.includes(key)
+    }
+    if (moduleId === 'effectgen' || !moduleId) {
+      return p.id !== 'videogen_shoe_swap' && p.features.includes(key)
+    }
+    return p.features.includes(key)
+  })
   if (!found) {
     throw new Error(
-      `effectgen 未知 feature=${feature}（支持: effect | boots）`,
+      moduleId === 'videogen'
+        ? `videogen 未知 feature=${feature}（支持: generate）`
+        : `effectgen 未知 feature=${feature}（支持: effect | boots）`,
     )
   }
   return found

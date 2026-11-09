@@ -6,25 +6,27 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import type { Asset, CatalogModel, Template } from '@vertexidea/shared'
+import type { CatalogModel, Template } from '@vertexidea/shared'
 import {
   defaultVideoAspectRatio,
   defaultVideoDuration,
   defaultVideoResolution,
   parseVideoCapabilities,
-  videoDurationOptions,
+  resolveVideoDuration,
+  videoDurationRange,
 } from '@vertexidea/shared'
 import {
   Badge,
-  Button,
-  Drawer,
+  ChevronDown,
   IconButton,
   Image,
+  Layers,
   Page,
   Plus,
   Refresh,
   SearchField,
   Select,
+  Slider,
   Sparkles,
   Upload,
   User,
@@ -35,7 +37,7 @@ import {
 } from '@vertexidea/ui'
 import { fetchCatalogModels } from '../../api/catalog'
 import { createJob } from '../../api/jobs'
-import { fetchAssets, fetchTemplates } from '../../api/resources'
+import { fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
 import {
   MediaWall,
@@ -44,23 +46,42 @@ import {
 } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import {
+  appendUniqueMediaRef,
+  catalogAssetIds,
+  mediaUrls,
+  type MediaRef,
+} from './media-ref'
+import { RefMediaPickerDrawer, type RefPickerSlot } from './RefMediaPickerDrawer'
 import styles from './videogen.module.css'
 
-type VideoMode = 'showcase' | 'selling' | 'talking'
+type VideoMode =
+  | 'shoe'
+  | 'shoe_face'
+  | 'shoe_apparel'
+  | 'shoe_apparel_face'
 
 const MODE_LABEL: Record<VideoMode, string> = {
-  showcase: '展示视频',
-  selling: '解说视频',
-  talking: '口播视频',
+  shoe: '换鞋',
+  shoe_face: '换鞋换脸',
+  shoe_apparel: '换鞋换服装',
+  shoe_apparel_face: '换鞋换服装换脸',
 }
 
-const MODE_CHIP: Record<VideoMode, string> = {
-  showcase: '展示',
-  selling: '解说',
-  talking: '口播',
+const MODE_OPTIONS: VideoMode[] = [
+  'shoe',
+  'shoe_face',
+  'shoe_apparel',
+  'shoe_apparel_face',
+]
+
+function modeNeedsApparel(mode: VideoMode): boolean {
+  return mode === 'shoe_apparel' || mode === 'shoe_apparel_face'
 }
 
-const MODE_OPTIONS: VideoMode[] = ['showcase', 'selling', 'talking']
+function modeNeedsFace(mode: VideoMode): boolean {
+  return mode === 'shoe_face' || mode === 'shoe_apparel_face'
+}
 
 const TABS = [
   { id: 'featured', label: '精选', tag: null },
@@ -85,7 +106,7 @@ const QUICK = [
     hint: '参考片换鞋面',
     icon: Video,
     prompt: '将商品鞋替换到参考视频脚步位置，保持运镜与光影一致。',
-    mode: 'showcase' as VideoMode,
+    mode: 'shoe' as VideoMode,
   },
   {
     id: 'scenes',
@@ -93,7 +114,7 @@ const QUICK = [
     hint: '模板一键成片',
     icon: Image,
     prompt: '按所选场景模板生成同款鞋类营销短视频，节奏紧凑。',
-    mode: 'showcase' as VideoMode,
+    mode: 'shoe' as VideoMode,
   },
   {
     id: 'batch',
@@ -101,15 +122,15 @@ const QUICK = [
     hint: '统一画幅时长',
     icon: Plus,
     prompt: '同一分镜批量出片：统一画幅与时长，保留商品主体清晰。',
-    mode: 'showcase' as VideoMode,
+    mode: 'shoe' as VideoMode,
   },
   {
     id: 'selling',
     label: '营销视频',
-    hint: '钩子到 CTA',
+    hint: '钩子到卖点',
     icon: Zap,
-    prompt: '开场钩子 → 多角度特写 → 上脚对比 → 收口 CTA。',
-    mode: 'selling' as VideoMode,
+    prompt: '开场钩子 → 多角度特写 → 上脚对比 → 收口引导下单。',
+    mode: 'shoe_apparel' as VideoMode,
   },
   {
     id: 'talking',
@@ -117,7 +138,7 @@ const QUICK = [
     hint: '真人出镜口播',
     icon: User,
     prompt: '真人出镜口播主卖点，景别中近，字幕跟读。',
-    mode: 'talking' as VideoMode,
+    mode: 'shoe_face' as VideoMode,
     beta: true,
   },
 ] as const
@@ -133,9 +154,39 @@ function formatDur(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-function formatDurationOption(sec: number): string {
+function formatDurationLabel(sec: number): string {
   if (sec === -1) return '自动'
-  return `${sec}s`
+  return `${sec}秒`
+}
+
+/** Display-only Chinese labels; wire values stay catalog enums. */
+function formatAspectLabel(value: string): string {
+  const key = value.trim().toLowerCase()
+  const known: Record<string, string> = {
+    adaptive: '自适应',
+    auto: '自动',
+    '16:9': '横屏 16:9',
+    '9:16': '竖屏 9:16',
+    '1:1': '方形 1:1',
+    '4:3': '横屏 4:3',
+    '3:4': '竖屏 3:4',
+    '21:9': '超宽 21:9',
+    '3:2': '横屏 3:2',
+    '2:3': '竖屏 2:3',
+  }
+  return known[key] ?? known[value.trim()] ?? value
+}
+
+function formatResolutionLabel(value: string): string {
+  const key = value.trim().toLowerCase()
+  const known: Record<string, string> = {
+    '480p': '标清 480',
+    '720p': '高清 720',
+    '1080p': '全高清 1080',
+    '2k': '超清',
+    '4k': '超高清',
+  }
+  return known[key] ?? value.replace(/p$/i, '')
 }
 
 function templateDuration(t: Template): number {
@@ -162,23 +213,108 @@ function matchesCategory(
   return t.tags.includes('家居') || /家居|室内/.test(t.title)
 }
 
+type RefAttachSlotProps = {
+  label: string
+  icon: typeof Upload
+  assets: MediaRef[]
+  onOpen: () => void
+  onRemove: (id: string) => void
+  /** When true, only one asset — add button hidden once filled. */
+  single?: boolean
+  video?: boolean
+}
+
+function RefAttachSlot({
+  label,
+  icon: Icon,
+  assets,
+  onOpen,
+  onRemove,
+  single = false,
+  video = false,
+}: RefAttachSlotProps) {
+  const showAdd = !single || assets.length === 0
+  return (
+    <div className={styles.attachGroup} data-slot={label}>
+      {assets.map((asset) => (
+        <button
+          key={asset.id}
+          type="button"
+          className={cx(styles.attach, styles.attachHas)}
+          onClick={onOpen}
+          aria-label={`${label}已选`}
+        >
+          {asset.url ? (
+            video ? (
+              <video src={asset.url} muted playsInline preload="metadata" />
+            ) : (
+              <img src={asset.url} alt="" />
+            )
+          ) : (
+            <span className={styles.attachMeta}>
+              <Icon size={14} />
+            </span>
+          )}
+          <span
+            className={styles.attachClear}
+            role="button"
+            tabIndex={0}
+            aria-label={`清除${label}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              onRemove(asset.id)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                e.stopPropagation()
+                onRemove(asset.id)
+              }
+            }}
+          >
+            <X size={12} />
+          </span>
+        </button>
+      ))}
+      {showAdd ? (
+        <button
+          type="button"
+          className={styles.attach}
+          onClick={onOpen}
+          aria-label={`选择或上传${label}`}
+        >
+          <span className={styles.attachMeta}>
+            <Icon size={14} />
+            <span>{label}</span>
+          </span>
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export default function VideogenPage(_props: ModulePageProps) {
   const { requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
 
   const [prompt, setPrompt] = useState('')
-  const [mode, setMode] = useState<VideoMode>('showcase')
+  const [mode, setMode] = useState<VideoMode>('shoe')
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
   const [modelId, setModelId] = useState('')
   const [duration, setDuration] = useState<number | ''>('')
+  /** Last numeric slider position — kept when auto (`-1`) is selected. */
+  const [sliderSeconds, setSliderSeconds] = useState(5)
+  const [durationOpen, setDurationOpen] = useState(false)
+  const durationRef = useRef<HTMLDivElement>(null)
   const [aspect, setAspect] = useState('')
   const [resolution, setResolution] = useState('')
   const [generateAudio, setGenerateAudio] = useState(false)
-  const [assets, setAssets] = useState<Asset[]>([])
-  const [pickedImage, setPickedImage] = useState<Asset | null>(null)
-  const [pickedVideo, setPickedVideo] = useState<Asset | null>(null)
-  const [pickKind, setPickKind] = useState<'image' | 'video'>('image')
-  const [assetOpen, setAssetOpen] = useState(false)
+  const [shoeAssets, setShoeAssets] = useState<MediaRef[]>([])
+  const [apparelAssets, setApparelAssets] = useState<MediaRef[]>([])
+  const [faceAssets, setFaceAssets] = useState<MediaRef[]>([])
+  const [videoAsset, setVideoAsset] = useState<MediaRef | null>(null)
+  const [pickSlot, setPickSlot] = useState<RefPickerSlot>('shoe')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [templates, setTemplates] = useState<Template[]>([])
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('featured')
   const [category, setCategory] =
@@ -186,13 +322,12 @@ export default function VideogenPage(_props: ModulePageProps) {
   const [tplQuery, setTplQuery] = useState('')
   const [selectedTpl, setSelectedTpl] = useState<Template | null>(null)
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
-  const [quickId, setQuickId] = useState<string | null>(null)
+  const [quickId, setQuickId] = useState<string | null>('swap')
   const [pending, setPending] = useState(false)
   const submitIdempotencyKey = useRef<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [loadingTpl, setLoadingTpl] = useState(false)
-  const [loadingAssets, setLoadingAssets] = useState(false)
 
   const selectedModel = useMemo(
     () => catalogModels.find((m) => m.id === modelId) ?? null,
@@ -204,11 +339,12 @@ export default function VideogenPage(_props: ModulePageProps) {
   )
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
-  const durationOpts = useMemo(
-    () => videoDurationOptions(videoCaps),
+  const durationRange = useMemo(
+    () => videoDurationRange(videoCaps),
     [videoCaps],
   )
   const audioCapable = videoCaps.generateAudio === true
+  const durationAutoCapable = videoCaps.durationAuto === true
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -243,19 +379,6 @@ export default function VideogenPage(_props: ModulePageProps) {
     }
   }, [requireToken, onError, tplQuery])
 
-  const loadAssets = useCallback(async () => {
-    setLoadingAssets(true)
-    try {
-      const token = requireToken()
-      const page = await fetchAssets(token, { pageSize: 40 })
-      setAssets(page.items)
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setLoadingAssets(false)
-    }
-  }, [requireToken, onError])
-
   useEffect(() => {
     void loadTemplates()
   }, [loadTemplates])
@@ -269,10 +392,36 @@ export default function VideogenPage(_props: ModulePageProps) {
     setResolution(defaultVideoResolution(videoCaps))
     const d = defaultVideoDuration(videoCaps)
     setDuration(d ?? '')
+    if (d != null && d > 0) setSliderSeconds(d)
+    else if (durationRange) setSliderSeconds(durationRange.min)
+    setDurationOpen(false)
     setGenerateAudio(
       audioCapable ? videoCaps.defaultGenerateAudio !== false : false,
     )
-  }, [modelId, videoCaps, audioCapable])
+  }, [modelId, videoCaps, audioCapable, durationRange])
+
+  useEffect(() => {
+    if (!modeNeedsApparel(mode)) setApparelAssets([])
+    if (!modeNeedsFace(mode)) setFaceAssets([])
+  }, [mode])
+
+  useEffect(() => {
+    if (!durationOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (!durationRef.current?.contains(e.target as Node)) {
+        setDurationOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDurationOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [durationOpen])
 
   const filteredTemplates = useMemo(() => {
     const activeTab = TABS.find((t) => t.id === tab)
@@ -283,16 +432,42 @@ export default function VideogenPage(_props: ModulePageProps) {
     })
   }, [templates, tab, category, favorites])
 
-  const openPicker = (kind: 'image' | 'video') => {
-    setPickKind(kind)
-    setAssetOpen(true)
-    void loadAssets()
+  const openPicker = (slot: RefPickerSlot) => {
+    setPickSlot(slot)
+    setPickerOpen(true)
   }
 
-  const chooseAsset = (asset: Asset) => {
-    if (pickKind === 'video') setPickedVideo(asset)
-    else setPickedImage(asset)
-    setAssetOpen(false)
+  const applyPickedRefs = (refs: MediaRef[]) => {
+    if (refs.length === 0) return
+    if (pickSlot === 'video') {
+      setVideoAsset(refs[0] ?? null)
+      return
+    }
+    const merge = (prev: MediaRef[]) =>
+      refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
+    if (pickSlot === 'shoe') setShoeAssets(merge)
+    else if (pickSlot === 'apparel') setApparelAssets(merge)
+    else setFaceAssets(merge)
+  }
+
+  const removeRefAsset = (slot: RefPickerSlot, id?: string) => {
+    if (slot === 'video') {
+      setVideoAsset(null)
+      return
+    }
+    if (slot === 'shoe') {
+      setShoeAssets((prev) =>
+        id ? prev.filter((a) => a.id !== id) : [],
+      )
+      return
+    }
+    if (slot === 'apparel') {
+      setApparelAssets((prev) =>
+        id ? prev.filter((a) => a.id !== id) : [],
+      )
+      return
+    }
+    setFaceAssets((prev) => (id ? prev.filter((a) => a.id !== id) : []))
   }
 
   const applyQuick = (id: string) => {
@@ -306,16 +481,12 @@ export default function VideogenPage(_props: ModulePageProps) {
   const applyTemplate = (tpl: Template) => {
     setSelectedTpl(tpl)
     setPrompt(`做同款：${tpl.title}`)
-    if (durationOpts.length > 0) {
-      const dur = templateDuration(tpl)
-      const nearest = durationOpts
-        .filter((d) => d > 0)
-        .reduce(
-          (best, cur) =>
-            Math.abs(cur - dur) < Math.abs(best - dur) ? cur : best,
-          durationOpts.find((d) => d > 0) ?? durationOpts[0]!,
-        )
-      setDuration(nearest)
+    if (durationRange) {
+      const snapped = resolveVideoDuration(videoCaps, templateDuration(tpl))
+      if (snapped != null && snapped > 0) {
+        setDuration(snapped)
+        setSliderSeconds(snapped)
+      }
     }
   }
 
@@ -331,14 +502,38 @@ export default function VideogenPage(_props: ModulePageProps) {
   const onGenerate = async (e?: FormEvent) => {
     e?.preventDefault()
     if (pending) return
-    if (!prompt.trim()) {
-      setError('请输入创意说明')
-      return
-    }
     if (!modelId) {
       setError('暂无可用视频模型（请检查通道密钥与模型开关）')
       return
     }
+    const shoeImageUrls = mediaUrls(shoeAssets)
+    const apparelImageUrls = mediaUrls(apparelAssets)
+    const faceImageUrls = mediaUrls(faceAssets)
+    const videoUrl = videoAsset?.url?.trim() ?? ''
+    if (shoeImageUrls.length < 1) {
+      setError('请至少上传一张鞋子图')
+      return
+    }
+    if (!videoUrl) {
+      setError('请上传参考视频')
+      return
+    }
+    if (modeNeedsApparel(mode) && apparelImageUrls.length < 1) {
+      setError('当前模式需要至少一张衣服图')
+      return
+    }
+    if (modeNeedsFace(mode) && faceImageUrls.length < 1) {
+      setError('当前模式需要至少一张人脸图')
+      return
+    }
+    const shoeAssetIds = catalogAssetIds(shoeAssets)
+    const apparelAssetIds = catalogAssetIds(apparelAssets)
+    const faceAssetIds = catalogAssetIds(faceAssets)
+    const videoAssetId =
+      videoAsset &&
+      (videoAsset.source === 'upload' || videoAsset.source === 'asset')
+        ? videoAsset.id
+        : undefined
     setPending(true)
     setError(null)
     setOk(null)
@@ -346,21 +541,33 @@ export default function VideogenPage(_props: ModulePageProps) {
     submitIdempotencyKey.current = idemKey
     try {
       const token = requireToken()
+      const userPrompt = prompt.trim() || undefined
       const job = await createJob(
         token,
         {
           module: 'videogen',
           feature: 'generate',
           input: {
-            prompt: prompt.trim(),
+            mode,
             modelId,
+            shoeImageUrls,
+            apparelImageUrls:
+              apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
+            faceImageUrls:
+              faceImageUrls.length > 0 ? faceImageUrls : undefined,
+            videoUrl,
+            userPrompt,
             aspect: aspect || undefined,
             resolution: resolution || undefined,
             duration: typeof duration === 'number' ? duration : undefined,
             generateAudio: audioCapable ? generateAudio : undefined,
-            mode,
-            imageAssetId: pickedImage?.id ?? null,
-            videoAssetId: pickedVideo?.id ?? null,
+            shoeAssetIds:
+              shoeAssetIds.length > 0 ? shoeAssetIds : undefined,
+            apparelAssetIds:
+              apparelAssetIds.length > 0 ? apparelAssetIds : undefined,
+            faceAssetIds:
+              faceAssetIds.length > 0 ? faceAssetIds : undefined,
+            videoAssetId,
             templateId: selectedTpl?.id ?? null,
             quickAction: quickId,
           },
@@ -379,9 +586,19 @@ export default function VideogenPage(_props: ModulePageProps) {
     }
   }
 
-  const pickerAssets = assets.filter((a) =>
-    pickKind === 'video' ? a.kind === 'video' : a.kind === 'image' || a.kind === 'other',
-  )
+  const showApparelSlot = modeNeedsApparel(mode)
+  const showFaceSlot = modeNeedsFace(mode)
+
+  const selectedInPicker =
+    pickSlot === 'video'
+      ? videoAsset
+        ? new Set([videoAsset.id])
+        : new Set<string>()
+      : pickSlot === 'shoe'
+        ? new Set(shoeAssets.map((a) => a.id))
+        : pickSlot === 'apparel'
+          ? new Set(apparelAssets.map((a) => a.id))
+          : new Set(faceAssets.map((a) => a.id))
 
   const costLabel = selectedModel
     ? `约 ${selectedModel.pricePoints} 积分`
@@ -402,93 +619,49 @@ export default function VideogenPage(_props: ModulePageProps) {
           >
             <div className={styles.composerMain}>
               <div className={styles.attachStrip} aria-label="参考素材">
-                <button
-                  type="button"
-                  className={cx(
-                    styles.attach,
-                    pickedImage && styles.attachHas,
-                  )}
-                  onClick={() => openPicker('image')}
-                  aria-label="上传鞋子图"
-                >
-                  {pickedImage?.url ? (
-                    <>
-                      <img src={pickedImage.url} alt="" />
-                      <span
-                        className={styles.attachClear}
-                        role="button"
-                        tabIndex={0}
-                        aria-label="清除鞋子图"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setPickedImage(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            setPickedImage(null)
-                          }
-                        }}
-                      >
-                        <X size={12} />
-                      </span>
-                    </>
-                  ) : (
-                    <span className={styles.attachMeta}>
-                      <Upload size={14} />
-                      <span>鞋子图</span>
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={cx(
-                    styles.attach,
-                    pickedVideo && styles.attachHas,
-                  )}
-                  onClick={() => openPicker('video')}
-                  aria-label="添加参考视频"
-                >
-                  {pickedVideo?.url ? (
-                    <>
-                      <img src={pickedVideo.url} alt="" />
-                      <span
-                        className={styles.attachClear}
-                        role="button"
-                        tabIndex={0}
-                        aria-label="清除参考视频"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setPickedVideo(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            setPickedVideo(null)
-                          }
-                        }}
-                      >
-                        <X size={12} />
-                      </span>
-                    </>
-                  ) : (
-                    <span className={styles.attachMeta}>
-                      <Video size={14} />
-                      <span>参考视频</span>
-                    </span>
-                  )}
-                </button>
+                <RefAttachSlot
+                  label="鞋子"
+                  icon={Upload}
+                  assets={shoeAssets}
+                  onOpen={() => openPicker('shoe')}
+                  onRemove={(id) => removeRefAsset('shoe', id)}
+                />
+                {showApparelSlot ? (
+                  <RefAttachSlot
+                    label="衣服"
+                    icon={Layers}
+                    assets={apparelAssets}
+                    onOpen={() => openPicker('apparel')}
+                    onRemove={(id) => removeRefAsset('apparel', id)}
+                  />
+                ) : null}
+                {showFaceSlot ? (
+                  <RefAttachSlot
+                    label="人脸"
+                    icon={User}
+                    assets={faceAssets}
+                    onOpen={() => openPicker('face')}
+                    onRemove={(id) => removeRefAsset('face', id)}
+                  />
+                ) : null}
+                <RefAttachSlot
+                  label="视频"
+                  icon={Video}
+                  assets={videoAsset ? [videoAsset] : []}
+                  onOpen={() => openPicker('video')}
+                  onRemove={() => removeRefAsset('video')}
+                  single
+                  video
+                />
               </div>
 
               <textarea
                 className={styles.prompt}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="描述分镜、运镜与卖点，可搭配鞋子图或参考视频…"
+                placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
                 rows={3}
-                aria-label="创意说明"
+                aria-label="用户需求（可选）"
               />
               <div
                 className={styles.composerFoot}
@@ -518,26 +691,87 @@ export default function VideogenPage(_props: ModulePageProps) {
                 ) : (
                   <span className={styles.chip}>无可用模型</span>
                 )}
-                {durationOpts.length > 0 ? (
-                  <Select
-                    id="videogen-duration"
-                    className={styles.footSelect}
-                    value={
-                      typeof duration === 'number'
-                        ? String(duration)
-                        : String(durationOpts[0] ?? '')
-                    }
-                    disabled={!modelId}
-                    onChange={(e) => setDuration(Number(e.target.value))}
-                    aria-label="时长"
-                    placement="top"
+                {durationRange ? (
+                  <div
+                    ref={durationRef}
+                    className={cx(
+                      styles.footSelect,
+                      styles.footDuration,
+                      durationOpen && styles.footDurationOpen,
+                    )}
                   >
-                    {durationOpts.map((d) => (
-                      <option key={d} value={String(d)}>
-                        {formatDurationOption(d)}
-                      </option>
-                    ))}
-                  </Select>
+                    <button
+                      type="button"
+                      id="videogen-duration"
+                      disabled={!modelId}
+                      aria-haspopup="dialog"
+                      aria-expanded={durationOpen}
+                      aria-controls={
+                        durationOpen ? 'videogen-duration-panel' : undefined
+                      }
+                      aria-label="时长"
+                      onClick={() => setDurationOpen((v) => !v)}
+                    >
+                      <span>
+                        {duration === -1
+                          ? '自动'
+                          : formatDurationLabel(sliderSeconds)}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        className={styles.footDurationChevron}
+                        aria-hidden
+                      />
+                    </button>
+                    {durationOpen ? (
+                      <div
+                        id="videogen-duration-panel"
+                        className={styles.durationPanel}
+                        role="dialog"
+                        aria-label="选择时长"
+                      >
+                        <div className={styles.durationPanelMeta}>
+                          <span>{durationRange.min}秒</span>
+                          <strong>
+                            {duration === -1
+                              ? '自动'
+                              : formatDurationLabel(sliderSeconds)}
+                          </strong>
+                          <span>{durationRange.max}秒</span>
+                        </div>
+                        <Slider
+                          className={styles.durationPanelSlider}
+                          min={durationRange.min}
+                          max={durationRange.max}
+                          step={durationRange.step}
+                          value={sliderSeconds}
+                          disabled={duration === -1}
+                          aria-label="拖动调整时长"
+                          onValueChange={(v) => {
+                            setSliderSeconds(v)
+                            setDuration(v)
+                          }}
+                        />
+                        {durationAutoCapable ? (
+                          <button
+                            type="button"
+                            className={cx(
+                              styles.chip,
+                              duration === -1 && styles.chipOn,
+                            )}
+                            aria-pressed={duration === -1}
+                            aria-label="自动时长"
+                            onClick={() => {
+                              if (duration === -1) setDuration(sliderSeconds)
+                              else setDuration(-1)
+                            }}
+                          >
+                            自动
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
                 {aspectOptions.length > 0 ? (
                   <Select
@@ -551,7 +785,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                   >
                     {aspectOptions.map((a) => (
                       <option key={a} value={a}>
-                        {a}
+                        {formatAspectLabel(a)}
                       </option>
                     ))}
                   </Select>
@@ -568,7 +802,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                   >
                     {resolutionOptions.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {formatResolutionLabel(r)}
                       </option>
                     ))}
                   </Select>
@@ -590,12 +824,12 @@ export default function VideogenPage(_props: ModulePageProps) {
                   className={styles.footSelect}
                   value={mode}
                   onChange={(e) => setMode(e.target.value as VideoMode)}
-                  aria-label={MODE_LABEL[mode]}
+                  aria-label="换鞋模式"
                   placement="top"
                 >
                   {MODE_OPTIONS.map((m) => (
                     <option key={m} value={m}>
-                      {MODE_CHIP[m]}
+                      {MODE_LABEL[m]}
                     </option>
                   ))}
                 </Select>
@@ -718,6 +952,8 @@ export default function VideogenPage(_props: ModulePageProps) {
               id: tpl.id,
               title: tpl.title,
               thumbUrl: tpl.thumbUrl,
+              previewVideoUrl: tpl.previewVideoUrl ?? null,
+              mediaKind: tpl.kind === 'video' ? 'video' : 'image',
               aspectRatio: wallAspectRatio(tpl.id),
               badge: formatDur(templateDuration(tpl)),
               selected: selectedTpl?.id === tpl.id,
@@ -758,47 +994,15 @@ export default function VideogenPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <Drawer
-        open={assetOpen}
-        title={pickKind === 'video' ? '选择参考视频' : '选择鞋子图'}
-        description="素材来自素材库 API"
-        onClose={() => setAssetOpen(false)}
-        footer={
-          <Button variant="ghost" onClick={() => setAssetOpen(false)}>
-            关闭
-          </Button>
-        }
-      >
-        {loadingAssets ? (
-          <p className={styles.empty}>加载素材…</p>
-        ) : pickerAssets.length === 0 ? (
-          <p className={styles.empty}>暂无可用素材</p>
-        ) : (
-          <div className={styles.assetList}>
-            {pickerAssets.map((a) => {
-              const on =
-                (pickKind === 'video' ? pickedVideo?.id : pickedImage?.id) ===
-                a.id
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  className={cx(styles.assetRow, on && styles.assetRowOn)}
-                  onClick={() => chooseAsset(a)}
-                >
-                  {a.url ? <img src={a.url} alt="" /> : <span />}
-                  <div>
-                    <strong>{a.name}</strong>
-                    <span>
-                      {a.kind} · {Math.round(a.sizeBytes / 1024)} KB
-                    </span>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </Drawer>
+      <RefMediaPickerDrawer
+        open={pickerOpen}
+        slot={pickSlot}
+        selectedIds={selectedInPicker}
+        requireToken={requireToken}
+        onError={onError}
+        onClose={() => setPickerOpen(false)}
+        onPick={applyPickedRefs}
+      />
     </Page>
   )
 }

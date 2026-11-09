@@ -9,7 +9,10 @@ import { APIMART_SEED } from '../apimart/models.seed.js'
 import { QIXING_SEED } from '../qixing/models.seed.js'
 import { DEEPSEEK_SEED } from '../deepseek/models.seed.js'
 import type { ChannelSeed } from '../types.js'
-import { seedEgressProxies } from '../egress/seed.js'
+import {
+  bindApimartToSeedProxy,
+  seedEgressProxies,
+} from '../egress/seed.js'
 
 const SEEDS: ChannelSeed[] = [APIMART_SEED, QIXING_SEED, DEEPSEEK_SEED]
 
@@ -31,8 +34,8 @@ function modelIdFor(channelId: string, modelKey: string): string {
 export async function seedChannels(db: Db): Promise<void> {
   const now = new Date()
 
-  // Egress proxies first so channel.proxy_id can bind.
-  await seedEgressProxies(db)
+  // Egress proxies first (empty DB only) so a fresh install has an example.
+  const { createdSeed } = await seedEgressProxies(db)
 
   // Drop capability-as-model mistakes first (prices cascade via FK or explicit).
   for (const obs of OBSOLETE_MODEL_KEYS) {
@@ -115,6 +118,9 @@ export async function seedChannels(db: Db): Promise<void> {
     }
   }
 
-  // Re-run after channels exist so APIMart can bind the example proxy.
-  await seedEgressProxies(db)
+  // Bind APIMart only when we just bootstrapped the example proxy — never
+  // re-attach after an admin cleared proxy_id (直连) or deleted the seed row.
+  if (createdSeed) {
+    await bindApimartToSeedProxy(db)
+  }
 }

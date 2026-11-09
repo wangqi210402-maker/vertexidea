@@ -21,6 +21,7 @@ import { ProductService } from './modules/catalog/product-service.js'
 import { AssetService } from './modules/catalog/asset-service.js'
 import { UploadService } from './modules/catalog/upload-service.js'
 import { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
+import { ImageSetService } from './modules/catalog/image-set-service.js'
 import { TemplateService } from './modules/catalog/template-service.js'
 import { NotificationService } from './modules/notify/notification-service.js'
 import { WorkbenchService } from './modules/workbench/workbench-service.js'
@@ -126,6 +127,11 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     objects,
     config.SIGNED_URL_TTL_SEC,
   )
+  const imageSets = new ImageSetService(
+    pg.db,
+    objects,
+    config.SIGNED_URL_TTL_SEC,
+  )
   const templates = new TemplateService(pg.db, search)
   const notifications = new NotificationService(pg.db)
   const workbench = new WorkbenchService(pg.db, auth, jobs)
@@ -147,6 +153,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     assets,
     uploads,
     productSets,
+    imageSets,
     templates,
     notifications,
     workbench,

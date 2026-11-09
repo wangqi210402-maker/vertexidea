@@ -11,8 +11,10 @@ import type {
   Asset,
   CatalogModel,
   CatalogProduct,
+  EffectgenSwapMode,
 } from '@vertexidea/shared'
 import {
+  EFFECT_STILL_MAX_INPUT_IMAGES,
   JOB_MAX_OUTPUTS_PHASE_A,
   defaultImageAspectRatio,
   defaultImageResolution,
@@ -60,14 +62,14 @@ const WORKFLOWS: {
   hint: string
   icon: typeof Image
 }[] = [
-  { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
-  { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   {
     id: 'one-to-one-replace',
-    label: '1:1替换',
+    label: '商品替换',
     hint: '效果图换鞋',
     icon: Copy,
   },
+  { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
+  { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'bg-replace', label: '背景替换', hint: '场景一键换', icon: Layers },
   { id: 'selling', label: '卖点合图', hint: '模板合成', icon: Zap },
 ]
@@ -110,8 +112,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     [module.features],
   )
   const active = features.find((f) => f.id === featureId) ?? features[0]
-  const featureKey = (active?.id ?? 'creative') as FeatureKey
-  const hero = HERO[featureKey] ?? HERO.creative
+  const featureKey = (active?.id ?? 'one-to-one-replace') as FeatureKey
+  const hero = HERO[featureKey] ?? HERO['one-to-one-replace']
   const vertexProduct = vertexProductForImagegenFeature(featureKey)
   const isReplace = isVertexProductFeature(featureKey)
 
@@ -126,6 +128,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [effectAsset, setEffectAsset] = useState<Asset | null>(null)
   const [productAssets, setProductAssets] = useState<Asset[]>([])
   const [replaceResolution, setReplaceResolution] = useState('2K')
+  const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
   const [assetPickMode, setAssetPickMode] = useState<
     'ref' | 'effect' | 'product'
   >('ref')
@@ -214,6 +217,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           effectAsset,
           productAssets,
           resolution: replaceResolution,
+          swapMode,
           pending,
           costHint: productCostHint,
           onPickEffect: () => openAssets('effect'),
@@ -222,6 +226,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onRemoveProduct: (id) =>
             setProductAssets((prev) => prev.filter((a) => a.id !== id)),
           onResolutionChange: setReplaceResolution,
+          onSwapModeChange: setSwapMode,
         })
       : promptComposerSlots({
           prompt,
@@ -260,6 +265,17 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         setError('请至少选择一张商品图')
         return
       }
+      if (swapMode === 'combo' && productUrls.length < 2) {
+        setError('组合商品替换至少需要两张商品图')
+        return
+      }
+      const inputCount = 1 + productUrls.length
+      if (inputCount > EFFECT_STILL_MAX_INPUT_IMAGES) {
+        setError(
+          `参考图合计 ${inputCount} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少商品图后再试`,
+        )
+        return
+      }
       setPending(true)
       setError(null)
       setOk(null)
@@ -278,6 +294,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               productImageUrls: productUrls,
               resolution: replaceResolution,
               ratio: vertexProduct.locks.ratio,
+              swapMode,
             },
           },
           idemKey,

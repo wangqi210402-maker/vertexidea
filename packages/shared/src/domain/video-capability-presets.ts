@@ -1,6 +1,9 @@
 /**
  * Documented video capability tables for seeded catalog rows.
- * Sources: APIMart docs (docs.apimart.ai seedance-2.5 / wan3.0-video).
+ * Sources: APIMart docs (docs.apimart.ai seedance-2.5 / wan3.0-video);
+ * Seedance 2.0 multimodal refs (≤9 images / ≤3 videos / ≤12 files total);
+ * Wan 2.6 R2V family (≤5 image+video refs combined) applied to wan3.0 until
+ * channel docs override.
  */
 import type { VideoModelCapabilities } from './video-capabilities.js'
 
@@ -23,6 +26,9 @@ export const CAPS_SEEDANCE_25_APIMART: VideoModelCapabilities = {
   generateAudio: true,
   defaultGenerateAudio: true,
   seed: true,
+  maxReferenceImages: 9,
+  maxReferenceVideos: 3,
+  maxReferenceFiles: 12,
 }
 
 /**
@@ -42,6 +48,9 @@ export const CAPS_WAN30_VIDEO_APIMART: VideoModelCapabilities = {
   durationAuto: true,
   generateAudio: true,
   defaultGenerateAudio: true,
+  maxReferenceImages: 5,
+  maxReferenceVideos: 3,
+  maxReferenceFiles: 5,
 }
 
 /**
@@ -59,4 +68,7 @@ export const CAPS_SEEDANCE_25_QIXING: VideoModelCapabilities = {
   maxDuration: 15,
   generateAudio: true,
   defaultGenerateAudio: true,
+  maxReferenceImages: 9,
+  maxReferenceVideos: 3,
+  maxReferenceFiles: 12,
 }

@@ -1,4 +1,4 @@
-import type { EffectgenJobInput } from '@vertexidea/shared'
+import type { EffectgenJobInput, VideogenJobInput } from '@vertexidea/shared'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import type { ChannelService } from '../channels/catalog/channel-service.js'
 import type {
@@ -14,7 +14,7 @@ export type GenerationPipelineContext = {
   userId: string
   module: string
   feature: string
-  input: EffectgenJobInput
+  input: EffectgenJobInput | VideogenJobInput | Record<string, unknown>
   costPoints: number
   providerKey?: string | null
   onEvent: (event: ProviderProgressEvent) => Promise<void> | void

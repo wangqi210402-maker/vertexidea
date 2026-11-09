@@ -10,37 +10,16 @@
   gap: 8px;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--vi-line);
-  border-radius: var(--vi-r);
-  background: var(--vi-surface);
-  box-shadow: var(--vi-shadow-1);
-  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
-}
-
 .search {
   flex: 1 1 200px;
   min-width: 160px;
-  max-width: 300px;
+  max-width: 280px;
 }
 
 .chips {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
-}
-
-.toolbarEnd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  gap: 6px;
 }
 
 .sort {
@@ -521,8 +500,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .group,
-  .toolbar {
+  .group {
     animation: none;
   }
 

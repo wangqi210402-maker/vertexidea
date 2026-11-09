@@ -57,6 +57,20 @@
       "when": 1762591000000,
       "tag": "0008_product_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1762670000000,
+      "tag": "0009_image_sets",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1762671000000,
+      "tag": "0010_template_preview_video",
+      "breakpoints": true
     }
   ]
 }

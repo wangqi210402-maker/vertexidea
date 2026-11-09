@@ -95,13 +95,6 @@
   font-size: 12.5px;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -109,9 +102,9 @@
 }
 
 .search {
-  flex: 1 1 220px;
-  max-width: 320px;
-  margin-left: auto;
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 280px;
 }
 
 .accordion {

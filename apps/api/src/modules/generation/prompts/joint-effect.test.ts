@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { buildJointEffectRecognitionPrompt } from './joint-effect.js'
+import { effectReplacementPromptFor } from './effect-replacement.js'
+
+describe('buildJointEffectRecognitionPrompt', () => {
+  it('defaults to shoes wording', () => {
+    const prompt = buildJointEffectRecognitionPrompt(1)
+    expect(prompt).toContain('目标商品图')
+    expect(prompt).toContain('衣物与背景保持不变')
+  })
+
+  it('branches smart classification', () => {
+    const prompt = buildJointEffectRecognitionPrompt(3, { swapMode: 'smart' })
+    expect(prompt).toContain('鞋/衣服/背景')
+    expect(prompt).toContain('智能替换')
+  })
+
+  it('branches combo binding and requires 2+ products', () => {
+    expect(() =>
+      buildJointEffectRecognitionPrompt(1, { swapMode: 'combo' }),
+    ).toThrow(/组合商品替换/)
+    const prompt = buildJointEffectRecognitionPrompt(2, { swapMode: 'combo' })
+    expect(prompt).toContain('按位置绑定')
+    expect(prompt).toContain('组合商品替换')
+  })
+})
+
+describe('effectReplacementPromptFor', () => {
+  it('keeps clothes for shoes; allows clothes for smart', () => {
+    expect(effectReplacementPromptFor('shoes')).toContain('保留背景、道具、人物、腿姿、衣物')
+    expect(effectReplacementPromptFor('smart')).toContain('衣服替换')
+    expect(effectReplacementPromptFor('combo')).toContain('绑定')
+  })
+
+  it('applies rear geometry override', () => {
+    expect(effectReplacementPromptFor('shoes', 'rear')).toContain(
+      '不提供旧鞋的体积',
+    )
+  })
+})

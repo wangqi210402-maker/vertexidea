@@ -52,6 +52,29 @@ type JobInputBag = {
   duration?: number
   durationSec?: number
   generateAudio?: boolean
+  referenceImages?: Array<{ url?: string; role?: string }>
+  referenceVideos?: Array<{ url?: string; role?: string }>
+  images?: Array<{ url?: string; role?: string }>
+  videos?: Array<{ url?: string; role?: string }>
+}
+
+function asMediaRefs(
+  raw: unknown,
+  fallbackRole: string,
+): Array<{ url: string; role: string }> {
+  if (!Array.isArray(raw)) return []
+  const out: Array<{ url: string; role: string }> = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const url = (item as { url?: unknown }).url
+    if (typeof url !== 'string' || !url.trim()) continue
+    const roleRaw = (item as { role?: unknown }).role
+    out.push({
+      url: url.trim(),
+      role: typeof roleRaw === 'string' && roleRaw.trim() ? roleRaw.trim() : fallbackRole,
+    })
+  }
+  return out
 }
 
 function asPrompt(input: JobInputBag): string {
@@ -277,6 +300,17 @@ export function createApimartAdapter(
         videoBody.generate_audio = wire.generateAudio
         videoBody.audio = wire.generateAudio
       }
+
+      const refImages = [
+        ...asMediaRefs(input.referenceImages, 'reference_image'),
+        ...asMediaRefs(input.images, 'reference_image'),
+      ]
+      const refVideos = [
+        ...asMediaRefs(input.referenceVideos, 'reference_video'),
+        ...asMediaRefs(input.videos, 'reference_video'),
+      ]
+      if (refImages.length > 0) videoBody.images = refImages
+      if (refVideos.length > 0) videoBody.videos = refVideos
 
       const created = await videoGenerations(cfg, videoBody)
       await ctx.onEvent({ type: 'progress', progress: 10, message: 'polling' })

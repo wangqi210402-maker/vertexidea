@@ -259,9 +259,36 @@ function ProductSetGroupBlock({
     if (!sceneFolderKey) return null
     const items = scenes.filter((s) => folderKeyOfScene(s) === sceneFolderKey)
     if (items.length === 0) return null
-    const count = items.reduce((n, s) => n + sceneFolderItemCount(s), 0)
+    const leaves = items.filter((s) => !s.packStub)
+    // Prefer real leaf count once expanded; stub.sceneCount alone before expand.
+    const count =
+      leaves.length > 0
+        ? leaves.length
+        : items.reduce((n, s) => n + sceneFolderItemCount(s), 0)
     return { label: sceneFolderKey, count }
   }, [scenes, sceneFolderKey])
+
+  /** Count concrete effect images (pack stub → sceneCount, not「已选 1」). */
+  const selectedSceneCount = useMemo(() => {
+    let n = 0
+    for (const id of selectedSceneIds) {
+      const scene = scenes.find((s) => s.id === id)
+      n += scene ? sceneFolderItemCount(scene) : 1
+    }
+    return n
+  }, [scenes, selectedSceneIds])
+
+  const sceneFolderLeaves = useMemo(() => {
+    if (!sceneFolderKey) return [] as ScenePick[]
+    return scenes.filter(
+      (s) =>
+        folderKeyOfScene(s) === sceneFolderKey && !Boolean(s.packStub),
+    )
+  }, [scenes, sceneFolderKey])
+
+  const sceneFolderAllSelected =
+    sceneFolderLeaves.length > 0 &&
+    sceneFolderLeaves.every((s) => selectedSceneIds.includes(s.id))
 
   return (
     <section
@@ -271,10 +298,6 @@ function ProductSetGroupBlock({
       aria-labelledby={`ps-tab-${groupId}`}
     >
       <div className={styles.psGroupShell}>
-        <p className={styles.psGroupHint}>
-          尽量上传与效果图相对位置接近的商品图；效果图可多选。商品侧外层为类目文件夹、点进选货号；效果侧外层为套图文件夹（如
-          平底鞋06S8J4）、点进选单张；上方下拉筛类目（平底鞋/短靴等）。
-        </p>
         <div className={styles.psGroupRow}>
         <div className={styles.psGroupPane} aria-label="商品图">
           <div className={styles.psPaneTools}>
@@ -481,10 +504,24 @@ function ProductSetGroupBlock({
                 </span>
               </>
             ) : null}
+            {sceneFolderMeta && sceneFolderLeaves.length > 0 ? (
+              <button
+                type="button"
+                className={styles.psClearSel}
+                onClick={() =>
+                  onSelectScenes(
+                    sceneFolderLeaves.map((s) => s.id),
+                    !sceneFolderAllSelected,
+                  )
+                }
+              >
+                {sceneFolderAllSelected ? '取消全选' : '全选'}
+              </button>
+            ) : null}
             {selectedSceneIds.length > 0 ? (
               <>
                 <span className={styles.psPaneMeta}>
-                  已选 {selectedSceneIds.length}
+                  已选 {selectedSceneCount}
                 </span>
                 <button
                   type="button"
@@ -509,15 +546,18 @@ function ProductSetGroupBlock({
             coverOf={(s) => s.thumbUrl}
             countOf={sceneFolderItemCount}
             folderActionsDisabled={pending || sceneFolderLoading}
-            folderLoading={
-              sceneFolderLoading ||
-              Boolean(
-                sceneFolderKey &&
-                  scenes
-                    .filter((s) => folderKeyOfScene(s) === sceneFolderKey)
-                    .every((s) => s.packStub),
+            folderLoading={(() => {
+              if (sceneFolderLoading) return true
+              if (!sceneFolderKey) return false
+              const inFolder = scenes.filter(
+                (s) => folderKeyOfScene(s) === sceneFolderKey,
               )
-            }
+              // [].every(...) is true — that wrongly flashed an empty skeleton
+              // and ejected the folder right after a tick/expand race.
+              return (
+                inFolder.length > 0 && inFolder.every((s) => Boolean(s.packStub))
+              )
+            })()}
             onDownloadFolder={(group) =>
               onDownloadScenesByIds(group.items.map((s) => s.id))
             }
@@ -929,9 +969,7 @@ export function ProductSetWorkspace({ onBack }: Props) {
                 scenes={ws.scenesForGroup(activeGroup.id)}
                 pending={ws.pending}
                 sceneFolderLoading={ws.sceneFolderLoading}
-                onEnsureSceneFolder={(key) => {
-                  void ws.ensureSceneFolderLoaded(key)
-                }}
+                onEnsureSceneFolder={ws.ensureSceneFolderLoaded}
                 onProductCategory={(v) =>
                   ws.setGroupProductCategory(activeGroup.id, v)
                 }

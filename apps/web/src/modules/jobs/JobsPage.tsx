@@ -12,6 +12,8 @@ import {
   Page,
   Refresh,
   SearchField,
+  Toolbar,
+  ToolbarRule,
   Video,
 } from '@vertexidea/ui'
 import { fetchJobs } from '../../api/jobs'
@@ -397,34 +399,42 @@ export default function JobsPage(_props: ModulePageProps) {
       }
     >
       <div className={styles.scope}>
-        <div className={styles.toolbar}>
-          <div className={styles.kindFilters} role="group" aria-label="类型筛选">
-            {KIND_OPTIONS.map((opt) => (
-              <Chip
-                key={opt.key}
-                active={kind === opt.key}
-                onClick={() => setKind(opt.key)}
-              >
-                {opt.label} {kindCounts[opt.key]}
-              </Chip>
-            ))}
-          </div>
-          <div className={styles.search}>
-            <SearchField
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="搜索任务 ID / 模块"
-              aria-label="搜索任务"
-              onClear={() => setQ('')}
-            />
-          </div>
-          <div className={styles.toolbarEnd}>
-            <span className={styles.hint}>水位灌满 = 完成</span>
-            <Button variant="primary" onClick={() => navigate('/imagegen/creative')}>
-              创建新任务
-            </Button>
-          </div>
-        </div>
+        <Toolbar
+          variant="rail"
+          start={
+            <>
+              <div className={styles.search}>
+                <SearchField
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="搜索任务 ID / 模块"
+                  aria-label="搜索任务"
+                  onClear={() => setQ('')}
+                />
+              </div>
+              <ToolbarRule />
+              <div className={styles.kindFilters} role="group" aria-label="类型筛选">
+                {KIND_OPTIONS.map((opt) => (
+                  <Chip
+                    key={opt.key}
+                    active={kind === opt.key}
+                    onClick={() => setKind(opt.key)}
+                  >
+                    {opt.label} {kindCounts[opt.key]}
+                  </Chip>
+                ))}
+              </div>
+            </>
+          }
+          end={
+            <>
+              <span className={styles.hint}>水位灌满 = 完成</span>
+              <Button variant="primary" onClick={() => navigate('/imagegen/creative')}>
+                创建新任务
+              </Button>
+            </>
+          }
+        />
 
         <div className={styles.strip} role="group" aria-label="状态筛选">
           {STATUS_OPTIONS.map((opt) => (

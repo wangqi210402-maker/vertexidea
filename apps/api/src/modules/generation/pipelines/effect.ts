@@ -1,8 +1,13 @@
 import {
+  EFFECT_REAR_MAX_INPUT_IMAGES,
   EFFECT_REAR_SWAP_MODEL_KEY,
+  EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
   normalizeEffectgenResolution,
+  normalizeEffectgenSwapMode,
+  type EffectgenJobInput,
   type EffectgenResolution,
+  type EffectgenSwapMode,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
@@ -26,7 +31,7 @@ import {
   type EffectView,
 } from '../recognition/joint-effect.js'
 import {
-  EFFECT_REAR_REPLACEMENT_PROMPT,
+  effectReplacementPromptFor,
   rearUpscalePrompt,
 } from '../prompts/effect-replacement.js'
 import { orderReferenceImageUrls } from '../ref-order.js'
@@ -206,6 +211,14 @@ function resolveRatio(raw: string | undefined, forGpt: boolean): string {
   return ratio
 }
 
+function assertImageUrlBudget(imageUrls: string[], max: number): void {
+  if (imageUrls.length > max) {
+    throw new Error(
+      `参考图合计 ${imageUrls.length} 张，超过当前生图模型上限 ${max} 张，请减少商品图后再试`,
+    )
+  }
+}
+
 async function generateStill(params: {
   ctx: GenerationPipelineContext
   cfg: ApimartHttpConfig
@@ -217,6 +230,7 @@ async function generateStill(params: {
   progressBase: number
 }): Promise<{ output: ProviderOutput; providerRef: string }> {
   const { ctx, cfg } = params
+  assertImageUrlBudget(params.imageUrls, EFFECT_STILL_MAX_INPUT_IMAGES)
   await ctx.channels.assertRoutable({
     channelId: 'apimart',
     modelKey: params.modelKey,
@@ -258,8 +272,11 @@ export const effectPipeline: GenerationPipeline = {
   features: ['effect'],
 
   async execute(ctx: GenerationPipelineContext) {
-    const input = ctx.input
+    const input = ctx.input as EffectgenJobInput
     const resolution = normalizeEffectgenResolution(input.resolution)
+    const swapMode: EffectgenSwapMode = normalizeEffectgenSwapMode(
+      typeof input.swapMode === 'string' ? input.swapMode : null,
+    )
     const modelKeyOverride =
       typeof input.modelKey === 'string' && input.modelKey.trim()
         ? input.modelKey.trim()
@@ -271,11 +288,14 @@ export const effectPipeline: GenerationPipeline = {
     let view: EffectView | undefined
 
     if (input.skipRecognition) {
-      const skipped = buildSkipRecognitionPrompt(input.productImageUrls.length)
+      const skipped = buildSkipRecognitionPrompt(
+        input.productImageUrls.length,
+        swapMode,
+      )
       prompt = skipped.prompt
       view = input.forceView ?? skipped.view
       if (view === 'rear') {
-        prompt = EFFECT_REAR_REPLACEMENT_PROMPT.replace(
+        prompt = effectReplacementPromptFor(swapMode, 'rear').replace(
           '{{EDIT_PROMPT}}',
           () => skipped.editPrompt,
         )
@@ -285,6 +305,7 @@ export const effectPipeline: GenerationPipeline = {
           event: 'joint_effect_recognition_skipped',
           jobId: ctx.jobId,
           view: view ?? 'other',
+          swapMode,
         }),
       )
     } else {
@@ -293,8 +314,9 @@ export const effectPipeline: GenerationPipeline = {
         {
           effectImageUrls: input.effectImageUrls,
           productImageUrls: input.productImageUrls,
+          swapMode,
         },
-        { detectRearView: true, cfg: deepseekCfg },
+        { detectRearView: true, cfg: deepseekCfg, swapMode },
       )
       prompt = recognized.prompt
       view = input.forceView ?? recognized.view
@@ -306,6 +328,7 @@ export const effectPipeline: GenerationPipeline = {
           promptLen: prompt.length,
           view: view ?? 'other',
           forceView: input.forceView ?? null,
+          swapMode,
         }),
       )
     }
@@ -354,6 +377,7 @@ export const effectPipeline: GenerationPipeline = {
       }),
     )
 
+    assertImageUrlBudget(refUrls, EFFECT_REAR_MAX_INPUT_IMAGES)
     const oneK = await runApimartImage({
       cfg: apimartCfg,
       modelKey: rearModel,

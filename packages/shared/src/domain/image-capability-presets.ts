@@ -1,6 +1,8 @@
 /**
  * Documented image capability tables for seeded catalog rows.
- * Sources: APIMart docs (docs.apimart.ai), Volcengine Ark Seedream 5.0.
+ * Sources: APIMart docs (docs.apimart.ai), Volcengine Ark Seedream 5.0,
+ * Google Nano Banana 2.1 (max 14 images/prompt), OpenAI Images edit (max 16),
+ * Tencent Seedream 5.0 guide (Pro/Flash 10, Lite 14).
  */
 import type { ImageModelCapabilities } from './image-capabilities.js'
 
@@ -29,6 +31,7 @@ export const CAPS_GPT_IMAGE_25: ImageModelCapabilities = {
   resolutions: ['1k', '2k', '4k'],
   defaultResolution: '1k',
   seed: true,
+  maxInputImages: 16,
 }
 
 /** Nano Banana 2 (`gemini-3.1-flash-image-preview`). */
@@ -54,6 +57,7 @@ export const CAPS_NANO_BANANA_2: ImageModelCapabilities = {
   defaultAspectRatio: '1:1',
   resolutions: ['0.5K', '1K', '2K', '4K'],
   defaultResolution: '1K',
+  maxInputImages: 14,
 }
 
 /** Nano Banana 2.1 (`gemini-nano-banana-2.1`). */
@@ -79,6 +83,7 @@ export const CAPS_NANO_BANANA_21: ImageModelCapabilities = {
   defaultAspectRatio: '1:1',
   resolutions: ['1K', '2K', '4K'],
   defaultResolution: '1K',
+  maxInputImages: 14,
 }
 
 /** Nano Banana Pro (`gemini-3-pro-image-preview`). */
@@ -100,6 +105,7 @@ export const CAPS_NANO_BANANA_PRO: ImageModelCapabilities = {
   defaultAspectRatio: '1:1',
   resolutions: ['1K', '2K', '4K'],
   defaultResolution: '1K',
+  maxInputImages: 14,
 }
 
 /** Seedream 5.0 Pro on APIMart (`seedream-5-0-pro`). */
@@ -122,6 +128,7 @@ export const CAPS_SEEDREAM_50_PRO_APIMART: ImageModelCapabilities = {
   resolutions: ['1K', '1.5K', '2K'],
   defaultResolution: '1K',
   seed: true,
+  maxInputImages: 10,
 }
 
 /**
@@ -169,6 +176,7 @@ export const CAPS_SEEDREAM_ARK_PRO: ImageModelCapabilities = {
   defaultResolution: '2K',
   pixelSizes: SEEDREAM_ARK_PIXELS,
   seed: true,
+  maxInputImages: 10,
 }
 
 /** Seedream 5.0 Lite / base tiers (2K / 3K / 4K) via Ark-style size. */
@@ -213,6 +221,7 @@ export const CAPS_SEEDREAM_ARK_LITE: ImageModelCapabilities = {
   defaultResolution: '2K',
   pixelSizes: SEEDREAM_LITE_PIXELS,
   seed: true,
+  maxInputImages: 14,
 }
 
 /**

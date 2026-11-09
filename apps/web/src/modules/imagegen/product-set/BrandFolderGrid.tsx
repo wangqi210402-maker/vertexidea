@@ -3,7 +3,10 @@ import { Check, Download, Minus, Trash, cx } from '@vertexidea/ui'
 import styles from '../imagegen.module.css'
 import {
   folderSelectionState,
+  folderToggleIds,
+  folderToggleRequestIds,
   groupByCategoryFolder,
+  overviewFolderItems,
   type CategoryFolderGroup,
 } from './folder-grid'
 
@@ -62,11 +65,13 @@ export function BrandFolderGrid<T extends { id: string }>({
   )
 
   useEffect(() => {
-    if (enteredKey && !entered) onEnteredKeyChange(null)
-  }, [enteredKey, entered, onEnteredKeyChange])
+    // While a folder is still resolving (stub → real scenes), keep enteredKey.
+    // Ejecting early made the whole grid blank right after tick/enter.
+    if (enteredKey && !entered && !folderLoading) onEnteredKeyChange(null)
+  }, [enteredKey, entered, folderLoading, onEnteredKeyChange])
 
-  if (entered) {
-    if (folderLoading) {
+  if (enteredKey && (folderLoading || entered)) {
+    if (folderLoading || !entered) {
       return (
         <div className={gridClass} aria-busy="true" aria-label="加载套图中">
           {Array.from({ length: 12 }, (_, i) => (
@@ -100,9 +105,15 @@ export function BrandFolderGrid<T extends { id: string }>({
   return (
     <div className={gridClass}>
       {groups.map((group) => {
-        const ids = group.items.map((item) => item.id)
-        const { allSelected, partial } = folderSelectionState(ids, selectedSet)
-        const cover = coverOf(group.items[0]!)
+        // Effect packs: show stub on overview; selection state tracks leaf ids.
+        const displayItems = overviewFolderItems(group.items)
+        const stateIds = folderToggleIds(group.items)
+        const requestIds = folderToggleRequestIds(group.items)
+        const { allSelected, partial } = folderSelectionState(
+          stateIds,
+          selectedSet,
+        )
+        const cover = coverOf(displayItems[0]!)
         return (
           <article
             key={group.key}
@@ -147,7 +158,7 @@ export function BrandFolderGrid<T extends { id: string }>({
               aria-pressed={allSelected}
               onClick={(e) => {
                 e.stopPropagation()
-                onToggleFolder(ids, !allSelected)
+                onToggleFolder(requestIds, !allSelected)
               }}
             >
               {partial ? (
@@ -159,8 +170,11 @@ export function BrandFolderGrid<T extends { id: string }>({
             <span className={styles.psPickCap} aria-hidden>
               {group.label} ·{' '}
               {countOf
-                ? group.items.reduce((n, item) => n + Math.max(1, countOf(item)), 0)
-                : group.items.length}
+                ? displayItems.reduce(
+                    (n, item) => n + Math.max(1, countOf(item)),
+                    0,
+                  )
+                : displayItems.length}
             </span>
             {showFolderActions ? (
               <div className={styles.psFolderActions}>
@@ -172,7 +186,14 @@ export function BrandFolderGrid<T extends { id: string }>({
                     disabled={folderActionsDisabled}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onDownloadFolder(group)
+                      const leaves = group.items.filter(
+                        (item) =>
+                          !(item as T & { packStub?: boolean }).packStub,
+                      )
+                      onDownloadFolder({
+                        ...group,
+                        items: leaves.length > 0 ? leaves : displayItems,
+                      })
                     }}
                   >
                     <Download size={14} />
@@ -186,7 +207,14 @@ export function BrandFolderGrid<T extends { id: string }>({
                     disabled={folderActionsDisabled}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onDeleteFolder(group)
+                      const leaves = group.items.filter(
+                        (item) =>
+                          !(item as T & { packStub?: boolean }).packStub,
+                      )
+                      onDeleteFolder({
+                        ...group,
+                        items: leaves.length > 0 ? leaves : displayItems,
+                      })
                     }}
                   >
                     <Trash size={14} />

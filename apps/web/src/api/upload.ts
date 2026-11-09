@@ -105,23 +105,33 @@ export async function uploadFileWithProgress(
   token: string,
   file: File,
   kind: AssetKind = 'image',
-  opts: { onProgress?: (p: UploadProgress) => void } = {},
+  opts: {
+    onProgress?: (p: UploadProgress) => void
+    /** Tenant image-set object key segments (see PresignUploadRequest). */
+    imageSetId?: string
+    sceneId?: string
+  } = {},
 ): Promise<{ key: string; contentType: string; sizeBytes: number }> {
   const contentType = normalizeContentType(file.type)
   if (file.size <= 0) throw new Error('文件不能为空')
 
   return withUploadSlot(async () => {
     opts.onProgress?.({ loaded: 0, total: file.size, percent: 0 })
+    const body: Record<string, unknown> = {
+      kind,
+      contentType,
+      contentLength: file.size,
+      fileName: file.name,
+    }
+    if (opts.imageSetId && opts.sceneId) {
+      body.imageSetId = opts.imageSetId
+      body.sceneId = opts.sceneId
+    }
     const presign = await apiFetch<PresignUploadResponse>(ApiPath.uploadsPresign, {
       method: 'POST',
       token,
       headers: { 'Content-Type': CONTENT_TYPE_JSON },
-      body: JSON.stringify({
-        kind,
-        contentType,
-        contentLength: file.size,
-        fileName: file.name,
-      }),
+      body: JSON.stringify(body),
     })
 
     const headers = { ...presign.headers, 'Content-Type': contentType }

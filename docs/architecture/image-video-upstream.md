@@ -1,7 +1,7 @@
 # Image / Video 上游接入（产品路径）
 
 Status: **Phase A + B implemented**（apimart live execute + product catalog UI）；**Phase C（qixing）未做**  
-Related: [provider-port.md](./provider-port.md) · [CHANNELS.md](../../.agents/standards/CHANNELS.md) · [object-storage.md](./object-storage.md) · Cursor `25-channels`
+Related: [provider-port.md](./provider-port.md) · [videogen-shoe-swap.md](./videogen-shoe-swap.md) · [CHANNELS.md](../../.agents/standards/CHANNELS.md) · [object-storage.md](./object-storage.md) · Cursor `25-channels`
 
 目标：产品 **imagegen / videogen**（非仅 admin debug）经可路由目录模型走到上游通道（`apimart` → `qixing` 等），权威仍在 `apps/api`（createJob + worker + channel http）。
 
@@ -14,7 +14,7 @@ Related: [provider-port.md](./provider-port.md) · [CHANNELS.md](../../.agents/s
 | 模块 | 已做 | 缺口 |
 |---|---|---|
 | `ImagegenPage` | `GET /catalog/models?modality=image`；`parseImageCapabilities` 驱动画幅/分辨率；`createJob` 带 `modelId` + `aspect` / `resolution` / `count`；`Job.expectedOutputCount` 由 `normalizeJobCreateInput` 权威钳制（Phase A = 1）；结果 Tab 拉 `fetchJobs`；积分展示 `pricePoints` | 参考图仅传 `refAssetId`，adapter 尚无拉取上游多模态；多图 `count>1` 待 Phase B；SSE 订阅仍可加强 |
-| `VideogenPage` | catalog `modality=video`；caps 驱动 duration/aspect/resolution/`generateAudio`；`createJob` **必须** `modelId`；去掉伪档位 Stub 路径 | 参考图/视频资产尚未映射上游 i2v；产品页 SSE 仍可选加强 |
+| `VideogenPage` | catalog `modality=video`；caps；四种 mode + 多槽参考；瀑布 **悬停渐进预览**（`previewVideoUrl` + LRU 温缓存 + PreviewGate）；鞋换装换脸 pipeline | 产品页 SSE 仍可选加强；预览 URL 须可缓存且支持 Range（勿用短 TTL 签名当列表字段） |
 | Jobs / SSE | 通用排队、进度、成功/失败事件已存在 | 产品页对 SSE 订阅不完整（imagegen 靠切 Tab 轮询 jobs） |
 
 ### 1.2 Admin debug（已真实上游）
@@ -122,18 +122,23 @@ worker processJob → providers.get(providerKey)
   refAssetId?: string | null  // Phase A 忽略上游引用
 }
 
-// videogen
+// videogen（鞋换装换脸 pipeline — 权威形状见 shared parseVideogenJobInput）
 {
+  mode: 'shoe' | 'shoe_face' | 'shoe_apparel' | 'shoe_apparel_face'
   modelId: string
-  prompt: string
+  shoeImageUrls: string[]      // ≥1
+  apparelImageUrls?: string[]  // mode 含服装时 ≥1
+  faceImageUrls?: string[]     // mode 含人脸时 ≥1
+  videoUrl: string
+  userPrompt?: string          // 可选；进 Gemini user「用户需求」
   aspect?: string
   resolution?: string
-  duration?: number   // 秒；-1 仅当 caps.durationAuto
+  duration?: number            // 秒；-1 仅当 caps.durationAuto
   generateAudio?: boolean
-  imageAssetId?: string | null  // Phase A 未映射上游
-  videoAssetId?: string | null
 }
 ```
+
+动态 `@图片N` / `@视频N` 与 i2v 绑定细节：[videogen-shoe-swap.md](./videogen-shoe-swap.md)。
 
 去掉产品侧的 `model: 'economy'|'standard'|'premium'` 伪档位；成本以 catalog `pricePoints` + `PricingService` 为准。
 
@@ -164,7 +169,7 @@ worker processJob → providers.get(providerKey)
 | 项 | 说明 |
 |---|---|
 | Draft / 草稿模式 | 本地未提交权威状态 |
-| 多模态参考图/参考视频真正进上游 | Phase A 忽略；完整 i2v 另开 |
+| 通用 imagegen 多参考图进上游 | 仍待；**videogen 鞋换装换脸**已走 pipeline i2v（见 videogen-shoe-swap.md） |
 | 按时长/分辨率矩阵计价 | 仍 `per_call` |
 | deepseek 图/视频 | 模态不在该通道 |
 | Web 直连上游 / 客户端密钥 | 永久禁止 |

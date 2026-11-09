@@ -13,11 +13,18 @@ import {
   type CreateJobRequest,
   type PresignUploadRequest,
   type AddProductAssetsRequest,
+  type CreateImageSetGroupRequest,
+  type CreateImageSetRequest,
   type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
   type DeleteProductsRequest,
   type ExportDownloadRequest,
+  type RegisterImageSetSceneRequest,
+  type RegisterImageSetScenesRequest,
+  type UpdateImageSetGroupRequest,
+  type UpdateImageSetRequest,
+  type UpdateImageSetSceneRequest,
   type UpdateProductAssetRequest,
   type LoginRequest,
   type MarkNotificationsReadRequest,
@@ -468,6 +475,197 @@ export async function registerRoutes(
     const envelope = {
       ok: true as const,
       data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.imageSetGroups, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const items = await ctx.imageSets.listGroups(auth)
+    return sendSuccess(reply, { items }, req.requestId)
+  })
+
+  app.post(ApiPath.imageSetGroups, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /image-set-groups'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as CreateImageSetGroupRequest
+    const group = await ctx.imageSets.createGroup(auth, body ?? { name: '' })
+    const envelope = {
+      ok: true as const,
+      data: group,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.patch(ApiPath.imageSetGroup(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `PATCH /image-set-groups/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpdateImageSetGroupRequest
+    const group = await ctx.imageSets.updateGroup(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: group,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.imageSetGroup(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `DELETE /image-set-groups/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    await ctx.imageSets.deleteGroup(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.imageSets, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as { groupId?: string; q?: string }
+    const data = await ctx.imageSets.list(auth, {
+      groupId: q.groupId,
+      q: q.q,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.imageSets, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /image-sets'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as CreateImageSetRequest
+    const set = await ctx.imageSets.create(auth, body)
+    const envelope = {
+      ok: true as const,
+      data: set,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.imageSet(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const set = await ctx.imageSets.get(auth, id)
+    return sendSuccess(reply, set, req.requestId)
+  })
+
+  app.patch(ApiPath.imageSet(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `PATCH /image-sets/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpdateImageSetRequest
+    const set = await ctx.imageSets.update(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: set,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.imageSet(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `DELETE /image-sets/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    await ctx.imageSets.delete(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.imageSetScenes(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `POST /image-sets/${id}/scenes`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as
+      | RegisterImageSetScenesRequest
+      | RegisterImageSetSceneRequest
+    const set = await ctx.imageSets.registerScenes(auth, id, body)
+    const envelope = {
+      ok: true as const,
+      data: set,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.patch(ApiPath.imageSetScene(':id', ':sceneId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id, sceneId } = req.params as { id: string; sceneId: string }
+    const route = `PATCH /image-sets/${id}/scenes/${sceneId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as UpdateImageSetSceneRequest
+    const set = await ctx.imageSets.updateScene(auth, id, sceneId, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: set,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.imageSetScene(':id', ':sceneId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id, sceneId } = req.params as { id: string; sceneId: string }
+    const route = `DELETE /image-sets/${id}/scenes/${sceneId}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const set = await ctx.imageSets.deleteScene(auth, id, sceneId)
+    const envelope = {
+      ok: true as const,
+      data: set,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)

@@ -7,6 +7,7 @@ import {
   isModuleId,
   normalizeJobCreateInput,
   parseEffectgenJobInput,
+  parseVideogenJobInput,
   resolveExpectedOutputCount,
   type CreateJobRequest,
   type Job,
@@ -139,8 +140,8 @@ export class JobService {
       throw AppError.validation('feature required')
     }
 
-    // effectgen: validate shape + reject boots before debit/enqueue.
-    // Recognition must NOT run here — worker only.
+    // effectgen / videogen: validate shape before debit/enqueue.
+    // Recognition / reverse must NOT run here — worker only.
     let rawInput: unknown = body.input ?? {}
     if (body.module === 'effectgen') {
       try {
@@ -165,6 +166,23 @@ export class JobService {
         if (err instanceof AppError) throw err
         throw AppError.validation(
           err instanceof Error ? err.message : 'effectgen input invalid',
+        )
+      }
+    }
+    if (body.module === 'videogen') {
+      try {
+        const parsed = parseVideogenJobInput({
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+        })
+        rawInput = parsed
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : 'videogen input invalid',
         )
       }
     }

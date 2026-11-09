@@ -12,6 +12,7 @@ type SeedTpl = {
   featureId?: string | null
   tags: string[]
   thumbUrl?: string | null
+  previewVideoUrl?: string | null
 }
 
 /**
@@ -383,6 +384,10 @@ function mockVidThumb(n: number): string {
   return `/mock/templates/video/vid-${String((n % MOCK_VID_COUNT) + 1).padStart(2, '0')}.webp`
 }
 
+function mockVidPreview(n: number): string {
+  return `/mock/templates/video/vid-${String((n % MOCK_VID_COUNT) + 1).padStart(2, '0')}.mp4`
+}
+
 export async function seedDemoTemplates(
   db: Db,
   redis: Redis,
@@ -397,21 +402,34 @@ export async function seedDemoTemplates(
   let vidIdx = 0
 
   for (const def of DEMO_TEMPLATE_SEEDS) {
+    const slot = def.kind === 'video' ? vidIdx++ : imgIdx++
     const thumbUrl =
       def.thumbUrl ??
-      (def.kind === 'video' ? mockVidThumb(vidIdx++) : mockImg(imgIdx++))
+      (def.kind === 'video' ? mockVidThumb(slot) : mockImg(slot))
+    const previewVideoUrl =
+      def.kind === 'video'
+        ? (def.previewVideoUrl ?? mockVidPreview(slot))
+        : null
     const [existing] = await db
-      .select({ id: templates.id, thumbUrl: templates.thumbUrl })
+      .select({
+        id: templates.id,
+        thumbUrl: templates.thumbUrl,
+        previewVideoUrl: templates.previewVideoUrl,
+      })
       .from(templates)
       .where(eq(templates.id, def.id))
       .limit(1)
 
     if (existing) {
-      if (existing.thumbUrl !== thumbUrl) {
+      if (
+        existing.thumbUrl !== thumbUrl ||
+        (existing.previewVideoUrl ?? null) !== (previewVideoUrl ?? null)
+      ) {
         await db
           .update(templates)
           .set({
             thumbUrl,
+            previewVideoUrl,
             title: def.title,
             tags: def.tags,
             featureId: def.featureId ?? null,
@@ -442,6 +460,7 @@ export async function seedDemoTemplates(
       moduleId: def.moduleId,
       featureId: def.featureId ?? null,
       thumbUrl,
+      previewVideoUrl,
       tags: def.tags,
       visibility: 'project',
       createdAt: now,

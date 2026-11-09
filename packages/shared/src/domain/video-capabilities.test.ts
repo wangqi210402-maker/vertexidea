@@ -34,9 +34,15 @@ describe('parseVideoCapabilities', () => {
       generateAudio: true,
       defaultGenerateAudio: true,
       seed: true,
+      maxReferenceImages: 9,
+      maxReferenceVideos: 3,
+      maxReferenceFiles: 12,
     })
     expect(caps.aspectRatios).toEqual(['16:9', 'adaptive'])
     expect(caps.resolutions).toEqual(['480p', '720p'])
+    expect(caps.maxReferenceImages).toBe(9)
+    expect(caps.maxReferenceVideos).toBe(3)
+    expect(caps.maxReferenceFiles).toBe(12)
     // -1 lives on durationAuto, not the discrete list.
     expect(caps.durations).toEqual([4, 5, 30])
     expect(caps.defaultAspectRatio).toBe('adaptive')
@@ -115,5 +121,14 @@ describe('resolveVideoWireParams', () => {
     })
     expect(wire.resolution).toBe('1080P')
     expect(wire.size).toBe('9:16')
+  })
+})
+
+describe('video capability presets', () => {
+  it('documents Seedance / Wan reference caps', () => {
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceImages).toBe(9)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceVideos).toBe(3)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceFiles).toBe(12)
+    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceFiles).toBe(5)
   })
 })

@@ -1,3 +1,4 @@
+import type { EffectgenSwapMode } from '@vertexidea/shared'
 import type { DeepseekHttpConfig } from '../../channels/deepseek/http.js'
 import {
   recognizeDeepSeekImages,
@@ -6,8 +7,7 @@ import {
 import { buildJointEffectRecognitionPrompt } from '../prompts/joint-effect.js'
 import {
   EFFECT_EDIT_PROMPT_MAX_CHARS,
-  EFFECT_REAR_REPLACEMENT_PROMPT,
-  EFFECT_REPLACEMENT_PROMPT,
+  effectReplacementPromptFor,
 } from '../prompts/effect-replacement.js'
 
 export type EffectView = 'rear' | 'other' | 'uncertain'
@@ -21,18 +21,20 @@ export type JointEffectRecognitionResult = {
 export type JointEffectRecognitionDeps = {
   /** Read rear-view in the same joint vision call — never a second classifier. */
   detectRearView?: boolean
+  swapMode?: EffectgenSwapMode
   recognize?: (input: DeepSeekRecognitionInput) => Promise<string>
   cfg?: DeepseekHttpConfig
 }
 
 /**
- * DeepSeek joint recognition → inject EDIT_PROMPT into EFFECT_REPLACEMENT_PROMPT.
+ * DeepSeek joint recognition → inject EDIT_PROMPT into mode-aware replacement template.
  * Create path must never call this.
  */
 export async function prepareJointEffectPrompt(
   input: {
     effectImageUrls: string[]
     productImageUrls: string[]
+    swapMode?: EffectgenSwapMode
   },
   deps: JointEffectRecognitionDeps = {},
 ): Promise<JointEffectRecognitionResult> {
@@ -41,6 +43,7 @@ export async function prepareJointEffectPrompt(
   if (effects.length !== 1) throw new Error('联合识别必须恰好有一张效果图')
   if (!products.length) throw new Error('联合识别缺少商品图')
 
+  const swapMode = deps.swapMode ?? input.swapMode ?? 'shoes'
   const urls = [effects[0]!, ...products]
   const recognize =
     deps.recognize ??
@@ -52,6 +55,7 @@ export async function prepareJointEffectPrompt(
   const text = await recognize({
     prompt: buildJointEffectRecognitionPrompt(products.length, {
       detectRearView: deps.detectRearView,
+      swapMode,
     }),
     imageUrls: urls,
   })
@@ -101,20 +105,22 @@ export async function prepareJointEffectPrompt(
     throw new Error('联合识别换鞋指令需包含1～3个有效的六位HEX色码')
   }
 
-  const fixedPrompt =
-    view === 'rear' ? EFFECT_REAR_REPLACEMENT_PROMPT : EFFECT_REPLACEMENT_PROMPT
+  const fixedPrompt = effectReplacementPromptFor(swapMode, view)
   const prompt = fixedPrompt.replace('{{EDIT_PROMPT}}', () => editPrompt)
   return view ? { prompt, view, editPrompt } : { prompt, editPrompt }
 }
 
 /** Dev / smoke: skip live recognition with a fixed EDIT_PROMPT injection. */
-export function buildSkipRecognitionPrompt(productCount: number): JointEffectRecognitionResult {
+export function buildSkipRecognitionPrompt(
+  productCount: number,
+  swapMode: EffectgenSwapMode = 'shoes',
+): JointEffectRecognitionResult {
   if (productCount < 1) throw new Error('联合识别缺少商品图')
   const editPrompt =
     productCount === 1
       ? '图1中可见鞋改为图2同款；主色 #808080，辅色 #404040。'
       : `图1中可见鞋改为图2至图${productCount + 1}同款；主色 #808080，辅色 #404040。`
-  const prompt = EFFECT_REPLACEMENT_PROMPT.replace(
+  const prompt = effectReplacementPromptFor(swapMode).replace(
     '{{EDIT_PROMPT}}',
     () => editPrompt,
   )

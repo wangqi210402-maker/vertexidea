@@ -37,6 +37,12 @@ export type VideoModelCapabilities = {
   seed?: boolean
   /** Wire mapping; default `size_as_aspect`. */
   sizeWire?: VideoSizeWireMode
+  /** Max reference images for R2V / multimodal video. */
+  maxReferenceImages?: number
+  /** Max reference videos for multimodal video. */
+  maxReferenceVideos?: number
+  /** Max total reference files across modalities (images+videos+audio). */
+  maxReferenceFiles?: number
 }
 
 export type VideoWireParams = {
@@ -137,6 +143,9 @@ export function parseVideoCapabilities(
         : undefined,
     seed: raw.seed === true ? true : undefined,
     sizeWire,
+    maxReferenceImages: asPositiveInt(raw.maxReferenceImages),
+    maxReferenceVideos: asPositiveInt(raw.maxReferenceVideos),
+    maxReferenceFiles: asPositiveInt(raw.maxReferenceFiles),
   }
 }
 

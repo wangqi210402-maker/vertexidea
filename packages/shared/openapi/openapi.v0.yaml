@@ -432,6 +432,7 @@ components:
           type: array
           items: { type: string }
         thumbUrl: { type: string, nullable: true }
+        previewVideoUrl: { type: string, nullable: true }
     CreateAssetRequest:
       type: object
       required: [name, kind, mimeType, sizeBytes, url]

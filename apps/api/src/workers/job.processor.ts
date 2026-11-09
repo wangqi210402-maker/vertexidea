@@ -4,6 +4,7 @@ import {
   RealtimeEventType,
   jobLedgerLabels,
   parseEffectgenJobInput,
+  parseVideogenJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
   type JobSucceededPayload,
@@ -21,9 +22,9 @@ import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 
 /**
- * Process one job: Stub/channel ProviderPort OR effectgen pipeline → PG → SSE → quota.
+ * Process one job: Stub/channel ProviderPort OR generation pipeline → PG → SSE → quota.
  * Must not import concrete channel SDKs in the imagegen path — only ProviderPort.
- * effectgen is a multi-stage pipeline (DeepSeek → Banana/GPT) and must not fold into imagegen.
+ * effectgen / videogen shoe-swap are multi-stage pipelines and must not fold into raw ProviderPort.
  * SSE kinds/payloads must match `@vertexidea/shared` realtime contracts.
  */
 export async function processJob(deps: {
@@ -62,8 +63,8 @@ export async function processJob(deps: {
 
   try {
     const result =
-      payload.module === 'effectgen'
-        ? await executeEffectgen(deps, publish)
+      payload.module === 'effectgen' || payload.module === 'videogen'
+        ? await executeGenerationPipeline(deps, publish)
         : await executeViaProvider(deps, publish)
 
     const outputIds: string[] = []
@@ -93,7 +94,7 @@ export async function processJob(deps: {
         status: 'succeeded',
         progress: 100,
         providerKey:
-          payload.module === 'effectgen'
+          payload.module === 'effectgen' || payload.module === 'videogen'
             ? 'apimart'
             : (providers.get(payload.providerKey).key ?? null),
         providerRef: result.providerRef ?? null,
@@ -171,7 +172,7 @@ async function executeViaProvider(
   })
 }
 
-async function executeEffectgen(
+async function executeGenerationPipeline(
   deps: {
     db: Db
     payload: JobQueuePayload
@@ -185,13 +186,24 @@ async function executeEffectgen(
 ): Promise<ProviderExecuteResult> {
   const { db, payload, objects, channels } = deps
   if (!objects || !channels) {
-    throw new Error('effectgen pipeline requires objects + channels in worker')
+    throw new Error(
+      `${payload.module} pipeline requires objects + channels in worker`,
+    )
   }
 
-  // Parse/validate — create already checked, but worker re-validates
-  const input = parseEffectgenJobInput(payload.input)
-  const feature = input.feature ?? payload.feature ?? 'effect'
-  const pipeline = getPipeline(feature)
+  const input =
+    payload.module === 'videogen'
+      ? parseVideogenJobInput(payload.input)
+      : parseEffectgenJobInput(payload.input)
+
+  const feature =
+    payload.module === 'videogen'
+      ? payload.feature || 'generate'
+      : ((input as { feature?: string }).feature ??
+        payload.feature ??
+        'effect')
+
+  const pipeline = getPipeline(feature, payload.module)
 
   return pipeline.execute({
     jobId: payload.jobId,
@@ -200,7 +212,13 @@ async function executeEffectgen(
     userId: payload.userId,
     module: payload.module,
     feature,
-    input: { ...input, feature: feature as 'effect' | 'boots' },
+    input:
+      payload.module === 'videogen'
+        ? input
+        : {
+            ...(input as ReturnType<typeof parseEffectgenJobInput>),
+            feature: feature as 'effect' | 'boots',
+          },
     costPoints: payload.costPoints,
     providerKey: payload.providerKey,
     objects,

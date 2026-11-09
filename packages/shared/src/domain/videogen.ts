@@ -1,0 +1,165 @@
+/**
+ * Videogen shoe-swap job input — reverse (Gemini) → multimodal video render.
+ * Create validates shape only; worker runs understand + generate.
+ */
+
+export const VIDEOGEN_MODES = [
+  'shoe',
+  'shoe_face',
+  'shoe_apparel',
+  'shoe_apparel_face',
+] as const
+
+export type VideogenMode = (typeof VIDEOGEN_MODES)[number]
+
+export type VideogenJobInput = {
+  mode: VideogenMode
+  /** Routable video catalog model id (Wan / Seedance). */
+  modelId: string
+  /** Shoe refs (https or data:). At least one. */
+  shoeImageUrls: string[]
+  /** Apparel refs when mode includes clothing. */
+  apparelImageUrls?: string[]
+  /** Face refs when mode includes face. */
+  faceImageUrls?: string[]
+  /** Reference template video URL. */
+  videoUrl: string
+  /** Optional user needs — fed to Gemini user message, not required. */
+  userPrompt?: string
+  aspect?: string
+  resolution?: string
+  duration?: number
+  generateAudio?: boolean
+  /** Optional audit ids from SPA asset picker. */
+  shoeAssetIds?: string[]
+  apparelAssetIds?: string[]
+  faceAssetIds?: string[]
+  videoAssetId?: string
+}
+
+export type VideogenReverseResult = {
+  name: string
+  prompt: string
+  needsDialogue: boolean
+  generateAudio: boolean
+}
+
+export function isVideogenMode(value: unknown): value is VideogenMode {
+  return (
+    typeof value === 'string' &&
+    (VIDEOGEN_MODES as readonly string[]).includes(value)
+  )
+}
+
+export function videogenNeedsApparel(mode: VideogenMode): boolean {
+  return mode === 'shoe_apparel' || mode === 'shoe_apparel_face'
+}
+
+export function videogenNeedsFace(mode: VideogenMode): boolean {
+  return mode === 'shoe_face' || mode === 'shoe_apparel_face'
+}
+
+function asUrlList(raw: unknown, field: string): string[] {
+  if (raw == null) return []
+  if (!Array.isArray(raw)) {
+    throw new Error(`${field} must be a string array`)
+  }
+  return raw
+    .filter((u): u is string => typeof u === 'string')
+    .map((u) => u.trim())
+    .filter(Boolean)
+}
+
+function asOptionalIdList(raw: unknown): string[] | undefined {
+  if (raw == null) return undefined
+  if (!Array.isArray(raw)) return undefined
+  const ids = raw
+    .filter((u): u is string => typeof u === 'string')
+    .map((u) => u.trim())
+    .filter(Boolean)
+  return ids.length > 0 ? ids : undefined
+}
+
+/**
+ * Validate videogen job input (create + worker).
+ * Does not call Gemini or upstream video APIs.
+ */
+export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('videogen input must be an object')
+  }
+  const o = raw as Record<string, unknown>
+
+  if (!isVideogenMode(o.mode)) {
+    throw new Error('videogen mode 无效（换鞋 / 换鞋换脸 / 换鞋换服装 / 换鞋换服装换脸）')
+  }
+  const mode = o.mode
+
+  const modelId = typeof o.modelId === 'string' ? o.modelId.trim() : ''
+  if (!modelId) throw new Error('请选择视频模型')
+
+  const shoeImageUrls = asUrlList(o.shoeImageUrls, 'shoeImageUrls')
+  if (shoeImageUrls.length < 1) {
+    throw new Error('请至少上传一张鞋子图')
+  }
+
+  const apparelImageUrls = asUrlList(o.apparelImageUrls, 'apparelImageUrls')
+  const faceImageUrls = asUrlList(o.faceImageUrls, 'faceImageUrls')
+
+  if (videogenNeedsApparel(mode) && apparelImageUrls.length < 1) {
+    throw new Error('当前模式需要至少一张衣服图')
+  }
+  if (videogenNeedsFace(mode) && faceImageUrls.length < 1) {
+    throw new Error('当前模式需要至少一张人脸图')
+  }
+
+  const videoUrl =
+    typeof o.videoUrl === 'string'
+      ? o.videoUrl.trim()
+      : typeof o.video_url === 'string'
+        ? o.video_url.trim()
+        : ''
+  if (!videoUrl) throw new Error('请上传参考视频')
+
+  const userPromptRaw =
+    typeof o.userPrompt === 'string'
+      ? o.userPrompt
+      : typeof o.prompt === 'string'
+        ? o.prompt
+        : ''
+  const userPrompt = userPromptRaw.trim() || undefined
+
+  const durationRaw = o.duration ?? o.durationSec
+  const duration =
+    typeof durationRaw === 'number' && Number.isFinite(durationRaw)
+      ? Math.trunc(durationRaw)
+      : undefined
+
+  return {
+    mode,
+    modelId,
+    shoeImageUrls,
+    apparelImageUrls:
+      apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
+    faceImageUrls: faceImageUrls.length > 0 ? faceImageUrls : undefined,
+    videoUrl,
+    userPrompt,
+    aspect:
+      typeof o.aspect === 'string'
+        ? o.aspect
+        : typeof o.aspectRatio === 'string'
+          ? o.aspectRatio
+          : undefined,
+    resolution: typeof o.resolution === 'string' ? o.resolution : undefined,
+    duration: duration != null && duration > 0 ? duration : undefined,
+    generateAudio:
+      typeof o.generateAudio === 'boolean' ? o.generateAudio : undefined,
+    shoeAssetIds: asOptionalIdList(o.shoeAssetIds),
+    apparelAssetIds: asOptionalIdList(o.apparelAssetIds),
+    faceAssetIds: asOptionalIdList(o.faceAssetIds),
+    videoAssetId:
+      typeof o.videoAssetId === 'string' && o.videoAssetId.trim()
+        ? o.videoAssetId.trim()
+        : undefined,
+  }
+}

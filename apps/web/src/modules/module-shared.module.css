@@ -53,20 +53,6 @@
   align-items: center;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--vi-line);
-  border-radius: var(--vi-r);
-  background: var(--vi-surface);
-  box-shadow: var(--vi-shadow-1);
-  animation: vi-fade-up var(--vi-duration-med) var(--vi-ease-out) both;
-}
-
 .toolbarGrow {
   flex: 1 1 auto;
   min-width: 180px;

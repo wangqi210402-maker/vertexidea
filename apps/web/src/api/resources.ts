@@ -5,15 +5,24 @@ import {
   type AssetSort,
   type AddProductAssetsRequest,
   type CreateAssetRequest,
+  type CreateImageSetGroupRequest,
+  type CreateImageSetRequest,
   type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
   type DeleteProductsRequest,
   type DeleteProductsResult,
+  type ImageSetDetail,
+  type ImageSetGroup,
+  type ImageSetListResponse,
   type Page,
   type Product,
   type ProductCategory,
   type ProductDetail,
+  type RegisterImageSetScenesRequest,
+  type UpdateImageSetGroupRequest,
+  type UpdateImageSetRequest,
+  type UpdateImageSetSceneRequest,
   type UpdateProductAssetRequest,
   type ProductSetDetail,
   type ProductSetListResponse,
@@ -277,4 +286,163 @@ export function fetchProductSet(
     ),
     { method: 'GET', token },
   )
+}
+
+export function fetchImageSets(
+  token: string,
+  opts: { groupId?: string; q?: string } = {},
+): Promise<ImageSetListResponse> {
+  const search = new URLSearchParams()
+  if (opts.groupId && opts.groupId !== 'all') search.set('groupId', opts.groupId)
+  if (opts.q) search.set('q', opts.q)
+  const qs = search.toString()
+  return apiFetch<ImageSetListResponse>(
+    `${ApiPath.imageSets}${qs ? `?${qs}` : ''}`,
+    { method: 'GET', token },
+  )
+}
+
+export function fetchImageSet(
+  token: string,
+  id: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSet(id), {
+    method: 'GET',
+    token,
+  })
+}
+
+export function createImageSet(
+  token: string,
+  body: CreateImageSetRequest,
+  idempotencyKey: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSets, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateImageSet(
+  token: string,
+  id: string,
+  body: UpdateImageSetRequest,
+  idempotencyKey: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSet(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteImageSet(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ id: string }> {
+  return apiFetch<{ id: string }>(ApiPath.imageSet(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
+}
+
+export function registerImageSetScenes(
+  token: string,
+  setId: string,
+  body: RegisterImageSetScenesRequest,
+  idempotencyKey: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSetScenes(setId), {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateImageSetScene(
+  token: string,
+  setId: string,
+  sceneId: string,
+  body: UpdateImageSetSceneRequest,
+  idempotencyKey: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSetScene(setId, sceneId), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteImageSetScene(
+  token: string,
+  setId: string,
+  sceneId: string,
+  idempotencyKey: string,
+): Promise<ImageSetDetail> {
+  return apiFetch<ImageSetDetail>(ApiPath.imageSetScene(setId, sceneId), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
+}
+
+export function fetchImageSetGroups(
+  token: string,
+): Promise<{ items: ImageSetGroup[] }> {
+  return apiFetch<{ items: ImageSetGroup[] }>(ApiPath.imageSetGroups, {
+    method: 'GET',
+    token,
+  })
+}
+
+export function createImageSetGroup(
+  token: string,
+  body: CreateImageSetGroupRequest,
+  idempotencyKey: string,
+): Promise<ImageSetGroup> {
+  return apiFetch<ImageSetGroup>(ApiPath.imageSetGroups, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateImageSetGroup(
+  token: string,
+  id: string,
+  body: UpdateImageSetGroupRequest,
+  idempotencyKey: string,
+): Promise<ImageSetGroup> {
+  return apiFetch<ImageSetGroup>(ApiPath.imageSetGroup(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteImageSetGroup(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ id: string }> {
+  return apiFetch<{ id: string }>(ApiPath.imageSetGroup(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
 }

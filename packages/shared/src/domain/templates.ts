@@ -7,6 +7,8 @@ export type Template = {
   moduleId: string
   featureId?: string | null
   thumbUrl?: string | null
+  /** Stable progressive-preview MP4 URL (hover stream); prefer cacheable public path. */
+  previewVideoUrl?: string | null
   tags: string[]
   createdAt: string
   updatedAt: string
@@ -19,4 +21,5 @@ export type CreateTemplateRequest = {
   featureId?: string | null
   tags?: string[]
   thumbUrl?: string | null
+  previewVideoUrl?: string | null
 }

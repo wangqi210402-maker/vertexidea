@@ -7,6 +7,7 @@ import {
   bigint,
   boolean,
   index,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations.js'
 import { projects } from './projects.js'
@@ -164,6 +165,8 @@ export const templates = pgTable(
     moduleId: varchar('module_id', { length: 64 }).notNull(),
     featureId: varchar('feature_id', { length: 128 }),
     thumbUrl: text('thumb_url'),
+    /** Stable progressive-preview MP4 URL (hover stream). */
+    previewVideoUrl: text('preview_video_url'),
     tags: text('tags').array().notNull().default([]),
     visibility: varchar('visibility', { length: 32 }).notNull().default('project'),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -199,9 +202,109 @@ export const resourceShares = pgTable(
   ],
 )
 
+/** Project-private image-set taxonomy (template-center 套图). */
+export const imageSetGroups = pgTable(
+  'image_set_groups',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 128 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('image_set_groups_org_project_name_uidx').on(
+      t.orgId,
+      t.projectId,
+      t.name,
+    ),
+    index('image_set_groups_org_project_idx').on(
+      t.orgId,
+      t.projectId,
+      t.sortOrder,
+    ),
+  ],
+)
+
+export const imageSets = pgTable(
+  'image_sets',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => imageSetGroups.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 256 }).notNull(),
+    coverObjectKey: text('cover_object_key'),
+    sceneCount: integer('scene_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('image_sets_org_project_idx').on(t.orgId, t.projectId),
+    index('image_sets_org_project_group_idx').on(
+      t.orgId,
+      t.projectId,
+      t.groupId,
+    ),
+  ],
+)
+
+export const imageSetScenes = pgTable(
+  'image_set_scenes',
+  {
+    id: text('id').primaryKey(),
+    setId: text('set_id')
+      .notNull()
+      .references(() => imageSets.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    objectKey: text('object_key').notNull(),
+    thumbObjectKey: text('thumb_object_key'),
+    name: varchar('name', { length: 256 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('image_set_scenes_set_idx').on(t.setId, t.sortOrder),
+    index('image_set_scenes_org_project_idx').on(t.orgId, t.projectId),
+  ],
+)
+
 export type ProductRow = typeof products.$inferSelect
 export type ProductAssetRow = typeof productAssets.$inferSelect
 export type ProductCategoryRow = typeof productCategories.$inferSelect
 export type AssetRow = typeof assets.$inferSelect
 export type TemplateRow = typeof templates.$inferSelect
 export type ResourceShareRow = typeof resourceShares.$inferSelect
+export type ImageSetGroupRow = typeof imageSetGroups.$inferSelect
+export type ImageSetRow = typeof imageSets.$inferSelect
+export type ImageSetSceneRow = typeof imageSetScenes.$inferSelect

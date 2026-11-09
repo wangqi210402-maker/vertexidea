@@ -272,6 +272,7 @@ export default function ProductsPage(_props: ModulePageProps) {
     >
       <div className={styles.scope} data-size={density}>
         <Toolbar
+          variant="rail"
           start={
             <div className={styles.filterRow}>
               <SearchField

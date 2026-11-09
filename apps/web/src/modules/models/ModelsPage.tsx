@@ -1,12 +1,13 @@
 import {
-  useCallback,
   useEffect,
+  useMemo,
   useState,
   type CSSProperties,
   type FormEvent,
   type MouseEvent,
 } from 'react'
-import type { Template, TemplateKind } from '@vertexidea/shared'
+import { useSearchParams } from 'react-router-dom'
+import type { ImageSetGroup, Template } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -16,19 +17,38 @@ import {
   Field,
   IconButton,
   Input,
+  ModalConfirm,
   Page,
   Plus,
   Refresh,
   SearchField,
-  Select,
   Sparkles,
+  Toolbar,
+  ToolbarCount,
+  ToolbarRule,
+  Trash,
 } from '@vertexidea/ui'
-import { createTemplate, fetchTemplates } from '../../api/resources'
+import {
+  createTemplate,
+  deleteImageSet,
+  deleteImageSetGroup,
+} from '../../api/resources'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { ProductSetDetail } from '../imagegen/products/ProductSetDetail'
+import { CreateImageSetDialog } from './CreateImageSetDialog'
+import { CreateImageSetGroupDialog } from './CreateImageSetGroupDialog'
+import { ImageSetDetail } from './ImageSetDetail'
 import styles from './models.module.css'
+import {
+  useModelsCatalog,
+  type CatalogSetCard,
+  type ModelsKind,
+  type PrivateFolderCard,
+  type SetScope,
+} from './useModelsCatalog'
 
-const CATEGORIES = [
+const VIDEO_CATEGORIES = [
   { id: '', label: '全部' },
   { id: '产品展示', label: '产品展示' },
   { id: '剧情演绎', label: '剧情演绎' },
@@ -37,92 +57,256 @@ const CATEGORIES = [
   { id: '场景', label: '场景' },
 ] as const
 
-const KIND_FILTERS: { id: '' | TemplateKind; label: string }[] = [
-  { id: '', label: '全部' },
+const KIND_FILTERS: { id: ModelsKind; label: string }[] = [
   { id: 'image', label: '图片' },
   { id: 'video', label: '视频' },
-  { id: 'replicate', label: '复刻' },
 ]
 
-const KIND_LABEL: Record<TemplateKind, string> = {
-  image: '图片',
-  video: '视频',
-  replicate: '复刻',
-  other: '其他',
+const SCOPE_FILTERS: { id: SetScope; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'public', label: '公用' },
+  { id: 'private', label: '我的' },
+]
+
+type WallItem =
+  | { type: 'set'; key: string; set: CatalogSetCard }
+  | { type: 'folder'; key: string; folder: PrivateFolderCard }
+  | { type: 'video'; key: string; template: Template }
+
+type ActiveSet =
+  | { source: 'private'; id: string }
+  | { source: 'public'; group: string; id: string }
+
+type PendingDelete =
+  | { kind: 'folder'; id: string; name: string; setCount: number }
+  | { kind: 'set'; id: string; name: string }
+
+function parseActiveSet(raw: string | null): ActiveSet | null {
+  if (!raw) return null
+  if (raw.startsWith('iset_')) return { source: 'private', id: raw }
+  const i = raw.indexOf('/')
+  if (i > 0 && i < raw.length - 1) {
+    try {
+      return {
+        source: 'public',
+        group: decodeURIComponent(raw.slice(0, i)),
+        id: decodeURIComponent(raw.slice(i + 1)),
+      }
+    } catch {
+      return null
+    }
+  }
+  return { source: 'private', id: raw }
 }
 
-function categoryOf(t: Template): string {
+function setQueryValue(set: ActiveSet): string {
+  if (set.source === 'private') return set.id
+  return `${set.group}/${set.id}`
+}
+
+function parseScopeParam(raw: string | null): SetScope {
+  if (raw === 'public') return 'public'
+  if (raw === 'mine' || raw === 'private') return 'private'
+  return 'all'
+}
+
+function scopeToParam(scope: SetScope): string | null {
+  if (scope === 'public') return 'public'
+  if (scope === 'private') return 'mine'
+  return null
+}
+
+function videoCategoryOf(t: Template): string {
   return (
-    CATEGORIES.find((c) => c.id && t.tags.includes(c.id))?.label ??
-    KIND_LABEL[t.kind]
+    VIDEO_CATEGORIES.find((c) => c.id && t.tags.includes(c.id))?.label ??
+    '视频'
   )
 }
 
-function cardTone(kind: TemplateKind): string {
-  return kind === 'video' ? styles.cardVideo! : styles.cardImage!
-}
-
 export default function ModelsPage(_props: ModulePageProps) {
-  const { requireToken, onError } = useApiGuard()
-  const [items, setItems] = useState<Template[]>([])
-  const [q, setQ] = useState('')
-  const [tag, setTag] = useState('')
-  const [kindFilter, setKindFilter] = useState<'' | TemplateKind>('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { token, requireToken, onError } = useApiGuard()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const [kindFilter, setKindFilter] = useState<ModelsKind>('image')
+  const catalog = useModelsCatalog(kindFilter)
+  const {
+    sets,
+    privateCards,
+    privateFolders,
+    setGroups,
+    setSetGroups,
+    groupLabels,
+    setScope,
+    setSetScope,
+    videos,
+    q,
+    setQ,
+    tag,
+    setTag,
+    setGroup,
+    setSetGroup,
+    loading,
+    error,
+    setError,
+    refresh,
+    invalidateVideos,
+    invalidateSets,
+    onKindChange: onCatalogKindChange,
+  } = catalog
+
   const [title, setTitle] = useState('')
-  const [kind, setKind] = useState<'image' | 'video' | 'replicate'>('image')
   const [pending, setPending] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
+  const [createVideoOpen, setCreateVideoOpen] = useState(false)
+  const [createSetOpen, setCreateSetOpen] = useState(false)
+  const [createGroupOpen, setCreateGroupOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const [selected, setSelected] = useState<Template | null>(null)
+  const [activeSet, setActiveSet] = useState<ActiveSet | null>(() =>
+    parseActiveSet(searchParams.get('set')),
+  )
+  const [mineGroupId, setMineGroupId] = useState<string | null>(
+    () => searchParams.get('group'),
+  )
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const token = requireToken()
-      const page = await fetchTemplates(token, {
-        q,
-        tag: tag || undefined,
-        kind: kindFilter || undefined,
-        pageSize: 80,
-      })
-      setItems(page.items)
-      setError(null)
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [requireToken, onError, q, tag, kindFilter])
-
+  // Sync scope + group from URL on load / external nav.
   useEffect(() => {
-    void load()
-  }, [load])
+    const scope = parseScopeParam(searchParams.get('scope'))
+    if (scope !== setScope) setSetScope(scope)
+    const g = searchParams.get('group')
+    setMineGroupId(g)
+    const setRaw = searchParams.get('set')
+    setActiveSet(parseActiveSet(setRaw))
+    // Only react to searchParams — catalog setters are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
-  const onCreate = async (e: FormEvent) => {
+  const showSets = kindFilter === 'image'
+  const showVideos = kindFilter === 'video'
+  const showSetFilters = kindFilter === 'image'
+  const showVideoCategories = kindFilter === 'video'
+  const mineFoldersView =
+    showSets && setScope === 'private' && !mineGroupId && !activeSet
+  const mineSetsView =
+    showSets && setScope === 'private' && Boolean(mineGroupId) && !activeSet
+
+  const activeMineGroup = useMemo(
+    () => setGroups.find((g) => g.id === mineGroupId) ?? null,
+    [setGroups, mineGroupId],
+  )
+
+  const mineSetsInGroup = useMemo(() => {
+    if (!mineGroupId) return []
+    const needle = q.trim().toLowerCase()
+    return privateCards.filter((s) => {
+      if (s.groupId !== mineGroupId) return false
+      if (!needle) return true
+      return (
+        s.name.toLowerCase().includes(needle) ||
+        s.group.toLowerCase().includes(needle)
+      )
+    })
+  }, [privateCards, mineGroupId, q])
+
+  const filteredFolders = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    if (!needle) return privateFolders
+    return privateFolders.filter((f) => f.name.toLowerCase().includes(needle))
+  }, [privateFolders, q])
+
+  const wallItems = useMemo((): WallItem[] => {
+    const items: WallItem[] = []
+    if (showSets) {
+      if (mineFoldersView) {
+        for (const folder of filteredFolders) {
+          items.push({
+            type: 'folder',
+            key: `folder:${folder.id}`,
+            folder,
+          })
+        }
+      } else if (mineSetsView) {
+        for (const set of mineSetsInGroup) {
+          items.push({
+            type: 'set',
+            key: `set:${set.id}`,
+            set,
+          })
+        }
+      } else {
+        for (const set of sets) {
+          items.push({
+            type: 'set',
+            key: `${set.source}:${set.group}/${set.id}`,
+            set,
+          })
+        }
+      }
+    }
+    if (showVideos) {
+      for (const template of videos) {
+        items.push({
+          type: 'video',
+          key: `video:${template.id}`,
+          template,
+        })
+      }
+    }
+    return items
+  }, [
+    showSets,
+    showVideos,
+    mineFoldersView,
+    mineSetsView,
+    filteredFolders,
+    mineSetsInGroup,
+    sets,
+    videos,
+  ])
+
+  function writeParams(patch: {
+    scope?: SetScope
+    group?: string | null
+    set?: ActiveSet | null
+    clearSet?: boolean
+  }) {
+    const next = new URLSearchParams(searchParams)
+    if (patch.scope !== undefined) {
+      const p = scopeToParam(patch.scope)
+      if (p) next.set('scope', p)
+      else next.delete('scope')
+      if (patch.scope !== 'private') next.delete('group')
+    }
+    if (patch.group !== undefined) {
+      if (patch.group) next.set('group', patch.group)
+      else next.delete('group')
+    }
+    if (patch.clearSet) next.delete('set')
+    if (patch.set) next.set('set', setQueryValue(patch.set))
+    setSearchParams(next, { replace: true })
+  }
+
+  const onCreateVideo = async (e: FormEvent) => {
     e.preventDefault()
     setPending(true)
     try {
-      const token = requireToken()
+      const tok = requireToken()
       const tpl = await createTemplate(
-        token,
+        tok,
         {
           title: title.trim(),
-          kind,
-          moduleId:
-            kind === 'video'
-              ? 'videogen'
-              : kind === 'replicate'
-                ? 'replicate'
-                : 'imagegen',
+          kind: 'video',
+          moduleId: 'videogen',
           tags: ['user', tag || '产品展示'].filter(Boolean),
         },
         crypto.randomUUID(),
       )
       setTitle('')
-      setCreateOpen(false)
+      setCreateVideoOpen(false)
       setSelected(tpl)
-      await load()
+      setKindFilter('video')
+      onCatalogKindChange('video')
+      await invalidateVideos()
     } catch (err) {
       setError(onError(err))
     } finally {
@@ -130,155 +314,577 @@ export default function ModelsPage(_props: ModulePageProps) {
     }
   }
 
-  const openDetail = (t: Template) => setSelected(t)
+  const openVideo = (t: Template) => setSelected(t)
+
+  const openSet = (card: CatalogSetCard) => {
+    const next: ActiveSet =
+      card.source === 'private'
+        ? { source: 'private', id: card.id }
+        : { source: 'public', group: card.group, id: card.id }
+    setActiveSet(next)
+    const params = new URLSearchParams(searchParams)
+    params.set('set', setQueryValue(next))
+    setSearchParams(params)
+  }
+
+  const openFolder = (folder: PrivateFolderCard) => {
+    setMineGroupId(folder.id)
+    setActiveSet(null)
+    writeParams({ scope: 'private', group: folder.id, clearSet: true })
+  }
+
+  const backToMineFolders = () => {
+    setMineGroupId(null)
+    setActiveSet(null)
+    writeParams({ scope: 'private', group: null, clearSet: true })
+  }
+
+  const closeSet = () => {
+    setActiveSet(null)
+    const params = new URLSearchParams(searchParams)
+    params.delete('set')
+    setSearchParams(params, { replace: true })
+  }
 
   const stop = (e: MouseEvent) => {
     e.stopPropagation()
   }
 
+  const requestDeleteFolder = (folder: PrivateFolderCard) => {
+    setPendingDelete({
+      kind: 'folder',
+      id: folder.id,
+      name: folder.name,
+      setCount: folder.setCount,
+    })
+  }
+
+  const requestDeleteSet = (card: CatalogSetCard) => {
+    if (card.source !== 'private') return
+    setPendingDelete({ kind: 'set', id: card.id, name: card.name })
+  }
+
+  const folderBlocked =
+    pendingDelete?.kind === 'folder' && pendingDelete.setCount > 0
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
+    if (folderBlocked) {
+      setPendingDelete(null)
+      return
+    }
+    setDeleteBusy(true)
+    try {
+      const tok = requireToken()
+      if (pendingDelete.kind === 'folder') {
+        await deleteImageSetGroup(tok, pendingDelete.id, crypto.randomUUID())
+        setSetGroups((prev) => prev.filter((g) => g.id !== pendingDelete.id))
+      } else {
+        await deleteImageSet(tok, pendingDelete.id, crypto.randomUUID())
+      }
+      setPendingDelete(null)
+      await invalidateSets()
+    } catch (err) {
+      setError(onError(err))
+      setPendingDelete(null)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
+  const onKindChange = (id: ModelsKind) => {
+    if (id !== kindFilter) {
+      setActiveSet(null)
+      setMineGroupId(null)
+      setSearchParams({}, { replace: true })
+    }
+    setKindFilter(id)
+    onCatalogKindChange(id)
+  }
+
+  const onScopeChip = (id: SetScope) => {
+    setSetScope(id)
+    setMineGroupId(null)
+    setActiveSet(null)
+    setSetGroup('')
+    writeParams({ scope: id, group: null, clearSet: true })
+  }
+
+  const primaryCta =
+    kindFilter === 'video'
+      ? ({
+          label: '新建模板',
+          onClick: () => setCreateVideoOpen(true),
+        } as const)
+      : mineFoldersView
+        ? ({
+            label: '新建分类',
+            onClick: () => setCreateGroupOpen(true),
+          } as const)
+        : ({
+            label: '新建套图',
+            onClick: () => setCreateSetOpen(true),
+          } as const)
+
+  const emptyHint =
+    kindFilter === 'image'
+      ? mineFoldersView
+        ? '还没有分类 — 先新建分类，再上传套图'
+        : mineSetsView
+          ? '该分类下暂无套图 — 点击「新建套图」上传'
+          : setScope === 'public'
+            ? '暂无公用套图目录'
+            : '暂无套图 — 可浏览公用模板，或到「我的」管理私有套图'
+      : '换个筛选，或新建一张视频模板'
+
+  const showCategoryChips =
+    showSetFilters && setScope !== 'private' && groupLabels.length > 0
+
   return (
-    <Page
-      title="模板中心"
-      description="规整卡牌选模板 · 悬停操作 · 点击查看"
-      data-nav-enter="fade-up"
-      data-nav-exit="fade"
-      actions={
+    <Page data-nav-enter="fade-up" data-nav-exit="fade">
+      <header className={styles.head}>
+        <div className={styles.headMain}>
+          <h1 className={styles.headTitle}>模板中心</h1>
+          <div className={styles.kindTabs} role="tablist" aria-label="模板类型">
+            {KIND_FILTERS.map((k) => (
+              <button
+                key={k.label}
+                type="button"
+                role="tab"
+                aria-selected={kindFilter === k.id}
+                className={`${styles.kindTab}${kindFilter === k.id ? ` ${styles.kindTabOn}` : ''}`}
+                onClick={() => onKindChange(k.id)}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className={styles.actions}>
-          <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
+          <IconButton icon={Refresh} aria-label="刷新" onClick={() => void refresh()} />
+          {mineFoldersView ? (
+            <Button
+              variant="ghost"
+              leadingIcon={<Plus size={14} />}
+              onClick={() => setCreateSetOpen(true)}
+              disabled={setGroups.length === 0}
+            >
+              新建套图
+            </Button>
+          ) : null}
           <Button
             variant="primary"
             leadingIcon={<Plus size={14} />}
-            onClick={() => setCreateOpen(true)}
+            onClick={primaryCta.onClick}
           >
-            新建模板
+            {primaryCta.label}
           </Button>
         </div>
-      }
-    >
-      <div className={styles.toolbar}>
-        <div className={styles.search}>
-          <SearchField
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索模板…"
-            aria-label="搜索模板"
-            onClear={() => setQ('')}
-          />
-        </div>
-        <div className={styles.filters} role="group" aria-label="分类">
-          {CATEGORIES.map((c) => (
-            <Chip key={c.label} active={tag === c.id} onClick={() => setTag(c.id)}>
-              {c.label}
-            </Chip>
-          ))}
-        </div>
-        <div className={styles.filters} role="group" aria-label="类型">
-          {KIND_FILTERS.map((k) => (
-            <Chip
-              key={k.label}
-              active={kindFilter === k.id}
-              onClick={() => setKindFilter(k.id)}
-            >
-              {k.label}
-            </Chip>
-          ))}
-        </div>
-        <div className={styles.toolbarEnd}>
-          <span className={styles.count}>{items.length}</span>
-        </div>
-      </div>
+      </header>
 
-      {error ? <p className={styles.errorText}>{error}</p> : null}
-
-      {loading ? (
-        <p className={styles.stateBlock}>加载模板墙…</p>
-      ) : items.length === 0 ? (
-        <div className={styles.empty}>
-          <p className={styles.emptyTitle}>暂无模板</p>
-          <p>换个筛选，或新建一张</p>
-          <div className={styles.emptyActions}>
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
-              新建模板
-            </Button>
-          </div>
-        </div>
+      {activeSet?.source === 'private' ? (
+        <ImageSetDetail
+          setId={activeSet.id}
+          groups={setGroups}
+          onBack={closeSet}
+          onChanged={() => void invalidateSets()}
+          onDeleted={() => void invalidateSets()}
+        />
+      ) : activeSet?.source === 'public' ? (
+        <ProductSetDetail
+          group={activeSet.group}
+          setId={activeSet.id}
+          onBack={closeSet}
+        />
       ) : (
-        <div className={styles.wall}>
-          {items.map((t, i) => {
-            const on = selected?.id === t.id
-            return (
-              <article
-                key={t.id}
-                className={`${styles.card} ${cardTone(t.kind)}${on ? ` ${styles.cardOn}` : ''}`}
-                style={
-                  {
-                    animationDelay: `${Math.min(i, 14) * 24}ms`,
-                  } as CSSProperties
-                }
+        <>
+          {mineSetsView && activeMineGroup ? (
+            <nav className={styles.mineCrumb} aria-label="面包屑">
+              <button
+                type="button"
+                className={styles.mineCrumbBtn}
+                onClick={backToMineFolders}
               >
-                <button
-                  type="button"
-                  className={styles.hit}
-                  onClick={() => openDetail(t)}
-                  aria-pressed={on}
-                  aria-label={t.title}
-                >
-                  {t.thumbUrl ? (
-                    <img className={styles.media} src={t.thumbUrl} alt="" loading="lazy" />
-                  ) : (
-                    <span className={styles.mediaFallback}>{KIND_LABEL[t.kind]}</span>
-                  )}
-                  <span className={styles.scrim}>
-                    <span className={styles.title}>{t.title}</span>
-                    <span className={styles.meta}>
-                      {categoryOf(t)} · {KIND_LABEL[t.kind]}
-                    </span>
-                  </span>
-                </button>
-                <div className={styles.hoverBar}>
-                  <button
-                    type="button"
-                    className={styles.hoverBtn}
-                    onClick={(e) => {
-                      stop(e)
-                      openDetail(t)
-                    }}
-                  >
-                    <Sparkles size={13} />
-                    使用
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.hoverBtn} ${styles.hoverIcon}`}
-                    aria-label="查看详情"
-                    onClick={(e) => {
-                      stop(e)
-                      openDetail(t)
-                    }}
-                  >
-                    <Eye size={14} />
-                  </button>
+                我的
+              </button>
+              <span className={styles.mineCrumbSep}>/</span>
+              <span className={styles.mineCrumbCurrent}>
+                {activeMineGroup.name}
+              </span>
+            </nav>
+          ) : null}
+
+          <Toolbar
+            variant="rail"
+            start={
+              <>
+                <div className={styles.search}>
+                  <SearchField
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={
+                      kindFilter === 'image'
+                        ? mineFoldersView
+                          ? '搜索分类…'
+                          : '搜索套图…'
+                        : '搜索视频模板…'
+                    }
+                    aria-label="搜索模板"
+                    onClear={() => setQ('')}
+                  />
                 </div>
-              </article>
-            )
-          })}
-        </div>
+                {showSetFilters || showVideoCategories ? <ToolbarRule /> : null}
+                {showSetFilters ? (
+                  <>
+                    <div className={styles.filters} role="group" aria-label="套图来源">
+                      {SCOPE_FILTERS.map((s) => (
+                        <Chip
+                          key={s.id}
+                          active={setScope === s.id}
+                          onClick={() => onScopeChip(s.id)}
+                        >
+                          {s.label}
+                        </Chip>
+                      ))}
+                    </div>
+                    {showCategoryChips ? <ToolbarRule /> : null}
+                    {showCategoryChips ? (
+                      <div className={styles.filters} role="group" aria-label="套图类目">
+                        <Chip
+                          active={setGroup === ''}
+                          onClick={() => setSetGroup('')}
+                        >
+                          全部分类
+                        </Chip>
+                        {groupLabels.map((g) => (
+                          <Chip
+                            key={g}
+                            active={setGroup === g}
+                            onClick={() => setSetGroup(g)}
+                          >
+                            {g}
+                          </Chip>
+                        ))}
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+                {showVideoCategories ? (
+                  <div className={styles.filters} role="group" aria-label="视频分类">
+                    {VIDEO_CATEGORIES.map((c) => (
+                      <Chip
+                        key={c.label}
+                        active={tag === c.id}
+                        onClick={() => setTag(c.id)}
+                      >
+                        {c.label}
+                      </Chip>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            }
+            end={<ToolbarCount>{wallItems.length}</ToolbarCount>}
+          />
+
+          {error ? <p className={styles.errorText}>{error}</p> : null}
+
+          {loading && wallItems.length === 0 ? (
+            <p className={styles.stateBlock}>加载模板墙…</p>
+          ) : wallItems.length === 0 ? (
+            <div className={styles.empty}>
+              <p className={styles.emptyTitle}>
+                {mineFoldersView
+                  ? '暂无分类'
+                  : kindFilter === 'image'
+                    ? '暂无套图'
+                    : '暂无模板'}
+              </p>
+              <p>{emptyHint}</p>
+              <div className={styles.emptyActions}>
+                <Button variant="primary" onClick={primaryCta.onClick}>
+                  {primaryCta.label}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.wall}>
+              {wallItems.map((item, i) => {
+                if (item.type === 'folder') {
+                  const { folder } = item
+                  return (
+                    <article
+                      key={item.key}
+                      className={`${styles.card} ${styles.cardImage!}`}
+                      style={
+                        {
+                          animationDelay: `${Math.min(i, 14) * 24}ms`,
+                        } as CSSProperties
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.hit}
+                        onClick={() => openFolder(folder)}
+                        aria-label={folder.name}
+                      >
+                        {folder.coverUrl ? (
+                          <img
+                            className={styles.media}
+                            src={folder.coverUrl}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className={styles.mediaFallback}>分类</span>
+                        )}
+                        <span className={styles.scrim}>
+                          <span className={styles.title}>{folder.name}</span>
+                          <span className={`${styles.meta} ${styles.folderMeta}`}>
+                            {folder.setCount} 套图
+                          </span>
+                        </span>
+                      </button>
+                      <div className={styles.hoverBar}>
+                        <button
+                          type="button"
+                          className={styles.hoverBtn}
+                          onClick={(e) => {
+                            stop(e)
+                            openFolder(folder)
+                          }}
+                        >
+                          <Sparkles size={13} />
+                          打开
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.hoverBtn} ${styles.hoverIcon} ${styles.hoverDanger}`}
+                          aria-label={`删除分类 ${folder.name}`}
+                          onClick={(e) => {
+                            stop(e)
+                            requestDeleteFolder(folder)
+                          }}
+                        >
+                          <Trash size={14} />
+                        </button>
+                      </div>
+                    </article>
+                  )
+                }
+
+                if (item.type === 'set') {
+                  const { set } = item
+                  const isMine = set.source === 'private'
+                  return (
+                    <article
+                      key={item.key}
+                      className={`${styles.card} ${styles.cardImage!}`}
+                      style={
+                        {
+                          animationDelay: `${Math.min(i, 14) * 24}ms`,
+                        } as CSSProperties
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.hit}
+                        onClick={() => openSet(set)}
+                        aria-label={set.name}
+                      >
+                        {set.coverUrl ? (
+                          <img
+                            className={styles.media}
+                            src={set.coverUrl}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className={styles.mediaFallback}>套图</span>
+                        )}
+                        <span className={styles.scrim}>
+                          <span className={styles.title}>{set.name}</span>
+                          <span className={styles.meta}>
+                            {isMine ? '我的' : '公用'} · {set.group} · {set.count}{' '}
+                            张
+                          </span>
+                        </span>
+                      </button>
+                      <div className={styles.hoverBar}>
+                        <button
+                          type="button"
+                          className={styles.hoverBtn}
+                          onClick={(e) => {
+                            stop(e)
+                            openSet(set)
+                          }}
+                        >
+                          <Sparkles size={13} />
+                          {isMine ? '管理' : '查看'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.hoverBtn} ${styles.hoverIcon}`}
+                          aria-label="查看详情"
+                          onClick={(e) => {
+                            stop(e)
+                            openSet(set)
+                          }}
+                        >
+                          <Eye size={14} />
+                        </button>
+                        {isMine ? (
+                          <button
+                            type="button"
+                            className={`${styles.hoverBtn} ${styles.hoverIcon} ${styles.hoverDanger}`}
+                            aria-label={`删除套图 ${set.name}`}
+                            onClick={(e) => {
+                              stop(e)
+                              requestDeleteSet(set)
+                            }}
+                          >
+                            <Trash size={14} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </article>
+                  )
+                }
+
+                const t = item.template
+                const on = selected?.id === t.id
+                return (
+                  <article
+                    key={item.key}
+                    className={`${styles.card} ${styles.cardVideo!}${on ? ` ${styles.cardOn}` : ''}`}
+                    style={
+                      {
+                        animationDelay: `${Math.min(i, 14) * 24}ms`,
+                      } as CSSProperties
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={styles.hit}
+                      onClick={() => openVideo(t)}
+                      aria-pressed={on}
+                      aria-label={t.title}
+                    >
+                      {t.thumbUrl ? (
+                        <img
+                          className={styles.media}
+                          src={t.thumbUrl}
+                          alt=""
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className={styles.mediaFallback}>视频</span>
+                      )}
+                      <span className={styles.scrim}>
+                        <span className={styles.title}>{t.title}</span>
+                        <span className={styles.meta}>
+                          {videoCategoryOf(t)} · 视频
+                        </span>
+                      </span>
+                    </button>
+                    <div className={styles.hoverBar}>
+                      <button
+                        type="button"
+                        className={styles.hoverBtn}
+                        onClick={(e) => {
+                          stop(e)
+                          openVideo(t)
+                        }}
+                      >
+                        <Sparkles size={13} />
+                        使用
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.hoverBtn} ${styles.hoverIcon}`}
+                        aria-label="查看详情"
+                        onClick={(e) => {
+                          stop(e)
+                          openVideo(t)
+                        }}
+                      >
+                        <Eye size={14} />
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
 
+      <CreateImageSetDialog
+        open={createSetOpen}
+        token={token ?? ''}
+        groups={setGroups}
+        defaultGroupId={mineGroupId ?? undefined}
+        lockGroup={Boolean(mineGroupId)}
+        onOpenChange={setCreateSetOpen}
+        onCreated={() => {
+          void invalidateSets()
+        }}
+      />
+
+      <CreateImageSetGroupDialog
+        open={createGroupOpen}
+        token={token ?? ''}
+        onOpenChange={setCreateGroupOpen}
+        onCreated={(group: ImageSetGroup) => {
+          setSetGroups((prev) =>
+            prev.some((g) => g.id === group.id) ? prev : [...prev, group],
+          )
+          void invalidateSets()
+        }}
+      />
+
+      <ModalConfirm
+        open={Boolean(pendingDelete)}
+        title={
+          folderBlocked
+            ? '无法删除分类'
+            : pendingDelete?.kind === 'folder'
+              ? '删除分类'
+              : '删除套图'
+        }
+        description={
+          folderBlocked && pendingDelete?.kind === 'folder'
+            ? `分类「${pendingDelete.name}」下还有 ${pendingDelete.setCount} 套图，请先进入分类删除套图后再删分类。`
+            : pendingDelete?.kind === 'folder'
+              ? `确认删除分类「${pendingDelete.name}」？此操作不可恢复。`
+              : pendingDelete
+                ? `确认删除套图「${pendingDelete.name}」？此操作不可恢复。`
+                : undefined
+        }
+        confirmLabel={folderBlocked ? '知道了' : '删除'}
+        cancelLabel={folderBlocked ? undefined : '取消'}
+        danger={!folderBlocked}
+        busy={deleteBusy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => !deleteBusy && setPendingDelete(null)}
+      />
+
       <Drawer
-        open={createOpen}
-        title="新建模板"
-        onClose={() => setCreateOpen(false)}
+        open={createVideoOpen}
+        title="新建视频模板"
+        onClose={() => setCreateVideoOpen(false)}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
+            <Button variant="ghost" onClick={() => setCreateVideoOpen(false)}>
               取消
             </Button>
             <Button
               variant="primary"
               disabled={pending || !title.trim()}
               onClick={() => {
-                const form = document.getElementById('tpl-create-form') as HTMLFormElement | null
+                const form = document.getElementById(
+                  'tpl-create-form',
+                ) as HTMLFormElement | null
                 form?.requestSubmit()
               }}
             >
@@ -290,7 +896,7 @@ export default function ModelsPage(_props: ModulePageProps) {
         <form
           id="tpl-create-form"
           className={styles.formGrid}
-          onSubmit={(e) => void onCreate(e)}
+          onSubmit={(e) => void onCreateVideo(e)}
         >
           <Field label="标题" htmlFor="tpl-title">
             <Input
@@ -301,26 +907,13 @@ export default function ModelsPage(_props: ModulePageProps) {
               autoFocus
             />
           </Field>
-          <Field label="类型" htmlFor="tpl-kind">
-            <Select
-              id="tpl-kind"
-              value={kind}
-              onChange={(e) =>
-                setKind(e.target.value as 'image' | 'video' | 'replicate')
-              }
-            >
-              <option value="image">图片</option>
-              <option value="video">视频</option>
-              <option value="replicate">复刻</option>
-            </Select>
-          </Field>
         </form>
       </Drawer>
 
       <Drawer
         open={selected != null}
         title={selected?.title ?? '模板详情'}
-        description={selected ? KIND_LABEL[selected.kind] : undefined}
+        description={selected ? '视频' : undefined}
         onClose={() => setSelected(null)}
         footer={
           <>
@@ -335,13 +928,11 @@ export default function ModelsPage(_props: ModulePageProps) {
       >
         {selected ? (
           <div className={styles.detail}>
-            <div
-              className={`${styles.detailHero}${selected.kind === 'video' ? ` ${styles.detailHeroVideo}` : ''}`}
-            >
+            <div className={`${styles.detailHero} ${styles.detailHeroVideo!}`}>
               {selected.thumbUrl ? (
                 <img src={selected.thumbUrl} alt="" />
               ) : (
-                <div className={styles.detailHeroFallback}>{KIND_LABEL[selected.kind]}</div>
+                <div className={styles.detailHeroFallback}>视频</div>
               )}
               <div className={styles.detailScrim}>
                 <p className={styles.detailScrimTitle}>{selected.title}</p>
@@ -350,11 +941,13 @@ export default function ModelsPage(_props: ModulePageProps) {
             <div className={styles.detailMeta}>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>类型</span>
-                <span className={styles.detailValue}>{KIND_LABEL[selected.kind]}</span>
+                <span className={styles.detailValue}>视频</span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>分类</span>
-                <span className={styles.detailValue}>{categoryOf(selected)}</span>
+                <span className={styles.detailValue}>
+                  {videoCategoryOf(selected)}
+                </span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>绑定能力</span>

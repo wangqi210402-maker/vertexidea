@@ -38,6 +38,11 @@ export type ImageModelCapabilities = {
   seed?: boolean
   /** Wire mapping; default `aspect_and_resolution`. */
   sizeWire?: ImageSizeWireMode
+  /**
+   * Max images in one generate/edit request (effect + refs + logos).
+   * Omit when unknown — callers must not invent a fake unlimited cap.
+   */
+  maxInputImages?: number
 }
 
 export type ImageWireParams = {
@@ -112,7 +117,22 @@ export function parseImageCapabilities(
     pixelSizes: asStringMapMap(raw.pixelSizes),
     seed: raw.seed === true ? true : undefined,
     sizeWire,
+    maxInputImages: asPositiveInt(raw.maxInputImages),
   }
+}
+
+function asPositiveInt(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined
+  const n = Math.trunc(raw)
+  if (n < 1) return undefined
+  return n
+}
+
+/** Max images for one effectgen request; undefined when model has no documented cap. */
+export function maxEffectgenInputImages(
+  caps: ImageModelCapabilities,
+): number | undefined {
+  return caps.maxInputImages
 }
 
 function pickDefault(

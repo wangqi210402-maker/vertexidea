@@ -58,3 +58,36 @@ export function applyFolderSelection(
   const kept = currentIds.filter((id) => !drop.has(id))
   return selected ? [...kept, ...folderIds] : kept
 }
+
+type Packish = { id: string; packStub?: boolean }
+
+/**
+ * Effect-folder overview: prefer the 套图 stub card.
+ * Expanded leaf scenes stay in the catalog for selection, but must not
+ * replace the stub on the outer grid (that made tick ids / 已选 drift).
+ */
+export function overviewFolderItems<T extends Packish>(items: T[]): T[] {
+  const stub = items.find((item) => item.packStub)
+  return stub ? [stub] : items
+}
+
+/**
+ * Ids used for folder tick state / toggle.
+ * - Stub present, leaves loaded → leaf ids (selection is concrete scenes)
+ * - Stub only → stub id (select expands to leaves)
+ * - No stub → all item ids
+ */
+export function folderToggleIds<T extends Packish>(items: T[]): string[] {
+  const stub = items.find((item) => item.packStub)
+  const leaves = items.filter((item) => !item.packStub)
+  if (stub && leaves.length > 0) return leaves.map((item) => item.id)
+  if (stub) return [stub.id]
+  return items.map((item) => item.id)
+}
+
+/** Ids passed to onToggleFolder — stub id when present so expand-on-select runs once. */
+export function folderToggleRequestIds<T extends Packish>(items: T[]): string[] {
+  const stub = items.find((item) => item.packStub)
+  if (stub) return [stub.id]
+  return items.map((item) => item.id)
+}

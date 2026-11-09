@@ -98,8 +98,14 @@ function catalogSetFolderKey(set: { id: string; name: string }): string {
   return name || set.id
 }
 
-function catalogSceneId(group: string, setId: string, name: string): string {
-  return `set:${group}/${setId}/${name}`
+function catalogSceneId(
+  group: string,
+  setId: string,
+  name: string,
+  index: number,
+): string {
+  // Include index so duplicate/empty names in a pack cannot collapse to one id.
+  return `set:${group}/${setId}/${index}:${name || 'scene'}`
 }
 
 function filterByQuery<
@@ -175,11 +181,11 @@ export async function loadProductSetScenes(
   const detail = await fetchProductSet(token, group, setId)
   const folderKey = catalogSetFolderKey(detail)
   const scenes: ScenePick[] = []
-  for (const sc of detail.scenes) {
+  detail.scenes.forEach((sc, index) => {
     const imageUrl = sc.imageUrl || sc.thumbUrl
-    if (!imageUrl) continue
+    if (!imageUrl) return
     scenes.push({
-      id: catalogSceneId(detail.group, detail.id, sc.name),
+      id: catalogSceneId(detail.group, detail.id, sc.name, index),
       name: sc.name,
       thumbUrl: sc.thumbUrl || imageUrl,
       imageUrl,
@@ -192,7 +198,7 @@ export async function loadProductSetScenes(
       objectKey: null,
       removable: false,
     })
-  }
+  })
   return scenes
 }
 
@@ -267,10 +273,10 @@ export const apiProductSetPort: ProductSetPort = {
     const token = requireToken()
     const detail = await fetchProductSet(token, group, id)
     const folderKey = catalogSetFolderKey(detail)
-    const scenes: ScenePick[] = detail.scenes.map((sc) => {
+    const scenes: ScenePick[] = detail.scenes.map((sc, index) => {
       const imageUrl = sc.imageUrl || sc.thumbUrl
       return {
-        id: catalogSceneId(detail.group, detail.id, sc.name),
+        id: catalogSceneId(detail.group, detail.id, sc.name, index),
         name: sc.name,
         thumbUrl: sc.thumbUrl || imageUrl,
         imageUrl,

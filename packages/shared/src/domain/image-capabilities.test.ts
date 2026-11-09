@@ -7,6 +7,7 @@ import {
 } from './image-capabilities.js'
 import {
   CAPS_GPT_IMAGE_25,
+  CAPS_NANO_BANANA_21,
   CAPS_SEEDREAM_ARK_PRO,
 } from './image-capability-presets.js'
 
@@ -24,6 +25,7 @@ describe('parseImageCapabilities', () => {
       defaultAspectRatio: '1:1',
       defaultResolution: '2K',
       seed: true,
+      maxInputImages: 14,
     })
     expect(caps.aspectRatios).toEqual(['1:1', '16:9'])
     expect(caps.resolutions).toEqual(['1K', '2K'])
@@ -31,6 +33,14 @@ describe('parseImageCapabilities', () => {
     expect(caps.defaultResolution).toBe('2K')
     expect(caps.seed).toBe(true)
     expect(caps.sizeWire).toBe('aspect_and_resolution')
+    expect(caps.maxInputImages).toBe(14)
+  })
+})
+
+describe('image capability presets', () => {
+  it('documents Banana / GPT input image caps', () => {
+    expect(CAPS_NANO_BANANA_21.maxInputImages).toBe(14)
+    expect(CAPS_GPT_IMAGE_25.maxInputImages).toBe(16)
   })
 })
 

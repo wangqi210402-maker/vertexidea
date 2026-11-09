@@ -6,12 +6,12 @@ export const imagegenManifest = {
   nav: { group: '生成', icon: 'image', order: 30 },
   features: [
     {
-      id: 'creative',
-      title: '创意生图',
-      route: 'creative',
+      id: 'one-to-one-replace',
+      title: '商品替换',
+      route: 'one-to-one-replace',
       status: 'live',
       order: 1,
-      description: '参考生图 / 文生图',
+      description: '效果图换鞋（顶点替换）',
     },
     {
       id: 'product-set',
@@ -22,12 +22,12 @@ export const imagegenManifest = {
       description: '商品或素材一键套图',
     },
     {
-      id: 'one-to-one-replace',
-      title: '1:1替换',
-      route: 'one-to-one-replace',
+      id: 'creative',
+      title: '创意生图',
+      route: 'creative',
       status: 'live',
       order: 3,
-      description: '效果图换鞋（顶点替换）',
+      description: '参考生图 / 文生图',
     },
     {
       id: 'bg-replace',
@@ -46,6 +46,6 @@ export const imagegenManifest = {
       description: '模板合成卖点主图',
     },
   ],
-  defaultFeature: 'creative',
+  defaultFeature: 'one-to-one-replace',
   layout: 'feature-tabs',
 } as const satisfies ModuleManifest

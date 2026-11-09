@@ -88,3 +88,18 @@ export type {
   ProductSetDetail,
   ProductSetListResponse,
 } from './product-sets.js'
+
+export type {
+  ImageSetGroup,
+  ImageSetSummary,
+  ImageSetScene,
+  ImageSetDetail,
+  ImageSetListResponse,
+  CreateImageSetGroupRequest,
+  UpdateImageSetGroupRequest,
+  CreateImageSetRequest,
+  UpdateImageSetRequest,
+  RegisterImageSetSceneRequest,
+  RegisterImageSetScenesRequest,
+  UpdateImageSetSceneRequest,
+} from './image-sets.js'

@@ -39,6 +39,15 @@ export const ApiPath = {
   catalogProductSets: `${API_BASE}/catalog/product-sets`,
   catalogProductSet: (group: string, id: string) =>
     `${API_BASE}/catalog/product-sets/${group}/${id}`,
+  /** Project-private image-set groups (分类). */
+  imageSetGroups: `${API_BASE}/image-set-groups`,
+  imageSetGroup: (id: string) => `${API_BASE}/image-set-groups/${id}`,
+  /** Project-private image sets (套图). */
+  imageSets: `${API_BASE}/image-sets`,
+  imageSet: (id: string) => `${API_BASE}/image-sets/${id}`,
+  imageSetScenes: (id: string) => `${API_BASE}/image-sets/${id}/scenes`,
+  imageSetScene: (id: string, sceneId: string) =>
+    `${API_BASE}/image-sets/${id}/scenes/${sceneId}`,
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,

@@ -12,6 +12,8 @@ import {
   Package,
   Page,
   SearchField,
+  Toolbar,
+  ToolbarRule,
   User,
   Zap,
   type ShoreIcon,
@@ -243,36 +245,42 @@ export default function HelpPage(_props: ModulePageProps) {
             </div>
           </div>
 
-          <div className={styles.toolbar}>
-            <div className={styles.chips} role="toolbar" aria-label="帮助分类">
-              {categories.map((c) => (
-                <Chip
-                  key={c.id}
-                  active={activeCategory === c.id}
-                  onClick={() => {
-                    setCategory(c.id)
+          <Toolbar
+            variant="rail"
+            start={
+              <>
+                <SearchField
+                  className={styles.search}
+                  value={query}
+                  placeholder="搜索问题…"
+                  aria-label="搜索帮助"
+                  onChange={(e) => {
+                    setQuery(e.target.value)
                     setOpenId(null)
                   }}
-                >
-                  {c.label}
-                </Chip>
-              ))}
-            </div>
-            <SearchField
-              className={styles.search}
-              value={query}
-              placeholder="搜索问题…"
-              aria-label="搜索帮助"
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setOpenId(null)
-              }}
-              onClear={() => {
-                setQuery('')
-                setOpenId(null)
-              }}
-            />
-          </div>
+                  onClear={() => {
+                    setQuery('')
+                    setOpenId(null)
+                  }}
+                />
+                <ToolbarRule />
+                <div className={styles.chips} role="toolbar" aria-label="帮助分类">
+                  {categories.map((c) => (
+                    <Chip
+                      key={c.id}
+                      active={activeCategory === c.id}
+                      onClick={() => {
+                        setCategory(c.id)
+                        setOpenId(null)
+                      }}
+                    >
+                      {c.label}
+                    </Chip>
+                  ))}
+                </div>
+              </>
+            }
+          />
 
           {filtered.length === 0 ? (
             <div className={styles.empty} role="status">

@@ -7,5 +7,10 @@ export {
   type SidebarNavItem,
   type SidebarProps,
 } from './Sidebar';
-export { Toolbar, type ToolbarProps } from './Toolbar';
+export {
+  Toolbar,
+  ToolbarCount,
+  ToolbarRule,
+  type ToolbarProps,
+} from './Toolbar';
 export { Viewport, type ViewportProps } from './Viewport';

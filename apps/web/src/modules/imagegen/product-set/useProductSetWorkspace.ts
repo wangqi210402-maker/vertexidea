@@ -184,19 +184,50 @@ export function useProductSetWorkspace(
 
   const expandPackStub = useCallback(
     async (stub: ScenePick): Promise<ScenePick[]> => {
-      if (!stub.packStub || !stub.setId || !stub.category) return [stub]
+      if (!stub.packStub) return [stub]
+      // Recover group/setId from stub id when fields were stripped.
+      let group = (stub.category ?? '').trim()
+      let setId = (stub.setId ?? '').trim()
+      if (!group || !setId) {
+        const m = /^setpack:([^/]+)\/(.+)$/.exec(stub.id)
+        if (m) {
+          group = group || m[1]!
+          setId = setId || m[2]!
+        }
+      }
+      if (!group || !setId) return [stub]
+
+      const folder = sceneFolderKey(stub)
+      const existing = catalogScenes.filter(
+        (s) => sceneFolderKey(s) === folder && !s.packStub,
+      )
+      if (existing.length > 0) return existing
+
       const token = getSessionToken()
       if (!token) throw new Error('请先登录')
-      const scenes = await loadProductSetScenes(token, stub.category, stub.setId)
-      const folder = sceneFolderKey(stub)
+      const scenes = await loadProductSetScenes(token, group, setId)
+      if (scenes.length === 0) {
+        throw new Error(`套图「${stub.name}」没有可用图片`)
+      }
+      const normalized = scenes.map((s) =>
+        sceneFolderKey(s) === folder ? s : { ...s, folderKey: folder },
+      )
+      // Keep stub in its original overview slot. Appending `[...rest, stub]`
+      // previously moved the pack to the end — looked like the card「丢失」.
       setCatalogScenes((prev) => {
-        const without = prev.filter((s) => sceneFolderKey(s) !== folder)
-        return [...without, ...scenes]
+        const withoutLeaves = prev.filter(
+          (s) => !(sceneFolderKey(s) === folder && !s.packStub),
+        )
+        const hasStub = withoutLeaves.some(
+          (s) => s.packStub && sceneFolderKey(s) === folder,
+        )
+        const withStub = hasStub ? withoutLeaves : [...withoutLeaves, stub]
+        return [...withStub, ...normalized]
       })
       setCatalogTick((n) => n + 1)
-      return scenes
+      return normalized
     },
-    [],
+    [catalogScenes],
   )
 
   const ensureSceneFolderLoaded = useCallback(
@@ -218,13 +249,22 @@ export function useProductSetWorkspace(
     [catalogScenes, expandPackStub],
   )
 
+  /** Expand pack stubs to every child scene id; pass-through for real scenes. */
   const resolveSelectableSceneIds = useCallback(
     async (ids: string[]): Promise<string[]> => {
       const out: string[] = []
+      // Read latest catalog via functional find each iteration after expands.
+      let catalog = catalogScenes
       for (const id of ids) {
-        const row = catalogScenes.find((s) => s.id === id)
+        const row =
+          catalog.find((s) => s.id === id) ??
+          workGroups.flatMap((g) => g.localScenes).find((s) => s.id === id)
         if (row?.packStub) {
           const scenes = await expandPackStub(row)
+          catalog = [
+            ...catalog.filter((s) => sceneFolderKey(s) !== sceneFolderKey(row)),
+            ...scenes,
+          ]
           out.push(...scenes.map((s) => s.id))
         } else if (row) {
           out.push(id)
@@ -232,7 +272,7 @@ export function useProductSetWorkspace(
       }
       return [...new Set(out)]
     },
-    [catalogScenes, expandPackStub],
+    [catalogScenes, workGroups, expandPackStub],
   )
 
   useEffect(() => {
@@ -386,10 +426,15 @@ export function useProductSetWorkspace(
     void (async () => {
       setOk(null)
       if (!selected) {
-        // Drop stub + any expanded scenes that share folder with these ids.
         const dropFolders = new Set(
           ids
-            .map((id) => catalogScenes.find((s) => s.id === id))
+            .map(
+              (id) =>
+                catalogScenes.find((s) => s.id === id) ??
+                workGroups
+                  .flatMap((g) => g.localScenes)
+                  .find((s) => s.id === id),
+            )
             .filter(Boolean)
             .map((s) => sceneFolderKey(s!)),
         )
@@ -397,7 +442,9 @@ export function useProductSetWorkspace(
           prev.map((g) => {
             if (g.id !== groupId) return g
             const next = g.selectedSceneIds.filter((sid) => {
-              const row = catalogScenes.find((s) => s.id === sid)
+              const row =
+                catalogScenes.find((s) => s.id === sid) ??
+                g.localScenes.find((s) => s.id === sid)
               if (!row) return !ids.includes(sid)
               return !dropFolders.has(sceneFolderKey(row)) && !ids.includes(sid)
             })
@@ -406,27 +453,46 @@ export function useProductSetWorkspace(
         )
         return
       }
-      setSceneFolderLoading(true)
+      // Parent tick → expand every pack stub to all children, then select them.
+      const needsExpand = ids.some((id) =>
+        Boolean(catalogScenes.find((s) => s.id === id)?.packStub),
+      )
+      if (needsExpand) setSceneFolderLoading(true)
       try {
         const resolved = await resolveSelectableSceneIds(ids)
+        if (resolved.length === 0) {
+          setError('该套图没有可选择的效果图')
+          return
+        }
+        const requestFolders = new Set(
+          ids
+            .map((id) => catalogScenes.find((s) => s.id === id))
+            .filter(Boolean)
+            .map((s) => sceneFolderKey(s!)),
+        )
         setWorkGroups((prev) =>
-          prev.map((g) =>
-            g.id === groupId
-              ? {
-                  ...g,
-                  selectedSceneIds: applyFolderSelection(
-                    g.selectedSceneIds,
-                    resolved,
-                    true,
-                  ),
-                }
-              : g,
-          ),
+          prev.map((g) => {
+            if (g.id !== groupId) return g
+            // Replace any prior selection in those folders with the full leaf set.
+            const kept = g.selectedSceneIds.filter((sid) => {
+              if (ids.includes(sid) || resolved.includes(sid)) return false
+              const row =
+                catalogScenes.find((s) => s.id === sid) ??
+                g.localScenes.find((s) => s.id === sid)
+              if (!row) return true
+              if (row.packStub) return false
+              return !requestFolders.has(sceneFolderKey(row))
+            })
+            return {
+              ...g,
+              selectedSceneIds: [...new Set([...kept, ...resolved])],
+            }
+          }),
         )
       } catch (err) {
         setError(err instanceof Error ? err.message : '选择套图失败')
       } finally {
-        setSceneFolderLoading(false)
+        if (needsExpand) setSceneFolderLoading(false)
       }
     })()
   }

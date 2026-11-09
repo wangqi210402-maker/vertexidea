@@ -97,8 +97,27 @@ export class UploadService {
     const contentType = normalizeUploadContentType(body.contentType)
     assertUploadMime(kind, contentType, body.contentLength)
 
-    const id = newId('upl')
-    const key = `${auth.orgId}/${auth.projectId}/assets/${id}.${extFor(contentType)}`
+    const imageSetId = body.imageSetId?.trim()
+    const sceneId = body.sceneId?.trim()
+    let key: string
+    if (imageSetId || sceneId) {
+      if (!imageSetId || !sceneId) {
+        throw AppError.validation('imageSetId and sceneId required together')
+      }
+      if (
+        imageSetId.includes('/') ||
+        imageSetId.includes('..') ||
+        sceneId.includes('/') ||
+        sceneId.includes('..')
+      ) {
+        throw AppError.validation('invalid image-set key segment')
+      }
+      key = `${auth.orgId}/${auth.projectId}/image-sets/${imageSetId}/${sceneId}.${extFor(contentType)}`
+      assertTenantObjectKey(auth, key)
+    } else {
+      const id = newId('upl')
+      key = `${auth.orgId}/${auth.projectId}/assets/${id}.${extFor(contentType)}`
+    }
     return this.objects.presignPut({
       key,
       contentType,

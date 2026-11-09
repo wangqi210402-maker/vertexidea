@@ -50,6 +50,12 @@ export type PresignUploadRequest = {
   contentType: string
   contentLength?: number
   fileName?: string
+  /**
+   * When both set, key is `{org}/{project}/image-sets/{imageSetId}/{sceneId}.{ext}`
+   * (must pass assertTenantObjectKey; scene registered via POST /image-sets/:id/scenes).
+   */
+  imageSetId?: string
+  sceneId?: string
 }
 
 export type PresignUploadResponse = {

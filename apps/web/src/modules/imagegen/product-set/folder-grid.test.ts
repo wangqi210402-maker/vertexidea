@@ -4,7 +4,10 @@ import {
   applyFolderSelection,
   folderCategoryLabel,
   folderSelectionState,
+  folderToggleIds,
+  folderToggleRequestIds,
   groupByCategoryFolder,
+  overviewFolderItems,
 } from './folder-grid.js'
 import { sceneFolderKey } from './types.js'
 
@@ -65,6 +68,27 @@ describe('folder-grid', () => {
     assert.deepEqual(
       applyFolderSelection(['a', 'b'], ['a', 'b'], true),
       ['a', 'b'],
+    )
+  })
+
+  it('keeps stub on overview and selects via leaf ids', () => {
+    const stub = { id: 'setpack:g/s', packStub: true as const }
+    const leaves = [
+      { id: 'set:g/s/0:a', packStub: false as const },
+      { id: 'set:g/s/1:b', packStub: false as const },
+      { id: 'set:g/s/2:c', packStub: false as const },
+    ]
+    const mixed = [stub, ...leaves]
+    assert.deepEqual(
+      overviewFolderItems(mixed).map((i) => i.id),
+      [stub.id],
+    )
+    assert.deepEqual(folderToggleIds(mixed), leaves.map((l) => l.id))
+    assert.deepEqual(folderToggleRequestIds(mixed), [stub.id])
+    assert.deepEqual(folderToggleIds([stub]), [stub.id])
+    assert.deepEqual(
+      folderSelectionState(folderToggleIds(mixed), leaves.map((l) => l.id)),
+      { selectedCount: 3, allSelected: true, partial: false },
     )
   })
 

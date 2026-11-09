@@ -19,6 +19,8 @@ import {
   Refresh,
   SearchField,
   Select,
+  Toolbar,
+  ToolbarRule,
   Upload,
   Video,
   cx,
@@ -336,28 +338,35 @@ export default function AssetsPage(_props: ModulePageProps) {
       }
     >
       <div className={styles.scope}>
-        <div className={styles.toolbar}>
-          <div className={styles.search}>
-            <SearchField
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="搜索文件名 / 货号"
-              aria-label="搜索素材"
-              onClear={() => setQ('')}
-            />
-          </div>
-          <div className={styles.chips} role="group" aria-label="素材类型">
-            {KIND_CHIPS.map((chip) => (
-              <Chip
-                key={chip.label}
-                active={kindFilter === chip.id}
-                onClick={() => setKindFilter(chip.id)}
-              >
-                {chip.label}
-              </Chip>
-            ))}
-          </div>
-          <div className={styles.toolbarEnd}>
+        <Toolbar
+          variant="rail"
+          start={
+            <>
+              <div className={styles.search}>
+                <SearchField
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="搜索文件名 / 货号"
+                  aria-label="搜索素材"
+                  onClear={() => setQ('')}
+                />
+              </div>
+              <ToolbarRule />
+              <div className={styles.chips} role="group" aria-label="素材类型">
+                {KIND_CHIPS.map((chip) => (
+                  <Chip
+                    key={chip.label}
+                    active={kindFilter === chip.id}
+                    onClick={() => setKindFilter(chip.id)}
+                  >
+                    {chip.label}
+                  </Chip>
+                ))}
+              </div>
+            </>
+          }
+          end={
+            <>
             <Select
               className={styles.sort}
               aria-label="排序"
@@ -387,8 +396,9 @@ export default function AssetsPage(_props: ModulePageProps) {
               />
             </div>
             <span className={styles.count}>{total} 项</span>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         {error ? <p className={styles.flash}>{error}</p> : null}
 
