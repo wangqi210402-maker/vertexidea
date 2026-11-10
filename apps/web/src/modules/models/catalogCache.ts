@@ -17,7 +17,77 @@ export type CatalogCacheKey =
 
 type Entry<T> = { at: number; data: T }
 
+const LIST_PREFIX = 'vi.catalog.v1.'
+const DETAIL_PREFIX = 'vi.catalog.detail.v1.'
+const DETAIL_TTL_MS = IMAGE_SETS_TTL_MS
+
 const store = new Map<CatalogCacheKey, Entry<unknown>>()
+const detailStore = new Map<string, Entry<unknown>>()
+
+export type CatalogCacheHit<T> = {
+  data: T
+  ageMs: number
+  stale: boolean
+  halfStale: boolean
+}
+
+function browserStorage(): Storage | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null
+    return sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function readStored<T>(storageKey: string): Entry<T> | null {
+  const raw = browserStorage()?.getItem(storageKey)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Entry<T>
+    if (!parsed || typeof parsed.at !== 'number' || !('data' in parsed)) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function writeStored(storageKey: string, entry: Entry<unknown>): void {
+  try {
+    browserStorage()?.setItem(storageKey, JSON.stringify(entry))
+  } catch {
+    /* quota or private mode — memory cache still works */
+  }
+}
+
+function removeStored(storageKey: string): void {
+  try {
+    browserStorage()?.removeItem(storageKey)
+  } catch {
+    /* ignore */
+  }
+}
+
+function removeStoredPrefix(prefix: string): void {
+  const box = browserStorage()
+  if (!box) return
+  const keys: string[] = []
+  for (let i = 0; i < box.length; i += 1) {
+    const key = box.key(i)
+    if (key?.startsWith(prefix)) keys.push(key)
+  }
+  for (const key of keys) box.removeItem(key)
+}
+
+function asHit<T>(entry: Entry<T>, ttl: number): CatalogCacheHit<T> {
+  const ageMs = Date.now() - entry.at
+  return {
+    data: entry.data,
+    ageMs,
+    stale: ageMs >= ttl,
+    halfStale: ageMs >= ttl / 2,
+  }
+}
 
 const TTL: Record<CatalogCacheKey, number> = {
   'image-sets': IMAGE_SETS_TTL_MS,
@@ -115,26 +185,55 @@ export function toPrivateFolderCards(
 
 export function readCatalogCache<T>(
   key: CatalogCacheKey,
-): { data: T; ageMs: number; stale: boolean; halfStale: boolean } | null {
-  const entry = store.get(key) as Entry<T> | undefined
-  if (!entry) return null
-  const ageMs = Date.now() - entry.at
-  const ttl = TTL[key]
-  return {
-    data: entry.data,
-    ageMs,
-    stale: ageMs >= ttl,
-    halfStale: ageMs >= ttl / 2,
+): CatalogCacheHit<T> | null {
+  let entry = store.get(key) as Entry<T> | undefined
+  if (!entry) {
+    const stored = readStored<T>(LIST_PREFIX + key)
+    if (!stored) return null
+    store.set(key, stored)
+    entry = stored
   }
+  return asHit(entry, TTL[key])
 }
 
 export function writeCatalogCache<T>(key: CatalogCacheKey, data: T): void {
-  store.set(key, { at: Date.now(), data })
+  const entry: Entry<T> = { at: Date.now(), data }
+  store.set(key, entry)
+  writeStored(LIST_PREFIX + key, entry)
+}
+
+export function productSetDetailCacheKey(group: string, id: string): string {
+  return `product-set:${encodeURIComponent(group)}/${encodeURIComponent(id)}`
+}
+
+/** Opened template / product-set detail, same TTL as the list covers. */
+export function readCatalogDetail<T>(key: string): CatalogCacheHit<T> | null {
+  let entry = detailStore.get(key) as Entry<T> | undefined
+  if (!entry) {
+    const stored = readStored<T>(DETAIL_PREFIX + key)
+    if (!stored) return null
+    detailStore.set(key, stored)
+    entry = stored
+  }
+  return asHit(entry, DETAIL_TTL_MS)
+}
+
+export function writeCatalogDetail<T>(key: string, data: T): void {
+  const entry: Entry<T> = { at: Date.now(), data }
+  detailStore.set(key, entry)
+  writeStored(DETAIL_PREFIX + key, entry)
 }
 
 export function invalidateCatalogCache(
   key: CatalogCacheKey | 'all' = 'all',
 ): void {
-  if (key === 'all') store.clear()
-  else store.delete(key)
+  if (key === 'all') {
+    store.clear()
+    detailStore.clear()
+    removeStoredPrefix(LIST_PREFIX)
+    removeStoredPrefix(DETAIL_PREFIX)
+    return
+  }
+  store.delete(key)
+  removeStored(LIST_PREFIX + key)
 }

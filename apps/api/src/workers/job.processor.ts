@@ -5,6 +5,7 @@ import {
   jobLedgerLabels,
   parseEffectgenJobInput,
   parseVideogenJobInput,
+  parseWhiteBgJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
   type JobSucceededPayload,
@@ -22,9 +23,15 @@ import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { Redis } from 'ioredis'
 import { clearInflight } from '../modules/jobs/inflight.js'
+import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
 import { settleQueueFailedJob } from './settle-queue-failure.js'
+import {
+  processWhiteBgAngle,
+  processWhiteBgRecognize,
+  type WhiteBgJobQueue,
+} from './white-bg-job.js'
 
 /**
  * Process one job: Stub/channel ProviderPort OR generation pipeline → PG → SSE → quota.
@@ -45,7 +52,17 @@ export async function processJob(deps: {
   channels?: ChannelService
   /** Drops job and workbench hot keys after a status write. */
   hot: ReadCache
+  /** Required for white-bg fan-out: enqueue and cancel per-angle messages. */
+  queue?: WhiteBgJobQueue
 }): Promise<void> {
+  if (deps.payload.feature === 'white-bg' && deps.payload.whiteBg?.phase === 'recognize') {
+    await processWhiteBgRecognize(deps)
+    return
+  }
+  if (deps.payload.feature === 'white-bg' && deps.payload.whiteBg?.phase === 'angle') {
+    await processWhiteBgAngle(deps)
+    return
+  }
   const { db, wallet, providers, sse, payload, redis } = deps
   const { jobId, orgId, userId, costPoints } = payload
 
@@ -61,6 +78,17 @@ export async function processJob(deps: {
     }
     await sse.publish(sse.channelForJob(jobId), event)
     await sse.publish(sse.channelForUser(userId), event)
+    // Child progress/terminal → roll up batch parent for task-center row.
+    try {
+      await rollupBatchAfterUnit({
+        db,
+        unitJobId: jobId,
+        sse,
+        hot: deps.hot,
+      })
+    } catch (err) {
+      console.error(`[jobs] batch rollup ${jobId}`, err)
+    }
   }
 
   await db
@@ -144,6 +172,16 @@ export async function processJob(deps: {
       reason: message,
     })
     await forgetJobHot(deps)
+    try {
+      await rollupBatchAfterUnit({
+        db,
+        unitJobId: jobId,
+        sse,
+        hot: deps.hot,
+      })
+    } catch (err) {
+      console.error(`[jobs] batch rollup after fail ${jobId}`, err)
+    }
   }
 }
 
@@ -215,7 +253,9 @@ async function executeGenerationPipeline(
   const input =
     payload.module === 'videogen'
       ? parseVideogenJobInput(payload.input)
-      : parseEffectgenJobInput(payload.input)
+      : payload.feature === 'white-bg'
+        ? parseWhiteBgJobInput(payload.input)
+        : parseEffectgenJobInput(payload.input)
 
   const feature =
     payload.module === 'videogen'
@@ -234,7 +274,7 @@ async function executeGenerationPipeline(
     module: payload.module,
     feature,
     input:
-      payload.module === 'videogen'
+      payload.module === 'videogen' || payload.feature === 'white-bg'
         ? input
         : {
             ...(input as ReturnType<typeof parseEffectgenJobInput>),

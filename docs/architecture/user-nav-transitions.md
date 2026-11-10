@@ -20,7 +20,7 @@ Router (`apps/web/src/App.tsx`): under `RequireAuth` + `RootLayout`, routes are:
 | `/workbench` | 工作台 | 首页 | `WorkbenchPage` | `none` |
 | `/replicate` → `/replicate/pack` | 商品复刻 | 首页 | `ReplicatePage` | `wizard`; features: `pack`, `product`, `template`, `generate`, `export` |
 | `/replicate/:featureId` | ↑ | ↑ | ↑ | same page, feature segment |
-| `/imagegen` → `/imagegen/creative` | 生图 | 生成 | `ImagegenPage` | `feature-tabs`; features: `creative`, `product-set`, `bg-replace`, `selling` |
+| `/imagegen` → `/imagegen/creative` | 生图 | 生成 | `ImagegenPage` | `feature-tabs`; features: `one-to-one-replace`, `product-set`, `creative`, `bg-replace`, `white-bg` |
 | `/imagegen/:featureId` | ↑ | ↑ | ↑ | same page, feature segment |
 | `/videogen` → `/videogen/generate` | 视频生成 | 生成 | `VideogenPage` | default feature `generate` |
 | `/videogen/:featureId` | ↑ | ↑ | ↑ | same page |
@@ -68,7 +68,7 @@ One **shared** module-switch transition for the user shell:
 | Navigation | Transition? |
 |---|---|
 | Module change (`/workbench` → `/imagegen/…`) | **Yes** — enter-only shell fade |
-| Feature change same module (`/imagegen/creative` → `/imagegen/selling`) | **No** shell transition (page owns tabs/wizard UX) |
+| Feature change same module (`/imagegen/creative` → `/imagegen/white-bg`) | **No** shell transition (page owns tabs/wizard UX) |
 | Default-feature redirect (`/replicate` → `/replicate/pack`) | **No** (replace navigation; treat as same module mount) |
 | First paint into shell | Enter-only (same as module change) |
 

@@ -40,7 +40,7 @@ Server-only material belongs in `apps/api` / mock env (never prefixed `VITE_` / 
 - Ship a Content-Security-Policy appropriate to the host:
   - default-src `'self'`
   - script-src without `'unsafe-eval'` in production
-  - connect-src limited to API origin(s)
+  - connect-src: API origin(s) plus HTTPS object-storage/CDN hosts (signed GET for catalog zip / media must not transit `apps/api`)
   - img/media-src as needed for asset CDNs only
 - Never inject user-controlled URLs into `javascript:` links or event-handler attributes.
 

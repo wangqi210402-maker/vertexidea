@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   JOB_MAX_OUTPUTS_PHASE_A,
+  JobStatus,
   jobStatusLabelZh,
   normalizeJobCreateInput,
   resolveExpectedOutputCount,
+  rollupBatchFromUnits,
 } from './job.js'
 
 describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
@@ -46,6 +48,34 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     expect(input.prompt).toBe('shoe')
   })
 
+  it('counts white-bg outputs from selected angles', () => {
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'white-bg',
+        input: { angles: ['sole', 'side45', 'side45'] },
+      }),
+    ).toBe(2)
+    const { input, expectedOutputCount } = normalizeJobCreateInput({
+      module: 'effectgen',
+      feature: 'white-bg',
+      input: {
+        imageUrls: ['https://example.com/a.jpg'],
+        angles: ['front', 'heel', 'top', 'side45', 'inner', 'sole'],
+      },
+    })
+    expect(expectedOutputCount).toBe(6)
+    expect(input.count).toBe(6)
+    expect(input.angles).toEqual([
+      'front',
+      'heel',
+      'top',
+      'side45',
+      'inner',
+      'sole',
+    ])
+  })
+
   it('keeps videogen / effectgen at 1', () => {
     expect(
       resolveExpectedOutputCount({
@@ -68,5 +98,43 @@ describe('jobStatusLabelZh', () => {
     expect(jobStatusLabelZh('failed')).toBe('失败')
     expect(jobStatusLabelZh('cancelled')).toBe('已取消')
     expect(jobStatusLabelZh('running')).toBe('执行中')
+  })
+})
+
+describe('rollupBatchFromUnits', () => {
+  it('stays queued while all children queued', () => {
+    expect(
+      rollupBatchFromUnits([
+        { status: JobStatus.Queued, progress: 0 },
+        { status: JobStatus.Queued, progress: 0 },
+      ]),
+    ).toEqual({ status: JobStatus.Queued, progress: 0 })
+  })
+
+  it('runs when any child is running', () => {
+    const r = rollupBatchFromUnits([
+      { status: JobStatus.Succeeded, progress: 100 },
+      { status: JobStatus.Running, progress: 40 },
+    ])
+    expect(r.status).toBe(JobStatus.Running)
+    expect(r.progress).toBe(70)
+  })
+
+  it('marks partial when mixed terminal success/fail', () => {
+    expect(
+      rollupBatchFromUnits([
+        { status: JobStatus.Succeeded, progress: 100 },
+        { status: JobStatus.Failed, progress: 10 },
+      ]).status,
+    ).toBe(JobStatus.Partial)
+  })
+
+  it('succeeds only when every unit succeeded', () => {
+    expect(
+      rollupBatchFromUnits([
+        { status: JobStatus.Succeeded, progress: 100 },
+        { status: JobStatus.Archived, progress: 100 },
+      ]),
+    ).toEqual({ status: JobStatus.Succeeded, progress: 100 })
   })
 })

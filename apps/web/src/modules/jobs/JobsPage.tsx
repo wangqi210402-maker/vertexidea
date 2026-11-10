@@ -19,8 +19,21 @@ import {
 import { fetchJobs } from '../../api/jobs'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
+import { getSessionToken } from '../../auth/session'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { useMediaDownload } from '../../shell/media-transfer'
+
+function guessExt(url: string, isVideo?: boolean): string {
+  try {
+    const path = new URL(url, window.location.origin).pathname
+    const m = /\.([a-zA-Z0-9]{2,5})$/.exec(path)
+    if (m) return `.${m[1]!.toLowerCase()}`
+  } catch {
+    /* ignore */
+  }
+  return isVideo ? '.mp4' : '.jpg'
+}
 import {
   JobOutputLightbox,
   type JobOutputPreview,
@@ -28,7 +41,6 @@ import {
 import styles from './jobs.module.css'
 import {
   buildThumbSlots,
-  downloadUrl,
   formatUpdatedAt,
   jobDisplayProgress,
   jobKind,
@@ -159,9 +171,11 @@ function JobThumb({
         <>
           <div className={styles.water} style={{ height: `${slot.fillPct}%` }} />
           <span className={styles.pct}>
-            {slot.phase === 'running' && slot.fillPct > 0
-              ? `${slot.fillPct}%`
-              : '排队中'}
+            {slot.hint
+              ? slot.hint
+              : slot.phase === 'running' && slot.fillPct > 0
+                ? `${slot.fillPct}%`
+                : '排队中'}
           </span>
         </>
       ) : null}
@@ -245,7 +259,7 @@ function JobCard({
             onToggle={() => onToggleSlot(slot.key)}
             onDownload={() => {
               if (slot.output?.url) {
-                downloadUrl(slot.output.url, `${job.id}-${slot.output.id}`)
+                onDownloadSelected([slot])
               }
             }}
             onPreview={() => {
@@ -291,6 +305,7 @@ export default function JobsPage(_props: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError, token } = useApiGuard()
   const { refreshMe } = useAuth()
+  const { download } = useMediaDownload()
   const [items, setItems] = useState<Job[]>([])
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<JobKindFilter>('all')
@@ -385,13 +400,45 @@ export default function JobsPage(_props: ModulePageProps) {
     })
   }, [])
 
-  const downloadSlots = useCallback((slots: ThumbSlot[]) => {
-    for (const slot of slots) {
-      if (slot.output?.url) {
-        downloadUrl(slot.output.url, slot.output.id)
-      }
-    }
-  }, [])
+  const downloadSlots = useCallback(
+    (slots: ThumbSlot[]) => {
+      const items = slots.flatMap((slot) => {
+        const url = slot.output?.url?.trim()
+        if (!url || !slot.output) return []
+        const meta = slot.output.meta
+        const studioUrl =
+          meta && typeof meta.studioUrl === 'string' ? meta.studioUrl.trim() : ''
+        const angleLabel =
+          meta && typeof meta.angleLabel === 'string' ? meta.angleLabel.trim() : ''
+        const base = angleLabel || slot.output.id
+        if (!studioUrl) {
+          return [
+            {
+              url,
+              filename: `${slot.output.id}${guessExt(url, slot.isVideo)}`,
+            },
+          ]
+        }
+        return [
+          { url, filename: `${base}-800.jpg` },
+          { url: studioUrl, filename: `${base}-2048.jpg` },
+        ]
+      })
+      if (items.length === 0) return
+      const session = getSessionToken() || requireToken()
+      void download({
+        token: session,
+        items,
+        forceZip: items.length > 1,
+        zipFilename:
+          items.length > 1 ? `任务产出-${items.length}.zip` : undefined,
+        label: items.length > 1 ? `任务产出 ${items.length}` : items[0]!.filename,
+      }).catch((err) => {
+        setError(onError(err))
+      })
+    },
+    [download, onError, requireToken],
+  )
 
   const closePreview = useCallback(() => setPreview(null), [])
 

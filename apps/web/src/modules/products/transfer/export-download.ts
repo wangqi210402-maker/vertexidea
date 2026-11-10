@@ -9,7 +9,10 @@ const FETCH_PROGRESS_CAP = 85
 const PACK_PROGRESS_CAP = 98
 
 export type ExportClientItem = {
-  objectKey: string
+  /** Tenant object key — preferred when set. */
+  objectKey?: string | null
+  /** Signed / public URL fallback (e.g. catalog product-set scenes). */
+  url?: string | null
   filename: string
   folder?: string | null
 }
@@ -110,6 +113,43 @@ async function fetchExportBlob(
   return res.blob()
 }
 
+async function fetchUrlBlob(url: string): Promise<Blob> {
+  let res: Response
+  try {
+    // Bypass HTTP cache: <img> loads often cache the same signed URL without
+    // ACAO (no Vary: Origin on TOS). A later cors fetch then fails as
+    // "Failed to fetch" until we force a network revalidate.
+    res = await fetch(url, {
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+    })
+  } catch {
+    throw new Error(
+      '下载失败：无法直连对象存储（检查 CSP connect-src 是否允许 https，以及 TOS CORS 是否放行当前 Origin）',
+    )
+  }
+  if (!res.ok) throw new Error(`下载失败 (${res.status})`)
+  return res.blob()
+}
+
+async function fetchItemBlob(
+  token: string,
+  item: ExportClientItem,
+): Promise<Blob> {
+  const objectKey = String(item.objectKey ?? '').trim()
+  if (objectKey) {
+    return fetchExportBlob(token, {
+      objectKey,
+      filename: sanitizeFilename(item.filename),
+    })
+  }
+  const url = String(item.url ?? '').trim()
+  if (!url) throw new Error('缺少可下载地址')
+  // Signed TOS/CDN URLs — browser → bucket (requires bucket CORS).
+  return fetchUrlBlob(url)
+}
+
 async function mapPool<T, R>(
   items: T[],
   concurrency: number,
@@ -134,10 +174,7 @@ export async function downloadExportImage(
   input: ExportClientItem,
 ): Promise<void> {
   const filename = sanitizeFilename(input.filename)
-  const blob = await fetchExportBlob(token, {
-    objectKey: input.objectKey,
-    filename,
-  })
+  const blob = await fetchItemBlob(token, { ...input, filename })
   triggerBlobDownload(blob, filename)
 }
 
@@ -158,12 +195,14 @@ export async function buildClientExportZip(input: {
   report?.({ phase: 'fetching', done: 0, total, percent: 0 })
 
   const prepared = items.map((item, i) => {
-    const objectKey = String(item.objectKey ?? '').trim()
-    if (!objectKey) {
-      throw new Error(`第 ${i + 1} 张缺少 objectKey，无法打包下载`)
+    const objectKey = String(item.objectKey ?? '').trim() || null
+    const url = String(item.url ?? '').trim() || null
+    if (!objectKey && !url) {
+      throw new Error(`第 ${i + 1} 张缺少可下载地址，无法打包下载`)
     }
     return {
       objectKey,
+      url,
       filename: sanitizeFilename(item.filename),
       folder: sanitizeZipFolder(item.folder),
     }
@@ -176,6 +215,7 @@ export async function buildClientExportZip(input: {
     const path = item.folder ? `${item.folder}/${name}` : name
     return {
       objectKey: item.objectKey,
+      url: item.url,
       filename: name,
       entry: uniqueZipPath(path, usedPaths),
     }
@@ -186,8 +226,9 @@ export async function buildClientExportZip(input: {
     entries,
     input.concurrency ?? EXPORT_CLIENT_ZIP_CONCURRENCY,
     async (entry) => {
-      const blob = await fetchExportBlob(input.token, {
+      const blob = await fetchItemBlob(input.token, {
         objectKey: entry.objectKey,
+        url: entry.url,
         filename: entry.filename,
       })
       fetched += 1

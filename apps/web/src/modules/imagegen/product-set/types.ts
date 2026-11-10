@@ -98,7 +98,12 @@ export type ProductSetGenerateRequest = {
 }
 
 export type ProductSetGenerateResult = {
+  /** Batch parent job id (task-center row). */
+  jobId: string
+  /** `[jobId]` — kept for callers that still iterate ids. */
   jobIds: string[]
+  /** Matrix cell count (= unit children under the batch). */
+  unitCount: number
   estimatedPoints: number
   chargedPoints: number
   message: string

@@ -217,6 +217,23 @@ export type {
 } from './generation-pipeline.js'
 export { EFFECTGEN_PIPELINE_META } from './generation-pipeline.js'
 export type {
+  WhiteBgAngleId,
+  WhiteBgResolution,
+  WhiteBgJobInput,
+  WhiteBgThumbOutput,
+  WhiteBgThumbView,
+} from './white-bg.js'
+export {
+  WHITE_BG_ANGLE_IDS,
+  WHITE_BG_ANGLE_LABEL,
+  WHITE_BG_GENERATE_PROGRESS,
+  isWhiteBgAngleId,
+  whiteBgAngleLabel,
+  whiteBgBillableAngleCount,
+  whiteBgThumbViews,
+  parseWhiteBgJobInput,
+} from './white-bg.js'
+export type {
   VertexBillMode,
   VertexComposerKind,
   VertexProductLocks,
@@ -228,6 +245,7 @@ export {
   VertexProductCategory,
   VERTEX_PRODUCT_CATEGORY_LABEL,
   VERTEX_REPLACE_CODE,
+  VERTEX_WHITE_BG_CODE,
   VERTEX_PRODUCTS,
   getVertexProduct,
   listVertexProductsByCategory,

@@ -1,18 +1,25 @@
 import { Queue } from 'bullmq'
-import { eq, desc, and } from 'drizzle-orm'
+import { eq, desc, and, isNull, asc, inArray } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
+  VERTEX_WHITE_BG_CODE,
+  whiteBgBillableAngleCount,
   isModuleId,
+  JOB_BATCH_MAX_UNITS,
+  JobRole,
   normalizeJobCreateInput,
   parseEffectgenJobInput,
+  parseWhiteBgJobInput,
   parseVideogenJobInput,
   resolveExpectedOutputCount,
+  type CreateJobBatchRequest,
   type CreateJobRequest,
   type Job,
   type JobOutput,
   type JobStatus,
+  type JobUnitSummary,
   type Page,
 } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
@@ -32,6 +39,10 @@ import type { WalletService } from '../billing/wallet-service.js'
 /** BullMQ ≥5 rejects `:` in queue names. */
 export const JOB_QUEUE_NAME = 'queue-jobs'
 
+export type WhiteBgQueueStep =
+  | { phase: 'recognize' }
+  | { phase: 'angle'; angle: string }
+
 export type JobQueuePayload = {
   jobId: string
   orgId: string
@@ -42,10 +53,14 @@ export type JobQueuePayload = {
   input: unknown
   costPoints: number
   providerKey?: string | null
+  /**
+   * White-bg only. Absent on messages already queued before fan-out:
+   * those still run the whole set inside one worker call.
+   */
+  whiteBg?: WhiteBgQueueStep
 }
 
 const DEFAULT_JOB_COST = 30
-const MAX_ACTIVE_JOBS = 10
 
 export function estimateCostFallback(req: CreateJobRequest): number {
   if (req.module === 'videogen') return 80
@@ -139,6 +154,10 @@ export class JobService {
         )
       }
       // Hard rule: never fall through to model_prices / upstream for product workflows.
+      // 白底图单价是每个角度；一次提交按勾选角度数计。
+      if (product.code === VERTEX_WHITE_BG_CODE) {
+        return points * whiteBgBillableAngleCount(body.input)
+      }
       return points
     }
 
@@ -166,6 +185,290 @@ export class JobService {
   }
 
   async create(auth: AuthContext, body: CreateJobRequest): Promise<Job> {
+    const prepared = await this.prepareUnitCreate(body)
+    await this.wallet.syncRedis(auth.orgId)
+
+    // Points only — excess jobs wait in BullMQ; worker concurrency is the execute throttle.
+    const reserved = await reserveQuota(
+      this.redis,
+      auth.orgId,
+      prepared.costPoints,
+    )
+    if (!reserved.ok) {
+      throw AppError.quota(reserved.message, reserved.details)
+    }
+
+    const now = new Date()
+    const id = newId('job')
+
+    try {
+      await this.db.insert(jobs).values({
+        id,
+        orgId: auth.orgId,
+        projectId: auth.projectId,
+        userId: auth.userId,
+        module: body.module,
+        feature: body.feature,
+        status: 'queued',
+        progress: 0,
+        costPoints: prepared.costPoints,
+        input: prepared.normalizedInput,
+        providerKey: prepared.providerKey,
+        providerRef: null,
+        role: JobRole.Unit,
+        parentId: null,
+        unitIndex: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+
+      await this.queue.add(
+        'execute',
+        {
+          jobId: id,
+          orgId: auth.orgId,
+          projectId: auth.projectId,
+          userId: auth.userId,
+          module: body.module,
+          feature: body.feature,
+          input: prepared.normalizedInput,
+          costPoints: prepared.costPoints,
+          providerKey: prepared.providerKey,
+          ...(body.module === 'effectgen' && body.feature === 'white-bg'
+            ? { whiteBg: { phase: 'recognize' as const } }
+            : {}),
+        },
+        {
+          jobId: id,
+          removeOnComplete: 1000,
+          removeOnFail: 5000,
+          attempts: 1,
+        },
+      )
+    } catch (err) {
+      await this.wallet.rollbackJobReserve({
+        orgId: auth.orgId,
+        cost: prepared.costPoints,
+      })
+      throw err
+    }
+
+    await this.dropHot(auth)
+    try {
+      await markInflight(this.redis, id)
+    } catch (err) {
+      console.error(`[jobs] inflight add ${id}`, err)
+    }
+
+    return {
+      id,
+      module: body.module,
+      feature: body.feature,
+      status: 'queued',
+      progress: 0,
+      costPoints: prepared.costPoints,
+      expectedOutputCount: prepared.expectedOutputCount,
+      role: JobRole.Unit,
+      parentId: null,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      input: prepared.normalizedInput,
+      outputs: [],
+    }
+  }
+
+  /**
+   * Atomic batch: one parent (task-center row) + N unit children (upstream).
+   * Reserves sum once; only children are enqueued.
+   */
+  async createBatch(
+    auth: AuthContext,
+    body: CreateJobBatchRequest,
+  ): Promise<Job> {
+    if (!body.module || !isModuleId(body.module)) {
+      throw AppError.validation('module invalid')
+    }
+    if (!body.feature || typeof body.feature !== 'string') {
+      throw AppError.validation('feature required')
+    }
+    if (!Array.isArray(body.items) || body.items.length < 1) {
+      throw AppError.validation('items must be a non-empty array')
+    }
+    if (body.items.length > JOB_BATCH_MAX_UNITS) {
+      throw AppError.validation(
+        `批次最多 ${JOB_BATCH_MAX_UNITS} 个单元，当前 ${body.items.length}`,
+      )
+    }
+
+    const preparedUnits: Array<{
+      normalizedInput: Record<string, unknown>
+      expectedOutputCount: number
+      costPoints: number
+      providerKey: string | null
+    }> = []
+
+    for (let i = 0; i < body.items.length; i++) {
+      const item = body.items[i]!
+      try {
+        preparedUnits.push(
+          await this.prepareUnitCreate({
+            module: body.module,
+            feature: body.feature,
+            input: item.input,
+          }),
+        )
+      } catch (err) {
+        if (err instanceof AppError) {
+          throw AppError.validation(
+            `批次第 ${i + 1} 项：${err.message}`,
+            err.details,
+          )
+        }
+        throw err
+      }
+    }
+
+    const totalCost = preparedUnits.reduce((s, u) => s + u.costPoints, 0)
+    await this.wallet.syncRedis(auth.orgId)
+    const reserved = await reserveQuota(this.redis, auth.orgId, totalCost)
+    if (!reserved.ok) {
+      throw AppError.quota(reserved.message, reserved.details)
+    }
+
+    const now = new Date()
+    const parentId = newId('job')
+    const unitIds = preparedUnits.map(() => newId('job'))
+    const parentInput: Record<string, unknown> = {
+      batch: true,
+      unitCount: preparedUnits.length,
+      expectedOutputCount: preparedUnits.length,
+      count: preparedUnits.length,
+      ...(body.meta && typeof body.meta === 'object' ? { meta: body.meta } : {}),
+    }
+
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.insert(jobs).values({
+          id: parentId,
+          orgId: auth.orgId,
+          projectId: auth.projectId,
+          userId: auth.userId,
+          module: body.module,
+          feature: body.feature,
+          status: 'queued',
+          progress: 0,
+          costPoints: totalCost,
+          input: parentInput,
+          providerKey: preparedUnits[0]?.providerKey ?? null,
+          providerRef: null,
+          role: JobRole.Batch,
+          parentId: null,
+          unitIndex: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+
+        await tx.insert(jobs).values(
+          preparedUnits.map((u, i) => ({
+            id: unitIds[i]!,
+            orgId: auth.orgId,
+            projectId: auth.projectId,
+            userId: auth.userId,
+            module: body.module,
+            feature: body.feature,
+            status: 'queued' as const,
+            progress: 0,
+            costPoints: u.costPoints,
+            input: u.normalizedInput,
+            providerKey: u.providerKey,
+            providerRef: null,
+            role: JobRole.Unit,
+            parentId,
+            unitIndex: i,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+      })
+
+      for (let i = 0; i < preparedUnits.length; i++) {
+        const u = preparedUnits[i]!
+        const id = unitIds[i]!
+        await this.queue.add(
+          'execute',
+          {
+            jobId: id,
+            orgId: auth.orgId,
+            projectId: auth.projectId,
+            userId: auth.userId,
+            module: body.module,
+            feature: body.feature,
+            input: u.normalizedInput,
+            costPoints: u.costPoints,
+            providerKey: u.providerKey,
+          },
+          {
+            jobId: id,
+            removeOnComplete: 1000,
+            removeOnFail: 5000,
+            attempts: 1,
+          },
+        )
+        try {
+          await markInflight(this.redis, id)
+        } catch (err) {
+          console.error(`[jobs] inflight add ${id}`, err)
+        }
+      }
+    } catch (err) {
+      try {
+        await this.db.delete(jobs).where(eq(jobs.id, parentId))
+      } catch (delErr) {
+        console.error(`[jobs] batch cleanup ${parentId}`, delErr)
+      }
+      await this.wallet.rollbackJobReserve({
+        orgId: auth.orgId,
+        cost: totalCost,
+      })
+      throw err
+    }
+
+    await this.dropHot(auth)
+
+    const units: JobUnitSummary[] = unitIds.map((id, i) => ({
+      id,
+      index: i,
+      status: 'queued',
+      progress: 0,
+      outputs: [],
+      errorMessage: null,
+    }))
+
+    return {
+      id: parentId,
+      module: body.module,
+      feature: body.feature,
+      status: 'queued',
+      progress: 0,
+      costPoints: totalCost,
+      expectedOutputCount: preparedUnits.length,
+      role: JobRole.Batch,
+      parentId: null,
+      units,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      input: parentInput,
+      outputs: [],
+    }
+  }
+
+  /** Validate + price + channel-gate one executable unit (shared by create / createBatch). */
+  private async prepareUnitCreate(body: CreateJobRequest): Promise<{
+    normalizedInput: Record<string, unknown>
+    expectedOutputCount: number
+    costPoints: number
+    providerKey: string | null
+  }> {
     if (!body.module || !isModuleId(body.module)) {
       throw AppError.validation('module invalid')
     }
@@ -176,10 +479,33 @@ export class JobService {
     // effectgen / videogen: validate shape before debit/enqueue.
     // Recognition / reverse must NOT run here — worker only.
     let rawInput: unknown = body.input ?? {}
-    if (body.module === 'effectgen') {
+    if (body.module === 'effectgen' && body.feature === 'white-bg') {
+      try {
+        const parsed = parseWhiteBgJobInput({
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+          feature: 'white-bg',
+        })
+        rawInput = {
+          ...parsed,
+          channelId: 'apimart',
+          modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : '白底图参数无效',
+        )
+      }
+    } else if (body.module === 'effectgen') {
       try {
         const parsed = parseEffectgenJobInput({
-          ...(typeof body.input === 'object' && body.input && !Array.isArray(body.input)
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
             ? (body.input as Record<string, unknown>)
             : {}),
           feature: body.feature,
@@ -189,7 +515,6 @@ export class JobService {
             'effectgen feature=boots 尚未启用（本期仅 stub 槽位；请使用 feature=effect）',
           )
         }
-        // Default image route for pricing / channel gate (no DeepSeek at create).
         rawInput = {
           ...parsed,
           channelId: parsed.channelId ?? parsed.providerKey ?? 'apimart',
@@ -220,7 +545,6 @@ export class JobService {
       }
     }
 
-    // Single source of truth for output cardinality (Phase A ⇒ clamp to 1).
     const { input: normalizedInput, expectedOutputCount } =
       normalizeJobCreateInput({
         module: body.module,
@@ -235,7 +559,6 @@ export class JobService {
       providerKey?: string
     }
 
-    // Channel gate before reserve — closed channel ⇒ no enqueue
     let providerKey: string | null =
       typeof input.providerKey === 'string'
         ? input.providerKey
@@ -253,83 +576,12 @@ export class JobService {
       ...body,
       input: normalizedInput,
     })
-    await this.wallet.syncRedis(auth.orgId)
-
-    const reserved = await reserveQuota(this.redis, auth.orgId, costPoints, {
-      maxActiveJobs: MAX_ACTIVE_JOBS,
-    })
-    if (!reserved.ok) {
-      throw AppError.quota(reserved.message, reserved.details)
-    }
-
-    const now = new Date()
-    const id = newId('job')
-
-    try {
-      await this.db.insert(jobs).values({
-        id,
-        orgId: auth.orgId,
-        projectId: auth.projectId,
-        userId: auth.userId,
-        module: body.module,
-        feature: body.feature,
-        status: 'queued',
-        progress: 0,
-        costPoints,
-        input: normalizedInput,
-        providerKey,
-        providerRef: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-
-      await this.queue.add(
-        'execute',
-        {
-          jobId: id,
-          orgId: auth.orgId,
-          projectId: auth.projectId,
-          userId: auth.userId,
-          module: body.module,
-          feature: body.feature,
-          input: normalizedInput,
-          costPoints,
-          providerKey,
-        },
-        {
-          jobId: id,
-          removeOnComplete: 1000,
-          removeOnFail: 5000,
-          attempts: 1,
-        },
-      )
-    } catch (err) {
-      await this.wallet.rollbackJobReserve({
-        orgId: auth.orgId,
-        cost: costPoints,
-      })
-      throw err
-    }
-
-    await this.dropHot(auth)
-    try {
-      await markInflight(this.redis, id)
-    } catch (err) {
-      console.error(`[jobs] inflight add ${id}`, err)
-    }
 
     return {
-      id,
-      module: body.module,
-      feature: body.feature,
-      status: 'queued',
-      progress: 0,
-      costPoints,
+      normalizedInput,
       expectedOutputCount,
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-      input: normalizedInput,
-      outputs: [],
+      costPoints,
+      providerKey,
     }
   }
 
@@ -363,7 +615,11 @@ export class JobService {
       .limit(1)
     if (!row) return null
     const outputs = await this.loadOutputs(jobId)
-    return this.toDto(row, outputs)
+    const units =
+      row.role === JobRole.Batch
+        ? await this.loadUnitSummaries(row.id)
+        : undefined
+    return this.toDto(row, outputs, units)
   }
 
   async list(
@@ -409,9 +665,10 @@ export class JobService {
     const rows = await this.db
       .select()
       .from(jobs)
-      .where(eq(jobs.orgId, auth.orgId))
+      .where(and(eq(jobs.orgId, auth.orgId), isNull(jobs.parentId)))
       .orderBy(desc(jobs.createdAt))
 
+    // Roots only (batch parents + standalone units). Children live under parent.units.
     let filtered = rows.filter((r) => r.projectId === auth.projectId)
     if (query.module) filtered = filtered.filter((r) => r.module === query.module)
     if (query.feature)
@@ -432,10 +689,27 @@ export class JobService {
 
     const total = filtered.length
     const slice = filtered.slice((page - 1) * pageSize, page * pageSize)
+    const batchIds = slice
+      .filter((r) => r.role === JobRole.Batch)
+      .map((r) => r.id)
+    const unitsByParent =
+      batchIds.length > 0
+        ? await this.loadUnitSummariesForParents(batchIds)
+        : new Map<string, JobUnitSummary[]>()
+
     const items: Job[] = []
     for (const row of slice) {
-      const outputs = await this.loadOutputs(row.id)
-      items.push(this.toDto(row, outputs))
+      const outputs =
+        row.role === JobRole.Batch
+          ? flattenUnitOutputs(unitsByParent.get(row.id) ?? [])
+          : await this.loadOutputs(row.id)
+      items.push(
+        this.toDto(
+          row,
+          outputs,
+          row.role === JobRole.Batch ? unitsByParent.get(row.id) ?? [] : undefined,
+        ),
+      )
     }
     return { items, page, pageSize, total, nextCursor: null }
   }
@@ -445,6 +719,12 @@ export class JobService {
       .select()
       .from(jobOutputs)
       .where(eq(jobOutputs.jobId, jobId))
+    return this.mapOutputRows(rows)
+  }
+
+  private async mapOutputRows(
+    rows: Array<typeof jobOutputs.$inferSelect>,
+  ): Promise<JobOutput[]> {
     const out: JobOutput[] = []
     for (const o of rows) {
       let url = o.url ?? undefined
@@ -476,15 +756,73 @@ export class JobService {
     return out
   }
 
+  private async loadUnitSummaries(parentId: string): Promise<JobUnitSummary[]> {
+    const map = await this.loadUnitSummariesForParents([parentId])
+    return map.get(parentId) ?? []
+  }
+
+  private async loadUnitSummariesForParents(
+    parentIds: string[],
+  ): Promise<Map<string, JobUnitSummary[]>> {
+    const result = new Map<string, JobUnitSummary[]>()
+    if (parentIds.length < 1) return result
+
+    const childRows = await this.db
+      .select()
+      .from(jobs)
+      .where(inArray(jobs.parentId, parentIds))
+      .orderBy(asc(jobs.unitIndex))
+
+    const childIds = childRows.map((r) => r.id)
+    const outputsByJob = new Map<string, JobOutput[]>()
+    if (childIds.length > 0) {
+      const outputRows = await this.db
+        .select()
+        .from(jobOutputs)
+        .where(inArray(jobOutputs.jobId, childIds))
+      const grouped = new Map<string, Array<typeof jobOutputs.$inferSelect>>()
+      for (const o of outputRows) {
+        const list = grouped.get(o.jobId) ?? []
+        list.push(o)
+        grouped.set(o.jobId, list)
+      }
+      for (const [jobId, rows] of grouped) {
+        outputsByJob.set(jobId, await this.mapOutputRows(rows))
+      }
+    }
+
+    for (const id of parentIds) result.set(id, [])
+    for (const child of childRows) {
+      if (!child.parentId) continue
+      const list = result.get(child.parentId) ?? []
+      list.push({
+        id: child.id,
+        index: child.unitIndex ?? list.length,
+        status: child.status as JobStatus,
+        progress: child.progress,
+        outputs: outputsByJob.get(child.id) ?? [],
+        errorMessage: child.errorMessage,
+      })
+      result.set(child.parentId, list)
+    }
+    return result
+  }
+
   private toDto(
     row: typeof jobs.$inferSelect,
     outputs: JobOutput[],
+    units?: JobUnitSummary[],
   ): Job {
-    const expectedOutputCount = resolveExpectedOutputCount({
-      module: row.module,
-      feature: row.feature,
-      input: row.input,
-    })
+    const role =
+      row.role === JobRole.Batch ? JobRole.Batch : JobRole.Unit
+    const expectedOutputCount =
+      role === JobRole.Batch
+        ? batchExpectedCount(row.input, units?.length)
+        : resolveExpectedOutputCount({
+            module: row.module,
+            feature: row.feature,
+            input: row.input,
+          })
     return {
       id: row.id,
       module: row.module as Job['module'],
@@ -493,6 +831,9 @@ export class JobService {
       progress: row.progress,
       costPoints: row.costPoints,
       expectedOutputCount,
+      role,
+      parentId: row.parentId ?? null,
+      ...(units ? { units } : {}),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       input: row.input,
@@ -500,6 +841,31 @@ export class JobService {
       errorMessage: row.errorMessage,
     }
   }
+}
+
+function batchExpectedCount(
+  input: unknown,
+  unitLen?: number,
+): number {
+  if (typeof unitLen === 'number' && unitLen >= 1) return unitLen
+  const bag =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {}
+  const raw = bag.expectedOutputCount ?? bag.unitCount ?? bag.count
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1) {
+    return Math.min(JOB_BATCH_MAX_UNITS, Math.trunc(raw))
+  }
+  return 1
+}
+
+function flattenUnitOutputs(units: JobUnitSummary[]): JobOutput[] {
+  const out: JobOutput[] = []
+  for (const u of units) {
+    const first = u.outputs[0]
+    if (first) out.push(first)
+  }
+  return out
 }
 
 export function createJobQueue(redisUrl: string): Queue<JobQueuePayload> {

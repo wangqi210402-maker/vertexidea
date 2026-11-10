@@ -1,4 +1,4 @@
-/** Catalog DTOs for aicgy product-set packs on object storage (signed URLs only). */
+/** Catalog DTOs for aicgy product-set packs on object storage. */
 
 export type ProductSetSummary = {
   id: string
@@ -13,6 +13,10 @@ export type ProductSetScene = {
   name: string
   thumbUrl: string
   imageUrl?: string | null
+  /** Object-store key for full image (aicgy/…); preferred for proxied download. */
+  imageKey?: string | null
+  /** Object-store key for thumb; fallback when imageKey absent. */
+  thumbKey?: string | null
 }
 
 export type ProductSetDetail = ProductSetSummary & {

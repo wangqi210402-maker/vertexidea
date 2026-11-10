@@ -1,3 +1,4 @@
+import type { AssetKind } from '@vertexidea/shared'
 import { type UploadProgress } from '../../../api/upload'
 import { uploadImageWithPreview } from '../../../lib/upload-with-preview'
 
@@ -21,6 +22,16 @@ export type RunUploadJobInput = {
   token: string
   label: string
   files: File[]
+  /** Default image. Video templates pass `video`. */
+  kind?: AssetKind
+  /** Per-file kind override (e.g. video then cover image). */
+  fileKinds?: AssetKind[]
+  withPreview?: boolean
+  imageSetId?: string
+  /** Single-file scene id; ignored when `sceneIds` is set. */
+  sceneId?: string
+  /** Per-file scene ids for multi-scene image-set uploads. */
+  sceneIds?: string[]
   onUploaded?: (result: TransferUploadItemResult) => void | Promise<void>
 }
 
@@ -83,18 +94,28 @@ async function runJob(
   input: RunUploadJobInput,
 ): Promise<RunUploadJobResult> {
   const { files, token, onUploaded } = input
+  const kind: AssetKind = input.kind ?? 'image'
   const keys: (string | null)[] = Array.from({ length: files.length }, () => null)
   const failures: string[] = []
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!
+    const fileKind = input.fileKinds?.[i] ?? kind
+    const fileWithPreview =
+      input.withPreview ?? (fileKind === 'image' || fileKind === 'other')
+    const sceneId =
+      input.sceneIds?.[i] ??
+      (files.length === 1 ? input.sceneId : undefined)
     try {
       setFileProgress(id, i, 0)
       const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
         token,
         file,
-        'image',
+        fileKind,
         {
+          withPreview: fileWithPreview,
+          imageSetId: input.imageSetId,
+          sceneId,
           onProgress: (p: UploadProgress) => {
             setFileProgress(id, i, p.percent / 100)
           },

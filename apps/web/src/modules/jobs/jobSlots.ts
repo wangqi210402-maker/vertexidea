@@ -1,10 +1,15 @@
 import {
+  JobRole,
   isAbnormalJobStatus,
   isTerminalJobStatus,
+  isWhiteBgAngleId,
   jobStatusLabelZh,
   resolveExpectedOutputCount,
+  WHITE_BG_ANGLE_IDS,
+  whiteBgThumbViews,
   type Job,
   type JobOutput,
+  type JobUnitSummary,
 } from '@vertexidea/shared'
 
 export type JobKindFilter = 'all' | 'image' | 'video'
@@ -34,6 +39,8 @@ export type ThumbSlot = {
   failBadge: string | null
   /** Longer error or status text shown under the badge. */
   failLabel: string | null
+  /** Replaces the percent / 排队中 label while a white-bg slot is in flight. */
+  hint?: string | null
 }
 
 export function jobKind(job: Job): 'image' | 'video' {
@@ -113,9 +120,89 @@ function slotFailLabel(job: Job): string {
 
 /**
  * Map a job + index into a single slot phase.
- * Progress-derived fill applies only while the job is non-terminal (queued/running/partial).
+ * Batch parents use per-unit status/progress (never divide one scalar across N).
+ * White-bg slots follow the angle, not progress fill: recognition, then each still.
+ * Unit / legacy jobs keep progress-derived fill while non-terminal.
  */
 export function buildThumbSlots(job: Job): ThumbSlot[] {
+  if (
+    job.role === JobRole.Batch &&
+    Array.isArray(job.units) &&
+    job.units.length > 0
+  ) {
+    return buildThumbSlotsFromUnits(job, job.units)
+  }
+  if (job.module === 'effectgen' && job.feature === 'white-bg') {
+    return buildWhiteBgThumbSlots(job)
+  }
+  return buildProgressThumbSlots(job)
+}
+
+function whiteBgAngles(job: Job): string[] {
+  const input = job.input
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const raw = (input as { angles?: unknown }).angles
+    if (Array.isArray(raw)) {
+      const angles = raw.filter(
+        (id): id is string => typeof id === 'string' && isWhiteBgAngleId(id),
+      )
+      if (angles.length > 0) return angles
+    }
+  }
+  const total = expectedSlotCount(job)
+  return WHITE_BG_ANGLE_IDS.slice(0, total)
+}
+
+function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
+  const angles = whiteBgAngles(job)
+  const views = whiteBgThumbViews({
+    status: job.status,
+    progress: job.progress,
+    angles,
+    outputs: job.outputs,
+  })
+  return views.map((view) => {
+    const output = view.outputId
+      ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
+      : null
+    if (view.view === 'ready' && output?.url) {
+      return {
+        key: output.id,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo: false,
+        failBadge: null,
+        failLabel: null,
+        hint: null,
+      }
+    }
+    if (view.view === 'failed') {
+      return {
+        key: `${job.id}:slot:${view.angle}`,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo: false,
+        failBadge: slotFailBadge(job),
+        failLabel: slotFailLabel(job),
+        hint: null,
+      }
+    }
+    return {
+      key: `${job.id}:slot:${view.angle}`,
+      phase: 'running' as const,
+      fillPct: view.view === 'recognize' ? 18 : 36,
+      output: null,
+      isVideo: false,
+      failBadge: null,
+      failLabel: null,
+      hint: view.view === 'recognize' ? '识图中' : '生成中',
+    }
+  })
+}
+
+function buildProgressThumbSlots(job: Job): ThumbSlot[] {
   const total = expectedSlotCount(job)
   const videoJob = jobKind(job) === 'video'
   const terminal = isTerminalJobStatus(job.status)
@@ -192,15 +279,102 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
   })
 }
 
+function buildThumbSlotsFromUnits(
+  job: Job,
+  units: JobUnitSummary[],
+): ThumbSlot[] {
+  const videoJob = jobKind(job) === 'video'
+  const byIndex = new Map<number, JobUnitSummary>()
+  for (const u of units) byIndex.set(u.index, u)
+  const total = Math.max(expectedSlotCount(job), units.length, 1)
+
+  return Array.from({ length: total }, (_, i) => {
+    const unit = byIndex.get(i) ?? units[i] ?? null
+    const output = unit?.outputs[0] ?? job.outputs[i] ?? null
+    const hasUrl = Boolean(output?.url)
+    const key = output?.id ?? unit?.id ?? `${job.id}:slot:${i}`
+    const isVideo = output?.kind === 'video' || (!output && videoJob)
+
+    if (hasUrl) {
+      return {
+        key,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+      }
+    }
+
+    if (!unit) {
+      return {
+        key,
+        phase: 'pending' as const,
+        fillPct: 0,
+        output: null,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+      }
+    }
+
+    if (isAbnormalJobStatus(unit.status) || isTerminalJobStatus(unit.status)) {
+      return {
+        key,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo,
+        failBadge: isAbnormalJobStatus(unit.status)
+          ? jobStatusLabelZh(unit.status)
+          : '无产出',
+        failLabel: unit.errorMessage?.trim() || jobStatusLabelZh(unit.status),
+      }
+    }
+
+    if (unit.status === 'running') {
+      const fill = Math.max(clampProgress(unit.progress), 6)
+      return {
+        key,
+        phase: 'running' as const,
+        fillPct: fill,
+        output: null,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+      }
+    }
+
+    // queued (or unexpected non-terminal)
+    return {
+      key,
+      phase: 'pending' as const,
+      fillPct: 0,
+      output: null,
+      isVideo,
+      failBadge: null,
+      failLabel: null,
+    }
+  })
+}
+
 export function jobTitle(job: Job): string {
+  if (job.role === JobRole.Batch) {
+    const n = Math.max(job.expectedOutputCount, job.units?.length ?? 0, 1)
+    if (job.module === 'effectgen') return `商品套图 · ${n} 张`
+    return `批次任务 · ${n} 张`
+  }
   if (job.module === 'videogen' && job.feature === 'generate') return '视频生成'
   if (job.module === 'replicate' && job.feature === 'generate') return '复刻生成'
+  if (job.module === 'effectgen' && job.feature === 'white-bg') return '白底图'
   if (job.module === 'effectgen') return '效果生成'
   const featureLabels: Record<string, string> = {
     creative: '创意生图',
     'bg-replace': '背景替换',
     'product-set': '商品套图',
     selling: '卖点合图',
+    'white-bg': '白底图',
     generate: '生成',
     pack: '数据包',
     product: '新产品',

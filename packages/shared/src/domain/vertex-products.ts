@@ -22,7 +22,7 @@ export const VERTEX_PRODUCT_CATEGORY_LABEL: Record<
 
 export type VertexBillMode = 'product'
 
-export type VertexComposerKind = 'effect_swap'
+export type VertexComposerKind = 'effect_swap' | 'white_bg'
 
 export type VertexProductLocks = {
   ratio: string
@@ -57,6 +57,9 @@ export type VertexProductDef = {
 /** First-party product: 顶点替换 → effectgen still-swap pipeline. */
 export const VERTEX_REPLACE_CODE = 'vertex.replace' as const
 
+/** First-party product: 白底图 → one recognition, N angle stills. Price is per angle. */
+export const VERTEX_WHITE_BG_CODE = 'vertex.white-bg' as const
+
 export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
   {
     code: VERTEX_REPLACE_CODE,
@@ -72,6 +75,22 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       count: 1,
     },
     uiEntry: { module: 'imagegen', feature: 'one-to-one-replace' },
+    defaultPoints: 40,
+  },
+  {
+    code: VERTEX_WHITE_BG_CODE,
+    category: VertexProductCategory.VertexImagine,
+    displayName: '白底图',
+    billMode: 'product',
+    pipeline: { module: 'effectgen', feature: 'white-bg' },
+    composer: 'white_bg',
+    locks: {
+      ratio: '1:1',
+      ratioLocked: true,
+      defaultResolution: '2K',
+      count: 6,
+    },
+    uiEntry: { module: 'imagegen', feature: 'white-bg' },
     defaultPoints: 40,
   },
 ] as const

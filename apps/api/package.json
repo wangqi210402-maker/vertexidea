@@ -16,6 +16,7 @@
     "test:realtime": "vitest run src/modules/realtime",
     "test:watch": "vitest",
     "smoke:tos": "node --env-file=../../deploy/.env ./scripts/smoke-tos-storage.mjs",
+    "ensure:tos-cors": "node --env-file=../../deploy/.env ./scripts/ensure-tos-cors.mjs",
     "upload:aicgy-tos": "node --env-file=../../deploy/.env ./scripts/upload-aicgy-templates-to-tos.mjs",
     "upload:video-templates-tos": "node --env-file=../../deploy/.env ./scripts/upload-video-templates-to-tos.mjs",
     "backfill:media-thumbs": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs ./scripts/backfill-media-thumbs.ts"

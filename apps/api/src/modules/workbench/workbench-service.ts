@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, isNull } from 'drizzle-orm'
 import { jobs, notifications } from '@vertexidea/db'
 import type { Job, Notification, WorkbenchSummary } from '@vertexidea/shared'
 import { buildWorkbenchSummary } from '@vertexidea/shared/algo/server'
@@ -37,7 +37,11 @@ export class WorkbenchService {
       .select()
       .from(jobs)
       .where(
-        and(eq(jobs.orgId, auth.orgId), eq(jobs.projectId, auth.projectId)),
+        and(
+          eq(jobs.orgId, auth.orgId),
+          eq(jobs.projectId, auth.projectId),
+          isNull(jobs.parentId),
+        ),
       )
       .orderBy(desc(jobs.createdAt))
       .limit(50)

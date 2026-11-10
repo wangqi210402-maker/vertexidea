@@ -342,10 +342,10 @@ export function useModelsCatalog(kind: ModelsKind) {
   const onScopeChange = useCallback((next: SetScope) => {
     setSetScope((prev) => {
       if (prev === next) return prev
+      // Reset category chip when switching scope (all / public / private).
+      setSetGroup('')
       return next
     })
-    // Chip filter is only for all/public flat walls; clear when leaving that mode.
-    if (next === 'private') setSetGroup('')
   }, [])
 
   return {

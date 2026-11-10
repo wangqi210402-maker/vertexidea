@@ -38,10 +38,15 @@ export {
 
 export {
   JobStatus,
+  JobRole,
   JOB_MAX_OUTPUTS_PHASE_A,
+  JOB_BATCH_MAX_UNITS,
   type Job,
   type JobOutput,
+  type JobUnitSummary,
   type CreateJobRequest,
+  type CreateJobBatchRequest,
+  type CreateJobBatchResponse,
   type JobListQuery,
   TERMINAL_JOB_STATUSES,
   isTerminalJobStatus,
@@ -49,7 +54,9 @@ export {
   normalizeJobCreateInput,
   jobStatusLabelZh,
   isAbnormalJobStatus,
+  rollupBatchFromUnits,
 } from './job.js'
+export type { JobRole as JobRoleName } from './job.js'
 
 export {
   RealtimeEventType,

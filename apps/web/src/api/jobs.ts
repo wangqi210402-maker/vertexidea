@@ -1,6 +1,7 @@
 import {
   ApiPath,
   CONTENT_TYPE_JSON,
+  type CreateJobBatchRequest,
   type CreateJobRequest,
   type Job,
   type Page,
@@ -44,6 +45,21 @@ export function createJob(
   idempotencyKey: string,
 ): Promise<Job> {
   return apiFetch<Job>(ApiPath.jobs, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+/** One parent batch job + N unit children (server authority). */
+export function createJobBatch(
+  token: string,
+  body: CreateJobBatchRequest,
+  idempotencyKey: string,
+): Promise<Job> {
+  return apiFetch<Job>(ApiPath.jobsBatches, {
     method: 'POST',
     token,
     idempotencyKey,

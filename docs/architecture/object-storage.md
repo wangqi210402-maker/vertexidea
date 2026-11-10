@@ -50,7 +50,16 @@ Also set `S3_REQUIRED=true` (or use a `volces.com` endpoint) so the API **does n
 
 ### Bucket CORS
 
-Allow Vertexidea web origins for `GET` / `HEAD` / `PUT` (and shore’s existing origins). Example local:
+Browser display (`<img>`) and **catalog zip download** both hit signed TOS URLs directly — bytes must **not** transit `apps/api`. The SPA CSP must allow `connect-src` to HTTPS object storage (not only `'self'`), and the bucket needs CORS for Vertexidea web Origins (`GET` / `HEAD` / `PUT`, plus shore’s existing Origins).
+
+Apply / merge with the ops script (idempotent; merges into existing rules on shared shore buckets):
+
+```bash
+# optional: S3_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://app.example.com
+pnpm --filter @vertexidea/api ensure:tos-cors
+```
+
+Default Origins when `S3_CORS_ORIGINS` is unset:
 
 - `http://localhost:5173`
 - `http://127.0.0.1:5173`

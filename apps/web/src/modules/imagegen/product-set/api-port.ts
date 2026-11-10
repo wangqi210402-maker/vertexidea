@@ -12,7 +12,7 @@ import {
 } from '@vertexidea/shared'
 import { fetchCatalogProducts } from '../../../api/catalog'
 import { ApiClientError } from '../../../api/client'
-import { createJob } from '../../../api/jobs'
+import { createJobBatch } from '../../../api/jobs'
 import {
   createAsset,
   createProduct,
@@ -184,6 +184,10 @@ export async function loadProductSetScenes(
   detail.scenes.forEach((sc, index) => {
     const imageUrl = sc.imageUrl || sc.thumbUrl
     if (!imageUrl) return
+    const objectKey =
+      String(sc.imageKey ?? '').trim() ||
+      String(sc.thumbKey ?? '').trim() ||
+      null
     scenes.push({
       id: catalogSceneId(detail.group, detail.id, sc.name, index),
       name: sc.name,
@@ -195,7 +199,7 @@ export async function loadProductSetScenes(
       sceneCount: 1,
       packStub: false,
       assetId: null,
-      objectKey: null,
+      objectKey,
       removable: false,
     })
   })
@@ -403,19 +407,11 @@ export const apiProductSetPort: ProductSetPort = {
       })),
     )
 
-    if (jobCount > 10) {
-      throw new Error(
-        `一次最多提交 10 个进行中任务（当前矩阵 ${jobCount} 个）。请减少商品或效果图后再提交。`,
-      )
-    }
-
     const productUrlCache = new Map<string, string[]>()
-    const jobIds: string[] = []
-    let chargedPoints = 0
-    const batchKey = crypto.randomUUID()
+    const items: Array<{ input: EffectgenJobInput }> = []
 
-    for (let i = 0; i < pairs.length; i++) {
-      const { product, scene } = pairs[i]!
+    for (const pair of pairs) {
+      const { product, scene } = pair
       let productUrls = productUrlCache.get(product.id)
       if (!productUrls) {
         productUrls = await resolveProductUrls(token, product)
@@ -425,49 +421,48 @@ export const apiProductSetPort: ProductSetPort = {
         throw new Error(`效果图「${scene.name}」缺少可用地址`)
       }
 
-      const input: EffectgenJobInput = {
-        feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
-        effectImageUrls: [scene.imageUrl],
-        productImageUrls: productUrls,
-        resolution: req.resolution,
-        ratio: REPLACE.locks.ratio,
-      }
-
-      try {
-        const job = await createJob(
-          token,
-          {
-            module: REPLACE.pipeline.module,
-            feature: REPLACE.pipeline.feature,
-            input,
-          },
-          `${batchKey}-${i}`,
-        )
-        jobIds.push(job.id)
-        chargedPoints += job.costPoints
-      } catch (err) {
-        const msg =
-          err instanceof ApiClientError
-            ? err.message
-            : err instanceof Error
-              ? err.message
-              : '创建任务失败'
-        if (jobIds.length > 0) {
-          throw new Error(
-            `矩阵提交中断：已排队 ${jobIds.length}/${pairs.length} 个任务（预留 ${chargedPoints} 积分），后续失败：${msg}`,
-          )
-        }
-        throw err instanceof Error ? err : new Error(msg)
-      }
+      items.push({
+        input: {
+          feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
+          effectImageUrls: [scene.imageUrl],
+          productImageUrls: productUrls,
+          resolution: req.resolution,
+          ratio: REPLACE.locks.ratio,
+        },
+      })
     }
 
-    const estimatedPoints = req.pointsPerJob * jobCount
     const note = req.note?.trim()
-    return {
-      jobIds,
-      estimatedPoints,
-      chargedPoints,
-      message: `已排队 ${jobIds.length} 个顶点替换任务 · 预留 ${chargedPoints} 积分（成功后结算，失败退回）${note ? ` · ${note}` : ''}`,
+    const estimatedPoints = req.pointsPerJob * jobCount
+
+    try {
+      const job = await createJobBatch(
+        token,
+        {
+          module: REPLACE.pipeline.module,
+          feature: REPLACE.pipeline.feature,
+          items,
+          meta: note ? { note } : undefined,
+        },
+        crypto.randomUUID(),
+      )
+      const unitCount = job.expectedOutputCount || items.length
+      return {
+        jobId: job.id,
+        jobIds: [job.id],
+        unitCount,
+        estimatedPoints,
+        chargedPoints: job.costPoints,
+        message: `已排队 1 个批次任务（${unitCount} 张）· 预留 ${job.costPoints} 积分（成功后结算，失败退回）${note ? ` · ${note}` : ''}`,
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : '创建批次任务失败'
+      throw err instanceof Error ? err : new Error(msg)
     }
   },
 }

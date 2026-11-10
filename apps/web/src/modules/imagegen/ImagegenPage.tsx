@@ -15,9 +15,12 @@ import type {
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   JOB_MAX_OUTPUTS_PHASE_A,
+  WHITE_BG_ANGLE_IDS,
   defaultImageAspectRatio,
   defaultImageResolution,
   parseImageCapabilities,
+  type WhiteBgAngleId,
+  type WhiteBgResolution,
 } from '@vertexidea/shared'
 import {
   Copy,
@@ -29,7 +32,6 @@ import {
   Package,
   Page,
   Sparkles,
-  Zap,
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
@@ -48,12 +50,10 @@ import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
 import { effectSwapComposerSlots } from './composer/EffectSwapComposer'
 import { promptComposerSlots } from './composer/PromptComposer'
+import { whiteBgComposerSlots } from './composer/WhiteBgComposer'
 import { ProductSetWall } from './gallery/ProductSetWall'
 import { ProductSetWorkspace } from './product-set'
-import {
-  isVertexProductFeature,
-  vertexProductForImagegenFeature,
-} from './products/bind'
+import { vertexProductForImagegenFeature } from './products/bind'
 import styles from './imagegen.module.css'
 
 type FeatureKey =
@@ -61,7 +61,7 @@ type FeatureKey =
   | 'product-set'
   | 'one-to-one-replace'
   | 'bg-replace'
-  | 'selling'
+  | 'white-bg'
 
 const WORKFLOWS: {
   id: FeatureKey
@@ -78,7 +78,7 @@ const WORKFLOWS: {
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'bg-replace', label: '背景替换', hint: '场景一键换', icon: Layers },
-  { id: 'selling', label: '卖点合图', hint: '模板合成', icon: Zap },
+  { id: 'white-bg', label: '白底图', hint: '六角度主图', icon: Image },
 ]
 
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
@@ -98,9 +98,9 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     title: '鞋还是那双，场景随便换',
     sub: '保留鞋面与版型细节，一键换成棚拍、街拍或节日场景，适配各投放位。',
   },
-  selling: {
-    title: '卖点写清楚，主图一次合成',
-    sub: '把材质、版型、显瘦等核心卖点叠进模板，输出可直接上架的女鞋主图。',
+  'white-bg': {
+    title: '同一双鞋，出齐白底主图',
+    sub: '上传同一型号的商品图。默认识图后出 45°、正面、内侧、后跟、鞋底和俯视，也可以只生成勾选的角度。',
   },
 }
 
@@ -123,7 +123,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const featureKey = (active?.id ?? 'one-to-one-replace') as FeatureKey
   const hero = HERO[featureKey] ?? HERO['one-to-one-replace']
   const vertexProduct = vertexProductForImagegenFeature(featureKey)
-  const isReplace = isVertexProductFeature(featureKey)
+  const isReplace = featureKey === 'one-to-one-replace'
+  const isWhiteBg = featureKey === 'white-bg'
 
   const [prompt, setPrompt] = useState('')
   const [promptOpen, setPromptOpen] = useState(false)
@@ -137,6 +138,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [effectAsset, setEffectAsset] = useState<MediaRef | null>(null)
   const [productAssets, setProductAssets] = useState<MediaRef[]>([])
   const [replaceResolution, setReplaceResolution] = useState('2K')
+  const [whiteBgAssets, setWhiteBgAssets] = useState<MediaRef[]>([])
+  const [whiteBgAngles, setWhiteBgAngles] = useState<WhiteBgAngleId[]>([
+    ...WHITE_BG_ANGLE_IDS,
+  ])
+  const [whiteBgResolution, setWhiteBgResolution] =
+    useState<WhiteBgResolution>('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -164,8 +171,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (!vertexProduct) return null
     const quoted = catalogProducts.find((p) => p.code === vertexProduct.code)
     const points = quoted?.points ?? vertexProduct.defaultPoints
+    if (isWhiteBg) {
+      const n = Math.max(1, whiteBgAngles.length)
+      return `约 ${points * n} 积分`
+    }
     return `约 ${points} 积分`
-  }, [vertexProduct, catalogProducts])
+  }, [vertexProduct, catalogProducts, isWhiteBg, whiteBgAngles.length])
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -217,20 +228,52 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setPickerOpen(false)
       return
     }
+    if (featureKey === 'white-bg') {
+      setWhiteBgAssets((prev) =>
+        refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+      )
+      return
+    }
     setProductAssets((prev) =>
       refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
     )
   }
 
   const selectedInPicker =
-    pickSlot === 'effect'
-      ? new Set(effectAsset ? [effectAsset.id] : [])
-      : pickSlot === 'ref'
-        ? new Set(refAsset ? [refAsset.id] : [])
-        : new Set(productAssets.map((a) => a.id))
+    featureKey === 'white-bg'
+      ? new Set(whiteBgAssets.map((a) => a.id))
+      : pickSlot === 'effect'
+        ? new Set(effectAsset ? [effectAsset.id] : [])
+        : pickSlot === 'ref'
+          ? new Set(refAsset ? [refAsset.id] : [])
+          : new Set(productAssets.map((a) => a.id))
+
+  const toggleWhiteBgAngle = (id: WhiteBgAngleId) => {
+    setWhiteBgAngles((prev) => {
+      const on = prev.includes(id)
+      const next = on ? prev.filter((item) => item !== id) : [...prev, id]
+      return WHITE_BG_ANGLE_IDS.filter((item) => next.includes(item))
+    })
+  }
 
   const composerSlots =
-    isReplace && vertexProduct
+    isWhiteBg && vertexProduct
+      ? whiteBgComposerSlots({
+          product: vertexProduct,
+          assets: whiteBgAssets,
+          prompt,
+          onPromptChange: setPrompt,
+          angles: whiteBgAngles,
+          onToggleAngle: toggleWhiteBgAngle,
+          resolution: whiteBgResolution,
+          onResolutionChange: setWhiteBgResolution,
+          pending,
+          costHint: productCostHint,
+          onPick: () => openPicker('product'),
+          onRemove: (id) =>
+            setWhiteBgAssets((prev) => prev.filter((a) => a.id !== id)),
+        })
+      : isReplace && vertexProduct
       ? effectSwapComposerSlots({
           product: vertexProduct,
           effectAsset,
@@ -334,6 +377,61 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       return
     }
 
+    if (isWhiteBg && vertexProduct) {
+      const imageUrls = whiteBgAssets
+        .map((a) => a.url)
+        .filter((u): u is string => Boolean(u))
+      if (imageUrls.length === 0) {
+        setError('请至少上传一张同一型号的商品图')
+        return
+      }
+      if (imageUrls.length > EFFECT_STILL_MAX_INPUT_IMAGES) {
+        setError(
+          `商品图 ${imageUrls.length} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少后再试`,
+        )
+        return
+      }
+      if (whiteBgAngles.length === 0) {
+        setError('请至少选择一个角度')
+        return
+      }
+      setPending(true)
+      setError(null)
+      setOk(null)
+      const origin = submitOriginFromEvent(e)
+      const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+      submitIdempotencyKey.current = idemKey
+      try {
+        const token = requireToken()
+        const job = await createJob(
+          token,
+          {
+            module: vertexProduct.pipeline.module,
+            feature: vertexProduct.pipeline.feature,
+            input: {
+              feature: 'white-bg',
+              imageUrls,
+              angles: whiteBgAngles,
+              resolution: whiteBgResolution,
+              ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+            },
+          },
+          idemKey,
+        )
+        submitIdempotencyKey.current = null
+        jobsQueue?.notifyJobCreated(origin)
+        setOk(
+          `已提交 ${job.expectedOutputCount} 个角度 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
+        )
+        void refreshMe()
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
     if (!prompt.trim()) {
       setError('请描述你要的画面')
       return
@@ -370,8 +468,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             productRef: null,
             bgStyle:
               featureKey === 'bg-replace' ? 'studio-white' : undefined,
-            sellingPoints:
-              featureKey === 'selling' ? prompt.trim() : undefined,
           },
         },
         idemKey,

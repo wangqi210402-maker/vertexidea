@@ -1,3 +1,4 @@
+import { whiteBgBillableAngleCount } from '../domain/white-bg.js'
 import type { FeatureId, ModuleId } from '../modules/ids.js'
 
 export const JobStatus = {
@@ -29,11 +30,32 @@ export type JobOutput = {
 }
 
 /**
- * Phase A product paths: one Vertexidea job ⇒ one upstream generation.
+ * Phase A product paths: one Vertexidea **unit** job ⇒ one upstream generation.
  * Multi-output (`count>1`) stays server-gated until adapters honor `n`.
  * UI must never invent placeholder slots beyond this authority.
+ * Batch parents carry N via `expectedOutputCount` / `units` — not via unit `count`.
  */
 export const JOB_MAX_OUTPUTS_PHASE_A = 1 as const
+
+/** Hard cap on matrix / batch size (server rejects above this). */
+export const JOB_BATCH_MAX_UNITS = 64 as const
+
+export const JobRole = {
+  Batch: 'batch',
+  Unit: 'unit',
+} as const
+
+export type JobRole = (typeof JobRole)[keyof typeof JobRole]
+
+/** Ordered child summary for a batch parent — task-center slot authority. */
+export type JobUnitSummary = {
+  id: string
+  index: number
+  status: JobStatus
+  progress: number
+  outputs: JobOutput[]
+  errorMessage?: string | null
+}
 
 export type Job = {
   id: string
@@ -47,8 +69,15 @@ export type Job = {
   /**
    * Authoritative expected output count for this job (normalized at create).
    * Task-center thumb slots MUST use this — never hardcode feature→N maps.
+   * For `role=batch`, equals unit count (not Phase A clamped).
    */
   expectedOutputCount: number
+  /** `batch` = task-center row with children; `unit` = executable generation. */
+  role: JobRole
+  /** Set on unit children; null/undefined on roots. */
+  parentId?: string | null
+  /** Only on `role=batch`: ordered unit summaries for multi-thumb UI. */
+  units?: JobUnitSummary[]
   createdAt: string
   updatedAt: string
   /** Feature-specific input DTO; narrowed per feature schema. */
@@ -61,6 +90,19 @@ export type CreateJobRequest = {
   module: ModuleId
   feature: FeatureId
   input: unknown
+}
+
+export type CreateJobBatchRequest = {
+  module: ModuleId
+  feature: FeatureId
+  /** Ordered execution units; each `input` matches a normal createJob body.input. */
+  items: Array<{ input: unknown }>
+  /** Optional display metadata (e.g. product-set note). */
+  meta?: Record<string, unknown>
+}
+
+export type CreateJobBatchResponse = {
+  job: Job
 }
 
 export type JobListQuery = {
@@ -109,6 +151,9 @@ export function resolveExpectedOutputCount(args: {
     args.input && typeof args.input === 'object' && !Array.isArray(args.input)
       ? (args.input as Record<string, unknown>)
       : {}
+  if (args.module === 'effectgen' && args.feature === 'white-bg') {
+    return whiteBgBillableAngleCount(bag)
+  }
   const requested = asPositiveInt(
     bag.expectedOutputCount ?? bag.count ?? bag.n,
     1,
@@ -169,4 +214,68 @@ export function jobStatusLabelZh(status: JobStatus): string {
 
 export function isAbnormalJobStatus(status: JobStatus): boolean {
   return status === JobStatus.Failed || status === JobStatus.Cancelled
+}
+
+const ACTIVE_ROLLUP: ReadonlySet<string> = new Set([
+  JobStatus.Queued,
+  JobStatus.Running,
+])
+
+/**
+ * Pure rollup of batch parent status/progress from unit children.
+ * Active children ⇒ parent stays non-terminal; mixed success/fail ⇒ partial.
+ */
+export function rollupBatchFromUnits(
+  units: ReadonlyArray<{ status: JobStatus; progress: number }>,
+): { status: JobStatus; progress: number } {
+  const n = units.length
+  if (n < 1) {
+    return { status: JobStatus.Failed, progress: 0 }
+  }
+
+  let progressSum = 0
+  let active = 0
+  let running = 0
+  let succeeded = 0
+  let failed = 0
+
+  for (const u of units) {
+    const p =
+      typeof u.progress === 'number' && Number.isFinite(u.progress)
+        ? Math.min(100, Math.max(0, u.progress))
+        : 0
+    progressSum += p
+    if (ACTIVE_ROLLUP.has(u.status)) {
+      active += 1
+      if (u.status === JobStatus.Running) running += 1
+    } else if (
+      u.status === JobStatus.Succeeded ||
+      u.status === JobStatus.Archived
+    ) {
+      succeeded += 1
+    } else if (isAbnormalJobStatus(u.status)) {
+      failed += 1
+    } else if (u.status === JobStatus.Partial) {
+      // Nested partial should not appear on units; treat as active-ish success mix.
+      succeeded += 1
+      failed += 1
+    }
+  }
+
+  const progress = Math.floor(progressSum / n)
+
+  if (active > 0) {
+    if (running > 0 || succeeded > 0 || failed > 0) {
+      return { status: JobStatus.Running, progress }
+    }
+    return { status: JobStatus.Queued, progress }
+  }
+
+  if (succeeded === n) {
+    return { status: JobStatus.Succeeded, progress: 100 }
+  }
+  if (failed === n) {
+    return { status: JobStatus.Failed, progress }
+  }
+  return { status: JobStatus.Partial, progress }
 }

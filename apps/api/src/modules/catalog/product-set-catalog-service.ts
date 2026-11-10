@@ -136,7 +136,13 @@ export class ProductSetCatalogService {
             imageUrl = null
           }
         }
-        return { name: sc.name, thumbUrl, imageUrl }
+        return {
+          name: sc.name,
+          thumbUrl,
+          imageUrl,
+          imageKey: sc.imageKey ?? null,
+          thumbKey: sc.thumbKey,
+        }
       }),
     )
 

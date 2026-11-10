@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
   Plus,
   SearchField,
   Select,
@@ -68,8 +69,6 @@ type GroupProps = {
   onRemoveScene: (id: string) => void
   onRemoveProducts: (ids: string[]) => void
   onRemoveScenes: (ids: string[]) => void
-  onDownloadProducts: () => void
-  onDownloadScenes: () => void
   onDownloadProductsByIds: (ids: string[]) => void
   onDownloadScenesByIds: (ids: string[]) => void
   onEnsureSceneFolder: (folderKey: string) => void
@@ -108,9 +107,10 @@ function PickCard({
   meta,
   count = 1,
   selected,
-  removable,
   variant,
+  actionsDisabled,
   onToggle,
+  onDownload,
   onRemove,
 }: {
   id: string
@@ -119,13 +119,15 @@ function PickCard({
   meta?: string | null
   count?: number
   selected: boolean
-  removable: boolean
   /** Product tiles are square; effect refs are slightly taller (shore 图片生成 parity). */
   variant?: 'product' | 'effect'
+  actionsDisabled?: boolean
   onToggle: () => void
+  onDownload?: () => void
   onRemove?: () => void
 }) {
   const caption = pickCaption(title, meta, count)
+  const showActions = Boolean(onDownload || onRemove)
   return (
     <button
       key={id}
@@ -134,7 +136,7 @@ function PickCard({
         styles.psPickCard,
         variant === 'effect' && styles.psPickCardFx,
         selected && styles.psPickOn,
-        removable && styles.psPickRemovable,
+        showActions && styles.psFolderActionsOn,
       )}
       onClick={onToggle}
       aria-pressed={selected}
@@ -157,26 +159,40 @@ function PickCard({
         >
           <Check size={11} strokeWidth={2.5} />
         </span>
-        {removable && onRemove ? (
-          <span
-            className={styles.psPickDel}
-            role="button"
-            tabIndex={0}
-            aria-label={`删除 ${title}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove()
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                e.stopPropagation()
-                onRemove()
-              }
-            }}
+        {showActions ? (
+          <div
+            className={styles.psFolderActions}
+            onClick={(e) => e.stopPropagation()}
           >
-            <Trash size={13} />
-          </span>
+            {onDownload ? (
+              <button
+                type="button"
+                className={styles.psFolderActionBtn}
+                aria-label={`下载 ${title}`}
+                disabled={actionsDisabled}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDownload()
+                }}
+              >
+                <Download size={14} />
+              </button>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                className={styles.psFolderActionBtn}
+                aria-label={`删除 ${title}`}
+                disabled={actionsDisabled}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onRemove()
+                }}
+              >
+                <Trash size={14} />
+              </button>
+            ) : null}
+          </div>
         ) : null}
         <span className={styles.psPickCap}>{caption}</span>
       </span>
@@ -213,8 +229,6 @@ function ProductSetGroupBlock({
   onRemoveScene,
   onRemoveProducts,
   onRemoveScenes,
-  onDownloadProducts,
-  onDownloadScenes,
   onDownloadProductsByIds,
   onDownloadScenesByIds,
   onEnsureSceneFolder,
@@ -327,14 +341,6 @@ function ProductSetGroupBlock({
             </div>
             <Button
               size="sm"
-              variant="ghost"
-              disabled={selectedProductIds.length === 0 || pending}
-              onClick={onDownloadProducts}
-            >
-              下载
-            </Button>
-            <Button
-              size="sm"
               variant="primary"
               className={styles.psPaneUpload}
               leadingIcon={<Plus size={14} />}
@@ -420,8 +426,9 @@ function ProductSetGroupBlock({
                 count={p.assetCount ?? 1}
                 variant="product"
                 selected={selectedProductIds.includes(p.id)}
-                removable={Boolean(p.removable)}
+                actionsDisabled={pending}
                 onToggle={() => onToggleProduct(p.id)}
+                onDownload={() => onDownloadProductsByIds([p.id])}
                 onRemove={
                   p.removable ? () => onRemoveProduct(p.id) : undefined
                 }
@@ -456,14 +463,6 @@ function ProductSetGroupBlock({
                 onClear={() => onEffectQuery('')}
               />
             </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={selectedSceneIds.length === 0 || pending}
-              onClick={onDownloadScenes}
-            >
-              下载
-            </Button>
             <Button
               size="sm"
               variant="primary"
@@ -575,11 +574,10 @@ function ProductSetGroupBlock({
                 count={1}
                 variant="effect"
                 selected={selectedSceneIds.includes(s.id)}
-                removable={Boolean(s.removable)}
+                actionsDisabled={pending || sceneFolderLoading}
                 onToggle={() => onToggleScene(s.id)}
-                onRemove={
-                  s.removable ? () => onRemoveScene(s.id) : undefined
-                }
+                onDownload={() => onDownloadScenesByIds([s.id])}
+                onRemove={() => onRemoveScene(s.id)}
               />
             )}
           />
@@ -1014,12 +1012,6 @@ export function ProductSetWorkspace({ onBack }: Props) {
                 onRemoveScenes={(ids) =>
                   ws.removeGroupScenes(activeGroup.id, ids)
                 }
-                onDownloadProducts={() =>
-                  void ws.downloadSelectedProducts(activeGroup.id)
-                }
-                onDownloadScenes={() =>
-                  void ws.downloadSelectedScenes(activeGroup.id)
-                }
                 onDownloadProductsByIds={(ids) =>
                   void ws.downloadProductsByIds(activeGroup.id, ids)
                 }
@@ -1038,12 +1030,6 @@ export function ProductSetWorkspace({ onBack }: Props) {
             预估扣费 <strong>{ws.estimatedPoints}</strong> 积分（
             {VERTEX_REPLACE.displayName} × {ws.matrixJobCount} 次 ·{' '}
             {ws.resolution}）
-            {ws.exceedsActiveJobCap ? (
-              <span className={styles.flashErr}>
-                {' '}
-                · 超过并发上限 {ws.maxActiveJobs}，请减少选中后再提交
-              </span>
-            ) : null}
           </span>
           <div className={styles.psFootBtns}>
             <Button variant="ghost" onClick={onBack}>

@@ -6,6 +6,11 @@ import type {
 import { Button, cx } from '@vertexidea/ui'
 import { fetchProductSet } from '../../../api/resources'
 import { MediaWall, mediaWallAct } from '../../../components/MediaWall'
+import {
+  productSetDetailCacheKey,
+  readCatalogDetail,
+  writeCatalogDetail,
+} from '../../models/catalogCache'
 import { MediaWallSkeleton } from '../../../components/MediaWallSkeleton'
 import { useApiGuard } from '../../../hooks/useApiGuard'
 import { JobOutputLightbox } from '../../jobs/JobOutputLightbox'
@@ -19,6 +24,8 @@ type Props = {
     set: ProductSetDetailDto
     scenes: ProductSetScene[]
   }) => void
+  /** Fixed card ratio for template center; omit for gen-page waterfall. */
+  aspectRatio?: string
 }
 
 export function ProductSetDetail({
@@ -26,30 +33,48 @@ export function ProductSetDetail({
   setId,
   onBack,
   onConfirm,
+  aspectRatio,
 }: Props) {
   const { requireToken, onError } = useApiGuard()
-  const [detail, setDetail] = useState<ProductSetDetailDto | null>(null)
-  const [loading, setLoading] = useState(true)
+  const detailKey = productSetDetailCacheKey(group, setId)
+  const cachedDetail = readCatalogDetail<ProductSetDetailDto>(detailKey)
+  const [detail, setDetail] = useState<ProductSetDetailDto | null>(
+    () => (cachedDetail && !cachedDetail.stale ? cachedDetail.data : null),
+  )
+  const [loading, setLoading] = useState(
+    () => !(cachedDetail && !cachedDetail.stale),
+  )
   const [error, setError] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const hit = readCatalogDetail<ProductSetDetailDto>(detailKey)
+    const paint = (data: ProductSetDetailDto) => {
+      setDetail(data)
+      setSelectedIds(new Set(data.scenes.map((sc, i) => `${sc.name}-${i}`)))
+    }
+    if (hit) paint(hit.data)
+    else {
+      setDetail(null)
+      setSelectedIds(new Set())
+    }
     setError(null)
-    setSelectedIds(new Set())
+    if (hit && !hit.stale && !hit.halfStale) {
+      setLoading(false)
+      return
+    }
+    setLoading(!hit)
     void (async () => {
       try {
         const token = requireToken()
         const data = await fetchProductSet(token, group, setId)
         if (cancelled) return
-        setDetail(data)
-        setSelectedIds(
-          new Set(data.scenes.map((sc, i) => `${sc.name}-${i}`)),
-        )
+        writeCatalogDetail(detailKey, data)
+        paint(data)
       } catch (err) {
-        if (!cancelled) setError(onError(err))
+        if (!cancelled && !hit) setError(onError(err))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -57,7 +82,7 @@ export function ProductSetDetail({
     return () => {
       cancelled = true
     }
-  }, [group, setId, requireToken, onError])
+  }, [detailKey, group, setId, requireToken, onError])
 
   const wallItems = useMemo(() => {
     if (!detail) return []
@@ -67,10 +92,11 @@ export function ProductSetDetail({
         id,
         title: sc.name,
         thumbUrl: sc.thumbUrl,
+        aspectRatio,
         selected: selectedIds.has(id),
       }
     })
-  }, [detail, selectedIds])
+  }, [detail, selectedIds, aspectRatio])
 
   const total = detail?.scenes.length ?? 0
   const selectedCount = selectedIds.size
@@ -147,9 +173,9 @@ export function ProductSetDetail({
         ) : null}
       </div>
 
-      {loading ? (
+      {loading && !detail ? (
         <MediaWallSkeleton aria-label="正在载入套图场景" />
-      ) : error ? (
+      ) : error && !detail ? (
         <p className={styles.empty} role="alert">
           {error}
         </p>
@@ -157,9 +183,6 @@ export function ProductSetDetail({
         <p className={styles.empty}>该套暂无场景</p>
       ) : (
         <>
-          <p className={styles.setSelectHint}>
-            单击选择场景；双击或悬停「预览」打开全屏
-          </p>
           <MediaWall
             aria-label="套图场景"
             selectable

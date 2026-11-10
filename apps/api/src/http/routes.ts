@@ -10,6 +10,7 @@ import {
   type BindPhoneRequest,
   type ChangePasswordRequest,
   type CreateAssetRequest,
+  type CreateJobBatchRequest,
   type CreateJobRequest,
   type PresignUploadRequest,
   type AddProductAssetsRequest,
@@ -323,6 +324,27 @@ export async function registerRoutes(
 
     const body = req.body as CreateJobRequest
     const job = await ctx.jobs.create(auth, body)
+    const envelope = {
+      ok: true as const,
+      data: job,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.jobsBatches, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /jobs/batches'
+
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) {
+      return reply.status(cached.status).send(cached.body)
+    }
+
+    const body = req.body as CreateJobBatchRequest
+    const job = await ctx.jobs.createBatch(auth, body)
     const envelope = {
       ok: true as const,
       data: job,

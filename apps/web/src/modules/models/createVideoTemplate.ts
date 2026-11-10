@@ -1,10 +1,10 @@
 import type { Asset, AssetKind, Template } from '@vertexidea/shared'
 import { createAsset, createTemplate } from '../../api/resources'
-import { uploadFileWithProgress } from '../../api/upload'
 import {
   VIDEO_POSTER_ERROR,
   captureVideoPoster,
 } from '../../lib/video-poster'
+import { runUploadJob } from '../products/transfer/transfer-upload-queue'
 import { VIDEO_CATEGORY_OPTIONS } from './videoCategories'
 
 export type CreateVideoTemplateInput = {
@@ -18,32 +18,6 @@ export type CreateVideoTemplateInput = {
   onProgress?: (message: string) => void
 }
 
-async function uploadAsAsset(
-  token: string,
-  file: File,
-  kind: Extract<AssetKind, 'video' | 'image'>,
-  label: string,
-  onProgress?: (message: string) => void,
-): Promise<Asset> {
-  const uploaded = await uploadFileWithProgress(token, file, kind, {
-    onProgress: (p) => {
-      onProgress?.(`${label} · ${p.percent}%`)
-    },
-  })
-  return createAsset(
-    token,
-    {
-      name: file.name,
-      kind,
-      mimeType: uploaded.contentType,
-      sizeBytes: uploaded.sizeBytes,
-      objectKey: uploaded.key,
-      tags: ['template', kind],
-    },
-    crypto.randomUUID(),
-  )
-}
-
 function assertCategory(category: string): string {
   const hit = VIDEO_CATEGORY_OPTIONS.find((c) => c.id === category)
   if (!hit) throw new Error('请选择分类')
@@ -54,6 +28,7 @@ function assertCategory(category: string): string {
  * Create a user video template: upload preview video, resolve cover
  * (user file or auto first-frame), upload cover, POST /templates.
  * Always produces a non-empty thumbUrl on success.
+ * Upload progress is count-based via the shell media-transfer float.
  */
 export async function createVideoTemplate(
   input: CreateVideoTemplateInput,
@@ -65,15 +40,6 @@ export async function createVideoTemplate(
   const category = assertCategory(input.category)
 
   const onProgress = input.onProgress
-
-  onProgress?.('上传预览视频…')
-  const videoAsset = await uploadAsAsset(
-    input.token,
-    input.videoFile,
-    'video',
-    '上传预览视频',
-    onProgress,
-  )
 
   let coverFile = input.coverFile ?? null
   if (!coverFile) {
@@ -89,14 +55,45 @@ export async function createVideoTemplate(
     }
   }
 
-  onProgress?.('上传封面…')
-  const coverAsset = await uploadAsAsset(
-    input.token,
-    coverFile,
-    'image',
-    '上传封面',
-    onProgress,
-  )
+  onProgress?.('上传中…')
+  const files = [input.videoFile, coverFile]
+  const fileKinds: AssetKind[] = ['video', 'image']
+  const assets: (Asset | undefined)[] = Array.from({ length: files.length })
+
+  const { failures } = await runUploadJob({
+    token: input.token,
+    label: title,
+    files,
+    fileKinds,
+    withPreview: false,
+    onUploaded: async (result) => {
+      const kind = fileKinds[result.index]!
+      const file = files[result.index]!
+      onProgress?.(
+        kind === 'video'
+          ? `上传预览视频… ${result.index + 1}/${files.length}`
+          : `上传封面… ${result.index + 1}/${files.length}`,
+      )
+      assets[result.index] = await createAsset(
+        input.token,
+        {
+          name: file.name,
+          kind,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+          objectKey: result.objectKey,
+          tags: ['template', kind],
+        },
+        crypto.randomUUID(),
+      )
+    },
+  })
+
+  const videoAsset = assets[0]
+  const coverAsset = assets[1]
+  if (!videoAsset || !coverAsset) {
+    throw new Error(failures[0] || '上传失败')
+  }
   if (!coverAsset.url?.trim()) {
     throw new Error(VIDEO_POSTER_ERROR)
   }

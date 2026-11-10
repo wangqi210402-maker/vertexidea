@@ -1,12 +1,14 @@
 import {
   getVertexProduct,
   VERTEX_REPLACE_CODE,
+  VERTEX_WHITE_BG_CODE,
   type VertexProductDef,
 } from '@vertexidea/shared'
 
 /** Imagegen feature id → vertex product code (single binding point). */
 const FEATURE_PRODUCT: Record<string, string> = {
   'one-to-one-replace': VERTEX_REPLACE_CODE,
+  'white-bg': VERTEX_WHITE_BG_CODE,
 }
 
 export function productCodeForImagegenFeature(

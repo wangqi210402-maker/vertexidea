@@ -30,6 +30,8 @@ export const ApiPath = {
   /** Fallback server PUT when browser→TOS CORS fails (auth + key ACL). */
   uploadsPut: `${API_BASE}/uploads/put`,
   jobs: `${API_BASE}/jobs`,
+  /** Atomic batch create (parent + N unit children). */
+  jobsBatches: `${API_BASE}/jobs/batches`,
   job: (id: string) => `${API_BASE}/jobs/${id}`,
   /** Routable models for workbench / job pickers (channel gate). */
   catalogModels: `${API_BASE}/catalog/models`,

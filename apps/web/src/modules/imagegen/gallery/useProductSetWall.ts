@@ -3,6 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import type { ProductSetSummary } from '@vertexidea/shared'
 import { fetchProductSets } from '../../../api/resources'
 import { useApiGuard } from '../../../hooks/useApiGuard'
+import {
+  readCatalogCache,
+  writeCatalogCache,
+  type ProductSetsCache,
+} from '../../models/catalogCache'
 
 function parseSetQuery(
   raw: string | null,
@@ -24,9 +29,16 @@ export function useProductSetWall() {
 
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
-  const [sets, setSets] = useState<ProductSetSummary[]>([])
-  const [groups, setGroups] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedWall = readCatalogCache<ProductSetsCache>('product-sets')
+  const [sets, setSets] = useState<ProductSetSummary[]>(() =>
+    cachedWall && !cachedWall.stale ? cachedWall.data.sets : [],
+  )
+  const [groups, setGroups] = useState<string[]>(() =>
+    cachedWall && !cachedWall.stale ? cachedWall.data.groups : [],
+  )
+  const [loading, setLoading] = useState(
+    () => !(cachedWall && !cachedWall.stale && cachedWall.data.sets.length > 0),
+  )
   const [error, setError] = useState<string | null>(null)
 
   const requireTokenRef = useRef(requireToken)
@@ -37,20 +49,37 @@ export function useProductSetWall() {
   const hasDataRef = useRef(false)
   hasDataRef.current = sets.length > 0
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (force = false) => {
+    const fullList = category === 'all' && !query.trim()
+    const hit =
+      !force && fullList
+        ? readCatalogCache<ProductSetsCache>('product-sets')
+        : null
+    let painted = Boolean(hit) || hasDataRef.current
+    if (hit) {
+      setGroups(hit.data.groups)
+      setSets(hit.data.sets)
+      setError(null)
+      setLoading(false)
+      if (!hit.stale && !hit.halfStale) return
+    } else if (!painted) {
+      setLoading(true)
+    } else if (force) {
+      setLoading(true)
+    }
     try {
       const token = requireTokenRef.current()
       const data = await fetchProductSets(token, {
         group: category === 'all' ? undefined : category,
         q: query || undefined,
       })
+      if (fullList) writeCatalogCache('product-sets', data)
       setGroups(data.groups)
       setSets(data.sets)
       setError(null)
     } catch (err) {
       setError(onErrorRef.current(err))
-      if (!hasDataRef.current) setSets([])
+      if (!painted) setSets([])
     } finally {
       setLoading(false)
     }
@@ -61,7 +90,7 @@ export function useProductSetWall() {
   }, [load])
 
   const refresh = useCallback(() => {
-    void load()
+    void load(true)
   }, [load])
 
   const openSet = useCallback(

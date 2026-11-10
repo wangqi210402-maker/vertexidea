@@ -6,6 +6,7 @@ import {
   varchar,
   jsonb,
   index,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations.js'
 import { projects } from './projects.js'
@@ -34,6 +35,14 @@ export const jobs = pgTable(
     /** Soft channel hint — nullable; never a secret. */
     providerKey: varchar('provider_key', { length: 64 }),
     providerRef: varchar('provider_ref', { length: 256 }),
+    /** `batch` parent (no upstream) or `unit` executable child / standalone. */
+    role: varchar('role', { length: 16 }).notNull().default('unit'),
+    /** Unit → batch parent; null on roots. */
+    parentId: text('parent_id').references((): AnyPgColumn => jobs.id, {
+      onDelete: 'cascade',
+    }),
+    /** Order within a batch (0-based); null on standalone / parent. */
+    unitIndex: integer('unit_index'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -49,6 +58,13 @@ export const jobs = pgTable(
       t.createdAt,
     ),
     index('jobs_user_created_idx').on(t.userId, t.createdAt),
+    index('jobs_org_project_parent_created_idx').on(
+      t.orgId,
+      t.projectId,
+      t.parentId,
+      t.createdAt,
+    ),
+    index('jobs_parent_unit_index_idx').on(t.parentId, t.unitIndex),
   ],
 )
 

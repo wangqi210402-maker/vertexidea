@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   VERTEX_REPLACE_CODE,
+  VERTEX_WHITE_BG_CODE,
   getVertexProduct,
   getVertexProductForJob,
   resolveProductCodeForJob,
@@ -22,5 +23,18 @@ describe('vertex-products registry', () => {
 
   it('does not map ordinary imagegen creative to a product', () => {
     expect(resolveProductCodeForJob('imagegen', 'creative')).toBeUndefined()
+  })
+
+  it('resolves 白底图 by pipeline and ui entry', () => {
+    expect(resolveProductCodeForJob('effectgen', 'white-bg')).toBe(
+      VERTEX_WHITE_BG_CODE,
+    )
+    expect(resolveProductCodeForJob('imagegen', 'white-bg')).toBe(
+      VERTEX_WHITE_BG_CODE,
+    )
+    expect(getVertexProduct(VERTEX_WHITE_BG_CODE)?.displayName).toBe('白底图')
+    expect(getVertexProductForJob('effectgen', 'white-bg')?.locks.ratio).toBe(
+      '1:1',
+    )
   })
 })

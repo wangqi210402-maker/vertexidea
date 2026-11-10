@@ -14,6 +14,18 @@ describe('jobLedgerLabels', () => {
       projectName: '顶点替换',
       category: '顶点创想',
     })
+    expect(jobLedgerLabels('effectgen', 'white-bg')).toEqual({
+      projectName: '白底图',
+      category: '顶点创想',
+    })
+    expect(jobLedgerLabels('imagegen', 'white-bg')).toEqual({
+      projectName: '白底图',
+      category: '顶点创想',
+    })
+    expect(jobLedgerLabels('imagegen', 'selling')).toEqual({
+      projectName: '卖点合图',
+      category: '生图',
+    })
   })
 
   it('labels ordinary imagegen / videogen features', () => {

@@ -29,9 +29,9 @@ import {
 } from '@vertexidea/ui'
 import { createAsset, deleteAsset, fetchAssets } from '../../api/resources'
 import { VideoLightbox } from '../../components/VideoLightbox'
-import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { useMediaDownload, useMediaUpload } from '../../shell/media-transfer'
 import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
 import styles from './assets.module.css'
 
@@ -143,12 +143,14 @@ function AssetCard({
   active,
   onOpen,
   onDelete,
+  onDownload,
 }: {
   asset: Asset
   index: number
   active: boolean
   onOpen: (asset: Asset) => void
   onDelete: (asset: Asset) => void
+  onDownload: (asset: Asset) => void
 }) {
   const dur = formatDuration(asset.durationMs)
   const showMedia = asset.kind === 'image' || asset.kind === 'video'
@@ -174,15 +176,17 @@ function AssetCard({
         >
           <Eye size={13} />
         </button>
-        <a
+        <button
+          type="button"
           className={styles.actBtn}
-          href={asset.url}
-          download={asset.name}
           aria-label="下载"
-          onClick={stop}
+          onClick={(e) => {
+            stop(e)
+            onDownload(asset)
+          }}
         >
           <Download size={13} />
-        </a>
+        </button>
         <button
           type="button"
           className={cx(styles.actBtn, styles.actBtnDanger)}
@@ -236,6 +240,8 @@ function AssetCard({
 
 export default function AssetsPage(_props: ModulePageProps) {
   const { requireToken, onError } = useApiGuard()
+  const { download } = useMediaDownload()
+  const { runUpload } = useMediaUpload()
   const [items, setItems] = useState<Asset[]>([])
   const [total, setTotal] = useState(0)
   const [q, setQ] = useState('')
@@ -362,6 +368,23 @@ export default function AssetsPage(_props: ModulePageProps) {
     }
   }
 
+  const downloadAsset = useCallback(
+    (asset: Asset) => {
+      const url = asset.url?.trim()
+      if (!url) {
+        setError('该素材没有可下载地址')
+        return
+      }
+      const token = requireToken()
+      void download({
+        token,
+        items: [{ url, filename: asset.name || 'asset' }],
+        label: asset.name,
+      }).catch((err) => setError(onError(err)))
+    },
+    [download, onError, requireToken],
+  )
+
   const onCreate = async (e: FormEvent) => {
     e.preventDefault()
     if (!file) {
@@ -371,28 +394,38 @@ export default function AssetsPage(_props: ModulePageProps) {
     setPending(true)
     try {
       const token = requireToken()
-      const uploaded = await uploadImageWithPreview(token, file, kind, {
-        withPreview: kind === 'image',
-      })
-      const asset = await createAsset(
+      const displayName = name.trim() || file.name
+      const { keys, failures } = await runUpload({
         token,
-        {
-          name: name.trim() || file.name,
-          kind,
-          mimeType: uploaded.contentType,
-          sizeBytes: uploaded.sizeBytes,
-          objectKey: uploaded.objectKey,
-          thumbObjectKey: uploaded.thumbObjectKey,
-          sku: sku.trim() || null,
-          tags: ['upload'],
+        label: displayName,
+        files: [file],
+        kind,
+        withPreview: kind === 'image',
+        onUploaded: async (result) => {
+          const asset = await createAsset(
+            token,
+            {
+              name: displayName,
+              kind,
+              mimeType: file.type || 'application/octet-stream',
+              sizeBytes: file.size,
+              objectKey: result.objectKey,
+              thumbObjectKey: result.thumbObjectKey,
+              sku: sku.trim() || null,
+              tags: ['upload'],
+            },
+            crypto.randomUUID(),
+          )
+          openAsset(asset)
         },
-        crypto.randomUUID(),
-      )
+      })
+      if (!keys[0] || failures.length > 0) {
+        throw new Error(failures[0] || '上传失败')
+      }
       setName('')
       setSku('')
       setFile(null)
       setCreateOpen(false)
-      openAsset(asset)
       await load()
     } catch (err) {
       setError(onError(err))
@@ -527,6 +560,7 @@ export default function AssetsPage(_props: ModulePageProps) {
                       active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
                       onOpen={openAsset}
                       onDelete={setPendingDelete}
+                      onDownload={downloadAsset}
                     />
                   ))}
                 </div>
@@ -543,6 +577,7 @@ export default function AssetsPage(_props: ModulePageProps) {
                 active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
                 onOpen={openAsset}
                 onDelete={setPendingDelete}
+                onDownload={downloadAsset}
               />
             ))}
           </div>

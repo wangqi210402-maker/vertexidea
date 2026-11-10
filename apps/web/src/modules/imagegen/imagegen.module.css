@@ -242,6 +242,99 @@
   height: auto;
 }
 
+.anglePicker {
+  position: relative;
+}
+
+.angleTrigger {
+  gap: 6px;
+}
+
+.angleTriggerValue {
+  color: var(--vi-fg);
+  font-weight: 600;
+}
+
+.angleChevron {
+  color: var(--vi-fg-mute);
+  transition: transform 0.15s ease;
+}
+
+.anglePickerOpen .angleChevron {
+  transform: rotate(180deg);
+  color: var(--vi-fg);
+}
+
+.anglePanel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  width: 372px;
+  padding: 10px;
+  border: 1px solid var(--vi-line);
+  border-radius: 14px;
+  background: var(--vi-surface);
+  box-shadow:
+    0 -1px 0 rgb(255 255 255 / 0.85) inset,
+    0 -14px 36px rgb(11 12 15 / 0.12);
+}
+
+.angleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.angleCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 4px 7px;
+  border: 1px solid var(--vi-line);
+  border-radius: 10px;
+  background: #fafbfc;
+  color: var(--vi-fg-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.angleCard:hover {
+  border-color: var(--vi-line-strong);
+  color: var(--vi-fg);
+}
+
+.angleCardOn {
+  border-color: color-mix(in srgb, var(--vi-accent) 45%, var(--vi-line));
+  background: color-mix(in srgb, var(--vi-accent) 8%, var(--vi-surface));
+  color: var(--vi-fg);
+}
+
+.angleFig {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+  display: block;
+}
+
+.angleName {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.angleCheck {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: var(--vi-accent);
+}
+
 .composerInlineError {
   margin: 0;
   font-size: 12.5px;
@@ -554,12 +647,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.setSelectHint {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--vi-fg-mute);
 }
 
 .setSelectBar {

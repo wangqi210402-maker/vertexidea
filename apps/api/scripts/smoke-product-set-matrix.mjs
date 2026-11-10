@@ -214,45 +214,58 @@ async function main() {
   const meBefore = await api('/api/v0/me', { token })
   const beforeBal = meBefore.json.data.pointsBalance
 
-  const jobIds = []
-  let charged = 0
-  const batch = randomUUID()
-  let idx = 0
+  const items = []
   for (const urls of productUrls) {
     for (const effectUrl of effectUrls) {
-      const created = await api('/api/v0/jobs', {
-        method: 'POST',
-        token,
-        idem: `${batch}-${idx}`,
-        body: {
-          module: 'effectgen',
+      items.push({
+        input: {
           feature: 'effect',
-          input: {
-            feature: 'effect',
-            effectImageUrls: [effectUrl],
-            productImageUrls: urls,
-            resolution: '2K',
-            ratio: 'auto',
-            skipRecognition: true,
-          },
+          effectImageUrls: [effectUrl],
+          productImageUrls: urls,
+          resolution: '2K',
+          ratio: 'auto',
+          skipRecognition: true,
         },
       })
-      assert(
-        created.res.ok && created.json?.ok,
-        `create job ${idx} failed: ${created.text}`,
-      )
-      const job = created.json.data
-      assert(job.module === 'effectgen', 'module')
-      assert(job.feature === 'effect', 'feature')
-      assert(job.costPoints === pointsPer, `costPoints want ${pointsPer} got ${job.costPoints}`)
-      jobIds.push(job.id)
-      charged += job.costPoints
-      idx += 1
     }
   }
-  assert(jobIds.length === 4, `created ${jobIds.length} jobs`)
+  assert(items.length === 4, `expected 4 items, got ${items.length}`)
+
+  const created = await api('/api/v0/jobs/batches', {
+    method: 'POST',
+    token,
+    idem: randomUUID(),
+    body: {
+      module: 'effectgen',
+      feature: 'effect',
+      items,
+    },
+  })
+  assert(
+    created.res.ok && created.json?.ok,
+    `create batch failed: ${created.text}`,
+  )
+  const job = created.json.data
+  assert(job.role === 'batch', `role want batch got ${job.role}`)
+  assert(job.module === 'effectgen', 'module')
+  assert(job.feature === 'effect', 'feature')
+  assert(
+    job.expectedOutputCount === 4,
+    `expectedOutputCount want 4 got ${job.expectedOutputCount}`,
+  )
+  assert(
+    Array.isArray(job.units) && job.units.length === 4,
+    `units want 4 got ${job.units?.length}`,
+  )
+  const charged = job.costPoints
   assert(charged === pointsPer * 4, `charged ${charged}`)
-  console.log('✓ matrix create', { jobIds, charged, pointsPer })
+  const jobIds = [job.id]
+  console.log('✓ matrix create batch', {
+    jobId: job.id,
+    unitCount: job.units.length,
+    charged,
+    pointsPer,
+  })
 
   // delete one effect asset (library)
   const delAsset = await api(`/api/v0/assets/${effectAssetIds[1]}`, {

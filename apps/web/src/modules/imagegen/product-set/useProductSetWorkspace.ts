@@ -7,7 +7,7 @@ import {
 import { fetchProductDetail } from '../../../api/resources'
 import { getSessionToken } from '../../../auth/session'
 import { useJobsQueueOptional } from '../../../shell/jobs-queue/JobsQueueContext'
-import { downloadExportImages } from '../../products/transfer/export-download'
+import { useMediaDownload } from '../../../shell/media-transfer'
 import { apiProductSetPort, loadProductSetScenes } from './api-port'
 import { applyFolderSelection } from './folder-grid'
 import type { ProductSetPort } from './port'
@@ -37,9 +37,6 @@ export type ProductSetWorkspaceState = {
   estimatedPoints: number
   matrixJobCount: number
   pointsPerJob: number
-  /** True when matrix would exceed server MAX_ACTIVE_JOBS (10). */
-  exceedsActiveJobCap: boolean
-  maxActiveJobs: number
   canGenerate: boolean
   setResolution: (v: ProductSetResolution) => void
   setActiveGroup: (id: string) => void
@@ -76,8 +73,6 @@ export type ProductSetWorkspaceState = {
   removeGroupScene: (groupId: string, id: string) => void
   removeGroupProducts: (groupId: string, ids: string[]) => void
   removeGroupScenes: (groupId: string, ids: string[]) => void
-  downloadSelectedProducts: (groupId: string) => Promise<void>
-  downloadSelectedScenes: (groupId: string) => Promise<void>
   downloadProductsByIds: (groupId: string, ids: string[]) => Promise<void>
   downloadScenesByIds: (groupId: string, ids: string[]) => Promise<void>
   generate: () => Promise<void>
@@ -128,6 +123,7 @@ function filterLocal<
 export function useProductSetWorkspace(
   port: ProductSetPort = apiProductSetPort,
 ): ProductSetWorkspaceState {
+  const { download } = useMediaDownload()
   const jobsQueue = useJobsQueueOptional()
   const [workGroups, setWorkGroups] = useState<ProductSetWorkGroup[]>(() => {
     const first = newGroup()
@@ -609,16 +605,7 @@ export function useProductSetWorkspace(
         scenesForGroup(groupId).find((s) => s.id === id) ??
         catalogScenes.find((s) => s.id === id)
       if (!pick?.removable) {
-        setWorkGroups((prev) =>
-          prev.map((g) =>
-            g.id === groupId
-              ? {
-                  ...g,
-                  selectedSceneIds: g.selectedSceneIds.filter((x) => x !== id),
-                }
-              : g,
-          ),
-        )
+        setError('该效果图不可删除（套图包场景）')
         return
       }
       if (!window.confirm(`确定删除效果图「${pick.name}」？此操作不可恢复。`)) {
@@ -775,7 +762,7 @@ export function useProductSetWorkspace(
         setError('所选商品没有可下载的素材')
         return
       }
-      await downloadExportImages({
+      await download({
         token,
         items,
         zipFilename:
@@ -783,8 +770,9 @@ export function useProductSetWorkspace(
             ? `${picks[0]!.sku || picks[0]!.name}.zip`
             : `商品套图-商品-${picks.length}.zip`,
         forceZip: true,
+        label: picks.length === 1 ? picks[0]!.sku || picks[0]!.name : '商品图',
       })
-      setOk(`已开始下载 ${items.length} 张商品图`)
+      setOk(`已下载 ${items.length} 张商品图`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '下载失败')
     } finally {
@@ -805,39 +793,60 @@ export function useProductSetWorkspace(
     setPending(true)
     setError(null)
     try {
-      const picks = scenesForGroup(_groupId).filter((s) => ids.includes(s.id))
+      const selected = scenesForGroup(_groupId).filter((s) =>
+        ids.includes(s.id),
+      )
+      const picks: ScenePick[] = []
+      for (const s of selected) {
+        if (s.packStub) {
+          const leaves = await expandPackStub(s)
+          picks.push(...leaves.filter((leaf) => !leaf.packStub))
+        } else {
+          picks.push(s)
+        }
+      }
       const items = picks
-        .filter((s) => Boolean(s.objectKey))
-        .map((s) => ({
-          objectKey: s.objectKey!,
-          filename: `${s.name}.jpg`,
-        }))
+        .map((s) => {
+          // Prefer signed/preview URL so catalog bytes never transit apps/api.
+          const url =
+            String(s.imageUrl ?? '').trim() ||
+            String(s.thumbUrl ?? '').trim() ||
+            null
+          const objectKey = String(s.objectKey ?? '').trim() || null
+          if (url) {
+            return {
+              objectKey: null as string | null,
+              url,
+              filename: `${s.name}.jpg`,
+            }
+          }
+          if (objectKey) {
+            return {
+              objectKey,
+              url: null as string | null,
+              filename: `${s.name}.jpg`,
+            }
+          }
+          return null
+        })
+        .filter((item): item is NonNullable<typeof item> => item != null)
       if (items.length === 0) {
-        setError('所选效果图不可下载（套图包场景无对象键；本页仅展示套图，不含素材库）')
+        setError('所选效果图没有可下载的地址')
         return
       }
-      await downloadExportImages({
+      await download({
         token,
         items,
         zipFilename: `商品套图-效果图-${items.length}.zip`,
         forceZip: true,
+        label: `效果图 ${items.length} 张`,
       })
-      setOk(`已开始下载 ${items.length} 张效果图`)
+      setOk(`已下载 ${items.length} 张效果图`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '下载失败')
     } finally {
       setPending(false)
     }
-  }
-
-  const downloadSelectedProducts = async (groupId: string) => {
-    const group = workGroups.find((g) => g.id === groupId)
-    await downloadProductsByIds(groupId, group?.selectedProductIds ?? [])
-  }
-
-  const downloadSelectedScenes = async (groupId: string) => {
-    const group = workGroups.find((g) => g.id === groupId)
-    await downloadScenesByIds(groupId, group?.selectedSceneIds ?? [])
   }
 
   const matrixJobCount = useMemo(() => {
@@ -867,25 +876,14 @@ export function useProductSetWorkspace(
 
   const estimatedPoints = matrixJobCount * pointsPerJob
 
-  /** Server hard cap in JobService.reserveQuota — surface before submit. */
-  const MAX_ACTIVE_JOBS = 10
-  const exceedsActiveJobCap = matrixJobCount > MAX_ACTIVE_JOBS
-
   const canGenerate =
     matrixJobCount > 0 &&
     !pending &&
     !catalogLoading &&
-    !sceneFolderLoading &&
-    !exceedsActiveJobCap
+    !sceneFolderLoading
 
   const generate = async () => {
     if (matrixJobCount < 1 || pending) return
-    if (exceedsActiveJobCap) {
-      setError(
-        `一次最多提交 ${MAX_ACTIVE_JOBS} 个进行中任务（当前矩阵 ${matrixJobCount} 个）。请减少商品或效果图后再提交。`,
-      )
-      return
-    }
     const fromEl =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -954,15 +952,11 @@ export function useProductSetWorkspace(
         note: null,
         pointsPerJob,
       })
-      jobsQueue?.notifyJobCreated(fromEl, result.jobIds.length)
+      jobsQueue?.notifyJobCreated(fromEl, 1)
       setOk(result.message)
     } catch (err) {
       const raw = err instanceof Error ? err.message : '生成失败'
-      if (/进行中任务已达上限|maxActiveJobs|active job/i.test(raw)) {
-        setError(
-          `进行中任务已达上限（最多 ${MAX_ACTIVE_JOBS} 个并发）。请等待任务完成后再提交，或减少本次矩阵规模。`,
-        )
-      } else if (/Insufficient points|积分不足/i.test(raw)) {
+      if (/Insufficient points|积分不足/i.test(raw)) {
         setError(`积分不足：本次约需 ${estimatedPoints} 积分（顶点替换 × ${matrixJobCount}）`)
       } else {
         setError(raw)
@@ -986,8 +980,6 @@ export function useProductSetWorkspace(
     estimatedPoints,
     matrixJobCount,
     pointsPerJob,
-    exceedsActiveJobCap,
-    maxActiveJobs: MAX_ACTIVE_JOBS,
     canGenerate,
     setResolution,
     setActiveGroup,
@@ -1018,8 +1010,6 @@ export function useProductSetWorkspace(
     removeGroupScene,
     removeGroupProducts,
     removeGroupScenes,
-    downloadSelectedProducts,
-    downloadSelectedScenes,
     downloadProductsByIds,
     downloadScenesByIds,
     generate,

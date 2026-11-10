@@ -37,6 +37,16 @@ import {
   fetchProducts,
   fetchTemplates,
 } from '../../api/resources'
+import {
+  productSetDetailCacheKey,
+  readCatalogCache,
+  readCatalogDetail,
+  writeCatalogCache,
+  writeCatalogDetail,
+  type ImageSetsCache,
+  type ProductSetsCache,
+  type VideoTemplatesCache,
+} from '../../modules/models/catalogCache'
 import { SignedMediaImg } from '../SignedMediaImg'
 import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import {
@@ -88,6 +98,60 @@ function toPrivateTemplateCards(data: ImageSetListResponse): TemplateSetCard[] {
     count: s.count,
     coverUrl: s.coverUrl,
   }))
+}
+
+function filterTemplateCards(
+  cards: TemplateSetCard[],
+  q: string,
+): TemplateSetCard[] {
+  const needle = q.trim().toLowerCase()
+  if (!needle) return cards
+  return cards.filter(
+    (card) =>
+      card.name.toLowerCase().includes(needle) ||
+      card.group.toLowerCase().includes(needle),
+  )
+}
+
+function cardsFromListCache(q: string): TemplateSetCard[] | null {
+  const priv = readCatalogCache<ImageSetsCache>('image-sets')
+  const pub = readCatalogCache<ProductSetsCache>('product-sets')
+  if (!priv && !pub) return null
+  return filterTemplateCards(
+    [
+      ...(priv ? toPrivateTemplateCards(priv.data) : []),
+      ...(pub ? toPublicTemplateCards(pub.data) : []),
+    ],
+    q,
+  )
+}
+
+function templateDetailKey(card: TemplateSetCard): string {
+  if (card.source === 'private') return `image-set:${card.id}`
+  return productSetDetailCacheKey(card.group, card.id)
+}
+
+let templateListFlight: Promise<{
+  priv: ImageSetListResponse
+  pub: ProductSetListResponse | null
+}> | null = null
+
+function fetchTemplateLists(token: string) {
+  if (!templateListFlight) {
+    templateListFlight = Promise.all([
+      fetchImageSets(token),
+      fetchProductSets(token).catch(() => null),
+    ])
+      .then(([priv, pub]) => {
+        writeCatalogCache('image-sets', priv)
+        if (pub) writeCatalogCache('product-sets', pub)
+        return { priv, pub }
+      })
+      .finally(() => {
+        templateListFlight = null
+      })
+  }
+  return templateListFlight
 }
 
 function toPublicTemplateCards(data: ProductSetListResponse): TemplateSetCard[] {
@@ -184,8 +248,12 @@ export function MediaPickerDrawer({
   )
 
   const [setQuery, setSetQuery] = useState('')
-  const [templateSets, setTemplateSets] = useState<TemplateSetCard[]>([])
-  const [loadingSets, setLoadingSets] = useState(false)
+  const [templateSets, setTemplateSets] = useState<TemplateSetCard[]>(
+    () => cardsFromListCache('') ?? [],
+  )
+  const [loadingSets, setLoadingSets] = useState(
+    () => (cardsFromListCache('') ?? []).length === 0,
+  )
   const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(
     null,
   )
@@ -249,22 +317,64 @@ export function MediaPickerDrawer({
 
   const loadTemplateSets = useCallback(
     async (q: string) => {
-      setLoadingSets(true)
+      const privHit = readCatalogCache<ImageSetsCache>('image-sets')
+      const pubHit = readCatalogCache<ProductSetsCache>('product-sets')
+      const privFresh = Boolean(privHit && !privHit.stale)
+      const pubFresh = Boolean(pubHit && !pubHit.stale)
+      const cached = cardsFromListCache(q)
+      if (cached) {
+        setTemplateSets(cached)
+        setLoadingSets(false)
+      } else {
+        setLoadingSets(true)
+      }
       setLocalError(null)
+
+      const query = q.trim()
+      if (query && privFresh && pubFresh) return
+      if (
+        !query &&
+        privFresh &&
+        pubFresh &&
+        !privHit?.halfStale &&
+        !pubHit?.halfStale
+      ) {
+        return
+      }
+
       try {
         const token = requireToken()
-        const query = q.trim() || undefined
-        const [priv, pub] = await Promise.all([
-          fetchImageSets(token, { q: query }),
-          fetchProductSets(token, { q: query }).catch(() => null),
-        ])
-        setTemplateSets([
-          ...toPrivateTemplateCards(priv),
-          ...(pub ? toPublicTemplateCards(pub) : []),
-        ])
+        if (query) {
+          const [priv, pub] = await Promise.all([
+            fetchImageSets(token, { q: query }),
+            fetchProductSets(token, { q: query }).catch(() => null),
+          ])
+          setTemplateSets(
+            filterTemplateCards(
+              [
+                ...toPrivateTemplateCards(priv),
+                ...(pub ? toPublicTemplateCards(pub) : []),
+              ],
+              query,
+            ),
+          )
+          return
+        }
+        const { priv, pub } = await fetchTemplateLists(token)
+        setTemplateSets(
+          filterTemplateCards(
+            [
+              ...toPrivateTemplateCards(priv),
+              ...(pub ? toPublicTemplateCards(pub) : []),
+            ],
+            '',
+          ),
+        )
       } catch (err) {
-        setLocalError(onError(err))
-        setTemplateSets([])
+        if (!cached) {
+          setLocalError(onError(err))
+          setTemplateSets([])
+        }
       } finally {
         setLoadingSets(false)
       }
@@ -274,21 +384,36 @@ export function MediaPickerDrawer({
 
   const loadVideoTemplates = useCallback(
     async (q: string) => {
-      setLoadingVideos(true)
+      const query = q.trim()
+      const hit = query
+        ? null
+        : readCatalogCache<VideoTemplatesCache>('templates:video')
+      const cached = hit
+        ? hit.data.items.filter((t) => Boolean(t.previewVideoUrl?.trim()))
+        : null
+      if (cached) {
+        setVideoTemplates(cached)
+        setLoadingVideos(false)
+      } else {
+        setLoadingVideos(true)
+      }
       setLocalError(null)
+      if (hit && !hit.stale && !hit.halfStale) return
       try {
         const token = requireToken()
         const page = await fetchTemplates(token, {
           kind: 'video',
-          q: q.trim() || undefined,
+          q: query || undefined,
           pageSize: 50,
         })
-        setVideoTemplates(
-          page.items.filter((t) => Boolean(t.previewVideoUrl?.trim())),
-        )
+        const items = page.items.filter((t) => Boolean(t.previewVideoUrl?.trim()))
+        if (!query) writeCatalogCache('templates:video', { items: page.items })
+        setVideoTemplates(items)
       } catch (err) {
-        setLocalError(onError(err))
-        setVideoTemplates([])
+        if (!cached) {
+          setLocalError(onError(err))
+          setVideoTemplates([])
+        }
       } finally {
         setLoadingVideos(false)
       }
@@ -327,12 +452,11 @@ export function MediaPickerDrawer({
   }
 
   const openTemplate = async (card: TemplateSetCard) => {
-    setLoadingTemplateDetail(true)
-    setLocalError(null)
-    try {
-      const token = requireToken()
+    const key = templateDetailKey(card)
+    const hit = readCatalogDetail<ImageSetDetail | ProductSetDetail>(key)
+    const apply = (data: ImageSetDetail | ProductSetDetail) => {
       if (card.source === 'private') {
-        const set = await fetchImageSet(token, card.id)
+        const set = data as ImageSetDetail
         setActiveTemplate({
           source: 'private',
           id: set.id,
@@ -340,18 +464,46 @@ export function MediaPickerDrawer({
           name: set.name,
           scenes: privateScenes(set),
         })
+        return
+      }
+      const set = data as ProductSetDetail
+      setActiveTemplate({
+        source: 'public',
+        id: set.id,
+        group: set.group,
+        name: set.name,
+        scenes: publicScenes(set),
+      })
+    }
+    if (hit) apply(hit.data)
+    else {
+      setActiveTemplate({
+        source: card.source,
+        id: card.id,
+        group: card.group,
+        name: card.name,
+        scenes: [],
+      })
+    }
+    if (hit && !hit.stale && !hit.halfStale) {
+      setLoadingTemplateDetail(false)
+      return
+    }
+    setLoadingTemplateDetail(!hit)
+    setLocalError(null)
+    try {
+      const token = requireToken()
+      if (card.source === 'private') {
+        const set = await fetchImageSet(token, card.id)
+        writeCatalogDetail(key, set)
+        apply(set)
       } else {
         const set = await fetchProductSet(token, card.group, card.id)
-        setActiveTemplate({
-          source: 'public',
-          id: set.id,
-          group: set.group,
-          name: set.name,
-          scenes: publicScenes(set),
-        })
+        writeCatalogDetail(key, set)
+        apply(set)
       }
     } catch (err) {
-      setLocalError(onError(err))
+      if (!hit) setLocalError(onError(err))
     } finally {
       setLoadingTemplateDetail(false)
     }
@@ -880,7 +1032,7 @@ export function MediaPickerDrawer({
                     </button>
                     <h3 className={styles.detailTitle}>{activeTemplate.name}</h3>
                   </div>
-                  {loadingTemplateDetail ? (
+                  {loadingTemplateDetail && activeTemplate.scenes.length === 0 ? (
                     <p className={styles.empty}>加载套图场景…</p>
                   ) : activeTemplate.scenes.length === 0 ? (
                     <p className={styles.empty}>该套图暂无场景</p>
@@ -925,7 +1077,10 @@ export function MediaPickerDrawer({
                     <SearchField
                       value={setQuery}
                       onChange={(e) => setSetQuery(e.target.value)}
-                      onClear={() => setSetQuery('')}
+                      onClear={() => {
+                        setSetQuery('')
+                        void loadTemplateSets('')
+                      }}
                       placeholder="搜索模板"
                       aria-label="搜索模板"
                       onKeyDown={(e) => {
@@ -936,7 +1091,7 @@ export function MediaPickerDrawer({
                       }}
                     />
                   </div>
-                  {loadingSets ? (
+                  {loadingSets && templateSets.length === 0 ? (
                     <p className={styles.empty}>加载模板…</p>
                   ) : templateSets.length === 0 ? (
                     <p className={styles.empty}>
@@ -995,7 +1150,7 @@ export function MediaPickerDrawer({
                   }}
                 />
               </div>
-              {loadingVideos ? (
+              {loadingVideos && videoTemplates.length === 0 ? (
                 <p className={styles.empty}>加载模板…</p>
               ) : videoTemplates.length === 0 ? (
                 <p className={styles.empty}>

@@ -1,6 +1,6 @@
 /** Metadata for pluggable generation pipelines (no secrets). */
 
-export type GenerationPipelineId = 'reference_swap' | 'stub'
+export type GenerationPipelineId = 'reference_swap' | 'stub' | 'white_bg'
 
 export type GenerationPipelineMeta = {
   id: GenerationPipelineId
@@ -23,5 +23,11 @@ export const EFFECTGEN_PIPELINE_META: readonly GenerationPipelineMeta[] = [
     id: 'stub',
     features: ['boots'],
     requiresRecognition: false,
+  },
+  {
+    id: 'white_bg',
+    features: ['white-bg'],
+    requiresRecognition: true,
+    defaultImageModelKey: 'gemini-nano-banana-2.1',
   },
 ] as const

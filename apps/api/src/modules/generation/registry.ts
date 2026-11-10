@@ -1,11 +1,13 @@
 import { effectPipeline } from './pipelines/effect.js'
 import { bootsPipeline } from './pipelines/boots.js'
+import { whiteBgPipeline } from './pipelines/white-bg.js'
 import { videogenShoeSwapPipeline } from './pipelines/videogen-shoe-swap.js'
 import type { GenerationPipeline } from './types.js'
 
 const PIPELINES: readonly GenerationPipeline[] = [
   effectPipeline,
   bootsPipeline,
+  whiteBgPipeline,
   videogenShoeSwapPipeline,
 ]
 
@@ -31,7 +33,7 @@ export function getPipeline(
     throw new Error(
       moduleId === 'videogen'
         ? `videogen 未知 feature=${feature}（支持: generate）`
-        : `effectgen 未知 feature=${feature}（支持: effect | boots）`,
+        : `effectgen 未知 feature=${feature}（支持: effect | boots | white-bg）`,
     )
   }
   return found

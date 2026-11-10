@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   ImageSetDetail as ImageSetDetailDto,
-  ImageSetGroup,
   ImageSetScene,
 } from '@vertexidea/shared'
-import { Button, Chip, Field, Input, cx } from '@vertexidea/ui'
+import {
+  Button,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Field,
+  IconButton,
+  Input,
+  Trash,
+} from '@vertexidea/ui'
 import {
   deleteImageSet,
   deleteImageSetScene,
@@ -13,21 +21,19 @@ import {
   updateImageSet,
   updateImageSetScene,
 } from '../../api/resources'
-import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import {
   filesFromList,
   isUploadImage,
 } from '../../lib/collect-upload-images'
 import { resolveSignedMediaUrl } from '../../lib/signed-url-cache'
-import { MediaWall, mediaWallAct } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { useMediaUpload } from '../../shell/media-transfer'
 import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
 import imagegenStyles from '../imagegen/imagegen.module.css'
 import styles from './models.module.css'
 
 type Props = {
   setId: string
-  groups: ImageSetGroup[]
   onBack: () => void
   onChanged?: () => void
   onDeleted?: () => void
@@ -39,26 +45,26 @@ function sceneId(): string {
 
 export function ImageSetDetail({
   setId,
-  groups,
   onBack,
   onChanged,
   onDeleted,
 }: Props) {
   const { requireToken, onError } = useApiGuard()
+  const { runUpload } = useMediaUpload()
   const [detail, setDetail] = useState<ImageSetDetailDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [groupId, setGroupId] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editingSceneId, setEditingSceneId] = useState<string | null>(null)
+  const [sceneDraft, setSceneDraft] = useState('')
 
   const reload = async () => {
     const token = requireToken()
     const data = await fetchImageSet(token, setId)
     setDetail(data)
     setName(data.name)
-    setGroupId(data.groupId)
   }
 
   useEffect(() => {
@@ -79,28 +85,17 @@ export function ImageSetDetail({
     }
   }, [setId, requireToken, onError])
 
-  const wallItems = useMemo(() => {
-    if (!detail) return []
-    return detail.scenes.map((sc) => ({
-      id: sc.id,
-      title: sc.name,
-      thumbUrl: sc.thumbUrl,
-      selected: false,
-    }))
-  }, [detail])
-
   async function saveMeta() {
     if (!detail) return
+    const nextName = name.trim() || detail.name
+    if (nextName === detail.name) return
     setBusy(true)
     try {
       const token = requireToken()
       const next = await updateImageSet(
         token,
         detail.id,
-        {
-          name: name.trim() || detail.name,
-          groupId: groupId || detail.groupId,
-        },
+        { name: nextName },
         crypto.randomUUID(),
       )
       setDetail(next)
@@ -115,7 +110,10 @@ export function ImageSetDetail({
   async function renameScene(sc: ImageSetScene, nextName: string) {
     if (!detail) return
     const trimmed = nextName.trim()
-    if (!trimmed || trimmed === sc.name) return
+    if (!trimmed || trimmed === sc.name) {
+      setEditingSceneId(null)
+      return
+    }
     setBusy(true)
     try {
       const token = requireToken()
@@ -127,6 +125,7 @@ export function ImageSetDetail({
         crypto.randomUUID(),
       )
       setDetail(next)
+      setEditingSceneId(null)
       onChanged?.()
     } catch (err) {
       setError(onError(err))
@@ -201,28 +200,48 @@ export function ImageSetDetail({
         (m, s) => Math.max(m, s.sortOrder),
         -1,
       )
-      const scenes = await Promise.all(
-        images.map(async (file, i) => {
-          const id = sceneId()
-          const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
-            token,
-            file,
-            'image',
-            { imageSetId: detail.id, sceneId: id },
-          )
-          return {
-            id,
-            objectKey,
-            thumbObjectKey,
-            name: file.name.replace(/\.[^.]+$/, '') || `场景 ${base + i + 2}`,
-            sortOrder: base + i + 1,
+      const sceneIds = images.map(() => sceneId())
+      const scenes: {
+        id: string
+        objectKey: string
+        thumbObjectKey?: string | null
+        name: string
+        sortOrder: number
+      }[] = Array.from({ length: images.length })
+
+      const { failures } = await runUpload({
+        token,
+        label: detail.name,
+        files: images,
+        kind: 'image',
+        imageSetId: detail.id,
+        sceneIds,
+        onUploaded: (result) => {
+          const file = images[result.index]!
+          scenes[result.index] = {
+            id: sceneIds[result.index]!,
+            objectKey: result.objectKey,
+            thumbObjectKey: result.thumbObjectKey,
+            name:
+              file.name.replace(/\.[^.]+$/, '') ||
+              `场景 ${base + result.index + 2}`,
+            sortOrder: base + result.index + 1,
           }
-        }),
-      )
+        },
+      })
+
+      const ready = scenes.filter(Boolean)
+      if (ready.length === 0) {
+        throw new Error(failures[0] || '上传失败')
+      }
+      if (failures.length > 0 && ready.length < images.length) {
+        throw new Error(failures[0] || '部分场景上传失败')
+      }
+
       const next = await registerImageSetScenes(
         token,
         detail.id,
-        { scenes },
+        { scenes: ready },
         crypto.randomUUID(),
       )
       setDetail(next)
@@ -319,103 +338,110 @@ export function ImageSetDetail({
                 disabled={busy}
               />
             </Field>
-            <div className={styles.groupPick}>
-              <span className={styles.groupPickLabel}>分类</span>
-              <div className={styles.groupPickChips}>
-                {groups.map((g) => (
-                  <Chip
-                    key={g.id}
-                    active={groupId === g.id}
-                    onClick={() => {
-                      setGroupId(g.id)
-                      void (async () => {
-                        setBusy(true)
-                        try {
-                          const token = requireToken()
-                          const next = await updateImageSet(
-                            token,
-                            detail.id,
-                            { groupId: g.id },
-                            crypto.randomUUID(),
-                          )
-                          setDetail(next)
-                          onChanged?.()
-                        } catch (err) {
-                          setError(onError(err))
-                        } finally {
-                          setBusy(false)
-                        }
-                      })()
-                    }}
-                  >
-                    {g.name}
-                  </Chip>
-                ))}
-              </div>
-            </div>
           </div>
 
           {detail.scenes.length === 0 ? (
             <p className={imagegenStyles.empty}>该套暂无场景 — 点击上方添加图片</p>
           ) : (
-            <MediaWall
-              aria-label="套图场景"
-              items={wallItems}
-              onItemDoubleClick={(item) => {
-                const sc = detail.scenes.find((s) => s.id === item.id)
-                if (sc) openPreview(sc)
-              }}
-              renderActions={(item) => {
-                const sc = detail.scenes.find((s) => s.id === item.id)
-                if (!sc) return null
-                return (
-                  <>
-                    <button
-                      type="button"
-                      className={mediaWallAct.act}
-                      onClick={() => openPreview(sc)}
-                    >
-                      预览
-                    </button>
-                    <button
-                      type="button"
-                      className={mediaWallAct.act}
-                      disabled={busy}
-                      onClick={() => void moveScene(sc, -1)}
-                    >
-                      上移
-                    </button>
-                    <button
-                      type="button"
-                      className={mediaWallAct.act}
-                      disabled={busy}
-                      onClick={() => void moveScene(sc, 1)}
-                    >
-                      下移
-                    </button>
-                    <button
-                      type="button"
-                      className={cx(mediaWallAct.act)}
-                      disabled={busy}
-                      onClick={() => {
-                        const next = window.prompt('场景名称', sc.name)
-                        if (next != null) void renameScene(sc, next)
-                      }}
-                    >
-                      改名
-                    </button>
-                    <button
-                      type="button"
-                      className={mediaWallAct.act}
-                      disabled={busy}
-                      onClick={() => void removeScene(sc)}
-                    >
-                      删除
-                    </button>
-                  </>
-                )
-              }}
-            />
+            <ul className={styles.sceneGrid} aria-label="套图场景">
+              {[...detail.scenes]
+                .sort((a, b) => a.sortOrder - b.sortOrder)
+                .map((sc, index, ordered) => {
+                  const editing = editingSceneId === sc.id
+                  return (
+                    <li key={sc.id} className={styles.sceneCard}>
+                      <div className={styles.sceneMedia}>
+                        <button
+                          type="button"
+                          className={styles.sceneHit}
+                          aria-label={`预览 ${sc.name}`}
+                          onClick={() => openPreview(sc)}
+                        >
+                          {sc.thumbUrl ? (
+                            <img src={sc.thumbUrl} alt="" loading="lazy" />
+                          ) : (
+                            <span className={styles.scenePh} />
+                          )}
+                        </button>
+                        <div className={styles.sceneActs}>
+                          <IconButton
+                            className={styles.sceneAct}
+                            icon={Eye}
+                            iconSize={14}
+                            aria-label="预览"
+                            onClick={() => openPreview(sc)}
+                          />
+                          <IconButton
+                            className={styles.sceneAct}
+                            icon={ChevronUp}
+                            iconSize={14}
+                            aria-label="上移"
+                            disabled={busy || index === 0}
+                            onClick={() => void moveScene(sc, -1)}
+                          />
+                          <IconButton
+                            className={styles.sceneAct}
+                            icon={ChevronDown}
+                            iconSize={14}
+                            aria-label="下移"
+                            disabled={busy || index === ordered.length - 1}
+                            onClick={() => void moveScene(sc, 1)}
+                          />
+                          <IconButton
+                            className={styles.sceneAct}
+                            icon={Trash}
+                            iconSize={14}
+                            aria-label={`删除 ${sc.name}`}
+                            disabled={busy}
+                            onClick={() => void removeScene(sc)}
+                          />
+                        </div>
+                      </div>
+                      <div className={styles.sceneMeta}>
+                        {editing ? (
+                          <form
+                            className={styles.sceneRename}
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              void renameScene(sc, sceneDraft)
+                            }}
+                          >
+                            <Input
+                              value={sceneDraft}
+                              onChange={(e) => setSceneDraft(e.target.value)}
+                              aria-label="场景名称"
+                              autoFocus
+                              disabled={busy}
+                              onBlur={() => void renameScene(sc, sceneDraft)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  setEditingSceneId(null)
+                                }
+                              }}
+                            />
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.sceneName}
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingSceneId(sc.id)
+                              setSceneDraft(sc.name)
+                            }}
+                          >
+                            {sc.name}
+                          </button>
+                        )}
+                        <span className={styles.sceneIndex}>
+                          {index + 1}/{ordered.length}
+                        </span>
+                      </div>
+                    </li>
+                  )
+                })}
+            </ul>
           )}
         </>
       )}

@@ -336,17 +336,16 @@ export const mockProductSetPort: ProductSetPort = {
     if (jobCount < 1) {
       throw new Error('请至少在一组中同时选择商品与效果图')
     }
-    const jobIds = Array.from(
-      { length: jobCount },
-      (_, i) => `mock-job-${Date.now().toString(36)}-${i}`,
-    )
+    const jobId = `mock-batch-${Date.now().toString(36)}`
     const estimatedPoints = req.pointsPerJob * jobCount
     const note = req.note?.trim()
     return {
-      jobIds,
+      jobId,
+      jobIds: [jobId],
+      unitCount: jobCount,
       estimatedPoints,
       chargedPoints: estimatedPoints,
-      message: `【Mock】已模拟排队 ${jobIds.length} 个任务 · 预估 ${estimatedPoints} 积分${note ? ` · 备注：${note}` : ''}`,
+      message: `【Mock】已模拟排队 1 个批次任务（${jobCount} 张）· 预估 ${estimatedPoints} 积分${note ? ` · 备注：${note}` : ''}`,
     }
   },
 }
