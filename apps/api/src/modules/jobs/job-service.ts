@@ -4,13 +4,16 @@ import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
+  VERTEX_MODEL_WHITE_CODE,
   VERTEX_WHITE_BG_CODE,
+  modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
   isModuleId,
   JOB_BATCH_MAX_UNITS,
   JobRole,
   normalizeJobCreateInput,
   parseEffectgenJobInput,
+  parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   parseVideogenJobInput,
   resolveExpectedOutputCount,
@@ -43,6 +46,10 @@ export type WhiteBgQueueStep =
   | { phase: 'recognize' }
   | { phase: 'angle'; angle: string }
 
+export type ModelWhiteQueueStep =
+  | { phase: 'recognize' }
+  | { phase: 'pose'; pose: string }
+
 export type JobQueuePayload = {
   jobId: string
   orgId: string
@@ -58,6 +65,10 @@ export type JobQueuePayload = {
    * those still run the whole set inside one worker call.
    */
   whiteBg?: WhiteBgQueueStep
+  /**
+   * Model-white only. Absent messages still run both poses inside one worker call.
+   */
+  modelWhite?: ModelWhiteQueueStep
 }
 
 const DEFAULT_JOB_COST = 30
@@ -158,6 +169,9 @@ export class JobService {
       if (product.code === VERTEX_WHITE_BG_CODE) {
         return points * whiteBgBillableAngleCount(body.input)
       }
+      if (product.code === VERTEX_MODEL_WHITE_CODE) {
+        return points * modelWhiteBillablePoseCount(body.input)
+      }
       return points
     }
 
@@ -236,6 +250,9 @@ export class JobService {
           providerKey: prepared.providerKey,
           ...(body.module === 'effectgen' && body.feature === 'white-bg'
             ? { whiteBg: { phase: 'recognize' as const } }
+            : {}),
+          ...(body.module === 'effectgen' && body.feature === 'model-white'
+            ? { modelWhite: { phase: 'recognize' as const } }
             : {}),
         },
         {
@@ -475,11 +492,35 @@ export class JobService {
     if (!body.feature || typeof body.feature !== 'string') {
       throw AppError.validation('feature required')
     }
+    if (body.module === 'imagegen' && body.feature === 'bg-replace') {
+      throw AppError.validation('白底模特请提交 effectgen/model-white')
+    }
 
     // effectgen / videogen: validate shape before debit/enqueue.
     // Recognition / reverse must NOT run here — worker only.
     let rawInput: unknown = body.input ?? {}
-    if (body.module === 'effectgen' && body.feature === 'white-bg') {
+    if (body.module === 'effectgen' && body.feature === 'model-white') {
+      try {
+        const parsed = parseModelWhiteJobInput({
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+          feature: 'model-white',
+        })
+        rawInput = {
+          ...parsed,
+          channelId: 'apimart',
+          modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : '白底模特参数无效',
+        )
+      }
+    } else if (body.module === 'effectgen' && body.feature === 'white-bg') {
       try {
         const parsed = parseWhiteBgJobInput({
           ...(typeof body.input === 'object' &&

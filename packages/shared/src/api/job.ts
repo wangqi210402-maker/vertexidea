@@ -1,3 +1,4 @@
+import { modelWhiteBillablePoseCount } from '../domain/model-white.js'
 import { whiteBgBillableAngleCount } from '../domain/white-bg.js'
 import type { FeatureId, ModuleId } from '../modules/ids.js'
 
@@ -153,6 +154,9 @@ export function resolveExpectedOutputCount(args: {
       : {}
   if (args.module === 'effectgen' && args.feature === 'white-bg') {
     return whiteBgBillableAngleCount(bag)
+  }
+  if (args.module === 'effectgen' && args.feature === 'model-white') {
+    return modelWhiteBillablePoseCount(bag)
   }
   const requested = asPositiveInt(
     bag.expectedOutputCount ?? bag.count ?? bag.n,

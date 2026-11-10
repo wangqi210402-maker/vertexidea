@@ -25,6 +25,15 @@ export const ApiPath = {
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,
   asset: (id: string) => `${API_BASE}/assets/${id}`,
+  /** Project-private library models (模特成套). */
+  libraryModels: `${API_BASE}/library/models`,
+  libraryModel: (id: string) => `${API_BASE}/library/models/${id}`,
+  libraryModelSlots: (id: string) => `${API_BASE}/library/models/${id}/slots`,
+  /** Project-private library garments (服装参考). */
+  libraryGarments: `${API_BASE}/library/garments`,
+  libraryGarment: (id: string) => `${API_BASE}/library/garments/${id}`,
+  libraryGarmentMedia: (id: string) =>
+    `${API_BASE}/library/garments/${id}/media`,
   /** Mint browser→TOS presigned PUT (auth). */
   uploadsPresign: `${API_BASE}/uploads/presign`,
   /** Fallback server PUT when browser→TOS CORS fails (auth + key ACL). */

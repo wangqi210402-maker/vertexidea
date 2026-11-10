@@ -32,6 +32,12 @@ export type RunUploadJobInput = {
   sceneId?: string
   /** Per-file scene ids for multi-scene image-set uploads. */
   sceneIds?: string[]
+  libraryModelId?: string
+  librarySlotId?: string
+  librarySlotIds?: string[]
+  libraryGarmentId?: string
+  libraryMediaId?: string
+  libraryMediaIds?: string[]
   onUploaded?: (result: TransferUploadItemResult) => void | Promise<void>
 }
 
@@ -106,6 +112,12 @@ async function runJob(
     const sceneId =
       input.sceneIds?.[i] ??
       (files.length === 1 ? input.sceneId : undefined)
+    const librarySlotId =
+      input.librarySlotIds?.[i] ??
+      (files.length === 1 ? input.librarySlotId : undefined)
+    const libraryMediaId =
+      input.libraryMediaIds?.[i] ??
+      (files.length === 1 ? input.libraryMediaId : undefined)
     try {
       setFileProgress(id, i, 0)
       const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
@@ -116,6 +128,10 @@ async function runJob(
           withPreview: fileWithPreview,
           imageSetId: input.imageSetId,
           sceneId,
+          libraryModelId: input.libraryModelId,
+          librarySlotId,
+          libraryGarmentId: input.libraryGarmentId,
+          libraryMediaId,
           onProgress: (p: UploadProgress) => {
             setFileProgress(id, i, p.percent / 100)
           },

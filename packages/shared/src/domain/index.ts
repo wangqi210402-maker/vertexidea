@@ -234,6 +234,23 @@ export {
   parseWhiteBgJobInput,
 } from './white-bg.js'
 export type {
+  ModelWhitePoseId,
+  ModelWhiteResolution,
+  ModelWhiteJobInput,
+  ModelWhiteThumbOutput,
+  ModelWhiteThumbView,
+} from './model-white.js'
+export {
+  MODEL_WHITE_POSE_IDS,
+  MODEL_WHITE_POSE_LABEL,
+  MODEL_WHITE_GENERATE_PROGRESS,
+  isModelWhitePoseId,
+  modelWhitePoseLabel,
+  modelWhiteBillablePoseCount,
+  modelWhiteThumbViews,
+  parseModelWhiteJobInput,
+} from './model-white.js'
+export type {
   VertexBillMode,
   VertexComposerKind,
   VertexProductLocks,
@@ -246,6 +263,7 @@ export {
   VERTEX_PRODUCT_CATEGORY_LABEL,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
+  VERTEX_MODEL_WHITE_CODE,
   VERTEX_PRODUCTS,
   getVertexProduct,
   listVertexProductsByCategory,

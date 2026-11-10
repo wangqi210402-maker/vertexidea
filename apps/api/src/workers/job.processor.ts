@@ -4,6 +4,7 @@ import {
   RealtimeEventType,
   jobLedgerLabels,
   parseEffectgenJobInput,
+  parseModelWhiteJobInput,
   parseVideogenJobInput,
   parseWhiteBgJobInput,
   type JobFailedPayload,
@@ -27,6 +28,10 @@ import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
 import { settleQueueFailedJob } from './settle-queue-failure.js'
+import {
+  processModelWhitePose,
+  processModelWhiteRecognize,
+} from './model-white-job.js'
 import {
   processWhiteBgAngle,
   processWhiteBgRecognize,
@@ -61,6 +66,20 @@ export async function processJob(deps: {
   }
   if (deps.payload.feature === 'white-bg' && deps.payload.whiteBg?.phase === 'angle') {
     await processWhiteBgAngle(deps)
+    return
+  }
+  if (
+    deps.payload.feature === 'model-white' &&
+    deps.payload.modelWhite?.phase === 'recognize'
+  ) {
+    await processModelWhiteRecognize(deps)
+    return
+  }
+  if (
+    deps.payload.feature === 'model-white' &&
+    deps.payload.modelWhite?.phase === 'pose'
+  ) {
+    await processModelWhitePose(deps)
     return
   }
   const { db, wallet, providers, sse, payload, redis } = deps
@@ -255,7 +274,9 @@ async function executeGenerationPipeline(
       ? parseVideogenJobInput(payload.input)
       : payload.feature === 'white-bg'
         ? parseWhiteBgJobInput(payload.input)
-        : parseEffectgenJobInput(payload.input)
+        : payload.feature === 'model-white'
+          ? parseModelWhiteJobInput(payload.input)
+          : parseEffectgenJobInput(payload.input)
 
   const feature =
     payload.module === 'videogen'
@@ -274,7 +295,9 @@ async function executeGenerationPipeline(
     module: payload.module,
     feature,
     input:
-      payload.module === 'videogen' || payload.feature === 'white-bg'
+      payload.module === 'videogen' ||
+      payload.feature === 'white-bg' ||
+      payload.feature === 'model-white'
         ? input
         : {
             ...(input as ReturnType<typeof parseEffectgenJobInput>),

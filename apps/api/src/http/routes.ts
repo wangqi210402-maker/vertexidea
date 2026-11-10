@@ -16,6 +16,8 @@ import {
   type AddProductAssetsRequest,
   type CreateImageSetGroupRequest,
   type CreateImageSetRequest,
+  type CreateLibraryGarmentRequest,
+  type CreateLibraryModelRequest,
   type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
@@ -23,9 +25,15 @@ import {
   type ExportDownloadRequest,
   type RegisterImageSetSceneRequest,
   type RegisterImageSetScenesRequest,
+  type RegisterLibraryGarmentMediaListRequest,
+  type RegisterLibraryGarmentMediaRequest,
+  type RegisterLibraryModelSlotRequest,
+  type RegisterLibraryModelSlotsRequest,
   type UpdateImageSetGroupRequest,
   type UpdateImageSetRequest,
   type UpdateImageSetSceneRequest,
+  type UpdateLibraryGarmentRequest,
+  type UpdateLibraryModelRequest,
   type UpdateProductAssetRequest,
   type LoginRequest,
   type MarkNotificationsReadRequest,
@@ -692,6 +700,202 @@ export async function registerRoutes(
     const envelope = {
       ok: true as const,
       data: set,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  // --- Library (models + garments) ------------------------------------------
+
+  app.get(ApiPath.libraryModels, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as {
+      q?: string
+      ready?: string
+      page?: string
+      pageSize?: string
+    }
+    const data = await ctx.library.listModels(auth, {
+      q: q.q,
+      ready:
+        q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      page: q.page ? Number(q.page) : undefined,
+      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.libraryModels, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /library/models'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as CreateLibraryModelRequest
+    const model = await ctx.library.createModel(auth, body ?? { name: '' })
+    const envelope = {
+      ok: true as const,
+      data: model,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 201, envelope)
+    return reply.status(201).send(envelope)
+  })
+
+  app.get(ApiPath.libraryModel(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const model = await ctx.library.getModel(auth, id)
+    return sendSuccess(reply, model, req.requestId)
+  })
+
+  app.patch(ApiPath.libraryModel(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PATCH /library/models/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as UpdateLibraryModelRequest
+    const model = await ctx.library.updateModel(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: model,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.libraryModel(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `DELETE /library/models/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    await ctx.library.deleteModel(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.put(ApiPath.libraryModelSlots(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PUT /library/models/${id}/slots`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as
+      | RegisterLibraryModelSlotsRequest
+      | RegisterLibraryModelSlotRequest
+    const model = await ctx.library.putModelSlots(auth, id, body)
+    const envelope = {
+      ok: true as const,
+      data: model,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.get(ApiPath.libraryGarments, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as {
+      q?: string
+      ready?: string
+      page?: string
+      pageSize?: string
+    }
+    const data = await ctx.library.listGarments(auth, {
+      q: q.q,
+      ready:
+        q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      page: q.page ? Number(q.page) : undefined,
+      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.libraryGarments, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /library/garments'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as CreateLibraryGarmentRequest
+    const garment = await ctx.library.createGarment(auth, body ?? { name: '' })
+    const envelope = {
+      ok: true as const,
+      data: garment,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 201, envelope)
+    return reply.status(201).send(envelope)
+  })
+
+  app.get(ApiPath.libraryGarment(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const garment = await ctx.library.getGarment(auth, id)
+    return sendSuccess(reply, garment, req.requestId)
+  })
+
+  app.patch(ApiPath.libraryGarment(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PATCH /library/garments/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as UpdateLibraryGarmentRequest
+    const garment = await ctx.library.updateGarment(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: garment,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.libraryGarment(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `DELETE /library/garments/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    await ctx.library.deleteGarment(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.put(ApiPath.libraryGarmentMedia(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PUT /library/garments/${id}/media`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as
+      | RegisterLibraryGarmentMediaListRequest
+      | RegisterLibraryGarmentMediaRequest
+    const garment = await ctx.library.putGarmentMedia(auth, id, body)
+    const envelope = {
+      ok: true as const,
+      data: garment,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)

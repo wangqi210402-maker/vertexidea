@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
   getVertexProduct,
@@ -35,6 +36,21 @@ describe('vertex-products registry', () => {
     expect(getVertexProduct(VERTEX_WHITE_BG_CODE)?.displayName).toBe('白底图')
     expect(getVertexProductForJob('effectgen', 'white-bg')?.locks.ratio).toBe(
       '1:1',
+    )
+  })
+
+  it('resolves 白底模特 by pipeline and the bg-replace entry', () => {
+    expect(resolveProductCodeForJob('effectgen', 'model-white')).toBe(
+      VERTEX_MODEL_WHITE_CODE,
+    )
+    expect(resolveProductCodeForJob('imagegen', 'bg-replace')).toBe(
+      VERTEX_MODEL_WHITE_CODE,
+    )
+    expect(getVertexProduct(VERTEX_MODEL_WHITE_CODE)?.displayName).toBe(
+      '白底模特',
+    )
+    expect(getVertexProductForJob('effectgen', 'model-white')?.locks).toMatchObject(
+      { ratio: '2:3', count: 6 },
     )
   })
 })

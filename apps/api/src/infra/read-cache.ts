@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 export const HotResource = {
   assets: 'assets',
   imageSets: 'image-sets',
+  library: 'library',
   products: 'products',
   templates: 'templates',
   jobs: 'jobs',

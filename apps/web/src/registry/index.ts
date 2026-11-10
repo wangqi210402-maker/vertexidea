@@ -8,6 +8,7 @@ import { assetsManifest } from '../modules/assets/module.manifest'
 import { helpManifest } from '../modules/help/module.manifest'
 import { imagegenManifest } from '../modules/imagegen/module.manifest'
 import { jobsManifest } from '../modules/jobs/module.manifest'
+import { libraryManifest } from '../modules/library/module.manifest'
 import { modelsManifest } from '../modules/models/module.manifest'
 import { productsManifest } from '../modules/products/module.manifest'
 import { profileManifest } from '../modules/profile/module.manifest'
@@ -32,6 +33,7 @@ export const moduleRegistry: ModuleRegistry = [
   videogenManifest,
   productsManifest,
   modelsManifest,
+  libraryManifest,
   assetsManifest,
   jobsManifest,
   profileManifest,
@@ -64,6 +66,10 @@ export const registeredModules: readonly RegisteredModule[] = [
   {
     manifest: modelsManifest,
     load: () => import('../modules/models/ModelsPage'),
+  },
+  {
+    manifest: libraryManifest,
+    load: () => import('../modules/library/LibraryPage'),
   },
   {
     manifest: assetsManifest,

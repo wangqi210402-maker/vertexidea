@@ -110,3 +110,33 @@ export type {
   RegisterImageSetScenesRequest,
   UpdateImageSetSceneRequest,
 } from './image-sets.js'
+
+export {
+  LibraryModelSlotRole,
+  LIBRARY_MODEL_SLOT_ROLES,
+  isLibraryModelSlotRole,
+  LibraryGarmentMediaRole,
+  LIBRARY_GARMENT_MEDIA_ROLES,
+  isLibraryGarmentMediaRole,
+} from './library.js'
+export type {
+  LibraryModelSlotRole as LibraryModelSlotRoleName,
+  LibraryGarmentMediaRole as LibraryGarmentMediaRoleName,
+  LibraryModelSlot,
+  LibraryModelSummary,
+  LibraryModelDetail,
+  LibraryModelListResponse,
+  CreateLibraryModelRequest,
+  UpdateLibraryModelRequest,
+  RegisterLibraryModelSlotRequest,
+  RegisterLibraryModelSlotsRequest,
+  LibraryGarmentMedia,
+  LibraryGarmentSummary,
+  LibraryGarmentDetail,
+  LibraryGarmentListResponse,
+  CreateLibraryGarmentRequest,
+  UpdateLibraryGarmentRequest,
+  RegisterLibraryGarmentMediaRequest,
+  RegisterLibraryGarmentMediaListRequest,
+  LibraryListQuery,
+} from './library.js'

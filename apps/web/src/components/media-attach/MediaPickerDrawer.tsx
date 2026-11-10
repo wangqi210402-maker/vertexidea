@@ -9,6 +9,10 @@ import {
 import type {
   ImageSetDetail,
   ImageSetListResponse,
+  LibraryGarmentDetail,
+  LibraryGarmentSummary,
+  LibraryModelDetail,
+  LibraryModelSummary,
   Product,
   ProductDetail,
   ProductSetDetail,
@@ -19,6 +23,7 @@ import {
   Button,
   Check,
   ChevronLeft,
+  Chip,
   IconButton,
   Image as ImageIcon,
   Package,
@@ -27,6 +32,12 @@ import {
   X,
   cx,
 } from '@vertexidea/ui'
+import {
+  fetchLibraryGarment,
+  fetchLibraryGarments,
+  fetchLibraryModel,
+  fetchLibraryModels,
+} from '../../api/library'
 import {
   createAsset,
   fetchImageSet,
@@ -62,7 +73,8 @@ import {
 } from './media-ref'
 import styles from './media-picker.module.css'
 
-type TabId = 'upload' | 'library'
+type TabId = 'upload' | 'library' | 'assetLibrary'
+type AssetLibraryKind = 'models' | 'garments'
 
 type TemplateSetCard = {
   source: 'private' | 'public'
@@ -263,7 +275,16 @@ export function MediaPickerDrawer({
   const [loadingVideos, setLoadingVideos] = useState(false)
   const [videoQuery, setVideoQuery] = useState('')
 
+  const [assetKind, setAssetKind] = useState<AssetLibraryKind>('models')
+  const [assetQ, setAssetQ] = useState('')
+  const [assetModels, setAssetModels] = useState<LibraryModelSummary[]>([])
+  const [assetGarments, setAssetGarments] = useState<LibraryGarmentSummary[]>(
+    [],
+  )
+  const [loadingAssets, setLoadingAssets] = useState(false)
+
   const imageMode = isImagePickerSlot(slot)
+  const showAssetLibrary = imageMode
   const libraryKind: 'assets' | 'products' | 'templates' =
     slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
   /** Effect / ref / video are single-pick; product (and shoe/apparel/face) allow multi. */
@@ -272,7 +293,10 @@ export function MediaPickerDrawer({
 
   useEffect(() => {
     if (!open) return
-    setTab('upload')
+    const startTab: TabId =
+      slot === 'model' || slot === 'garment' ? 'assetLibrary' : 'upload'
+    setTab(startTab)
+    setAssetKind(slot === 'garment' ? 'garments' : 'models')
     setLocalError(null)
     setUploadProgress(null)
     setActiveProduct(null)
@@ -283,6 +307,7 @@ export function MediaPickerDrawer({
     setProductQ('')
     setSetQuery('')
     setVideoQuery('')
+    setAssetQ('')
     setDragOver(false)
   }, [open, slot])
 
@@ -421,6 +446,115 @@ export function MediaPickerDrawer({
     [requireToken, onError],
   )
 
+  const loadAssetLibrary = useCallback(
+    async (kind: AssetLibraryKind, q: string) => {
+      setLoadingAssets(true)
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const opts = {
+          q: q.trim() || undefined,
+          ready: true as const,
+          pageSize: 50,
+        }
+        if (kind === 'models') {
+          const data = await fetchLibraryModels(token, opts)
+          setAssetModels(data.items)
+        } else {
+          const data = await fetchLibraryGarments(token, opts)
+          setAssetGarments(data.items)
+        }
+      } catch (err) {
+        setLocalError(onError(err))
+        if (kind === 'models') setAssetModels([])
+        else setAssetGarments([])
+      } finally {
+        setLoadingAssets(false)
+      }
+    },
+    [requireToken, onError],
+  )
+
+  const pickLibraryModel = useCallback(
+    async (summary: LibraryModelSummary) => {
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const detail: LibraryModelDetail = await fetchLibraryModel(
+          token,
+          summary.id,
+        )
+        const roles = new Set(['identity', 'fullbody'])
+        const refs: MediaRef[] = detail.slots
+          .filter((s) => roles.has(s.role))
+          .map((s) => {
+            const url = (s.imageUrl || s.thumbUrl || '').trim()
+            return {
+              id: s.id,
+              url,
+              thumbUrl: (s.thumbUrl || s.imageUrl || '').trim(),
+              objectKey: s.objectKey,
+              name: `${detail.code || detail.name} · ${s.role}`,
+              kind: 'image' as const,
+              source: 'library-model' as const,
+              libraryModelId: detail.id,
+              librarySlotRole: s.role,
+            }
+          })
+          .filter((r) => r.url)
+        if (refs.length < 2) {
+          setLocalError('该模特未齐套（需身份图 + 全身图）')
+          return
+        }
+        onPick(refs)
+        onClose()
+      } catch (err) {
+        setLocalError(onError(err))
+      }
+    },
+    [requireToken, onError, onPick, onClose],
+  )
+
+  const pickLibraryGarment = useCallback(
+    async (summary: LibraryGarmentSummary) => {
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const detail: LibraryGarmentDetail = await fetchLibraryGarment(
+          token,
+          summary.id,
+        )
+        const primary = detail.media.find((m) => m.role === 'primary')
+        const chosen = primary ? [primary] : detail.media.slice(0, 1)
+        const refs: MediaRef[] = chosen
+          .map((m) => {
+            const url = (m.imageUrl || m.thumbUrl || '').trim()
+            return {
+              id: m.id,
+              url,
+              thumbUrl: (m.thumbUrl || m.imageUrl || '').trim(),
+              objectKey: m.objectKey,
+              name: `${detail.name} · ${m.role}`,
+              kind: 'image' as const,
+              source: 'library-garment' as const,
+              libraryGarmentId: detail.id,
+              hemNote: detail.hemNote ?? null,
+            }
+          })
+          .filter((r) => r.url)
+        if (refs.length === 0) {
+          setLocalError('该服装暂无可用主图')
+          return
+        }
+        onPick(refs)
+        onClose()
+      } catch (err) {
+        setLocalError(onError(err))
+      }
+    },
+    [requireToken, onError, onPick, onClose],
+  )
+
   useEffect(() => {
     if (!open || tab !== 'library') return
     if (libraryKind === 'products') void loadProducts('')
@@ -435,6 +569,11 @@ export function MediaPickerDrawer({
     loadTemplateSets,
     loadVideoTemplates,
   ])
+
+  useEffect(() => {
+    if (!open || tab !== 'assetLibrary' || !showAssetLibrary) return
+    void loadAssetLibrary(assetKind, assetQ)
+  }, [open, tab, showAssetLibrary, assetKind, assetQ, loadAssetLibrary])
 
   const openProduct = async (productId: string) => {
     setLoadingDetail(true)
@@ -721,11 +860,13 @@ export function MediaPickerDrawer({
   if (!open) return null
 
   const description =
-    libraryKind === 'assets'
-      ? '本地上传或从素材库选择参考视频'
-      : libraryKind === 'templates'
-        ? '本地上传或从模板库选择'
-        : '本地上传或从商品库选择'
+    tab === 'assetLibrary'
+      ? '从资产库选择模特成套或服装参考'
+      : libraryKind === 'assets'
+        ? '本地上传或从素材库选择参考视频'
+        : libraryKind === 'templates'
+          ? '本地上传或从模板库选择'
+          : '本地上传或从商品库选择'
 
   return (
     <div className={styles.backdrop} role="presentation" onClick={onClose}>
@@ -748,24 +889,42 @@ export function MediaPickerDrawer({
 
         <div className={styles.body}>
           <div className={styles.tabs} role="tablist" aria-label="素材来源">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'upload'}
-              className={cx(styles.tab, tab === 'upload' && styles.tabOn)}
-              onClick={() => setTab('upload')}
-            >
-              本地上传
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'library'}
-              className={cx(styles.tab, tab === 'library' && styles.tabOn)}
-              onClick={() => setTab('library')}
-            >
-              {libraryTabLabel}
-            </button>
+            {slot !== 'model' && slot !== 'garment' ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'upload'}
+                className={cx(styles.tab, tab === 'upload' && styles.tabOn)}
+                onClick={() => setTab('upload')}
+              >
+                本地上传
+              </button>
+            ) : null}
+            {slot !== 'model' && slot !== 'garment' ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'library'}
+                className={cx(styles.tab, tab === 'library' && styles.tabOn)}
+                onClick={() => setTab('library')}
+              >
+                {libraryTabLabel}
+              </button>
+            ) : null}
+            {showAssetLibrary ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'assetLibrary'}
+                className={cx(
+                  styles.tab,
+                  tab === 'assetLibrary' && styles.tabOn,
+                )}
+                onClick={() => setTab('assetLibrary')}
+              >
+                资产库
+              </button>
+            ) : null}
           </div>
 
           {localError ? (
@@ -1190,6 +1349,115 @@ export function MediaPickerDrawer({
                       </button>
                     )
                   })}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {tab === 'assetLibrary' && showAssetLibrary ? (
+            <div role="tabpanel">
+              <div className={styles.searchRow}>
+                <div className={styles.assetKindRow}>
+                  <Chip
+                    active={assetKind === 'models'}
+                    onClick={() => setAssetKind('models')}
+                  >
+                    模特
+                  </Chip>
+                  <Chip
+                    active={assetKind === 'garments'}
+                    onClick={() => setAssetKind('garments')}
+                  >
+                    服装
+                  </Chip>
+                </div>
+                <SearchField
+                  value={assetQ}
+                  onChange={(e) => setAssetQ(e.target.value)}
+                  onClear={() => setAssetQ('')}
+                  placeholder={
+                    assetKind === 'models' ? '搜索模特' : '搜索服装'
+                  }
+                  aria-label="搜索资产库"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void loadAssetLibrary(assetKind, assetQ)
+                    }
+                  }}
+                />
+              </div>
+              {loadingAssets &&
+              (assetKind === 'models'
+                ? assetModels.length === 0
+                : assetGarments.length === 0) ? (
+                <p className={styles.empty}>加载资产库…</p>
+              ) : assetKind === 'models' ? (
+                assetModels.length === 0 ? (
+                  <p className={styles.empty}>
+                    暂无可引用模特 — 请先在资产库补齐身份图+全身图
+                  </p>
+                ) : (
+                  <div className={styles.productGrid} aria-label="模特成套">
+                    {assetModels.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={styles.productCard}
+                        onClick={() => void pickLibraryModel(m)}
+                      >
+                        {m.coverUrl ? (
+                          <SignedMediaImg
+                            className={styles.productThumb}
+                            src={m.coverUrl}
+                            alt=""
+                          />
+                        ) : (
+                          <span className={styles.productThumbEmpty}>
+                            <ImageIcon size={18} aria-hidden />
+                          </span>
+                        )}
+                        <span className={styles.productMeta}>
+                          <strong>
+                            {m.code ? `${m.code} · ` : ''}
+                            {m.name}
+                          </strong>
+                          <span>身份+全身</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )
+              ) : assetGarments.length === 0 ? (
+                <p className={styles.empty}>
+                  暂无可引用服装 — 请先在资产库登记主图
+                </p>
+              ) : (
+                <div className={styles.productGrid} aria-label="服装参考">
+                  {assetGarments.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      className={styles.productCard}
+                      onClick={() => void pickLibraryGarment(g)}
+                    >
+                      {g.coverUrl ? (
+                        <SignedMediaImg
+                          className={styles.productThumb}
+                          src={g.coverUrl}
+                          alt=""
+                        />
+                      ) : (
+                        <span className={styles.productThumbEmpty}>
+                          <ImageIcon size={18} aria-hidden />
+                        </span>
+                      )}
+                      <span className={styles.productMeta}>
+                        <strong>{g.name}</strong>
+                        <span>{g.color || '服装'}</span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>

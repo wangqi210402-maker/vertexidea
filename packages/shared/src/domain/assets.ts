@@ -68,6 +68,18 @@ export type PresignUploadRequest = {
    */
   imageSetId?: string
   sceneId?: string
+  /**
+   * When both set, key is
+   * `{org}/{project}/library/models/{libraryModelId}/{librarySlotId}.{ext}`
+   */
+  libraryModelId?: string
+  librarySlotId?: string
+  /**
+   * When both set, key is
+   * `{org}/{project}/library/garments/{libraryGarmentId}/{libraryMediaId}.{ext}`
+   */
+  libraryGarmentId?: string
+  libraryMediaId?: string
 }
 
 export type PresignUploadResponse = {

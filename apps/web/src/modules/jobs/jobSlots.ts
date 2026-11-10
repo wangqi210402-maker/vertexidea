@@ -4,6 +4,8 @@ import {
   isTerminalJobStatus,
   isWhiteBgAngleId,
   jobStatusLabelZh,
+  MODEL_WHITE_POSE_IDS,
+  modelWhiteThumbViews,
   resolveExpectedOutputCount,
   WHITE_BG_ANGLE_IDS,
   whiteBgThumbViews,
@@ -135,6 +137,9 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
   if (job.module === 'effectgen' && job.feature === 'white-bg') {
     return buildWhiteBgThumbSlots(job)
   }
+  if (job.module === 'effectgen' && job.feature === 'model-white') {
+    return buildModelWhiteThumbSlots(job)
+  }
   return buildProgressThumbSlots(job)
 }
 
@@ -191,6 +196,54 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
     }
     return {
       key: `${job.id}:slot:${view.angle}`,
+      phase: 'running' as const,
+      fillPct: view.view === 'recognize' ? 18 : 36,
+      output: null,
+      isVideo: false,
+      failBadge: null,
+      failLabel: null,
+      hint: view.view === 'recognize' ? '识图中' : '生成中',
+    }
+  })
+}
+
+function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
+  const views = modelWhiteThumbViews({
+    status: job.status,
+    progress: job.progress,
+    poses: [...MODEL_WHITE_POSE_IDS],
+    outputs: job.outputs,
+  })
+  return views.map((view) => {
+    const output = view.outputId
+      ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
+      : null
+    if (view.view === 'ready' && output?.url) {
+      return {
+        key: output.id,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo: false,
+        failBadge: null,
+        failLabel: null,
+        hint: null,
+      }
+    }
+    if (view.view === 'failed') {
+      return {
+        key: `${job.id}:slot:${view.pose}`,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo: false,
+        failBadge: slotFailBadge(job),
+        failLabel: slotFailLabel(job),
+        hint: null,
+      }
+    }
+    return {
+      key: `${job.id}:slot:${view.pose}`,
       phase: 'running' as const,
       fillPct: view.view === 'recognize' ? 18 : 36,
       output: null,
@@ -368,6 +421,7 @@ export function jobTitle(job: Job): string {
   if (job.module === 'videogen' && job.feature === 'generate') return '视频生成'
   if (job.module === 'replicate' && job.feature === 'generate') return '复刻生成'
   if (job.module === 'effectgen' && job.feature === 'white-bg') return '白底图'
+  if (job.module === 'effectgen' && job.feature === 'model-white') return '白底模特'
   if (job.module === 'effectgen') return '效果生成'
   const featureLabels: Record<string, string> = {
     creative: '创意生图',

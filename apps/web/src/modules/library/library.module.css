@@ -1,0 +1,415 @@
+.scope {
+  display: grid;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--vi-line);
+}
+
+.headMain {
+  min-width: 0;
+}
+
+.headTitle {
+  margin: 0 0 4px;
+  font-family: var(--vi-font-title);
+  font-size: var(--vi-fs-title);
+  font-weight: 650;
+  letter-spacing: var(--vi-ls-title);
+  line-height: var(--vi-lh-title);
+}
+
+.headSub {
+  margin: 0 0 10px;
+  color: var(--vi-fg-mute);
+  font-size: 12.5px;
+}
+
+.kindTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.kindTab {
+  border: 0;
+  background: transparent;
+  padding: 0 0 10px;
+  margin-bottom: -1px;
+  font-size: 13.5px;
+  color: var(--vi-fg-dim);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.kindTab:hover {
+  color: var(--vi-fg);
+}
+
+.kindTabOn {
+  color: var(--vi-fg);
+  font-weight: 650;
+  border-bottom-color: var(--vi-fg);
+}
+
+.head .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.search {
+  flex: 1 1 180px;
+  min-width: 160px;
+  max-width: 260px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.count {
+  color: var(--vi-fg-mute);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flash {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vi-danger);
+}
+
+.state,
+.empty {
+  padding: 40px 20px;
+  border: 1px dashed var(--vi-line-strong);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface);
+  color: var(--vi-fg-mute);
+  font-size: 13px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0 0 6px;
+  color: var(--vi-fg);
+  font-family: var(--vi-font-title);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 10px;
+  row-gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .wall {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eceff4;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  box-shadow: 0 1px 0 color-mix(in srgb, #1a1d24 4%, transparent);
+  transition:
+    transform 160ms var(--vi-ease),
+    box-shadow 160ms var(--vi-ease);
+}
+
+.card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 10px 28px color-mix(in srgb, #1a1d24 10%, transparent),
+    0 1px 0 color-mix(in srgb, #1a1d24 4%, transparent);
+}
+
+.media,
+.mediaFallback {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  background: linear-gradient(165deg, #f4f6f9 0%, #e8ecf2 48%, #dde3ec 100%);
+}
+
+.mediaFallback {
+  display: grid;
+  place-items: center;
+  color: var(--vi-fg-mute);
+  font-size: 11px;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, #12151a 72%, transparent);
+  color: #fff;
+}
+
+.badgeWarn {
+  background: color-mix(in srgb, #8a5a18 85%, transparent);
+}
+
+.scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 22px 10px 9px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, #12151a 55%, transparent) 100%
+  );
+  color: #fff;
+  pointer-events: none;
+}
+
+.scrimTitle {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.scrimMeta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.82;
+}
+
+.editorForm {
+  display: grid;
+  gap: 12px;
+}
+
+.editorGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .editorGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.slotRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.slotCard {
+  display: grid;
+  gap: 6px;
+}
+
+.slotHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--vi-fg-dim);
+}
+
+.req {
+  margin-left: 2px;
+  color: var(--vi-danger);
+  font-style: normal;
+}
+
+.slotDrop {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  border: 1px dashed var(--vi-line-strong);
+  border-radius: var(--vi-r-sm);
+  background: var(--vi-surface-2);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.slotDropFilled {
+  border-style: solid;
+}
+
+.slotHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vi-fg-mute);
+  font-size: 12px;
+}
+
+.slotPreview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.slotClear {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vi-fg-dim);
+  cursor: pointer;
+}
+
+.slotClear:hover {
+  background: var(--vi-surface-2);
+  color: var(--vi-danger);
+}
+
+.extraBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.extraHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--vi-fg-dim);
+}
+
+.extraAdd,
+.extraAddGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.extraAdd {
+  cursor: pointer;
+  color: var(--vi-fg);
+  font-size: 12px;
+}
+
+.extraGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.extraTile {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--vi-r-sm);
+  overflow: hidden;
+  background: var(--vi-surface-2);
+}
+
+.extraTile .slotClear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: color-mix(in srgb, #fff 80%, transparent);
+}
+
+.extraRole {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: color-mix(in srgb, #12151a 70%, transparent);
+  color: #fff;
+}
+
+.editorActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.detail {
+  display: grid;
+  gap: 12px;
+}
+
+.detailHero {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: var(--vi-r);
+  background: var(--vi-surface-2);
+}
+
+.detailMeta {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--vi-fg-dim);
+}
+
+.detailMeta strong {
+  color: var(--vi-fg);
+  font-size: 15px;
+}
+
+.slotChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -6,6 +6,8 @@ export type MediaPickerSlot =
   | 'effect'
   | 'product'
   | 'ref'
+  | 'model'
+  | 'garment'
 
 export const MEDIA_PICKER_TITLE: Record<MediaPickerSlot, string> = {
   shoe: '选择鞋子图',
@@ -15,6 +17,8 @@ export const MEDIA_PICKER_TITLE: Record<MediaPickerSlot, string> = {
   effect: '选择图1（效果图）',
   product: '选择商品图（可多张）',
   ref: '选择参考图',
+  model: '选择模特成套',
+  garment: '选择服装参考',
 }
 
 export function isImagePickerSlot(slot: MediaPickerSlot): boolean {

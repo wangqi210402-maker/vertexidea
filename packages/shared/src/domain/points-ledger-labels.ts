@@ -39,7 +39,8 @@ const LEGACY_CATEGORY: Record<string, string> = {
 /** Prefer `module/feature` keys; fall back to bare feature id. */
 const FEATURE_PROJECT: Record<string, string> = {
   'imagegen/creative': '创意生图',
-  'imagegen/bg-replace': '背景替换',
+  'imagegen/bg-replace': '白底模特',
+  'effectgen/model-white': '白底模特',
   'imagegen/product-set': '商品套图',
   'imagegen/selling': '卖点合图',
   'imagegen/one-to-one-replace': '商品替换',
@@ -50,7 +51,8 @@ const FEATURE_PROJECT: Record<string, string> = {
   'effectgen/white-bg': '白底图',
   'imagegen/white-bg': '白底图',
   creative: '创意生图',
-  'bg-replace': '背景替换',
+  'bg-replace': '白底模特',
+  'model-white': '白底模特',
   'product-set': '商品套图',
   selling: '卖点合图',
   'one-to-one-replace': '商品替换',

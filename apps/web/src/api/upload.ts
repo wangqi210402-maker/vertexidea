@@ -110,6 +110,10 @@ export async function uploadFileWithProgress(
     /** Tenant image-set object key segments (see PresignUploadRequest). */
     imageSetId?: string
     sceneId?: string
+    libraryModelId?: string
+    librarySlotId?: string
+    libraryGarmentId?: string
+    libraryMediaId?: string
     /** Client-chosen logical key (e.g. sibling `.thumb.webp`). */
     objectKey?: string
   } = {},
@@ -130,6 +134,12 @@ export async function uploadFileWithProgress(
     } else if (opts.imageSetId && opts.sceneId) {
       body.imageSetId = opts.imageSetId
       body.sceneId = opts.sceneId
+    } else if (opts.libraryModelId && opts.librarySlotId) {
+      body.libraryModelId = opts.libraryModelId
+      body.librarySlotId = opts.librarySlotId
+    } else if (opts.libraryGarmentId && opts.libraryMediaId) {
+      body.libraryGarmentId = opts.libraryGarmentId
+      body.libraryMediaId = opts.libraryMediaId
     }
     const presign = await apiFetch<PresignUploadResponse>(ApiPath.uploadsPresign, {
       method: 'POST',

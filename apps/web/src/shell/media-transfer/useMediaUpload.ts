@@ -16,6 +16,12 @@ export type MediaUploadInput = {
   imageSetId?: string
   sceneId?: string
   sceneIds?: string[]
+  libraryModelId?: string
+  librarySlotId?: string
+  librarySlotIds?: string[]
+  libraryGarmentId?: string
+  libraryMediaId?: string
+  libraryMediaIds?: string[]
   onUploaded?: (result: TransferUploadItemResult) => void | Promise<void>
 }
 
@@ -38,6 +44,12 @@ export function useMediaUpload() {
         imageSetId: input.imageSetId,
         sceneId: input.sceneId,
         sceneIds: input.sceneIds,
+        libraryModelId: input.libraryModelId,
+        librarySlotId: input.librarySlotId,
+        librarySlotIds: input.librarySlotIds,
+        libraryGarmentId: input.libraryGarmentId,
+        libraryMediaId: input.libraryMediaId,
+        libraryMediaIds: input.libraryMediaIds,
         onUploaded: input.onUploaded,
       }
       return runUploadJob(jobInput)

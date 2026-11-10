@@ -16,6 +16,7 @@ import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   JOB_MAX_OUTPUTS_PHASE_A,
   WHITE_BG_ANGLE_IDS,
+  modelWhiteBillablePoseCount,
   defaultImageAspectRatio,
   defaultImageResolution,
   parseImageCapabilities,
@@ -49,6 +50,7 @@ import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
 import { effectSwapComposerSlots } from './composer/EffectSwapComposer'
+import { modelWhiteComposerSlots } from './composer/ModelWhiteComposer'
 import { promptComposerSlots } from './composer/PromptComposer'
 import { whiteBgComposerSlots } from './composer/WhiteBgComposer'
 import { ProductSetWall } from './gallery/ProductSetWall'
@@ -77,7 +79,7 @@ const WORKFLOWS: {
   },
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
-  { id: 'bg-replace', label: '背景替换', hint: '场景一键换', icon: Layers },
+  { id: 'bg-replace', label: '白底模特', hint: '站 3 + 坐 3', icon: Layers },
   { id: 'white-bg', label: '白底图', hint: '六角度主图', icon: Image },
 ]
 
@@ -95,8 +97,8 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     sub: '上传效果图与商品鞋图，由顶点替换完成识图与换鞋；比例跟随效果图，默认 2K 出图。',
   },
   'bg-replace': {
-    title: '鞋还是那双，场景随便换',
-    sub: '保留鞋面与版型细节，一键换成棚拍、街拍或节日场景，适配各投放位。',
+    title: '商品和模特，出六张白底全身',
+    sub: '选择商品图和资产库模特，服装可选。一次生成三张站姿、三张坐白方块的 2K 纯白底全身图，鞋是画面主角。',
   },
   'white-bg': {
     title: '同一双鞋，出齐白底主图',
@@ -125,6 +127,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const vertexProduct = vertexProductForImagegenFeature(featureKey)
   const isReplace = featureKey === 'one-to-one-replace'
   const isWhiteBg = featureKey === 'white-bg'
+  const isModelWhite = featureKey === 'bg-replace'
 
   const [prompt, setPrompt] = useState('')
   const [promptOpen, setPromptOpen] = useState(false)
@@ -144,6 +147,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   ])
   const [whiteBgResolution, setWhiteBgResolution] =
     useState<WhiteBgResolution>('2K')
+  const [modelProducts, setModelProducts] = useState<MediaRef[]>([])
+  const [modelIdentity, setModelIdentity] = useState<MediaRef | null>(null)
+  const [modelFullbody, setModelFullbody] = useState<MediaRef | null>(null)
+  const [modelGarment, setModelGarment] = useState<MediaRef | null>(null)
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -175,8 +182,15 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       const n = Math.max(1, whiteBgAngles.length)
       return `约 ${points * n} 积分`
     }
+    if (isModelWhite) return `约 ${points * modelWhiteBillablePoseCount()} 积分`
     return `约 ${points} 积分`
-  }, [vertexProduct, catalogProducts, isWhiteBg, whiteBgAngles.length])
+  }, [
+    vertexProduct,
+    catalogProducts,
+    isWhiteBg,
+    isModelWhite,
+    whiteBgAngles.length,
+  ])
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -228,6 +242,27 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setPickerOpen(false)
       return
     }
+    if (pickSlot === 'model') {
+      const identity =
+        refs.find((item) => item.librarySlotRole === 'identity') ?? null
+      const fullbody =
+        refs.find((item) => item.librarySlotRole === 'fullbody') ?? null
+      if (identity) setModelIdentity(identity)
+      if (fullbody) setModelFullbody(fullbody)
+      setPickerOpen(false)
+      return
+    }
+    if (pickSlot === 'garment') {
+      setModelGarment(refs[0] ?? null)
+      setPickerOpen(false)
+      return
+    }
+    if (featureKey === 'bg-replace') {
+      setModelProducts((prev) =>
+        refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+      )
+      return
+    }
     if (featureKey === 'white-bg') {
       setWhiteBgAssets((prev) =>
         refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
@@ -240,7 +275,17 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }
 
   const selectedInPicker =
-    featureKey === 'white-bg'
+    featureKey === 'bg-replace'
+      ? pickSlot === 'model'
+        ? new Set(
+            [modelIdentity?.id, modelFullbody?.id].filter(
+              (id): id is string => Boolean(id),
+            ),
+          )
+        : pickSlot === 'garment'
+          ? new Set(modelGarment ? [modelGarment.id] : [])
+          : new Set(modelProducts.map((a) => a.id))
+      : featureKey === 'white-bg'
       ? new Set(whiteBgAssets.map((a) => a.id))
       : pickSlot === 'effect'
         ? new Set(effectAsset ? [effectAsset.id] : [])
@@ -257,7 +302,29 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }
 
   const composerSlots =
-    isWhiteBg && vertexProduct
+    isModelWhite && vertexProduct
+      ? modelWhiteComposerSlots({
+          product: vertexProduct,
+          productAssets: modelProducts,
+          identity: modelIdentity,
+          fullbody: modelFullbody,
+          garment: modelGarment,
+          prompt,
+          onPromptChange: setPrompt,
+          pending,
+          costHint: productCostHint,
+          onPickProduct: () => openPicker('product'),
+          onPickModel: () => openPicker('model'),
+          onPickGarment: () => openPicker('garment'),
+          onRemoveProduct: (id) =>
+            setModelProducts((prev) => prev.filter((a) => a.id !== id)),
+          onRemoveModel: (id) => {
+            setModelIdentity((prev) => (prev?.id === id ? null : prev))
+            setModelFullbody((prev) => (prev?.id === id ? null : prev))
+          },
+          onClearGarment: () => setModelGarment(null),
+        })
+      : isWhiteBg && vertexProduct
       ? whiteBgComposerSlots({
           product: vertexProduct,
           assets: whiteBgAssets,
@@ -422,6 +489,70 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         jobsQueue?.notifyJobCreated(origin)
         setOk(
           `已提交 ${job.expectedOutputCount} 个角度 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
+        )
+        void refreshMe()
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
+    if (isModelWhite && vertexProduct) {
+      const productImageUrls = modelProducts
+        .map((a) => a.url)
+        .filter((u): u is string => Boolean(u))
+      if (productImageUrls.length === 0) {
+        setError('请至少选择一张商品图')
+        return
+      }
+      if (!modelIdentity?.url || !modelFullbody?.url) {
+        setError('请选择已齐套的模特（身份图 + 全身图）')
+        return
+      }
+      const refCount =
+        2 + productImageUrls.length + (modelGarment?.url ? 1 : 0)
+      if (refCount > EFFECT_STILL_MAX_INPUT_IMAGES) {
+        setError(
+          `参考图合计 ${refCount} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少商品图后再试`,
+        )
+        return
+      }
+      setPending(true)
+      setError(null)
+      setOk(null)
+      const origin = submitOriginFromEvent(e)
+      const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+      submitIdempotencyKey.current = idemKey
+      try {
+        const token = requireToken()
+        const job = await createJob(
+          token,
+          {
+            module: vertexProduct.pipeline.module,
+            feature: vertexProduct.pipeline.feature,
+            input: {
+              feature: 'model-white',
+              productImageUrls,
+              identityImageUrl: modelIdentity.url,
+              fullbodyImageUrl: modelFullbody.url,
+              ...(modelGarment?.url
+                ? { garmentImageUrl: modelGarment.url }
+                : {}),
+              ...(modelGarment?.hemNote?.trim()
+                ? { hemNote: modelGarment.hemNote.trim() }
+                : {}),
+              resolution: '2K',
+              ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+            },
+          },
+          idemKey,
+        )
+        submitIdempotencyKey.current = null
+        jobsQueue?.notifyJobCreated(origin)
+        setOk(
+          `已提交 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
         )
         void refreshMe()
       } catch (err) {

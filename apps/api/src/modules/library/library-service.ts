@@ -1,0 +1,796 @@
+import { and, asc, desc, eq, ilike, or } from 'drizzle-orm'
+import {
+  libraryGarmentMedia,
+  libraryGarments,
+  libraryModelSlots,
+  libraryModels,
+} from '@vertexidea/db'
+import {
+  isLibraryGarmentMediaRole,
+  isLibraryModelSlotRole,
+  type CreateLibraryGarmentRequest,
+  type CreateLibraryModelRequest,
+  type LibraryGarmentDetail,
+  type LibraryGarmentListResponse,
+  type LibraryGarmentMedia,
+  type LibraryGarmentSummary,
+  type LibraryListQuery,
+  type LibraryModelDetail,
+  type LibraryModelListResponse,
+  type LibraryModelSlot,
+  type LibraryModelSummary,
+  type RegisterLibraryGarmentMediaListRequest,
+  type RegisterLibraryGarmentMediaRequest,
+  type RegisterLibraryModelSlotRequest,
+  type RegisterLibraryModelSlotsRequest,
+  type UpdateLibraryGarmentRequest,
+  type UpdateLibraryModelRequest,
+  DEFAULT_PAGE,
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+} from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
+import { newId } from '../../infra/ids.js'
+import { AppError } from '../../http/errors.js'
+import type { ObjectStorePort } from '../../infra/object-store.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
+import type { AuthContext } from '../identity/auth-service.js'
+import { assertTenantObjectKey } from '../catalog/upload-service.js'
+
+function normalizePage(query: LibraryListQuery | undefined) {
+  const page = Math.max(1, Number(query?.page) || DEFAULT_PAGE)
+  const pageSize = Math.min(
+    MAX_PAGE_SIZE,
+    Math.max(1, Number(query?.pageSize) || DEFAULT_PAGE_SIZE),
+  )
+  return { page, pageSize }
+}
+
+function optionalText(
+  value: unknown,
+  max: number,
+  field: string,
+): string | null {
+  if (value == null) return null
+  const text = String(value).trim()
+  if (!text) return null
+  if (text.length > max) throw AppError.validation(`${field} too long`)
+  return text
+}
+
+export class LibraryService {
+  constructor(
+    private readonly db: Db,
+    private readonly objects: ObjectStorePort,
+    private readonly signedTtlSec: number,
+    private readonly hot: ReadCache,
+  ) {}
+
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.library,
+      variant,
+      signedTtlSec: this.signedTtlSec,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.library,
+    })
+  }
+
+  // --- Models ----------------------------------------------------------------
+
+  async listModels(
+    auth: AuthContext,
+    query: LibraryListQuery = {},
+  ): Promise<LibraryModelListResponse> {
+    const key = {
+      op: 'models',
+      q: query.q ?? null,
+      ready: query.ready ?? null,
+      page: query.page ?? null,
+      pageSize: query.pageSize ?? null,
+    }
+    return this.hotRead(auth, key, () => this.listModelsCold(auth, query))
+  }
+
+  private async listModelsCold(
+    auth: AuthContext,
+    query: LibraryListQuery,
+  ): Promise<LibraryModelListResponse> {
+    const { page, pageSize } = normalizePage(query)
+    const q = query.q?.trim()
+    const filters = [
+      eq(libraryModels.orgId, auth.orgId),
+      eq(libraryModels.projectId, auth.projectId),
+    ]
+    if (q) {
+      const like = `%${q}%`
+      filters.push(
+        or(
+          ilike(libraryModels.name, like),
+          ilike(libraryModels.code, like),
+        )!,
+      )
+    }
+
+    const rows = await this.db
+      .select()
+      .from(libraryModels)
+      .where(and(...filters))
+      .orderBy(desc(libraryModels.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const slots = await this.loadModelSlots(auth, row.id)
+        return this.toModelSummary(row, slots)
+      }),
+    )
+
+    const filtered =
+      query.ready === true
+        ? items.filter((m) => m.ready)
+        : query.ready === false
+          ? items.filter((m) => !m.ready)
+          : items
+
+    return { items: filtered }
+  }
+
+  async getModel(auth: AuthContext, id: string): Promise<LibraryModelDetail> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    return this.hotRead(
+      auth,
+      { op: 'model', id },
+      () => this.getModelCold(auth, id),
+      true,
+    )
+  }
+
+  private async getModelCold(
+    auth: AuthContext,
+    id: string,
+  ): Promise<LibraryModelDetail> {
+    const row = await this.requireModel(auth, id)
+    const slots = await this.loadModelSlots(auth, id)
+    return {
+      ...(await this.toModelSummary(row, slots)),
+      slots,
+    }
+  }
+
+  async createModel(
+    auth: AuthContext,
+    body: CreateLibraryModelRequest,
+  ): Promise<LibraryModelDetail> {
+    const name = String(body?.name ?? '').trim()
+    if (!name) throw AppError.validation('name required')
+    if (name.length > 256) throw AppError.validation('name too long')
+    const code = optionalText(body.code, 32, 'code')
+    if (code) await this.assertModelCodeFree(auth, code)
+
+    const now = new Date()
+    const id = newId('lbm')
+    await this.db.insert(libraryModels).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      code,
+      name,
+      notes: optionalText(body.notes, 2000, 'notes'),
+      hair: optionalText(body.hair, 128, 'hair'),
+      vibe: optionalText(body.vibe, 128, 'vibe'),
+      suitable: optionalText(body.suitable, 256, 'suitable'),
+      coverObjectKey: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await this.dropHot(auth)
+    return this.getModel(auth, id)
+  }
+
+  async updateModel(
+    auth: AuthContext,
+    id: string,
+    body: UpdateLibraryModelRequest,
+  ): Promise<LibraryModelDetail> {
+    const row = await this.requireModel(auth, id)
+    const patch: Partial<typeof libraryModels.$inferInsert> = {
+      updatedAt: new Date(),
+    }
+    if (body.name !== undefined) {
+      const name = String(body.name).trim()
+      if (!name) throw AppError.validation('name required')
+      if (name.length > 256) throw AppError.validation('name too long')
+      patch.name = name
+    }
+    if (body.code !== undefined) {
+      const code = optionalText(body.code, 32, 'code')
+      if (code && code !== row.code) await this.assertModelCodeFree(auth, code)
+      patch.code = code
+    }
+    if (body.notes !== undefined) {
+      patch.notes = optionalText(body.notes, 2000, 'notes')
+    }
+    if (body.hair !== undefined) {
+      patch.hair = optionalText(body.hair, 128, 'hair')
+    }
+    if (body.vibe !== undefined) {
+      patch.vibe = optionalText(body.vibe, 128, 'vibe')
+    }
+    if (body.suitable !== undefined) {
+      patch.suitable = optionalText(body.suitable, 256, 'suitable')
+    }
+    await this.db
+      .update(libraryModels)
+      .set(patch)
+      .where(eq(libraryModels.id, id))
+    await this.dropHot(auth)
+    return this.getModel(auth, id)
+  }
+
+  async deleteModel(auth: AuthContext, id: string): Promise<void> {
+    await this.requireModel(auth, id)
+    await this.db.delete(libraryModels).where(eq(libraryModels.id, id))
+    await this.dropHot(auth)
+  }
+
+  async putModelSlots(
+    auth: AuthContext,
+    modelId: string,
+    body: RegisterLibraryModelSlotsRequest | RegisterLibraryModelSlotRequest,
+  ): Promise<LibraryModelDetail> {
+    await this.requireModel(auth, modelId)
+    const items: RegisterLibraryModelSlotRequest[] = Array.isArray(
+      (body as RegisterLibraryModelSlotsRequest).slots,
+    )
+      ? (body as RegisterLibraryModelSlotsRequest).slots
+      : [body as RegisterLibraryModelSlotRequest]
+    if (items.length < 1) throw AppError.validation('slots required')
+
+    const prefix = `${auth.orgId}/${auth.projectId}/library/models/${modelId}/`
+
+    for (const raw of items) {
+      const role = String(raw.role ?? '').trim()
+      if (!isLibraryModelSlotRole(role)) {
+        throw AppError.validation('invalid model slot role')
+      }
+      const objectKey = String(raw.objectKey ?? '').trim()
+      if (!objectKey) throw AppError.validation('objectKey required')
+      assertTenantObjectKey(auth, objectKey)
+      if (!objectKey.startsWith(prefix)) {
+        throw AppError.forbidden('object key outside library model scope')
+      }
+      const thumbObjectKey =
+        raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
+          ? String(raw.thumbObjectKey).trim()
+          : objectKey
+      if (thumbObjectKey !== objectKey) {
+        assertTenantObjectKey(auth, thumbObjectKey)
+      }
+      const slotId = String(raw.id ?? '').trim() || newId('lbs')
+      const sortOrder =
+        raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
+          ? Number(raw.sortOrder)
+          : role === 'identity'
+            ? 0
+            : role === 'fullbody'
+              ? 1
+              : 10
+
+      if (role === 'identity' || role === 'fullbody') {
+        await this.db
+          .delete(libraryModelSlots)
+          .where(
+            and(
+              eq(libraryModelSlots.modelId, modelId),
+              eq(libraryModelSlots.role, role),
+            ),
+          )
+      }
+
+      await this.db.insert(libraryModelSlots).values({
+        id: slotId,
+        modelId,
+        orgId: auth.orgId,
+        projectId: auth.projectId,
+        role,
+        objectKey,
+        thumbObjectKey,
+        sortOrder,
+        createdAt: new Date(),
+      })
+    }
+
+    await this.refreshModelCover(modelId)
+    await this.dropHot(auth)
+    return this.getModel(auth, modelId)
+  }
+
+  // --- Garments --------------------------------------------------------------
+
+  async listGarments(
+    auth: AuthContext,
+    query: LibraryListQuery = {},
+  ): Promise<LibraryGarmentListResponse> {
+    const key = {
+      op: 'garments',
+      q: query.q ?? null,
+      ready: query.ready ?? null,
+      page: query.page ?? null,
+      pageSize: query.pageSize ?? null,
+    }
+    return this.hotRead(auth, key, () => this.listGarmentsCold(auth, query))
+  }
+
+  private async listGarmentsCold(
+    auth: AuthContext,
+    query: LibraryListQuery,
+  ): Promise<LibraryGarmentListResponse> {
+    const { page, pageSize } = normalizePage(query)
+    const q = query.q?.trim()
+    const filters = [
+      eq(libraryGarments.orgId, auth.orgId),
+      eq(libraryGarments.projectId, auth.projectId),
+    ]
+    if (q) {
+      filters.push(ilike(libraryGarments.name, `%${q}%`))
+    }
+
+    const rows = await this.db
+      .select()
+      .from(libraryGarments)
+      .where(and(...filters))
+      .orderBy(desc(libraryGarments.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const media = await this.loadGarmentMedia(auth, row.id)
+        return this.toGarmentSummary(row, media)
+      }),
+    )
+
+    const filtered =
+      query.ready === true
+        ? items.filter((g) => g.ready)
+        : query.ready === false
+          ? items.filter((g) => !g.ready)
+          : items
+
+    return { items: filtered }
+  }
+
+  async getGarment(
+    auth: AuthContext,
+    id: string,
+  ): Promise<LibraryGarmentDetail> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    return this.hotRead(
+      auth,
+      { op: 'garment', id },
+      () => this.getGarmentCold(auth, id),
+      true,
+    )
+  }
+
+  private async getGarmentCold(
+    auth: AuthContext,
+    id: string,
+  ): Promise<LibraryGarmentDetail> {
+    const row = await this.requireGarment(auth, id)
+    const media = await this.loadGarmentMedia(auth, id)
+    return {
+      ...(await this.toGarmentSummary(row, media)),
+      media,
+    }
+  }
+
+  async createGarment(
+    auth: AuthContext,
+    body: CreateLibraryGarmentRequest,
+  ): Promise<LibraryGarmentDetail> {
+    const name = String(body?.name ?? '').trim()
+    if (!name) throw AppError.validation('name required')
+    if (name.length > 256) throw AppError.validation('name too long')
+
+    const now = new Date()
+    const id = newId('lbg')
+    await this.db.insert(libraryGarments).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      name,
+      notes: optionalText(body.notes, 2000, 'notes'),
+      color: optionalText(body.color, 64, 'color'),
+      style: optionalText(body.style, 128, 'style'),
+      hemNote: optionalText(body.hemNote, 256, 'hemNote'),
+      coverObjectKey: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await this.dropHot(auth)
+    return this.getGarment(auth, id)
+  }
+
+  async updateGarment(
+    auth: AuthContext,
+    id: string,
+    body: UpdateLibraryGarmentRequest,
+  ): Promise<LibraryGarmentDetail> {
+    await this.requireGarment(auth, id)
+    const patch: Partial<typeof libraryGarments.$inferInsert> = {
+      updatedAt: new Date(),
+    }
+    if (body.name !== undefined) {
+      const name = String(body.name).trim()
+      if (!name) throw AppError.validation('name required')
+      if (name.length > 256) throw AppError.validation('name too long')
+      patch.name = name
+    }
+    if (body.notes !== undefined) {
+      patch.notes = optionalText(body.notes, 2000, 'notes')
+    }
+    if (body.color !== undefined) {
+      patch.color = optionalText(body.color, 64, 'color')
+    }
+    if (body.style !== undefined) {
+      patch.style = optionalText(body.style, 128, 'style')
+    }
+    if (body.hemNote !== undefined) {
+      patch.hemNote = optionalText(body.hemNote, 256, 'hemNote')
+    }
+    await this.db
+      .update(libraryGarments)
+      .set(patch)
+      .where(eq(libraryGarments.id, id))
+    await this.dropHot(auth)
+    return this.getGarment(auth, id)
+  }
+
+  async deleteGarment(auth: AuthContext, id: string): Promise<void> {
+    await this.requireGarment(auth, id)
+    await this.db.delete(libraryGarments).where(eq(libraryGarments.id, id))
+    await this.dropHot(auth)
+  }
+
+  async putGarmentMedia(
+    auth: AuthContext,
+    garmentId: string,
+    body:
+      | RegisterLibraryGarmentMediaListRequest
+      | RegisterLibraryGarmentMediaRequest,
+  ): Promise<LibraryGarmentDetail> {
+    await this.requireGarment(auth, garmentId)
+    const items: RegisterLibraryGarmentMediaRequest[] = Array.isArray(
+      (body as RegisterLibraryGarmentMediaListRequest).media,
+    )
+      ? (body as RegisterLibraryGarmentMediaListRequest).media
+      : [body as RegisterLibraryGarmentMediaRequest]
+    if (items.length < 1) throw AppError.validation('media required')
+
+    const prefix = `${auth.orgId}/${auth.projectId}/library/garments/${garmentId}/`
+
+    for (const raw of items) {
+      const role = String(raw.role ?? '').trim()
+      if (!isLibraryGarmentMediaRole(role)) {
+        throw AppError.validation('invalid garment media role')
+      }
+      const objectKey = String(raw.objectKey ?? '').trim()
+      if (!objectKey) throw AppError.validation('objectKey required')
+      assertTenantObjectKey(auth, objectKey)
+      if (!objectKey.startsWith(prefix)) {
+        throw AppError.forbidden('object key outside library garment scope')
+      }
+      const thumbObjectKey =
+        raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
+          ? String(raw.thumbObjectKey).trim()
+          : objectKey
+      if (thumbObjectKey !== objectKey) {
+        assertTenantObjectKey(auth, thumbObjectKey)
+      }
+      const mediaId = String(raw.id ?? '').trim() || newId('lgm')
+      const sortOrder =
+        raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
+          ? Number(raw.sortOrder)
+          : role === 'primary'
+            ? 0
+            : 10
+
+      if (role === 'primary') {
+        await this.db
+          .delete(libraryGarmentMedia)
+          .where(
+            and(
+              eq(libraryGarmentMedia.garmentId, garmentId),
+              eq(libraryGarmentMedia.role, 'primary'),
+            ),
+          )
+      }
+
+      await this.db.insert(libraryGarmentMedia).values({
+        id: mediaId,
+        garmentId,
+        orgId: auth.orgId,
+        projectId: auth.projectId,
+        role,
+        objectKey,
+        thumbObjectKey,
+        sortOrder,
+        createdAt: new Date(),
+      })
+    }
+
+    await this.refreshGarmentCover(garmentId)
+    await this.dropHot(auth)
+    return this.getGarment(auth, garmentId)
+  }
+
+  // --- helpers ---------------------------------------------------------------
+
+  private async assertModelCodeFree(
+    auth: AuthContext,
+    code: string,
+  ): Promise<void> {
+    const [hit] = await this.db
+      .select({ id: libraryModels.id })
+      .from(libraryModels)
+      .where(
+        and(
+          eq(libraryModels.orgId, auth.orgId),
+          eq(libraryModels.projectId, auth.projectId),
+          eq(libraryModels.code, code),
+        ),
+      )
+      .limit(1)
+    if (hit) throw AppError.conflict(`模特编号 ${code} 已存在`)
+  }
+
+  private async requireModel(
+    auth: AuthContext,
+    id: string,
+  ): Promise<typeof libraryModels.$inferSelect> {
+    const [row] = await this.db
+      .select()
+      .from(libraryModels)
+      .where(
+        and(
+          eq(libraryModels.id, id),
+          eq(libraryModels.orgId, auth.orgId),
+          eq(libraryModels.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Model not found')
+    return row
+  }
+
+  private async requireGarment(
+    auth: AuthContext,
+    id: string,
+  ): Promise<typeof libraryGarments.$inferSelect> {
+    const [row] = await this.db
+      .select()
+      .from(libraryGarments)
+      .where(
+        and(
+          eq(libraryGarments.id, id),
+          eq(libraryGarments.orgId, auth.orgId),
+          eq(libraryGarments.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Garment not found')
+    return row
+  }
+
+  private async loadModelSlots(
+    auth: AuthContext,
+    modelId: string,
+  ): Promise<LibraryModelSlot[]> {
+    const rows = await this.db
+      .select()
+      .from(libraryModelSlots)
+      .where(
+        and(
+          eq(libraryModelSlots.modelId, modelId),
+          eq(libraryModelSlots.orgId, auth.orgId),
+          eq(libraryModelSlots.projectId, auth.projectId),
+        ),
+      )
+      .orderBy(asc(libraryModelSlots.sortOrder), asc(libraryModelSlots.createdAt))
+
+    return Promise.all(
+      rows.map(async (sc) => {
+        const imageUrl = await this.objects.getSignedUrl(
+          sc.objectKey,
+          this.signedTtlSec,
+        )
+        const thumbKey = sc.thumbObjectKey?.trim() || ''
+        let thumbUrl = imageUrl
+        if (thumbKey && thumbKey !== sc.objectKey) {
+          try {
+            thumbUrl = await this.objects.getSignedUrl(
+              thumbKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            thumbUrl = imageUrl
+          }
+        }
+        return {
+          id: sc.id,
+          role: sc.role as LibraryModelSlot['role'],
+          objectKey: sc.objectKey,
+          thumbUrl,
+          imageUrl,
+          sortOrder: sc.sortOrder,
+        }
+      }),
+    )
+  }
+
+  private async loadGarmentMedia(
+    auth: AuthContext,
+    garmentId: string,
+  ): Promise<LibraryGarmentMedia[]> {
+    const rows = await this.db
+      .select()
+      .from(libraryGarmentMedia)
+      .where(
+        and(
+          eq(libraryGarmentMedia.garmentId, garmentId),
+          eq(libraryGarmentMedia.orgId, auth.orgId),
+          eq(libraryGarmentMedia.projectId, auth.projectId),
+        ),
+      )
+      .orderBy(
+        asc(libraryGarmentMedia.sortOrder),
+        asc(libraryGarmentMedia.createdAt),
+      )
+
+    return Promise.all(
+      rows.map(async (sc) => {
+        const imageUrl = await this.objects.getSignedUrl(
+          sc.objectKey,
+          this.signedTtlSec,
+        )
+        const thumbKey = sc.thumbObjectKey?.trim() || ''
+        let thumbUrl = imageUrl
+        if (thumbKey && thumbKey !== sc.objectKey) {
+          try {
+            thumbUrl = await this.objects.getSignedUrl(
+              thumbKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            thumbUrl = imageUrl
+          }
+        }
+        return {
+          id: sc.id,
+          role: sc.role as LibraryGarmentMedia['role'],
+          objectKey: sc.objectKey,
+          thumbUrl,
+          imageUrl,
+          sortOrder: sc.sortOrder,
+        }
+      }),
+    )
+  }
+
+  private async toModelSummary(
+    row: typeof libraryModels.$inferSelect,
+    slots: LibraryModelSlot[],
+  ): Promise<LibraryModelSummary> {
+    const ready =
+      slots.some((s) => s.role === 'identity') &&
+      slots.some((s) => s.role === 'fullbody')
+    const identity = slots.find((s) => s.role === 'identity')
+    const coverUrl =
+      identity?.thumbUrl ||
+      identity?.imageUrl ||
+      (row.coverObjectKey
+        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
+        : null)
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      notes: row.notes,
+      hair: row.hair,
+      vibe: row.vibe,
+      suitable: row.suitable,
+      coverUrl,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
+  private async toGarmentSummary(
+    row: typeof libraryGarments.$inferSelect,
+    media: LibraryGarmentMedia[],
+  ): Promise<LibraryGarmentSummary> {
+    const primary = media.find((m) => m.role === 'primary')
+    const ready = Boolean(primary)
+    const coverUrl =
+      primary?.thumbUrl ||
+      primary?.imageUrl ||
+      (row.coverObjectKey
+        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
+        : null)
+    return {
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      color: row.color,
+      style: row.style,
+      hemNote: row.hemNote,
+      coverUrl,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
+  private async refreshModelCover(modelId: string): Promise<void> {
+    const [identity] = await this.db
+      .select()
+      .from(libraryModelSlots)
+      .where(
+        and(
+          eq(libraryModelSlots.modelId, modelId),
+          eq(libraryModelSlots.role, 'identity'),
+        ),
+      )
+      .limit(1)
+    const cover =
+      identity?.thumbObjectKey?.trim() || identity?.objectKey || null
+    await this.db
+      .update(libraryModels)
+      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .where(eq(libraryModels.id, modelId))
+  }
+
+  private async refreshGarmentCover(garmentId: string): Promise<void> {
+    const [primary] = await this.db
+      .select()
+      .from(libraryGarmentMedia)
+      .where(
+        and(
+          eq(libraryGarmentMedia.garmentId, garmentId),
+          eq(libraryGarmentMedia.role, 'primary'),
+        ),
+      )
+      .limit(1)
+    const cover =
+      primary?.thumbObjectKey?.trim() || primary?.objectKey || null
+    await this.db
+      .update(libraryGarments)
+      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .where(eq(libraryGarments.id, garmentId))
+  }
+}

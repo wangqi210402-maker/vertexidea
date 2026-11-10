@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   pgTable,
   text,
@@ -307,6 +308,130 @@ export const imageSetScenes = pgTable(
   ],
 )
 
+export const libraryModels = pgTable(
+  'library_models',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    code: varchar('code', { length: 32 }),
+    name: varchar('name', { length: 256 }).notNull(),
+    notes: text('notes'),
+    hair: varchar('hair', { length: 128 }),
+    vibe: varchar('vibe', { length: 128 }),
+    suitable: varchar('suitable', { length: 256 }),
+    coverObjectKey: text('cover_object_key'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('library_models_org_project_code_uidx')
+      .on(t.orgId, t.projectId, t.code)
+      .where(sql`${t.code} is not null`),
+    index('library_models_org_project_idx').on(t.orgId, t.projectId),
+  ],
+)
+
+export const libraryModelSlots = pgTable(
+  'library_model_slots',
+  {
+    id: text('id').primaryKey(),
+    modelId: text('model_id')
+      .notNull()
+      .references(() => libraryModels.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 16 }).notNull(),
+    objectKey: text('object_key').notNull(),
+    thumbObjectKey: text('thumb_object_key'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('library_model_slots_model_role_uidx')
+      .on(t.modelId, t.role)
+      .where(sql`${t.role} in ('identity', 'fullbody')`),
+    index('library_model_slots_model_idx').on(t.modelId, t.sortOrder),
+    index('library_model_slots_org_project_idx').on(t.orgId, t.projectId),
+  ],
+)
+
+export const libraryGarments = pgTable(
+  'library_garments',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 256 }).notNull(),
+    notes: text('notes'),
+    color: varchar('color', { length: 64 }),
+    style: varchar('style', { length: 128 }),
+    hemNote: varchar('hem_note', { length: 256 }),
+    coverObjectKey: text('cover_object_key'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('library_garments_org_project_idx').on(t.orgId, t.projectId)],
+)
+
+export const libraryGarmentMedia = pgTable(
+  'library_garment_media',
+  {
+    id: text('id').primaryKey(),
+    garmentId: text('garment_id')
+      .notNull()
+      .references(() => libraryGarments.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 16 }).notNull(),
+    objectKey: text('object_key').notNull(),
+    thumbObjectKey: text('thumb_object_key'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('library_garment_media_primary_uidx')
+      .on(t.garmentId)
+      .where(sql`${t.role} = 'primary'`),
+    index('library_garment_media_garment_idx').on(t.garmentId, t.sortOrder),
+    index('library_garment_media_org_project_idx').on(t.orgId, t.projectId),
+  ],
+)
+
 export type ProductRow = typeof products.$inferSelect
 export type ProductAssetRow = typeof productAssets.$inferSelect
 export type ProductCategoryRow = typeof productCategories.$inferSelect
@@ -316,3 +441,7 @@ export type ResourceShareRow = typeof resourceShares.$inferSelect
 export type ImageSetGroupRow = typeof imageSetGroups.$inferSelect
 export type ImageSetRow = typeof imageSets.$inferSelect
 export type ImageSetSceneRow = typeof imageSetScenes.$inferSelect
+export type LibraryModelRow = typeof libraryModels.$inferSelect
+export type LibraryModelSlotRow = typeof libraryModelSlots.$inferSelect
+export type LibraryGarmentRow = typeof libraryGarments.$inferSelect
+export type LibraryGarmentMediaRow = typeof libraryGarmentMedia.$inferSelect

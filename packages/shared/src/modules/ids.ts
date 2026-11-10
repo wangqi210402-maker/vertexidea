@@ -8,6 +8,8 @@ export const ModuleId = {
   Effectgen: 'effectgen',
   Products: 'products',
   Models: 'models',
+  /** Auxiliary refs: models (person sets) + garments for generation. */
+  Library: 'library',
   Assets: 'assets',
   Jobs: 'jobs',
   Profile: 'profile',

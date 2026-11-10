@@ -101,6 +101,10 @@ export class UploadService {
     const claimedKey = body.objectKey?.trim()
     const imageSetId = body.imageSetId?.trim()
     const sceneId = body.sceneId?.trim()
+    const libraryModelId = body.libraryModelId?.trim()
+    const librarySlotId = body.librarySlotId?.trim()
+    const libraryGarmentId = body.libraryGarmentId?.trim()
+    const libraryMediaId = body.libraryMediaId?.trim()
     let key: string
     if (claimedKey) {
       assertTenantObjectKey(auth, claimedKey)
@@ -118,6 +122,38 @@ export class UploadService {
         throw AppError.validation('invalid image-set key segment')
       }
       key = `${auth.orgId}/${auth.projectId}/image-sets/${imageSetId}/${sceneId}.${extFor(contentType)}`
+      assertTenantObjectKey(auth, key)
+    } else if (libraryModelId || librarySlotId) {
+      if (!libraryModelId || !librarySlotId) {
+        throw AppError.validation(
+          'libraryModelId and librarySlotId required together',
+        )
+      }
+      if (
+        libraryModelId.includes('/') ||
+        libraryModelId.includes('..') ||
+        librarySlotId.includes('/') ||
+        librarySlotId.includes('..')
+      ) {
+        throw AppError.validation('invalid library model key segment')
+      }
+      key = `${auth.orgId}/${auth.projectId}/library/models/${libraryModelId}/${librarySlotId}.${extFor(contentType)}`
+      assertTenantObjectKey(auth, key)
+    } else if (libraryGarmentId || libraryMediaId) {
+      if (!libraryGarmentId || !libraryMediaId) {
+        throw AppError.validation(
+          'libraryGarmentId and libraryMediaId required together',
+        )
+      }
+      if (
+        libraryGarmentId.includes('/') ||
+        libraryGarmentId.includes('..') ||
+        libraryMediaId.includes('/') ||
+        libraryMediaId.includes('..')
+      ) {
+        throw AppError.validation('invalid library garment key segment')
+      }
+      key = `${auth.orgId}/${auth.projectId}/library/garments/${libraryGarmentId}/${libraryMediaId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
     } else {
       const id = newId('upl')

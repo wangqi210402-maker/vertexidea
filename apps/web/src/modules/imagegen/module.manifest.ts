@@ -31,11 +31,11 @@ export const imagegenManifest = {
     },
     {
       id: 'bg-replace',
-      title: '背景替换',
+      title: '白底模特',
       route: 'bg-replace',
       status: 'live',
       order: 4,
-      description: '通用场景与快速设置',
+      description: '商品 + 模特，可选服装，站姿 3 张与坐姿 3 张',
     },
     {
       id: 'white-bg',

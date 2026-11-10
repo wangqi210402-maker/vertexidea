@@ -1,0 +1,166 @@
+/** Project-private generation refs: models (person sets) + garments. */
+
+export const LibraryModelSlotRole = {
+  Identity: 'identity',
+  Fullbody: 'fullbody',
+  Extra: 'extra',
+} as const
+
+export type LibraryModelSlotRole =
+  (typeof LibraryModelSlotRole)[keyof typeof LibraryModelSlotRole]
+
+export const LIBRARY_MODEL_SLOT_ROLES: readonly LibraryModelSlotRole[] =
+  Object.values(LibraryModelSlotRole)
+
+export function isLibraryModelSlotRole(
+  value: string,
+): value is LibraryModelSlotRole {
+  return (LIBRARY_MODEL_SLOT_ROLES as readonly string[]).includes(value)
+}
+
+export const LibraryGarmentMediaRole = {
+  Primary: 'primary',
+  Detail: 'detail',
+  Back: 'back',
+  Other: 'other',
+} as const
+
+export type LibraryGarmentMediaRole =
+  (typeof LibraryGarmentMediaRole)[keyof typeof LibraryGarmentMediaRole]
+
+export const LIBRARY_GARMENT_MEDIA_ROLES: readonly LibraryGarmentMediaRole[] =
+  Object.values(LibraryGarmentMediaRole)
+
+export function isLibraryGarmentMediaRole(
+  value: string,
+): value is LibraryGarmentMediaRole {
+  return (LIBRARY_GARMENT_MEDIA_ROLES as readonly string[]).includes(value)
+}
+
+export type LibraryModelSlot = {
+  id: string
+  role: LibraryModelSlotRole
+  objectKey: string
+  thumbUrl?: string
+  imageUrl?: string | null
+  sortOrder: number
+}
+
+export type LibraryModelSummary = {
+  id: string
+  code: string | null
+  name: string
+  notes?: string | null
+  hair?: string | null
+  vibe?: string | null
+  suitable?: string | null
+  coverUrl: string | null
+  /** True when identity + fullbody slots are both present. */
+  ready: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type LibraryModelDetail = LibraryModelSummary & {
+  slots: LibraryModelSlot[]
+}
+
+export type LibraryModelListResponse = {
+  items: LibraryModelSummary[]
+}
+
+export type CreateLibraryModelRequest = {
+  name: string
+  code?: string | null
+  notes?: string | null
+  hair?: string | null
+  vibe?: string | null
+  suitable?: string | null
+}
+
+export type UpdateLibraryModelRequest = {
+  name?: string
+  code?: string | null
+  notes?: string | null
+  hair?: string | null
+  vibe?: string | null
+  suitable?: string | null
+}
+
+export type RegisterLibraryModelSlotRequest = {
+  id?: string
+  role: LibraryModelSlotRole
+  objectKey: string
+  thumbObjectKey?: string | null
+  sortOrder?: number
+}
+
+export type RegisterLibraryModelSlotsRequest = {
+  slots: RegisterLibraryModelSlotRequest[]
+}
+
+export type LibraryGarmentMedia = {
+  id: string
+  role: LibraryGarmentMediaRole
+  objectKey: string
+  thumbUrl?: string
+  imageUrl?: string | null
+  sortOrder: number
+}
+
+export type LibraryGarmentSummary = {
+  id: string
+  name: string
+  notes?: string | null
+  color?: string | null
+  style?: string | null
+  hemNote?: string | null
+  coverUrl: string | null
+  /** True when at least one primary media exists. */
+  ready: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type LibraryGarmentDetail = LibraryGarmentSummary & {
+  media: LibraryGarmentMedia[]
+}
+
+export type LibraryGarmentListResponse = {
+  items: LibraryGarmentSummary[]
+}
+
+export type CreateLibraryGarmentRequest = {
+  name: string
+  notes?: string | null
+  color?: string | null
+  style?: string | null
+  hemNote?: string | null
+}
+
+export type UpdateLibraryGarmentRequest = {
+  name?: string
+  notes?: string | null
+  color?: string | null
+  style?: string | null
+  hemNote?: string | null
+}
+
+export type RegisterLibraryGarmentMediaRequest = {
+  id?: string
+  role: LibraryGarmentMediaRole
+  objectKey: string
+  thumbObjectKey?: string | null
+  sortOrder?: number
+}
+
+export type RegisterLibraryGarmentMediaListRequest = {
+  media: RegisterLibraryGarmentMediaRequest[]
+}
+
+export type LibraryListQuery = {
+  q?: string
+  ready?: boolean
+  page?: number
+  pageSize?: number
+}

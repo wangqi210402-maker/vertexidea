@@ -118,8 +118,16 @@ export class WorkbenchService {
           status: 'live',
         },
         {
-          id: 'cap_assets',
+          id: 'cap_library',
           title: '资产库',
+          description: '模特成套与服装参考',
+          moduleId: 'library',
+          href: '/library',
+          status: 'live',
+        },
+        {
+          id: 'cap_assets',
+          title: '素材库',
           description: '图片与视频素材',
           moduleId: 'assets',
           href: '/assets',

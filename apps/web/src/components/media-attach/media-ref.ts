@@ -2,7 +2,13 @@ import type { Asset, Template } from '@vertexidea/shared'
 
 /** Local ref for composer attach strips — URLs drive jobs; catalog ids are audit-only. */
 
-export type MediaRefSource = 'upload' | 'asset' | 'product' | 'template'
+export type MediaRefSource =
+  | 'upload'
+  | 'asset'
+  | 'product'
+  | 'template'
+  | 'library-model'
+  | 'library-garment'
 
 export type MediaRef = {
   id: string
@@ -17,6 +23,13 @@ export type MediaRef = {
   source: MediaRefSource
   /** Source length when known (catalog asset or probed file). */
   durationMs?: number | null
+  /** Asset-library parent id when source is library-*. */
+  libraryModelId?: string | null
+  libraryGarmentId?: string | null
+  /** identity | fullbody when the ref came from a model set. */
+  librarySlotRole?: string | null
+  /** Garment hem note for wardrobe prompts. */
+  hemNote?: string | null
 }
 
 export function appendUniqueMediaRef(

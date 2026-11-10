@@ -30,6 +30,11 @@ import {
 import { processJob } from './job.processor.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import {
+  loadModelWhitePrepared,
+  modelWhiteFanoutPresence,
+  modelWhitePoseBullId,
+} from '../modules/generation/model-white-fanout.js'
+import {
   loadWhiteBgPrepared,
   whiteBgAngleBullId,
   whiteBgFanoutPresence,
@@ -148,6 +153,23 @@ async function main(): Promise<void> {
             }),
           )
           const childPresence = whiteBgFanoutPresence(states)
+          if (childPresence) {
+            return { presence: childPresence, ageMs: null }
+          }
+        }
+        const modelPrepared = await loadModelWhitePrepared(redis, jobId)
+        if (modelPrepared && modelPrepared.poses.length > 0) {
+          const states = await Promise.all(
+            modelPrepared.poses.map(async (pose) => {
+              const child = await Job.fromId(
+                queue,
+                modelWhitePoseBullId(jobId, pose),
+              )
+              if (!child) return 'absent' as const
+              return queuePresence(await child.getState())
+            }),
+          )
+          const childPresence = modelWhiteFanoutPresence(states)
           if (childPresence) {
             return { presence: childPresence, ageMs: null }
           }

@@ -9,6 +9,10 @@ export type UploadWithPreviewOpts = {
   onProgress?: (p: UploadProgress) => void
   imageSetId?: string
   sceneId?: string
+  libraryModelId?: string
+  librarySlotId?: string
+  libraryGarmentId?: string
+  libraryMediaId?: string
   /** When false, skip preview generation (e.g. video). Default true for images. */
   withPreview?: boolean
 }
@@ -34,6 +38,10 @@ export async function uploadImageWithPreview(
     onProgress: opts.onProgress,
     imageSetId: opts.imageSetId,
     sceneId: opts.sceneId,
+    libraryModelId: opts.libraryModelId,
+    librarySlotId: opts.librarySlotId,
+    libraryGarmentId: opts.libraryGarmentId,
+    libraryMediaId: opts.libraryMediaId,
   })
 
   const wantPreview =

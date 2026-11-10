@@ -228,6 +228,13 @@
   margin-bottom: 12px;
 }
 
+.assetKindRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .productGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
