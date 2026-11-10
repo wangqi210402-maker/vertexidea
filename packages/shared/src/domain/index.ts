@@ -28,6 +28,18 @@ export type {
   ModerateTemplateRequest,
   ModerateTemplateResult,
   AdminOverview,
+  AdminSystemComponentId,
+  AdminSystemComponentState,
+  AdminSystemComponent,
+  AdminSystemStatus,
+  AdminProcessSampleId,
+  AdminProcessSample,
+  AdminRequestWindow,
+  AdminSystemPerformance,
+  AdminDiskSample,
+  AdminHostSample,
+  AdminJobWindow,
+  AdminStatusHistoryPoint,
 } from './admin.js'
 export type {
   NotificationKind,

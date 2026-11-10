@@ -304,7 +304,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       submitIdempotencyKey.current = idemKey
       try {
         const token = requireToken()
-        const job = await createJob(
+        await createJob(
           token,
           {
             module: vertexProduct.pipeline.module,
@@ -322,10 +322,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           idemKey,
         )
         submitIdempotencyKey.current = null
-        jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
-        setOk(
-          `任务 ${job.id} 已排队 · 顶点替换 · 预估 ${job.costPoints} 积分（完成后结算）`,
-        )
+        const origin =
+          e?.currentTarget instanceof HTMLElement
+            ? e.currentTarget
+            : submitOriginFromEvent(e)
+        jobsQueue?.notifyJobCreated(origin)
         void refreshMe()
       } catch (err) {
         setError(onError(err))

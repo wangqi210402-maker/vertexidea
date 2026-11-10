@@ -23,22 +23,41 @@ export function flyToJobsQueue(
   const endX = b.left + b.width / 2
   const endY = b.top + b.height / 2
 
+  const dx = endX - startX
+  const dy = endY - startY
+  const lift = Math.min(-72, dy * 0.2)
+
   const el = document.createElement('div')
-  el.className = styles.flyDot
+  el.className = styles.flySend
   el.setAttribute('aria-hidden', 'true')
   el.style.left = `${startX}px`
   el.style.top = `${startY}px`
   document.body.appendChild(el)
 
-  // Force layout so the transition starts from the origin.
-  void el.getBoundingClientRect()
-  el.style.transform = `translate(${endX - startX}px, ${endY - startY}px) scale(0.35)`
-  el.style.opacity = '0'
+  const anim = el.animate(
+    [
+      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+      {
+        transform: `translate(${dx * 0.42}px, ${lift}px) scale(0.72)`,
+        opacity: 1,
+        offset: 0.42,
+      },
+      {
+        transform: `translate(${dx}px, ${dy}px) scale(0.22)`,
+        opacity: 0.15,
+      },
+    ],
+    { duration: 680, easing: 'cubic-bezier(0.2, 0.75, 0.2, 1)', fill: 'forwards' },
+  )
 
-  const cleanup = () => {
-    el.removeEventListener('transitionend', cleanup)
+  let settled = false
+  const done = () => {
+    if (settled) return
+    settled = true
     el.remove()
+    to.classList.add(styles.arrive)
+    window.setTimeout(() => to.classList.remove(styles.arrive), 480)
   }
-  el.addEventListener('transitionend', cleanup)
-  window.setTimeout(cleanup, 900)
+  anim.onfinish = done
+  window.setTimeout(done, 900)
 }

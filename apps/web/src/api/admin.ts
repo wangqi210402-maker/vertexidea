@@ -4,6 +4,7 @@ import {
   type AdminAdjustPointsRequest,
   type AdminAdjustPointsResult,
   type AdminOverview,
+  type AdminSystemStatus,
   type AdminResetPasswordRequest,
   type AdminResetPasswordResult,
   type AdminTemplateRow,
@@ -29,6 +30,15 @@ function withQuery(path: string, q?: string, page?: number, pageSize?: number) {
 
 export function fetchAdminOverview(token: string): Promise<AdminOverview> {
   return apiFetch<AdminOverview>(ApiPath.adminOverview, {
+    method: 'GET',
+    token,
+  })
+}
+
+export function fetchAdminSystemStatus(
+  token: string,
+): Promise<AdminSystemStatus> {
+  return apiFetch<AdminSystemStatus>(ApiPath.adminSystemStatus, {
     method: 'GET',
     token,
   })

@@ -122,6 +122,21 @@ function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
   }))
 }
 
+function productDetailToRefs(detail: ProductDetail): MediaRef[] {
+  return detail.assets
+    .filter((a) => a.url.trim())
+    .map((a) => ({
+      id: a.id,
+      url: a.url,
+      thumbUrl: a.thumbUrl || a.url,
+      thumbObjectKey: a.thumbObjectKey ?? null,
+      objectKey: a.objectKey,
+      name: a.label || detail.name,
+      kind: 'image' as const,
+      source: 'product' as const,
+    }))
+}
+
 function publicScenes(set: ProductSetDetail): TemplateSceneView[] {
   return set.scenes.map((sc, i) => {
     const url = (sc.imageUrl || sc.thumbUrl || '').trim()
@@ -160,6 +175,13 @@ export function MediaPickerDrawer({
   const [pickedShotIds, setPickedShotIds] = useState<Set<string>>(
     () => new Set(),
   )
+  /** Parent product → all of its image refs (list-level select-all). */
+  const [pickedProducts, setPickedProducts] = useState<Map<string, MediaRef[]>>(
+    () => new Map(),
+  )
+  const [selectingProductId, setSelectingProductId] = useState<string | null>(
+    null,
+  )
 
   const [setQuery, setSetQuery] = useState('')
   const [templateSets, setTemplateSets] = useState<TemplateSetCard[]>([])
@@ -188,6 +210,8 @@ export function MediaPickerDrawer({
     setActiveProduct(null)
     setActiveTemplate(null)
     setPickedShotIds(new Set())
+    setPickedProducts(new Map())
+    setSelectingProductId(null)
     setProductQ('')
     setSetQuery('')
     setVideoQuery('')
@@ -428,18 +452,9 @@ export function MediaPickerDrawer({
 
   const confirmProductShots = () => {
     if (!activeProduct) return
-    const refs: MediaRef[] = activeProduct.assets
-      .filter((a) => pickedShotIds.has(a.id) && a.url.trim())
-      .map((a) => ({
-        id: a.id,
-        url: a.url,
-        thumbUrl: a.thumbUrl || a.url,
-        thumbObjectKey: a.thumbObjectKey ?? null,
-        objectKey: a.objectKey,
-        name: a.label || activeProduct.name,
-        kind: 'image' as const,
-        source: 'product' as const,
-      }))
+    const refs = productDetailToRefs(activeProduct).filter((r) =>
+      pickedShotIds.has(r.id),
+    )
     if (refs.length === 0) {
       setLocalError('请至少选择一张商品图')
       return
@@ -457,6 +472,49 @@ export function MediaPickerDrawer({
     onPick([ref])
     onClose()
   }
+
+  const toggleWholeProduct = async (productId: string) => {
+    if (pickedProducts.has(productId)) {
+      setPickedProducts((prev) => {
+        const next = new Map(prev)
+        next.delete(productId)
+        return next
+      })
+      return
+    }
+    setSelectingProductId(productId)
+    setLocalError(null)
+    try {
+      const token = requireToken()
+      const detail = await fetchProductDetail(token, productId)
+      const refs = productDetailToRefs(detail)
+      if (refs.length === 0) {
+        setLocalError('该商品暂无图片')
+        return
+      }
+      setPickedProducts((prev) => {
+        const next = new Map(prev)
+        next.set(productId, refs)
+        return next
+      })
+    } catch (err) {
+      setLocalError(onError(err))
+    } finally {
+      setSelectingProductId(null)
+    }
+  }
+
+  const confirmWholeProducts = () => {
+    const refs = [...pickedProducts.values()].flat()
+    if (refs.length === 0) return
+    onPick(refs)
+    onClose()
+  }
+
+  const wholeImageCount = [...pickedProducts.values()].reduce(
+    (n, refs) => n + refs.length,
+    0,
+  )
 
   const pickTemplateScene = (sc: TemplateSceneView) => {
     const ref = sceneToMediaRef(sc)
@@ -486,6 +544,18 @@ export function MediaPickerDrawer({
           disabled={pickedShotIds.size === 0}
         >
           添加{pickedShotIds.size > 0 ? ` (${pickedShotIds.size})` : ''}
+        </Button>
+      </div>
+    ) : tab === 'library' &&
+      libraryKind === 'products' &&
+      allowMultiple &&
+      wholeImageCount > 0 ? (
+      <div className={styles.footerRow}>
+        <Button variant="ghost" onClick={onClose}>
+          取消
+        </Button>
+        <Button onClick={confirmWholeProducts}>
+          添加 ({wholeImageCount})
         </Button>
       </div>
     ) : (
@@ -640,6 +710,27 @@ export function MediaPickerDrawer({
                       返回
                     </button>
                     <h3 className={styles.detailTitle}>{activeProduct.name}</h3>
+                    {allowMultiple && activeProduct.assets.length > 0 ? (
+                      <button
+                        type="button"
+                        className={styles.selectAllBtn}
+                        onClick={() => {
+                          const ids = productDetailToRefs(activeProduct).map(
+                            (r) => r.id,
+                          )
+                          const allOn =
+                            ids.length > 0 &&
+                            ids.every((id) => pickedShotIds.has(id))
+                          setPickedShotIds(allOn ? new Set() : new Set(ids))
+                        }}
+                      >
+                        {productDetailToRefs(activeProduct).every((r) =>
+                          pickedShotIds.has(r.id),
+                        )
+                          ? '取消全选'
+                          : '全选'}
+                      </button>
+                    ) : null}
                   </div>
                   {loadingDetail ? (
                     <p className={styles.empty}>加载商品素材…</p>
@@ -704,33 +795,69 @@ export function MediaPickerDrawer({
                     <p className={styles.empty}>暂无商品 — 请先在商品库上传</p>
                   ) : (
                     <div className={styles.productGrid} aria-label="商品列表">
-                      {products.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className={styles.productCard}
-                          onClick={() => void openProduct(p.id)}
-                        >
-                          {p.coverUrl ? (
-                            <SignedMediaImg
-                              className={styles.productThumb}
-                              objectKey={
-                                p.coverThumbObjectKey || p.coverObjectKey
-                              }
-                              src={p.coverUrl}
-                              alt=""
-                            />
-                          ) : (
-                            <span className={styles.productThumbEmpty}>
-                              <Package size={18} aria-hidden />
-                            </span>
-                          )}
-                          <span className={styles.productMeta}>
-                            <strong>{p.name}</strong>
-                            <span>{p.assetCount} 张</span>
-                          </span>
-                        </button>
-                      ))}
+                      {products.map((p) => {
+                        const wholeOn = pickedProducts.has(p.id)
+                        const selecting = selectingProductId === p.id
+                        return (
+                          <div
+                            key={p.id}
+                            className={cx(
+                              styles.productCard,
+                              wholeOn && styles.productCardOn,
+                            )}
+                          >
+                            {allowMultiple ? (
+                              <button
+                                type="button"
+                                className={cx(
+                                  styles.productPick,
+                                  wholeOn && styles.productPickOn,
+                                )}
+                                aria-pressed={wholeOn}
+                                aria-label={
+                                  wholeOn
+                                    ? `取消选中${p.name}的全部图片`
+                                    : `选中${p.name}的全部图片`
+                                }
+                                disabled={selecting}
+                                onClick={() => void toggleWholeProduct(p.id)}
+                              >
+                                {wholeOn ? (
+                                  <Check size={12} strokeWidth={2.5} />
+                                ) : null}
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className={styles.productOpen}
+                              onClick={() => void openProduct(p.id)}
+                            >
+                              {p.coverUrl ? (
+                                <SignedMediaImg
+                                  className={styles.productThumb}
+                                  objectKey={
+                                    p.coverThumbObjectKey || p.coverObjectKey
+                                  }
+                                  src={p.coverUrl}
+                                  alt=""
+                                />
+                              ) : (
+                                <span className={styles.productThumbEmpty}>
+                                  <Package size={18} aria-hidden />
+                                </span>
+                              )}
+                              <span className={styles.productMeta}>
+                                <strong>{p.name}</strong>
+                                <span>
+                                  {wholeOn
+                                    ? `已选全部 ${pickedProducts.get(p.id)?.length ?? p.assetCount} 张`
+                                    : `${p.assetCount} 张`}
+                                </span>
+                              </span>
+                            </button>
+                          </div>
+                        )
+                      })}
                     </div>
                   )}
                 </>

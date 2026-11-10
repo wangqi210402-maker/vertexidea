@@ -51,6 +51,7 @@ export const ApiPath = {
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,
+  adminSystemStatus: `${API_BASE}/admin/system/status`,
   adminUsers: `${API_BASE}/admin/users`,
   adminUserStatus: (id: string) => `${API_BASE}/admin/users/${id}/status`,
   adminUserPassword: (id: string) => `${API_BASE}/admin/users/${id}/password`,

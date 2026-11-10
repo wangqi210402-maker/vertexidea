@@ -33,6 +33,11 @@ import {
   isTerminalBullFailure,
   settleQueueFailedJob,
 } from './settle-queue-failure.js'
+import {
+  WORKER_HEARTBEAT_INTERVAL_MS,
+  WORKER_HEARTBEAT_KEY,
+} from '../modules/system/status.js'
+import { encodeWorkerHeartbeat } from '../modules/system/process-sample.js'
 import { seedDemoTenant } from '../modules/tenancy/seed.js'
 import { createObjectStoreReady } from '../infra/object-store.js'
 
@@ -200,8 +205,21 @@ async function main(): Promise<void> {
 
   console.info('[worker] listening on', JOB_QUEUE_NAME)
 
+  const writeHeartbeat = async () => {
+    const body = await encodeWorkerHeartbeat()
+    await redis.set(WORKER_HEARTBEAT_KEY, body)
+  }
+  await writeHeartbeat()
+  const heartbeat = setInterval(() => {
+    void writeHeartbeat().catch((err) => {
+      console.error('[worker] heartbeat', err)
+    })
+  }, WORKER_HEARTBEAT_INTERVAL_MS)
+
   const shutdown = async () => {
     clearInterval(reconcileTimer)
+    clearInterval(heartbeat)
+    await redis.del(WORKER_HEARTBEAT_KEY).catch(() => undefined)
     await worker.close()
     await queue.close()
     await sse.stop()

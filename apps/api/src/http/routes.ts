@@ -45,6 +45,7 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../modules/catalog/upload-service.js'
 import type { AppContext } from '../app-context.js'
+import { collectAdminSystemStatus } from '../modules/system/status.js'
 import { sendSuccess } from './envelope.js'
 import { AppError } from './errors.js'
 import {
@@ -877,6 +878,19 @@ export async function registerRoutes(
       },
       req.requestId,
     )
+  })
+
+  app.get(ApiPath.adminSystemStatus, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const status = await collectAdminSystemStatus({
+      sql: ctx.pg.sql,
+      redis: ctx.redis,
+      objects: ctx.objects,
+      jobQueue: ctx.jobQueue,
+      db: ctx.db,
+    })
+    return sendSuccess(reply, status, req.requestId)
   })
 
   app.get(ApiPath.adminUsers, async (req, reply) => {

@@ -13,6 +13,7 @@ import { ChannelsManagePage } from './admin/channels/ChannelsManagePage'
 import { ChannelDebugPage } from './admin/channels/ChannelDebugPage'
 import { PricingPage } from './admin/channels/PricingPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
+import { SystemPage } from './admin/SystemPage'
 import { RootLayout } from './shell/RootLayout'
 
 export function App() {
@@ -32,6 +33,7 @@ export function App() {
           <Route path="pricing" element={<PricingPage />} />
           <Route path="debug" element={<ChannelDebugPage />} />
           <Route path="proxies" element={<ProxiesPage />} />
+          <Route path="system" element={<SystemPage />} />
           <Route
             path="channels/:channelId"
             element={<Navigate to="/admin/channels" replace />}

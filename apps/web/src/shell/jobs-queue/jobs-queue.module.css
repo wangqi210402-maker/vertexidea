@@ -54,22 +54,33 @@
   animation: jobsQueueBadge 0.55s var(--vi-ease);
 }
 
-.flyDot {
+.flySend {
   position: fixed;
   z-index: 1300;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border-radius: 999px;
-  background: var(--vi-fg);
-  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.06);
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--vi-line);
+  box-shadow: 0 14px 32px rgb(11 12 15 / 0.18);
   pointer-events: none;
-  opacity: 1;
-  transform: translate(0, 0) scale(1);
-  transition:
-    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
+}
+
+.flySend::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 11px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--vi-fg);
+  box-shadow: 0 6px 0 var(--vi-fg-mute);
+}
+
+.arrive {
+  animation: jobsQueueArrive 0.45s var(--vi-ease);
 }
 
 @keyframes jobsQueueIdle {
@@ -96,11 +107,22 @@
   }
 }
 
+@keyframes jobsQueueArrive {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btnIdle,
   .badgePulse,
-  .flyDot {
+  .arrive {
     animation: none;
-    transition: none;
   }
 }

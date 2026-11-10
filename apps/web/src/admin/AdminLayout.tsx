@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Filter,
   Package,
+  Settings,
   Sidebar,
   User,
   Viewport,
@@ -53,6 +54,11 @@ const NAV: SidebarNavGroup[] = [
     label: '网络',
     items: [{ id: 'proxies', label: '出站代理', icon: ExternalLink }],
   },
+  {
+    id: 'system',
+    label: '系统',
+    items: [{ id: 'system', label: '系统管理', icon: Settings }],
+  },
 ]
 
 const TITLES: Record<string, { title: string; description: string }> = {
@@ -77,6 +83,10 @@ const TITLES: Record<string, { title: string; description: string }> = {
   proxies: {
     title: '出站代理',
     description: '管理 HTTP 代理档案，检测后绑定到渠道',
+  },
+  system: {
+    title: '系统管理',
+    description: '进程、依赖与任务队列',
   },
 }
 

@@ -44,6 +44,9 @@ import { closeSharedProxyAgents } from './modules/channels/egress/proxy-fetch.js
 import { ProductPricingService } from './modules/products/index.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
+import { startEventLoopMonitor } from './modules/system/process-sample.js'
+import { recordRequest } from './modules/system/request-window.js'
+import { startStatusHistory } from './modules/system/status-history.js'
 import { AppError } from './http/errors.js'
 import { sendAppError } from './http/envelope.js'
 
@@ -227,8 +230,18 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     asBuffer,
   )
 
+  startEventLoopMonitor()
+
   app.addHook('onRequest', async (req) => {
     req.requestId = String(req.id)
+  })
+
+  app.addHook('onResponse', async (req, reply) => {
+    recordRequest({
+      url: req.url,
+      status: reply.statusCode,
+      ms: reply.elapsedTime,
+    })
   })
 
   app.setErrorHandler((err, req, reply) => {
@@ -258,8 +271,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   })
 
   await registerRoutes(app, ctx)
+  const stopStatusHistory = startStatusHistory({
+    db: pg.db,
+    redis,
+    objects,
+    jobQueue,
+  })
 
   const close = async () => {
+    stopStatusHistory()
     await sse.stop()
     await jobQueue.close()
     await app.close()

@@ -69,6 +69,7 @@ async function smokeContract(): Promise<void> {
       costPoints: 1,
       onEvent: async () => {},
       objects: {
+        probe: async () => {},
         ensureBucket: async () => {},
         put: async () => ({ bucket: 'b', key: 'k' }),
         getObject: async () => ({ body: Buffer.from('{}'), contentType: 'application/json' }),

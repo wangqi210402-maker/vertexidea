@@ -16,6 +16,8 @@ export type PresignPutResult = {
 
 export type ObjectStorePort = {
   ensureBucket(): Promise<void>
+  /** Existence check only — must not create buckets. */
+  probe(): Promise<void>
   put(input: {
     key: string
     body: Buffer | Uint8Array
@@ -110,6 +112,10 @@ export class S3ObjectStore implements ObjectStorePort {
 
   private toPhysical(logicalKey: string): string {
     return physicalKey(this.keyPrefix, logicalKey)
+  }
+
+  async probe(): Promise<void> {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }))
   }
 
   async ensureBucket(): Promise<void> {
@@ -213,6 +219,8 @@ export class MemoryObjectStore implements ObjectStorePort {
   constructor(bucket = 'vertexidea') {
     this.bucket = bucket
   }
+
+  async probe(): Promise<void> {}
 
   async ensureBucket(): Promise<void> {}
 
