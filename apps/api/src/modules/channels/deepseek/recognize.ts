@@ -3,6 +3,15 @@ import { chatCompletions, type DeepseekHttpConfig } from './http.js'
 /** Official Flash model — native multimodal (text + images). */
 export const DEEPSEEK_RECOGNITION_MODEL = 'deepseek-flash'
 
+/**
+ * deepseek-flash maximum output (Models & Pricing: 384K).
+ * Requests use this ceiling instead of a smaller app cap.
+ */
+export const DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS = 384 * 1024
+
+/** Highest thinking effort the model accepts. */
+export const DEEPSEEK_MAX_REASONING_EFFORT = 'max' as const
+
 /** Per-request wall clock for one vision recognition attempt. */
 export const DEEPSEEK_RECOGNITION_TIMEOUT_MS = 180_000
 
@@ -72,7 +81,7 @@ export async function recognizeDeepSeekImages(
     }
   }
 
-  const detail = opts.detail ?? 'auto'
+  const detail = opts.detail ?? 'original'
   const model = opts.model ?? DEEPSEEK_RECOGNITION_MODEL
 
   const payload = await chatCompletions(cfg, {
@@ -83,8 +92,9 @@ export async function recognizeDeepSeekImages(
         content: buildUserContent(prompt, input.imageUrls, detail),
       },
     ],
-    max_tokens: 1024,
-    temperature: 0,
+    max_tokens: DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS,
+    reasoning_effort: DEEPSEEK_MAX_REASONING_EFFORT,
+    thinking: { type: 'enabled' },
   })
 
   const content = contentFromResponse(payload)

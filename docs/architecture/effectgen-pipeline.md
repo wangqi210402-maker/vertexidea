@@ -54,6 +54,7 @@ apps/api/src/modules/generation/
 - Still / non-rear modelKey: `gemini-nano-banana-2.1` at job resolution (`1K` / `2K` / `4K`)
 - Rear modelKey: `gpt-image-2.5-sunburst` (always 1K), then Banana 2.1 upscale when target is `2K` or `4K`
 - Channel: `apimart` for images; `deepseek` for recognition only
+- Recognition request uses `deepseek-flash` at its maximum output (384K tokens), `reasoning_effort=max`, thinking enabled, and image `detail=original`. The app does not send a lower `max_tokens` or `temperature`.
 - Input flag `skipRecognition: true` skips DeepSeek (dev/smoke; fixed EDIT_PROMPT)
 - Input flag `forceView: "rear" | "other"` switches rear vs Banana branch for tests
 - Optional `userPrompt` (alias `prompt`) is injected into DeepSeek joint recognition as 【用户补充需求】; omit / blank keeps the default replace flow
