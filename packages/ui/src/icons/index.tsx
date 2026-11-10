@@ -295,3 +295,13 @@ export const LogOut = createIcon(
   </>,
   'LogOut',
 );
+
+export const Expand = createIcon(
+  <>
+    <path d="M4 9V4h5" />
+    <path d="M15 4h5v5" />
+    <path d="M20 15v5h-5" />
+    <path d="M9 20H4v-5" />
+  </>,
+  'Expand',
+);

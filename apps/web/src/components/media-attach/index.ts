@@ -5,6 +5,7 @@ export {
   mediaThumbUrl,
   mediaUrls,
   sceneToMediaRef,
+  templateToMediaRef,
   type MediaRef,
   type MediaRefSource,
 } from './media-ref'

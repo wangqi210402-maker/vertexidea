@@ -9,15 +9,13 @@ import {
 import type { CatalogModel, Template } from '@vertexidea/shared'
 import {
   defaultVideoAspectRatio,
-  defaultVideoDuration,
   defaultVideoResolution,
   parseVideoCapabilities,
-  resolveVideoDuration,
-  videoDurationRange,
 } from '@vertexidea/shared'
 import {
   Badge,
-  ChevronDown,
+  Dialog,
+  Expand,
   IconButton,
   Image,
   Layers,
@@ -26,7 +24,6 @@ import {
   Refresh,
   SearchField,
   Select,
-  Slider,
   Sparkles,
   Upload,
   User,
@@ -108,7 +105,7 @@ const QUICK = [
     label: '视频换鞋',
     hint: '参考片换鞋面',
     icon: Video,
-    prompt: '将商品鞋替换到参考视频脚步位置，保持运镜与光影一致。',
+    prompt: '',
     mode: 'shoe' as VideoMode,
   },
   {
@@ -157,11 +154,6 @@ function formatDur(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-function formatDurationLabel(sec: number): string {
-  if (sec === -1) return '自动'
-  return `${sec}秒`
-}
-
 /** Display-only Chinese labels; wire values stay catalog enums. */
 function formatAspectLabel(value: string): string {
   const key = value.trim().toLowerCase()
@@ -192,6 +184,7 @@ function formatResolutionLabel(value: string): string {
   return known[key] ?? value.replace(/p$/i, '')
 }
 
+/** Wall badge only. Job length is the reference file, never this hash. */
 function templateDuration(t: Template): number {
   const tag = t.tags.find((x) => x.startsWith('dur:'))
   if (tag) {
@@ -222,14 +215,10 @@ export default function VideogenPage(_props: ModulePageProps) {
   const jobsQueue = useJobsQueueOptional()
 
   const [prompt, setPrompt] = useState('')
+  const [promptOpen, setPromptOpen] = useState(false)
   const [mode, setMode] = useState<VideoMode>('shoe')
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
   const [modelId, setModelId] = useState('')
-  const [duration, setDuration] = useState<number | ''>('')
-  /** Last numeric slider position — kept when auto (`-1`) is selected. */
-  const [sliderSeconds, setSliderSeconds] = useState(5)
-  const [durationOpen, setDurationOpen] = useState(false)
-  const durationRef = useRef<HTMLDivElement>(null)
   const [aspect, setAspect] = useState('')
   const [resolution, setResolution] = useState('')
   const [generateAudio, setGenerateAudio] = useState(false)
@@ -263,12 +252,7 @@ export default function VideogenPage(_props: ModulePageProps) {
   )
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
-  const durationRange = useMemo(
-    () => videoDurationRange(videoCaps),
-    [videoCaps],
-  )
   const audioCapable = videoCaps.generateAudio === true
-  const durationAutoCapable = videoCaps.durationAuto === true
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -314,38 +298,15 @@ export default function VideogenPage(_props: ModulePageProps) {
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
     setResolution(defaultVideoResolution(videoCaps))
-    const d = defaultVideoDuration(videoCaps)
-    setDuration(d ?? '')
-    if (d != null && d > 0) setSliderSeconds(d)
-    else if (durationRange) setSliderSeconds(durationRange.min)
-    setDurationOpen(false)
     setGenerateAudio(
       audioCapable ? videoCaps.defaultGenerateAudio !== false : false,
     )
-  }, [modelId, videoCaps, audioCapable, durationRange])
+  }, [modelId, videoCaps, audioCapable])
 
   useEffect(() => {
     if (!modeNeedsApparel(mode)) setApparelAssets([])
     if (!modeNeedsFace(mode)) setFaceAssets([])
   }, [mode])
-
-  useEffect(() => {
-    if (!durationOpen) return
-    const onDoc = (e: MouseEvent) => {
-      if (!durationRef.current?.contains(e.target as Node)) {
-        setDurationOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDurationOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [durationOpen])
 
   const filteredTemplates = useMemo(() => {
     const activeTab = TABS.find((t) => t.id === tab)
@@ -398,20 +359,17 @@ export default function VideogenPage(_props: ModulePageProps) {
     const q = QUICK.find((x) => x.id === id)
     if (!q) return
     setQuickId(id)
-    setPrompt(q.prompt)
     setMode(q.mode)
+    if (id === 'swap') {
+      setPrompt('')
+      return
+    }
+    setPrompt(q.prompt)
   }
 
   const applyTemplate = (tpl: Template) => {
     setSelectedTpl(tpl)
     setPrompt(`做同款：${tpl.title}`)
-    if (durationRange) {
-      const snapped = resolveVideoDuration(videoCaps, templateDuration(tpl))
-      if (snapped != null && snapped > 0) {
-        setDuration(snapped)
-        setSliderSeconds(snapped)
-      }
-    }
   }
 
   const toggleFavorite = (id: string) => {
@@ -458,6 +416,12 @@ export default function VideogenPage(_props: ModulePageProps) {
       (videoAsset.source === 'upload' || videoAsset.source === 'asset')
         ? videoAsset.id
         : undefined
+    const referenceDurationMs =
+      typeof videoAsset?.durationMs === 'number' &&
+      Number.isFinite(videoAsset.durationMs) &&
+      videoAsset.durationMs > 0
+        ? videoAsset.durationMs
+        : undefined
     setPending(true)
     setError(null)
     setOk(null)
@@ -483,7 +447,7 @@ export default function VideogenPage(_props: ModulePageProps) {
             userPrompt,
             aspect: aspect || undefined,
             resolution: resolution || undefined,
-            duration: typeof duration === 'number' ? duration : undefined,
+            referenceDurationMs,
             generateAudio: audioCapable ? generateAudio : undefined,
             shoeAssetIds:
               shoeAssetIds.length > 0 ? shoeAssetIds : undefined,
@@ -542,6 +506,12 @@ export default function VideogenPage(_props: ModulePageProps) {
             className={styles.composer}
             onSubmit={(e) => void onGenerate(e)}
           >
+            <IconButton
+              className={styles.promptExpand}
+              icon={Expand}
+              aria-label="放大查看提示词"
+              onClick={() => setPromptOpen(true)}
+            />
             <div className={styles.composerMain}>
               <div className={styles.attachStrip} aria-label="参考素材">
                 <MediaAttachSlot
@@ -575,6 +545,12 @@ export default function VideogenPage(_props: ModulePageProps) {
                   assets={videoAsset ? [videoAsset] : []}
                   onOpen={() => openPicker('video')}
                   onRemove={() => removeRefAsset('video')}
+                  onDurationMs={(_id, durationMs) => {
+                    setVideoAsset((prev) => {
+                      if (!prev || prev.durationMs === durationMs) return prev
+                      return { ...prev, durationMs }
+                    })
+                  }}
                   single
                   video
                 />
@@ -616,88 +592,6 @@ export default function VideogenPage(_props: ModulePageProps) {
                 ) : (
                   <span className={styles.chip}>无可用模型</span>
                 )}
-                {durationRange ? (
-                  <div
-                    ref={durationRef}
-                    className={cx(
-                      styles.footSelect,
-                      styles.footDuration,
-                      durationOpen && styles.footDurationOpen,
-                    )}
-                  >
-                    <button
-                      type="button"
-                      id="videogen-duration"
-                      disabled={!modelId}
-                      aria-haspopup="dialog"
-                      aria-expanded={durationOpen}
-                      aria-controls={
-                        durationOpen ? 'videogen-duration-panel' : undefined
-                      }
-                      aria-label="时长"
-                      onClick={() => setDurationOpen((v) => !v)}
-                    >
-                      <span>
-                        {duration === -1
-                          ? '自动'
-                          : formatDurationLabel(sliderSeconds)}
-                      </span>
-                      <ChevronDown
-                        size={14}
-                        className={styles.footDurationChevron}
-                        aria-hidden
-                      />
-                    </button>
-                    {durationOpen ? (
-                      <div
-                        id="videogen-duration-panel"
-                        className={styles.durationPanel}
-                        role="dialog"
-                        aria-label="选择时长"
-                      >
-                        <div className={styles.durationPanelMeta}>
-                          <span>{durationRange.min}秒</span>
-                          <strong>
-                            {duration === -1
-                              ? '自动'
-                              : formatDurationLabel(sliderSeconds)}
-                          </strong>
-                          <span>{durationRange.max}秒</span>
-                        </div>
-                        <Slider
-                          className={styles.durationPanelSlider}
-                          min={durationRange.min}
-                          max={durationRange.max}
-                          step={durationRange.step}
-                          value={sliderSeconds}
-                          disabled={duration === -1}
-                          aria-label="拖动调整时长"
-                          onValueChange={(v) => {
-                            setSliderSeconds(v)
-                            setDuration(v)
-                          }}
-                        />
-                        {durationAutoCapable ? (
-                          <button
-                            type="button"
-                            className={cx(
-                              styles.chip,
-                              duration === -1 && styles.chipOn,
-                            )}
-                            aria-pressed={duration === -1}
-                            aria-label="自动时长"
-                            onClick={() => {
-                              if (duration === -1) setDuration(sliderSeconds)
-                              else setDuration(-1)
-                            }}
-                          >
-                            自动
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
                 {aspectOptions.length > 0 ? (
                   <Select
                     id="videogen-aspect"
@@ -772,6 +666,20 @@ export default function VideogenPage(_props: ModulePageProps) {
               </div>
             </div>
           </form>
+          <Dialog
+            open={promptOpen}
+            size="lg"
+            title="提示词"
+            onClose={() => setPromptOpen(false)}
+          >
+            <textarea
+              className={styles.promptDialog}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
+              aria-label="提示词"
+            />
+          </Dialog>
         </div>
 
         {error ? (

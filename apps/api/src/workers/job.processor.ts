@@ -20,7 +20,10 @@ import { getPipeline } from '../modules/generation/index.js'
 import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
+import type { Redis } from 'ioredis'
+import { clearInflight } from '../modules/jobs/inflight.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
+import { settleQueueFailedJob } from './settle-queue-failure.js'
 
 /**
  * Process one job: Stub/channel ProviderPort OR generation pipeline → PG → SSE → quota.
@@ -34,12 +37,13 @@ export async function processJob(deps: {
   providers: ProviderRegistry
   sse: SseHub
   payload: JobQueuePayload
+  redis: Redis
   /** Required for effectgen pipeline ObjectStore writes. */
   objects?: ObjectStorePort
   /** Required for effectgen channel runtime (DeepSeek + APIMart). */
   channels?: ChannelService
 }): Promise<void> {
-  const { db, wallet, providers, sse, payload } = deps
+  const { db, wallet, providers, sse, payload, redis } = deps
   const { jobId, orgId, userId, costPoints } = payload
 
   const publish = async (
@@ -123,19 +127,17 @@ export async function processJob(deps: {
     })
 
     await publish(RealtimeEventType.JobSucceeded, { outputIds })
+    await clearInflight(redis, jobId)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Job failed'
-    await db
-      .update(jobs)
-      .set({
-        status: 'failed',
-        errorMessage: message,
-        updatedAt: new Date(),
-      })
-      .where(eq(jobs.id, jobId))
-
-    await wallet.rollbackJobReserve({ orgId, cost: costPoints })
-    await publish(RealtimeEventType.JobFailed, { errorMessage: message })
+    await settleQueueFailedJob({
+      db,
+      wallet,
+      sse,
+      redis,
+      jobId,
+      reason: message,
+    })
   }
 }
 

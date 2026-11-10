@@ -1,8 +1,8 @@
-import type { Asset } from '@vertexidea/shared'
+import type { Asset, Template } from '@vertexidea/shared'
 
 /** Local ref for composer attach strips — URLs drive jobs; catalog ids are audit-only. */
 
-export type MediaRefSource = 'upload' | 'asset' | 'product'
+export type MediaRefSource = 'upload' | 'asset' | 'product' | 'template'
 
 export type MediaRef = {
   id: string
@@ -15,6 +15,8 @@ export type MediaRef = {
   name: string
   kind: 'image' | 'video'
   source: MediaRefSource
+  /** Source length when known (catalog asset or probed file). */
+  durationMs?: number | null
 }
 
 export function appendUniqueMediaRef(
@@ -49,6 +51,7 @@ export function assetToMediaRef(
     name: asset.name,
     kind: asset.kind === 'video' ? 'video' : 'image',
     source,
+    durationMs: asset.durationMs ?? null,
   }
 }
 
@@ -72,6 +75,23 @@ export function sceneToMediaRef(input: {
     name: input.name,
     kind: 'image',
     source: 'asset',
+  }
+}
+
+/** Catalog video template → composer ref (`previewVideoUrl` drives the job). */
+export function templateToMediaRef(t: Template): MediaRef | null {
+  const url = t.previewVideoUrl?.trim() ?? ''
+  if (!url) return null
+  const thumb = (t.thumbUrl || url).trim()
+  return {
+    id: t.id,
+    url,
+    thumbUrl: thumb,
+    objectKey: null,
+    thumbObjectKey: null,
+    name: t.title,
+    kind: 'video',
+    source: 'template',
   }
 }
 

@@ -19,6 +19,7 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import { reserveQuota } from '../../infra/quota.js'
+import { markInflight } from './inflight.js'
 import type { Redis } from 'ioredis'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { WalletService } from '../billing/wallet-service.js'
@@ -276,6 +277,12 @@ export class JobService {
         cost: costPoints,
       })
       throw err
+    }
+
+    try {
+      await markInflight(this.redis, id)
+    } catch (err) {
+      console.error(`[jobs] inflight add ${id}`, err)
     }
 
     return {

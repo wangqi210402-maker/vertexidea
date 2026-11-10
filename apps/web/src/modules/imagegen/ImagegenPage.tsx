@@ -21,6 +21,9 @@ import {
 } from '@vertexidea/shared'
 import {
   Copy,
+  Dialog,
+  Expand,
+  IconButton,
   Image,
   Layers,
   Package,
@@ -123,6 +126,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const isReplace = isVertexProductFeature(featureKey)
 
   const [prompt, setPrompt] = useState('')
+  const [promptOpen, setPromptOpen] = useState(false)
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
   const [modelId, setModelId] = useState('')
   const [aspect, setAspect] = useState('')
@@ -151,6 +155,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   )
   const aspectOptions = imageCaps.aspectRatios ?? []
   const resolutionOptions = imageCaps.resolutions ?? []
+
+  useEffect(() => {
+    if (isReplace) setPromptOpen(false)
+  }, [isReplace])
 
   const productCostHint = useMemo(() => {
     if (!vertexProduct) return null
@@ -437,7 +445,36 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           <p className={styles.heroSub}>{hero.sub}</p>
         </header>
 
-        <ComposerShell {...composerSlots} onSubmit={(e) => void onSubmit(e)} />
+        <ComposerShell
+          {...composerSlots}
+          onSubmit={(e) => void onSubmit(e)}
+          corner={
+            isReplace ? null : (
+              <IconButton
+                className={styles.promptExpand}
+                icon={Expand}
+                aria-label="放大查看提示词"
+                onClick={() => setPromptOpen(true)}
+              />
+            )
+          }
+        />
+        {isReplace ? null : (
+          <Dialog
+            open={promptOpen}
+            size="lg"
+            title="提示词"
+            onClose={() => setPromptOpen(false)}
+          >
+            <textarea
+              className={styles.promptDialog}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="描述你要的画面，可上传参考图，或纯文生图…"
+              aria-label="提示词"
+            />
+          </Dialog>
+        )}
 
         {error ? (
           <p className={cx(styles.flash, styles.flashErr)}>{error}</p>

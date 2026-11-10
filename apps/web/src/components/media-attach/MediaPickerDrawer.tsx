@@ -7,13 +7,13 @@ import {
   type DragEvent,
 } from 'react'
 import type {
-  Asset,
   ImageSetDetail,
   ImageSetListResponse,
   Product,
   ProductDetail,
   ProductSetDetail,
   ProductSetListResponse,
+  Template,
 } from '@vertexidea/shared'
 import {
   Button,
@@ -29,13 +29,13 @@ import {
 } from '@vertexidea/ui'
 import {
   createAsset,
-  fetchAssets,
   fetchImageSet,
   fetchImageSets,
   fetchProductDetail,
   fetchProductSet,
   fetchProductSets,
   fetchProducts,
+  fetchTemplates,
 } from '../../api/resources'
 import { SignedMediaImg } from '../SignedMediaImg'
 import { uploadImageWithPreview } from '../../lib/upload-with-preview'
@@ -44,7 +44,12 @@ import {
   isImagePickerSlot,
   type MediaPickerSlot,
 } from './media-picker-slot'
-import { assetToMediaRef, sceneToMediaRef, type MediaRef } from './media-ref'
+import {
+  assetToMediaRef,
+  sceneToMediaRef,
+  templateToMediaRef,
+  type MediaRef,
+} from './media-ref'
 import styles from './media-picker.module.css'
 
 type TabId = 'upload' | 'library'
@@ -164,8 +169,9 @@ export function MediaPickerDrawer({
   )
   const [loadingTemplateDetail, setLoadingTemplateDetail] = useState(false)
 
-  const [videoAssets, setVideoAssets] = useState<Asset[]>([])
+  const [videoTemplates, setVideoTemplates] = useState<Template[]>([])
   const [loadingVideos, setLoadingVideos] = useState(false)
+  const [videoQuery, setVideoQuery] = useState('')
 
   const imageMode = isImagePickerSlot(slot)
   const libraryKind: 'assets' | 'products' | 'templates' =
@@ -184,6 +190,7 @@ export function MediaPickerDrawer({
     setPickedShotIds(new Set())
     setProductQ('')
     setSetQuery('')
+    setVideoQuery('')
     setDragOver(false)
   }, [open, slot])
 
@@ -241,28 +248,35 @@ export function MediaPickerDrawer({
     [requireToken, onError],
   )
 
-  const loadVideos = useCallback(async () => {
-    setLoadingVideos(true)
-    setLocalError(null)
-    try {
-      const token = requireToken()
-      const page = await fetchAssets(token, {
-        kind: 'video',
-        pageSize: 40,
-      })
-      setVideoAssets(page.items)
-    } catch (err) {
-      setLocalError(onError(err))
-    } finally {
-      setLoadingVideos(false)
-    }
-  }, [requireToken, onError])
+  const loadVideoTemplates = useCallback(
+    async (q: string) => {
+      setLoadingVideos(true)
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const page = await fetchTemplates(token, {
+          kind: 'video',
+          q: q.trim() || undefined,
+          pageSize: 50,
+        })
+        setVideoTemplates(
+          page.items.filter((t) => Boolean(t.previewVideoUrl?.trim())),
+        )
+      } catch (err) {
+        setLocalError(onError(err))
+        setVideoTemplates([])
+      } finally {
+        setLoadingVideos(false)
+      }
+    },
+    [requireToken, onError],
+  )
 
   useEffect(() => {
     if (!open || tab !== 'library') return
     if (libraryKind === 'products') void loadProducts('')
     else if (libraryKind === 'templates') void loadTemplateSets('')
-    else void loadVideos()
+    else void loadVideoTemplates('')
   }, [
     open,
     tab,
@@ -270,7 +284,7 @@ export function MediaPickerDrawer({
     slot,
     loadProducts,
     loadTemplateSets,
-    loadVideos,
+    loadVideoTemplates,
   ])
 
   const openProduct = async (productId: string) => {
@@ -434,8 +448,13 @@ export function MediaPickerDrawer({
     onClose()
   }
 
-  const pickVideoAsset = (asset: Asset) => {
-    onPick([assetToMediaRef(asset, 'asset')])
+  const pickVideoTemplate = (tpl: Template) => {
+    const ref = templateToMediaRef(tpl)
+    if (!ref) {
+      setLocalError('该模板暂无可用预览视频')
+      return
+    }
+    onPick([ref])
     onClose()
   }
 
@@ -831,40 +850,61 @@ export function MediaPickerDrawer({
 
           {tab === 'library' && libraryKind === 'assets' ? (
             <div role="tabpanel">
+              <div className={styles.searchRow}>
+                <SearchField
+                  value={videoQuery}
+                  onChange={(e) => setVideoQuery(e.target.value)}
+                  onClear={() => {
+                    setVideoQuery('')
+                    void loadVideoTemplates('')
+                  }}
+                  placeholder="搜索视频模板"
+                  aria-label="搜索视频模板"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void loadVideoTemplates(videoQuery)
+                    }
+                  }}
+                />
+              </div>
               {loadingVideos ? (
-                <p className={styles.empty}>加载素材…</p>
-              ) : videoAssets.length === 0 ? (
-                <p className={styles.empty}>暂无视频素材</p>
+                <p className={styles.empty}>加载模板…</p>
+              ) : videoTemplates.length === 0 ? (
+                <p className={styles.empty}>
+                  暂无视频模板 — 请先在模板中心添加
+                </p>
               ) : (
-                <div className={styles.assetList} aria-label="视频素材">
-                  {videoAssets.map((a) => {
-                    const on = selectedIds.has(a.id)
+                <div className={styles.productGrid} aria-label="视频模板">
+                  {videoTemplates.map((tpl) => {
+                    const on = selectedIds.has(tpl.id)
+                    const thumb = (tpl.thumbUrl || tpl.previewVideoUrl || '').trim()
                     return (
                       <button
-                        key={a.id}
+                        key={tpl.id}
                         type="button"
                         className={cx(
-                          styles.assetRow,
+                          styles.productCard,
                           on && styles.assetRowOn,
                         )}
-                        onClick={() => pickVideoAsset(a)}
+                        aria-label={tpl.title}
+                        onClick={() => pickVideoTemplate(tpl)}
                       >
-                        {a.url ? (
-                          <video
-                            src={a.url}
-                            muted
-                            playsInline
-                            preload="metadata"
+                        {thumb ? (
+                          <SignedMediaImg
+                            className={styles.productThumb}
+                            src={thumb}
+                            alt=""
                           />
                         ) : (
-                          <span />
-                        )}
-                        <div>
-                          <strong>{a.name}</strong>
-                          <span>
-                            视频 · {Math.round(a.sizeBytes / 1024)} KB
+                          <span className={styles.productThumbEmpty}>
+                            <ImageIcon size={18} aria-hidden />
                           </span>
-                        </div>
+                        )}
+                        <span className={styles.productMeta}>
+                          <strong>{tpl.title}</strong>
+                          <span>视频模板</span>
+                        </span>
                       </button>
                     )
                   })}
