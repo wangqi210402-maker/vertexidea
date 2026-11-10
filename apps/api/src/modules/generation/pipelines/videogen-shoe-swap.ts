@@ -2,6 +2,7 @@ import {
   parseVideoCapabilities,
   parseVideogenJobInput,
   resolveVideoWireParams,
+  resolveVideogenReferenceDurationSec,
   type VideogenJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
@@ -23,7 +24,9 @@ import type { QixingHttpConfig } from '../../channels/qixing/http.js'
 import {
   buildVideogenReverseSystemPrompt,
   buildVideogenReverseUserText,
+  normalizeVideogenPromptDurations,
 } from '../prompts/videogen-reverse.js'
+import { probeHttpVideoDurationSec } from '../videogen-duration.js'
 import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
 import { buildVideogenRefBinding } from '../videogen-ref-binding.js'
 import {
@@ -63,6 +66,22 @@ async function resolveQixingCfg(
 
 function asVideogenInput(ctx: GenerationPipelineContext): VideogenJobInput {
   return parseVideogenJobInput(ctx.input)
+}
+
+/**
+ * Client measurement in seconds. `referenceDurationMs` wins over a legacy
+ * `duration` field so a duration picker cannot override the file length.
+ */
+function clientMeasuredSec(input: VideogenJobInput): number | null {
+  if (
+    typeof input.referenceDurationMs === 'number' &&
+    Number.isFinite(input.referenceDurationMs) &&
+    input.referenceDurationMs > 0
+  ) {
+    return input.referenceDurationMs / 1000
+  }
+  if (input.duration != null && input.duration > 0) return input.duration
+  return null
 }
 
 async function downloadMedia(
@@ -137,8 +156,50 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       videoUrls: [input.videoUrl],
     })
 
-    const durationSec =
-      input.duration != null && input.duration > 0 ? input.duration : 5
+    const probePromise = probeHttpVideoDurationSec(input.videoUrl)
+
+    await ctx.onEvent({
+      type: 'progress',
+      progress: 8,
+      message: 'resolve-model',
+    })
+    const route = await ctx.channels.assertJobRoute({
+      modelId: input.modelId,
+    })
+    if (!route) {
+      throw new Error('视频模型不可路由')
+    }
+    if (route.channelId !== 'apimart') {
+      throw new Error(
+        `视频换鞋成片本期仅支持 apimart（当前通道 ${route.channelId}）`,
+      )
+    }
+    const resolved = await ctx.channels.resolveExecuteModel({
+      channelId: route.channelId,
+      modelId: input.modelId,
+    })
+    const modelKey = resolved.modelKey
+    const capabilities = (resolved.capabilities ?? {}) as Record<
+      string,
+      unknown
+    >
+    const caps = parseVideoCapabilities(capabilities)
+
+    const probed = await probePromise
+    const measured = probed ?? clientMeasuredSec(input)
+    if (measured == null) {
+      throw new Error('无法读取参考视频时长')
+    }
+    const unclampedSec = resolveVideogenReferenceDurationSec(measured)
+    const durationSec = resolveVideogenReferenceDurationSec(
+      measured,
+      caps.maxDuration,
+    )
+    if (durationSec !== unclampedSec) {
+      console.warn(
+        `[videogen] reference duration ${unclampedSec}s clamped to model max ${durationSec}s`,
+      )
+    }
 
     const systemPrompt = buildVideogenReverseSystemPrompt({
       mode: input.mode,
@@ -181,42 +242,18 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       binding.userPartLabels,
     )
 
-    await ctx.onEvent({
-      type: 'progress',
-      progress: 40,
-      message: 'resolve-model',
-    })
-    const route = await ctx.channels.assertJobRoute({
-      modelId: input.modelId,
-    })
-    if (!route) {
-      throw new Error('视频模型不可路由')
-    }
-    if (route.channelId !== 'apimart') {
-      throw new Error(
-        `视频换鞋成片本期仅支持 apimart（当前通道 ${route.channelId}）`,
-      )
-    }
-    const resolved = await ctx.channels.resolveExecuteModel({
-      channelId: route.channelId,
-      modelId: input.modelId,
-    })
-    const modelKey = resolved.modelKey
-    const capabilities = (resolved.capabilities ?? {}) as Record<
-      string,
-      unknown
-    >
-
-    const caps = parseVideoCapabilities(capabilities)
     const wire = resolveVideoWireParams(caps, {
       aspectRatio: input.aspect,
       resolution: input.resolution,
-      duration: input.duration,
       generateAudio:
         input.generateAudio != null
           ? input.generateAudio
           : reverse.generateAudio,
     })
+    const generationPrompt = normalizeVideogenPromptDurations(
+      reverse.prompt,
+      durationSec,
+    )
 
     // Cap ref counts softly — adapter/upstream may reject oversized batches.
     const MAX_REF_IMAGES = 8
@@ -236,7 +273,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
 
     const videoBody: Record<string, unknown> = {
       model: modelKey,
-      prompt: reverse.prompt,
+      prompt: generationPrompt,
       images: refImages.map((i) => ({
         url: i.url,
         role: 'reference_image',
@@ -253,7 +290,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       videoBody.aspect_ratio = wire.aspectRatio
     }
     if (wire.resolution) videoBody.resolution = wire.resolution
-    if (wire.duration != null) videoBody.duration = wire.duration
+    videoBody.duration = durationSec
     if (typeof wire.generateAudio === 'boolean') {
       videoBody.generate_audio = wire.generateAudio
       videoBody.audio = wire.generateAudio
@@ -285,9 +322,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       objectKey,
     })
     output.id = outId
-    if (wire.duration != null && wire.duration > 0) {
-      output.durationMs = wire.duration * 1000
-    }
+    output.durationMs = durationSec * 1000
     output.meta = {
       videogenReverse: {
         name: reverse.name,
@@ -295,9 +330,12 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
         modelId: reverse.modelId,
         needsDialogue: reverse.needsDialogue,
         generateAudio: reverse.generateAudio,
-        prompt: reverse.prompt,
+        prompt: generationPrompt,
         slotLegend: binding.slotLegend,
         userPrompt: input.userPrompt ?? null,
+        durationSec,
+        durationSource: probed != null ? 'ffprobe' : 'client',
+        durationClamped: durationSec !== unclampedSec,
       },
     }
 

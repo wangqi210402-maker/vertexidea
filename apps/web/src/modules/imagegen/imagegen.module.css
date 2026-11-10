@@ -56,6 +56,7 @@
 }
 
 .composer {
+  position: relative;
   display: block;
   padding: 14px 14px 12px;
   border: 1px solid color-mix(in srgb, var(--vi-line) 80%, transparent);
@@ -146,6 +147,39 @@
 }
 
 .prompt::placeholder {
+  color: #b4bac4;
+}
+
+.promptExpand {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+}
+
+.promptDialog {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  resize: vertical;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--vi-fg);
+  background: transparent;
+}
+
+.promptDialog:focus,
+.promptDialog:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.promptDialog::placeholder {
   color: #b4bac4;
 }
 

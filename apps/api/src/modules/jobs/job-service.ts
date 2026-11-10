@@ -24,6 +24,7 @@ import {
   isCacheableId,
   type ReadCache,
 } from '../../infra/read-cache.js'
+import { markInflight } from './inflight.js'
 import type { Redis } from 'ioredis'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { WalletService } from '../billing/wallet-service.js'
@@ -311,6 +312,12 @@ export class JobService {
     }
 
     await this.dropHot(auth)
+    try {
+      await markInflight(this.redis, id)
+    } catch (err) {
+      console.error(`[jobs] inflight add ${id}`, err)
+    }
+
     return {
       id,
       module: body.module,

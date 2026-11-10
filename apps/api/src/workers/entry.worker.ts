@@ -1,4 +1,4 @@
-import { Worker } from 'bullmq'
+import { Job, Queue, Worker } from 'bullmq'
 import { loadConfig } from '../config/env.js'
 import { createPg, closePg } from '../infra/pg.js'
 import { createRedis, closeRedis } from '../infra/redis.js'
@@ -19,7 +19,20 @@ import {
   JOB_QUEUE_NAME,
   type JobQueuePayload,
 } from '../modules/jobs/job-service.js'
+import { eq } from 'drizzle-orm'
+import { jobs } from '@vertexidea/db'
+import {
+  INFLIGHT_SCAN_MS,
+  FAILED_BOOT_SCAN_LIMIT,
+  queuePresence,
+  scanInflight,
+} from '../modules/jobs/inflight.js'
 import { processJob } from './job.processor.js'
+import {
+  QUEUE_STALL_LIMIT_REASON,
+  isTerminalBullFailure,
+  settleQueueFailedJob,
+} from './settle-queue-failure.js'
 import { seedDemoTenant } from '../modules/tenancy/seed.js'
 import { createObjectStoreReady } from '../infra/object-store.js'
 
@@ -70,6 +83,7 @@ async function main(): Promise<void> {
           wallet,
           providers,
           sse,
+          redis,
           payload: bullJob.data,
           objects,
           channels,
@@ -79,20 +93,117 @@ async function main(): Promise<void> {
     {
       connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
       concurrency: 4,
+      maxStalledCount: 1,
     },
   )
+
+  const queue = new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
+    connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
+  })
+
+  const settleId = (jobId: string, reason: string) =>
+    settleQueueFailedJob({
+      db: pg.db,
+      wallet,
+      sse,
+      redis,
+      jobId,
+      reason,
+    })
+
+  const reconcile = async () => {
+    await scanInflight({
+      redis,
+      inspect: async (jobId) => {
+        const bull = await Job.fromId(queue, jobId)
+        if (!bull) {
+          const [row] = await pg.db
+            .select({ updatedAt: jobs.updatedAt, status: jobs.status })
+            .from(jobs)
+            .where(eq(jobs.id, jobId))
+            .limit(1)
+          if (
+            !row ||
+            row.status === 'failed' ||
+            row.status === 'succeeded'
+          ) {
+            return { presence: 'missing' as const, ageMs: null }
+          }
+          return {
+            presence: 'missing' as const,
+            ageMs: Date.now() - row.updatedAt.getTime(),
+          }
+        }
+        return {
+          presence: queuePresence(await bull.getState()),
+          ageMs: null,
+        }
+      },
+      settle: async (jobId, presence) => {
+        await settleId(
+          jobId,
+          presence === 'failed'
+            ? '队列任务已失败'
+            : '任务执行中断（worker 已退出），请重新提交',
+        )
+      },
+    })
+  }
+
+  const settleAlreadyFailed = async () => {
+    const failed = await queue.getJobs(
+      ['failed'],
+      0,
+      FAILED_BOOT_SCAN_LIMIT - 1,
+      false,
+    )
+    for (const bullJob of failed) {
+      const jobId = bullJob.data?.jobId || bullJob.id
+      if (!jobId) continue
+      try {
+        await settleId(jobId, bullJob.failedReason || QUEUE_STALL_LIMIT_REASON)
+      } catch (err) {
+        console.error(`[worker] boot settle ${jobId}`, err)
+      }
+    }
+  }
 
   worker.on('completed', (job) => {
     console.info(`[worker] completed ${job.id}`)
   })
   worker.on('failed', (job, err) => {
-    console.error(`[worker] failed ${job?.id}`, err)
+    const reason = err?.message ?? 'Job failed'
+    console.error(`[worker] failed ${job?.id}`, reason)
+    // Stall-limit and other terminal queue failures skip processJob's catch
+    // (the processor is not invoked, or the process already died). Retries
+    // have no finishedOn and are left for the next attempt.
+    if (!job?.id || !isTerminalBullFailure(job, err)) return
+    void settleQueueFailedJob({
+      db: pg.db,
+      wallet,
+      sse,
+      redis,
+      jobId: job.id,
+      reason,
+    }).catch((settleErr) => {
+      console.error(`[worker] settle failed ${job.id}`, settleErr)
+    })
   })
+
+  void settleAlreadyFailed()
+    .then(() => reconcile())
+    .catch((err) => console.error('[worker] boot reconcile', err))
+  const reconcileTimer = setInterval(() => {
+    void reconcile().catch((err) => console.error('[worker] reconcile', err))
+  }, INFLIGHT_SCAN_MS)
+  reconcileTimer.unref()
 
   console.info('[worker] listening on', JOB_QUEUE_NAME)
 
   const shutdown = async () => {
+    clearInterval(reconcileTimer)
     await worker.close()
+    await queue.close()
     await sse.stop()
     await closeSharedProxyAgents()
     await closeRedis(redis)

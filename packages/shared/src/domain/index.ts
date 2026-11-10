@@ -197,6 +197,7 @@ export {
   videogenNeedsApparel,
   videogenNeedsFace,
   parseVideogenJobInput,
+  resolveVideogenReferenceDurationSec,
 } from './videogen.js'
 export type {
   GenerationPipelineId,

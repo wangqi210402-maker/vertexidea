@@ -1,7 +1,32 @@
-import type { ComponentType, SVGProps } from 'react'
+import {
+  useRef,
+  useState,
+  type ComponentType,
+  type SVGProps,
+  type SyntheticEvent,
+} from 'react'
 import { Plus, X, cx } from '@vertexidea/ui'
 import { mediaThumbUrl, type MediaRef } from './media-ref'
 import styles from './media-attach.module.css'
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+function playMuted(el: HTMLVideoElement) {
+  el.muted = true
+  void el.play().catch(() => {})
+}
+
+function formatClock(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
 
 type IconType = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>
 
@@ -14,6 +39,8 @@ export type MediaAttachSlotProps = {
   /** When true, only one asset — add button hidden once filled. */
   single?: boolean
   video?: boolean
+  /** Fired when a video element reports its real duration. */
+  onDurationMs?: (id: string, durationMs: number) => void
   /**
    * Hide the add tile once `assets.length >= max`.
    * Ignored when `single` (implicit max = 1).
@@ -26,6 +53,150 @@ export type MediaAttachSlotProps = {
   indexOffset?: number
 }
 
+function FilledAttach({
+  asset,
+  label,
+  icon: Icon,
+  badge,
+  chipSrc,
+  previewSrc,
+  video,
+  onOpen,
+  onRemove,
+  onDurationMs,
+}: {
+  asset: MediaRef
+  label: string
+  icon: IconType
+  badge: string | null
+  chipSrc: string
+  previewSrc: string
+  video: boolean
+  onOpen: () => void
+  onRemove: (id: string) => void
+  onDurationMs?: (id: string, durationMs: number) => void
+}) {
+  const known =
+    asset.durationMs != null && asset.durationMs > 0
+      ? formatClock(asset.durationMs)
+      : null
+  const [probed, setProbed] = useState<string | null>(null)
+  const clock = video ? (known ?? probed) : null
+  const chipRef = useRef<HTMLVideoElement>(null)
+  const previewRef = useRef<HTMLVideoElement>(null)
+  const motionOk = video && !prefersReducedMotion()
+
+  const onMeta = (e: SyntheticEvent<HTMLVideoElement>) => {
+    const d = e.currentTarget.duration
+    if (Number.isFinite(d) && d > 0) {
+      const durationMs = Math.round(d * 1000)
+      setProbed(formatClock(durationMs))
+      onDurationMs?.(asset.id, durationMs)
+    }
+    if (motionOk && e.currentTarget === chipRef.current) playMuted(e.currentTarget)
+  }
+
+  return (
+    <div
+      className={styles.attachItem}
+      onPointerEnter={() => {
+        const preview = previewRef.current
+        const chip = chipRef.current
+        if (!preview || !motionOk) return
+        if (chip && Number.isFinite(chip.currentTime)) {
+          preview.currentTime = chip.currentTime
+        }
+        playMuted(preview)
+      }}
+      onPointerLeave={() => previewRef.current?.pause()}
+    >
+      <button
+        type="button"
+        className={cx(styles.attach, styles.attachHas)}
+        onClick={onOpen}
+        aria-label={
+          clock
+            ? `${badge ?? label}已选，${clock}`
+            : badge
+              ? `${badge}已选`
+              : `${label}已选`
+        }
+      >
+        {chipSrc ? (
+          video ? (
+            <video
+              ref={chipRef}
+              src={asset.url}
+              muted
+              loop
+              playsInline
+              autoPlay={motionOk}
+              preload={motionOk ? 'auto' : 'metadata'}
+              onLoadedMetadata={onMeta}
+            />
+          ) : (
+            <img src={chipSrc} alt="" />
+          )
+        ) : (
+          <span className={styles.attachMeta}>
+            <Icon size={14} />
+          </span>
+        )}
+        {badge ? (
+          <span className={styles.attachBadge} aria-hidden>
+            {badge}
+          </span>
+        ) : null}
+        {clock ? (
+          <span
+            className={cx(
+              styles.attachDuration,
+              badge && styles.attachDurationEnd,
+            )}
+          >
+            {clock}
+          </span>
+        ) : null}
+        <span
+          className={styles.attachClear}
+          role="button"
+          tabIndex={0}
+          aria-label={`清除${badge ?? label}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove(asset.id)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              e.stopPropagation()
+              onRemove(asset.id)
+            }
+          }}
+        >
+          <X size={12} />
+        </span>
+      </button>
+      {previewSrc ? (
+        <div className={styles.attachPreview} aria-hidden>
+          {video ? (
+            <video
+              ref={previewRef}
+              src={previewSrc}
+              muted
+              loop
+              playsInline
+              preload="metadata"
+            />
+          ) : (
+            <img src={previewSrc} alt="" />
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export function MediaAttachSlot({
   label,
   icon: Icon,
@@ -36,6 +207,7 @@ export function MediaAttachSlot({
   video = false,
   max,
   indexOffset,
+  onDurationMs,
 }: MediaAttachSlotProps) {
   const atCap = single
     ? assets.length >= 1
@@ -47,75 +219,23 @@ export function MediaAttachSlot({
     <div className={styles.attachGroup} data-slot={label}>
       {assets.map((asset, i) => {
         const badge =
-          typeof indexOffset === 'number'
-            ? `图${indexOffset + i}`
-            : null
+          typeof indexOffset === 'number' ? `图${indexOffset + i}` : null
         const chipSrc = mediaThumbUrl(asset)
         const previewSrc = (asset.url || chipSrc).trim()
         return (
-          <div key={asset.id} className={styles.attachItem}>
-            <button
-              type="button"
-              className={cx(styles.attach, styles.attachHas)}
-              onClick={onOpen}
-              aria-label={badge ? `${badge}已选` : `${label}已选`}
-            >
-              {chipSrc ? (
-                video ? (
-                  <video
-                    src={asset.url}
-                    muted
-                    playsInline
-                    preload="metadata"
-                  />
-                ) : (
-                  <img src={chipSrc} alt="" />
-                )
-              ) : (
-                <span className={styles.attachMeta}>
-                  <Icon size={14} />
-                </span>
-              )}
-              {badge ? (
-                <span className={styles.attachBadge} aria-hidden>
-                  {badge}
-                </span>
-              ) : null}
-              <span
-                className={styles.attachClear}
-                role="button"
-                tabIndex={0}
-                aria-label={`清除${badge ?? label}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRemove(asset.id)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onRemove(asset.id)
-                  }
-                }}
-              >
-                <X size={12} />
-              </span>
-            </button>
-            {previewSrc ? (
-              <div className={styles.attachPreview} aria-hidden>
-                {video ? (
-                  <video
-                    src={previewSrc}
-                    muted
-                    playsInline
-                    preload="metadata"
-                  />
-                ) : (
-                  <img src={previewSrc} alt="" />
-                )}
-              </div>
-            ) : null}
-          </div>
+          <FilledAttach
+            key={asset.id}
+            asset={asset}
+            label={label}
+            icon={Icon}
+            badge={badge}
+            chipSrc={chipSrc}
+            previewSrc={previewSrc}
+            video={video}
+            onOpen={onOpen}
+            onRemove={onRemove}
+            onDurationMs={onDurationMs}
+          />
         )
       })}
       {showAdd ? (

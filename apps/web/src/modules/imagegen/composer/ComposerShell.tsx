@@ -9,13 +9,21 @@ export type ComposerSlots = {
 
 type Props = ComposerSlots & {
   onSubmit: (e: FormEvent) => void
+  /** Absolute chrome inside the card, e.g. prompt expand. */
+  corner?: ReactNode
 }
 
 /**
  * Fixed three-slot composer frame — attach / body / foot.
  * Modes only fill slots; they must not wrap their own outer height shell.
  */
-export function ComposerShell({ attach, body, foot, onSubmit }: Props) {
+export function ComposerShell({
+  attach,
+  body,
+  foot,
+  onSubmit,
+  corner,
+}: Props) {
   return (
     <div className={styles.composerWrap}>
       <form
@@ -25,6 +33,7 @@ export function ComposerShell({ attach, body, foot, onSubmit }: Props) {
           onSubmit(e)
         }}
       >
+        {corner}
         <div className={styles.composerMain}>
           <div className={styles.composerAttach}>{attach}</div>
           <div className={styles.composerBody}>{body}</div>

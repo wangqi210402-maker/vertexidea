@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   parseVideogenJobInput,
+  resolveVideogenReferenceDurationSec,
   videogenNeedsApparel,
   videogenNeedsFace,
 } from './videogen.js'
@@ -50,5 +51,73 @@ describe('parseVideogenJobInput', () => {
     })
     expect(parsed.userPrompt).toBe('强调鞋面光泽')
     expect(parsed.shoeImageUrls).toHaveLength(2)
+  })
+
+  it('uses referenceDurationMs as the only client duration and ignores a picker', () => {
+    const parsed = parseVideogenJobInput({
+      mode: 'shoe',
+      modelId: 'mdl_wan',
+      shoeImageUrls: ['https://cdn.example/shoe.png'],
+      videoUrl: 'https://cdn.example/ref.mp4',
+      referenceDurationMs: 12_400,
+      duration: 5,
+    })
+    expect(parsed.referenceDurationMs).toBe(12_400)
+    expect(parsed.duration).toBe(12)
+  })
+
+  it('rounds a short measurement up to at least one second', () => {
+    const parsed = parseVideogenJobInput({
+      mode: 'shoe',
+      modelId: 'mdl_wan',
+      shoeImageUrls: ['https://cdn.example/shoe.png'],
+      videoUrl: 'https://cdn.example/ref.mp4',
+      referenceDurationMs: 400,
+    })
+    expect(parsed.duration).toBe(1)
+  })
+
+  it('rejects a non-positive measurement and keeps a legacy seconds value', () => {
+    const parsed = parseVideogenJobInput({
+      mode: 'shoe',
+      modelId: 'mdl_wan',
+      shoeImageUrls: ['https://cdn.example/shoe.png'],
+      videoUrl: 'https://cdn.example/ref.mp4',
+      referenceDurationMs: Number.NaN,
+      duration: 7.6,
+    })
+    expect(parsed.referenceDurationMs).toBeUndefined()
+    expect(parsed.duration).toBe(8)
+  })
+
+  it('drops a zero or negative duration', () => {
+    const parsed = parseVideogenJobInput({
+      mode: 'shoe',
+      modelId: 'mdl_wan',
+      shoeImageUrls: ['https://cdn.example/shoe.png'],
+      videoUrl: 'https://cdn.example/ref.mp4',
+      duration: 0,
+    })
+    expect(parsed.duration).toBeUndefined()
+    expect(parsed.referenceDurationMs).toBeUndefined()
+  })
+})
+
+describe('resolveVideogenReferenceDurationSec', () => {
+  it('rounds to the nearest second and does not snap to a preset', () => {
+    expect(resolveVideogenReferenceDurationSec(7)).toBe(7)
+    expect(resolveVideogenReferenceDurationSec(12.4)).toBe(12)
+    expect(resolveVideogenReferenceDurationSec(12.6, 30)).toBe(13)
+    expect(resolveVideogenReferenceDurationSec(0.2)).toBe(1)
+  })
+
+  it('clamps only to the model maximum', () => {
+    expect(resolveVideogenReferenceDurationSec(45, 30)).toBe(30)
+    expect(resolveVideogenReferenceDurationSec(3, 30)).toBe(3)
+  })
+
+  it('rejects a non-positive measurement', () => {
+    expect(() => resolveVideogenReferenceDurationSec(0)).toThrow(/时长/)
+    expect(() => resolveVideogenReferenceDurationSec(Number.NaN)).toThrow(/时长/)
   })
 })

@@ -56,9 +56,11 @@ Expert system prompts (`buildVideogenReverseSystemPrompt`) describe inherit rule
 [model]  JSON { name, prompt, needsDialogue, generateAudio }
 ```
 
-- Gemini-4 (`gemini-4-argon`): APIMart chat × retries → Qixing `generateContent` once.
-- Images **and** video are sent so the reverse prompt is grounded on real refs.
-- Render uses `reverse.prompt` + the **same** ordered `reference_image` / `reference_video` lists (apimart body). Soft cap: 8 images / 2 videos with log on truncate.
+- Gemini-4 (`gemini-4-argon`, same id as Shore `DEFAULT_VIDEO_CLONE_MODEL`): APIMart chat × retries → Qixing `generateContent` once.
+- System prompt is Shore `VIDEO_CLONE_REVERSE_SYSTEM_PROMPT` + measured-duration lock, with Shore's fixed `@图片1/@图片2` sentence replaced by this job's `slotLegend` and mode inherit rules (shoe-only does not change clothes or face).
+- Images **and** video are sent so the reverse prompt is grounded on real refs. Empty user text omits `【用户需求】`.
+- Render uses the reversed prompt (durations normalized to the measured length) + the **same** ordered `reference_image` / `reference_video` lists (apimart body). Soft cap: 8 images / 2 videos with log on truncate.
+- Output `duration` is the reference video's real length: nearest integer second, minimum 1. The worker probes the URL with ffprobe; `referenceDurationMs` (client `loadedmetadata`) is used only when that probe fails. It is not a duration picker and is not snapped to 5s or other presets. If the measured length exceeds the selected model's `maxDuration`, it clamps to that maximum only. The composer hides the duration control. Wall `dur:` badges stay display-only.
 
 ## Layout
 

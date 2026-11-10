@@ -28,7 +28,17 @@ export type VideogenJobInput = {
   userPrompt?: string
   aspect?: string
   resolution?: string
+  /**
+   * Client-measured reference length in seconds (rounded).
+   * Set from `referenceDurationMs` when that measurement is present;
+   * otherwise a legacy seconds field. The worker prefers ffprobe.
+   */
   duration?: number
+  /**
+   * HTMLMediaElement duration of the reference video, in milliseconds.
+   * Authoritative client measurement — a duration picker is ignored when set.
+   */
+  referenceDurationMs?: number
   generateAudio?: boolean
   /** Optional audit ids from SPA asset picker. */
   shoeAssetIds?: string[]
@@ -68,6 +78,40 @@ function asUrlList(raw: unknown, field: string): string[] {
     .filter((u): u is string => typeof u === 'string')
     .map((u) => u.trim())
     .filter(Boolean)
+}
+
+function positiveFinite(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return undefined
+  return raw
+}
+
+/**
+ * Integer seconds for the reference clip.
+ * Rounds to the nearest second, minimum 1.
+ * Clamps down only when `maxSec` is a finite model maximum ≥ 1.
+ * Does not snap to duration presets or a default length.
+ */
+export function resolveVideogenReferenceDurationSec(
+  measuredSec: number,
+  maxSec?: number | null,
+): number {
+  if (
+    typeof measuredSec !== 'number' ||
+    !Number.isFinite(measuredSec) ||
+    measuredSec <= 0
+  ) {
+    throw new Error('参考视频时长无效')
+  }
+  let sec = Math.max(1, Math.round(measuredSec))
+  if (
+    typeof maxSec === 'number' &&
+    Number.isFinite(maxSec) &&
+    maxSec >= 1 &&
+    sec > maxSec
+  ) {
+    sec = Math.trunc(maxSec)
+  }
+  return sec
 }
 
 function asOptionalIdList(raw: unknown): string[] | undefined {
@@ -129,11 +173,14 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
         : ''
   const userPrompt = userPromptRaw.trim() || undefined
 
-  const durationRaw = o.duration ?? o.durationSec
-  const duration =
-    typeof durationRaw === 'number' && Number.isFinite(durationRaw)
-      ? Math.trunc(durationRaw)
-      : undefined
+  const referenceDurationMs = positiveFinite(o.referenceDurationMs)
+  const legacySec = positiveFinite(o.duration ?? o.durationSec)
+  let duration: number | undefined
+  if (referenceDurationMs != null) {
+    duration = resolveVideogenReferenceDurationSec(referenceDurationMs / 1000)
+  } else if (legacySec != null) {
+    duration = resolveVideogenReferenceDurationSec(legacySec)
+  }
 
   return {
     mode,
@@ -151,7 +198,8 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
           ? o.aspectRatio
           : undefined,
     resolution: typeof o.resolution === 'string' ? o.resolution : undefined,
-    duration: duration != null && duration > 0 ? duration : undefined,
+    duration,
+    referenceDurationMs,
     generateAudio:
       typeof o.generateAudio === 'boolean' ? o.generateAudio : undefined,
     shoeAssetIds: asOptionalIdList(o.shoeAssetIds),

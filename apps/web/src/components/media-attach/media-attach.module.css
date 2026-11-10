@@ -119,6 +119,27 @@
   line-height: 1.2;
 }
 
+.attachDuration {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  z-index: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgb(17 19 24 / 0.72);
+  color: #fff;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.attachDurationEnd {
+  left: auto;
+  right: 3px;
+}
+
 .attachBadge {
   position: absolute;
   left: 3px;
