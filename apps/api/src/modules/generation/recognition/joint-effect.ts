@@ -35,6 +35,7 @@ export async function prepareJointEffectPrompt(
     effectImageUrls: string[]
     productImageUrls: string[]
     swapMode?: EffectgenSwapMode
+    userPrompt?: string
   },
   deps: JointEffectRecognitionDeps = {},
 ): Promise<JointEffectRecognitionResult> {
@@ -56,6 +57,7 @@ export async function prepareJointEffectPrompt(
     prompt: buildJointEffectRecognitionPrompt(products.length, {
       detectRearView: deps.detectRearView,
       swapMode,
+      userPrompt: input.userPrompt,
     }),
     imageUrls: urls,
   })

@@ -17,20 +17,22 @@ const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
   { value: 'combo', label: '组合商品替换' },
 ]
 
-function swapModeHint(mode: EffectgenSwapMode): string {
+function swapModePlaceholder(mode: EffectgenSwapMode): string {
   if (mode === 'smart') {
-    return '图1 放效果图（仅 1 张）；商品图可多张，衣服、背景也放进商品图槽，由识图区分角色后一并替换。'
+    return '选填补充需求（如强调材质、保留衣物细节）；不填则自动识图并替换鞋/衣服/背景。商品图可多张，衣服与背景也放进商品图槽。'
   }
   if (mode === 'combo') {
-    return '图1 放效果图（仅 1 张）；商品图至少两张不同款，效果图中多双鞋将按位置分别绑定替换。'
+    return '选填补充需求；不填则自动按位置绑定多款鞋。商品图至少两张不同款。'
   }
-  return '图1 放效果图（仅 1 张）；商品图可继续点「添加」上传多张；识图与换鞋在服务端完成，无需手写提示词。'
+  return '选填补充需求（如强调鞋面光泽、保留某细节）；不填则自动识图换鞋。'
 }
 
 type Props = {
   product: VertexProductDef
   effectAsset: MediaRef | null
   productAssets: MediaRef[]
+  prompt: string
+  onPromptChange: (value: string) => void
   resolution: string
   swapMode: EffectgenSwapMode
   pending: boolean
@@ -48,6 +50,8 @@ export function effectSwapComposerSlots({
   product,
   effectAsset,
   productAssets,
+  prompt,
+  onPromptChange,
   resolution,
   swapMode,
   pending,
@@ -98,7 +102,14 @@ export function effectSwapComposerSlots({
     ),
     body: (
       <div className={styles.composerBodyHintBlock}>
-        <p className={styles.composerBodyHint}>{swapModeHint(swapMode)}</p>
+        <textarea
+          className={styles.prompt}
+          data-prompt
+          value={prompt}
+          onChange={(e) => onPromptChange(e.target.value)}
+          placeholder={swapModePlaceholder(swapMode)}
+          aria-label="替换补充需求（选填）"
+        />
         {overLimit ? (
           <p className={styles.composerInlineError} role="alert">
             参考图合计 {inputCount} 张，超过当前生图模型上限{' '}

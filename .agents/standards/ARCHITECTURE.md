@@ -62,6 +62,21 @@ UI components (packages/ui + apps/web views)
 
 Upstream channel enablement gates **catalog visibility** and **job routing**. Disabled channel ⇒ models absent from product pickers and rejected on create/execute. See `.agents/standards/CHANNELS.md` and `docs/architecture/provider-port.md`.
 
+## Postgres and Redis
+
+Postgres is the durable authority. A user-facing read connects to it only to cold-load a missing hot entry. A write connects to it to commit the change. The same user reading the same query again hits Redis.
+
+Redis holds the hot-read cache, the search index, quota reservation, idempotency replays, the job queue, and SSE fanout. Hot-read keys and TTLs live in `docs/architecture/read-cache.md`. Notification hot keys are per user in the org, because notification rows are not project-scoped.
+
+| Failure | Required behavior |
+|---|---|
+| Penetration (穿透) | A missing id is a short-lived empty sentinel. The same id does not query Postgres again. A malformed id is rejected before the cache. Loader errors are not cached. |
+| Stampede (击穿) | One in-process flight plus a Redis lock owns a cold load. After logical expiry, readers get the previous value while a single refresh runs. |
+| Avalanche (雪崩) | TTL jitter. A write drops only that resource's keys. No full-database flush. |
+| Redis down | Fall through to Postgres with a per-process cap on concurrent cold loads. |
+
+Quota, sessions, idempotency, and the search index stay on their existing Redis keys. They are not wrapped by the hot-read cache.
+
 ## Non-goals (this phase)
 
 - Production-grade multi-region / IdP federation (local demo auth remains seed-based).

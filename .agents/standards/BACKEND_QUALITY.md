@@ -80,6 +80,16 @@ docker compose up -d   # api, postgres, redis, optional worker
 
 Health endpoints must fail readiness when Postgres or Redis is unreachable. Debug steps: `docs/ops/DEBUG_RUNBOOK.md`.
 
+## Hot-read cache
+
+`apps/api/src/infra/read-cache.test.ts` is the contract for B3 hot reads (the loader stands in for Postgres; unit tests do not open a real database):
+
+- A second identical read does not call the loader.
+- A missing id is not loaded again.
+- Concurrent cold loads of one key call the loader once.
+
+A change that drops any of those three is a B3 FAIL. See `.agents/standards/ARCHITECTURE.md` and `docs/architecture/read-cache.md`.
+
 ## Definition of done (backend claim)
 
 1. Applicable **A1–A10** PASS (F\* per claim notes).

@@ -85,3 +85,23 @@ describe('parseEffectgenJobInput resolution', () => {
     ).toThrow(/超过当前生图模型上限/)
   })
 })
+
+describe('parseEffectgenJobInput userPrompt', () => {
+  const base = {
+    effectImageUrls: ['https://example.com/effect.jpg'],
+    productImageUrls: ['https://example.com/product.jpg'],
+  }
+
+  it('omits blank userPrompt', () => {
+    expect(parseEffectgenJobInput(base).userPrompt).toBeUndefined()
+    expect(
+      parseEffectgenJobInput({ ...base, userPrompt: '   ' }).userPrompt,
+    ).toBeUndefined()
+  })
+
+  it('maps prompt alias to userPrompt', () => {
+    expect(
+      parseEffectgenJobInput({ ...base, prompt: '强调鞋面光泽' }).userPrompt,
+    ).toBe('强调鞋面光泽')
+  })
+})

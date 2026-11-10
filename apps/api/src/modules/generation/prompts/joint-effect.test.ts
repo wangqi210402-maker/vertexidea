@@ -23,6 +23,21 @@ describe('buildJointEffectRecognitionPrompt', () => {
     expect(prompt).toContain('按位置绑定')
     expect(prompt).toContain('组合商品替换')
   })
+
+  it('always includes user-intent system clause', () => {
+    const prompt = buildJointEffectRecognitionPrompt(1)
+    expect(prompt).toContain('若消息末尾含「【用户补充需求】」')
+    expect(prompt).toContain('按默认替换流程')
+    expect(prompt.endsWith('按默认替换流程，不臆造用户偏好。')).toBe(true)
+  })
+
+  it('appends userPrompt block when provided', () => {
+    const prompt = buildJointEffectRecognitionPrompt(1, {
+      userPrompt: '  强调鞋面光泽  ',
+    })
+    expect(prompt).toContain('【用户补充需求】\n强调鞋面光泽')
+    expect(prompt.endsWith('强调鞋面光泽')).toBe(true)
+  })
 })
 
 describe('effectReplacementPromptFor', () => {

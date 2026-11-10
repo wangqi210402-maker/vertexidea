@@ -29,7 +29,7 @@ Logical (DB):
 
 Physical (bucket): `{S3_OBJECT_PREFIX}/{logicalKey}` when prefix is set (shared shore bucket).
 
-Buckets are private. DTO `url` is always a signed URL (TTL via `SIGNED_URL_TTL_SEC`, default 900s). Clients re-fetch list/detail when URLs expire.
+Buckets are private. DTO `url` is a signed GET (TTL via `SIGNED_URL_TTL_SEC`, default 900s). A hot-read hit returns that same signed DTO, so the browser keeps using the URL it already has. The hot entry expires before the signature (`docs/architecture/read-cache.md`). A cold load is what mints a new signature.
 
 ## Shared TOS bucket (shore)
 

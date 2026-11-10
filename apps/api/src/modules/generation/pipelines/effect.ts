@@ -315,6 +315,7 @@ export const effectPipeline: GenerationPipeline = {
           effectImageUrls: input.effectImageUrls,
           productImageUrls: input.productImageUrls,
           swapMode,
+          userPrompt: input.userPrompt,
         },
         { detectRearView: true, cfg: deepseekCfg, swapMode },
       )

@@ -415,6 +415,16 @@
   border-color: var(--vi-line-strong);
 }
 
+.actBtnDanger {
+  color: var(--vi-danger, #b42318);
+}
+
+.actBtnDanger:hover {
+  background: color-mix(in srgb, var(--vi-danger, #b42318) 10%, #fff);
+  border-color: color-mix(in srgb, var(--vi-danger, #b42318) 28%, #fff);
+  color: var(--vi-danger, #b42318);
+}
+
 .mono {
   font-family: var(--vi-font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;

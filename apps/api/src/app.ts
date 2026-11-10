@@ -8,6 +8,7 @@ import { createPg, closePg } from './infra/pg.js'
 import { createRedis, closeRedis } from './infra/redis.js'
 import { IdempotencyStore } from './infra/idempotency.js'
 import { RedisEntitySearch } from './infra/search-index.js'
+import { ReadCache } from './infra/read-cache.js'
 import { createObjectStoreReady } from './infra/object-store.js'
 import { requestId } from './infra/ids.js'
 import { AuthService } from './modules/identity/auth-service.js'
@@ -88,11 +89,14 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const jobQueue = new Queue<JobQueuePayload>(JOB_QUEUE_NAME, {
     connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
   })
+  const hot = new ReadCache(redis)
   const jobs = new JobService(
     pg.db,
     redis,
     jobQueue,
     wallet,
+    hot,
+    config.SIGNED_URL_TTL_SEC,
     async (objectKey, fallback) => {
       if (objectKey) {
         try {
@@ -118,12 +122,14 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     search,
     objects,
     config.SIGNED_URL_TTL_SEC,
+    hot,
   )
   const assets = new AssetService(
     pg.db,
     search,
     objects,
     config.SIGNED_URL_TTL_SEC,
+    hot,
   )
   const uploads = new UploadService(objects)
   const productSets = new ProductSetCatalogService(
@@ -134,10 +140,17 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     pg.db,
     objects,
     config.SIGNED_URL_TTL_SEC,
+    hot,
   )
-  const templates = new TemplateService(pg.db, search)
-  const notifications = new NotificationService(pg.db)
-  const workbench = new WorkbenchService(pg.db, auth, jobs)
+  const templates = new TemplateService(pg.db, search, hot)
+  const notifications = new NotificationService(pg.db, hot)
+  const workbench = new WorkbenchService(
+    pg.db,
+    auth,
+    jobs,
+    hot,
+    config.SIGNED_URL_TTL_SEC,
+  )
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
   const providers = createProviderRegistry({ objects, channels, adapters })
 

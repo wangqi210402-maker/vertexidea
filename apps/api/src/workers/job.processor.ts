@@ -21,6 +21,7 @@ import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
+import { HotResource, type ReadCache } from '../infra/read-cache.js'
 
 /**
  * Process one job: Stub/channel ProviderPort OR generation pipeline → PG → SSE → quota.
@@ -38,6 +39,8 @@ export async function processJob(deps: {
   objects?: ObjectStorePort
   /** Required for effectgen channel runtime (DeepSeek + APIMart). */
   channels?: ChannelService
+  /** Drops job and workbench hot keys after a status write. */
+  hot: ReadCache
 }): Promise<void> {
   const { db, wallet, providers, sse, payload } = deps
   const { jobId, orgId, userId, costPoints } = payload
@@ -60,6 +63,7 @@ export async function processJob(deps: {
     .update(jobs)
     .set({ status: 'running', progress: 1, updatedAt: new Date() })
     .where(eq(jobs.id, jobId))
+  await forgetJobHot(deps)
   await publish(RealtimeEventType.JobProgress, { progress: 1 })
 
   try {
@@ -111,6 +115,7 @@ export async function processJob(deps: {
         updatedAt: new Date(),
       })
       .where(eq(jobs.id, jobId))
+    await forgetJobHot(deps)
 
     const ledger = jobLedgerLabels(payload.module, payload.feature)
     await wallet.commitJobDebit({
@@ -133,6 +138,7 @@ export async function processJob(deps: {
         updatedAt: new Date(),
       })
       .where(eq(jobs.id, jobId))
+    await forgetJobHot(deps)
 
     await wallet.rollbackJobReserve({ orgId, cost: costPoints })
     await publish(RealtimeEventType.JobFailed, { errorMessage: message })
@@ -144,6 +150,7 @@ async function executeViaProvider(
     db: Db
     providers: ProviderRegistry
     payload: JobQueuePayload
+    hot: ReadCache
   },
   publish: (
     type: RealtimeEventTypeName,
@@ -174,6 +181,7 @@ async function executeViaProvider(
             updatedAt: new Date(),
           })
           .where(eq(jobs.id, jobId))
+        await forgetJobHot(deps)
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })
@@ -188,6 +196,7 @@ async function executeGenerationPipeline(
     payload: JobQueuePayload
     objects?: ObjectStorePort
     channels?: ChannelService
+    hot: ReadCache
   },
   publish: (
     type: RealtimeEventTypeName,
@@ -243,10 +252,25 @@ async function executeGenerationPipeline(
             updatedAt: new Date(),
           })
           .where(eq(jobs.id, payload.jobId))
+        await forgetJobHot(deps)
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })
       }
     },
   })
+}
+
+async function forgetJobHot(deps: {
+  hot: ReadCache
+  payload: JobQueuePayload
+}): Promise<void> {
+  try {
+    await deps.hot.invalidateMany(
+      { orgId: deps.payload.orgId, projectId: deps.payload.projectId },
+      [HotResource.jobs, HotResource.workbench],
+    )
+  } catch {
+    /* hot keys expire on their own */
+  }
 }

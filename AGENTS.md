@@ -37,6 +37,7 @@ Enforced in rules; detail in standards:
 5. **ACCEPTANCE FAIL ⇒ rework**
 6. **Rule sync** — when runtime/authority changes, update `.cursor/rules` + this file (`05-rule-sync`)
 7. **Worktree removal** — delete the directory shell too, including pnpm junction leftovers (`15-worktrees`)
+8. **Hot reads** — Postgres for cold load and final save; a repeated identical read hits Redis (`.agents/standards/ARCHITECTURE.md`)
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

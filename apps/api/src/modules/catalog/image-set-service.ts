@@ -18,6 +18,11 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import { assertTenantObjectKey } from './upload-service.js'
 
@@ -26,9 +31,39 @@ export class ImageSetService {
     private readonly db: Db,
     private readonly objects: ObjectStorePort,
     private readonly signedTtlSec: number,
+    private readonly hot: ReadCache,
   ) {}
 
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.imageSets,
+      variant,
+      signedTtlSec: this.signedTtlSec,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.imageSets,
+    })
+  }
+
   async listGroups(auth: AuthContext): Promise<ImageSetGroup[]> {
+    return this.hotRead(auth, { op: 'groups' }, () => this.listGroupsCold(auth))
+  }
+
+  private async listGroupsCold(auth: AuthContext): Promise<ImageSetGroup[]> {
     const rows = await this.db
       .select()
       .from(imageSetGroups)
@@ -89,6 +124,7 @@ export class ImageSetService {
       .from(imageSetGroups)
       .where(eq(imageSetGroups.id, id))
       .limit(1)
+    await this.dropHot(auth)
     return groupToDto(row!)
   }
 
@@ -119,6 +155,7 @@ export class ImageSetService {
       .from(imageSetGroups)
       .where(eq(imageSetGroups.id, id))
       .limit(1)
+    await this.dropHot(auth)
     return groupToDto(next!)
   }
 
@@ -138,13 +175,29 @@ export class ImageSetService {
       throw AppError.validation('cannot delete non-empty image-set group')
     }
     await this.db.delete(imageSetGroups).where(eq(imageSetGroups.id, id))
+    await this.dropHot(auth)
   }
 
   async list(
     auth: AuthContext,
     query: { groupId?: string; q?: string } = {},
   ): Promise<ImageSetListResponse> {
-    const groups = await this.listGroups(auth)
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        groupId: query.groupId ?? '',
+        q: query.q?.trim() ?? '',
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
+    auth: AuthContext,
+    query: { groupId?: string; q?: string } = {},
+  ): Promise<ImageSetListResponse> {
+    const groups = await this.listGroupsCold(auth)
     const groupById = new Map(groups.map((g) => [g.id, g]))
 
     let rows = await this.db
@@ -185,7 +238,33 @@ export class ImageSetService {
   }
 
   async get(auth: AuthContext, id: string): Promise<ImageSetDetail> {
-    const row = await this.requireSet(auth, id)
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const detail = await this.hotRead<ImageSetDetail | null>(
+      auth,
+      { op: 'get', id },
+      () => this.loadDetail(auth, id),
+      true,
+    )
+    if (!detail) throw AppError.notFound('Image set not found')
+    return detail
+  }
+
+  private async loadDetail(
+    auth: AuthContext,
+    id: string,
+  ): Promise<ImageSetDetail | null> {
+    const [row] = await this.db
+      .select()
+      .from(imageSets)
+      .where(
+        and(
+          eq(imageSets.id, id),
+          eq(imageSets.orgId, auth.orgId),
+          eq(imageSets.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) return null
     const group = await this.requireGroup(auth, row.groupId)
     const scenes = await this.loadScenes(auth, row.id)
     const summary = await this.toSummary(row, group.name)
@@ -217,6 +296,7 @@ export class ImageSetService {
       createdAt: now,
       updatedAt: now,
     })
+    await this.dropHot(auth)
     return this.get(auth, id)
   }
 
@@ -242,12 +322,14 @@ export class ImageSetService {
       patch.groupId = groupId
     }
     await this.db.update(imageSets).set(patch).where(eq(imageSets.id, row.id))
+    await this.dropHot(auth)
     return this.get(auth, id)
   }
 
   async delete(auth: AuthContext, id: string): Promise<void> {
     await this.requireSet(auth, id)
     await this.db.delete(imageSets).where(eq(imageSets.id, id))
+    await this.dropHot(auth)
   }
 
   async registerScenes(
@@ -309,6 +391,7 @@ export class ImageSetService {
     }
 
     await this.refreshCoverAndCount(setId)
+    await this.dropHot(auth)
     return this.get(auth, row.id)
   }
 
@@ -350,6 +433,7 @@ export class ImageSetService {
         .where(eq(imageSetScenes.id, sceneId))
     }
     await this.refreshCoverAndCount(setId)
+    await this.dropHot(auth)
     return this.get(auth, setId)
   }
 
@@ -374,6 +458,7 @@ export class ImageSetService {
     if (!scene) throw AppError.notFound('Scene not found')
     await this.db.delete(imageSetScenes).where(eq(imageSetScenes.id, sceneId))
     await this.refreshCoverAndCount(setId)
+    await this.dropHot(auth)
     return this.get(auth, setId)
   }
 
@@ -412,19 +497,21 @@ export class ImageSetService {
 
     return Promise.all(
       rows.map(async (sc) => {
-        const thumbKey = sc.thumbObjectKey || sc.objectKey
-        const thumbUrl = await this.objects.getSignedUrl(
-          thumbKey,
+        const imageUrl = await this.objects.getSignedUrl(
+          sc.objectKey,
           this.signedTtlSec,
         )
-        let imageUrl: string | null = null
-        try {
-          imageUrl = await this.objects.getSignedUrl(
-            sc.objectKey,
-            this.signedTtlSec,
-          )
-        } catch {
-          imageUrl = null
+        const thumbKey = sc.thumbObjectKey?.trim() || ''
+        let thumbUrl = imageUrl
+        if (thumbKey && thumbKey !== sc.objectKey) {
+          try {
+            thumbUrl = await this.objects.getSignedUrl(
+              thumbKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            thumbUrl = imageUrl
+          }
         }
         return {
           id: sc.id,
@@ -443,7 +530,6 @@ export class ImageSetService {
     groupName: string,
   ): Promise<ImageSetSummary> {
     let coverUrl: string | null = null
-    // Prefer first scene's web preview for wall cards.
     const [firstScene] = await this.db
       .select({
         objectKey: imageSetScenes.objectKey,
@@ -453,19 +539,22 @@ export class ImageSetService {
       .where(eq(imageSetScenes.setId, row.id))
       .orderBy(asc(imageSetScenes.sortOrder), asc(imageSetScenes.createdAt))
       .limit(1)
-    const coverKey =
-      firstScene?.thumbObjectKey?.trim() ||
-      firstScene?.objectKey ||
-      row.coverObjectKey
-    if (coverKey) {
-      try {
-        coverUrl = await this.objects.getSignedUrl(
-          coverKey,
-          this.signedTtlSec,
-        )
-      } catch {
-        coverUrl = null
+    const thumbKey = firstScene?.thumbObjectKey?.trim() || null
+    const mainKey = firstScene?.objectKey || row.coverObjectKey || null
+    if (mainKey) {
+      coverUrl = await this.objects.getSignedUrl(mainKey, this.signedTtlSec)
+      if (thumbKey && thumbKey !== mainKey) {
+        try {
+          coverUrl = await this.objects.getSignedUrl(
+            thumbKey,
+            this.signedTtlSec,
+          )
+        } catch {
+          /* keep the main URL that already succeeded */
+        }
       }
+    } else if (thumbKey) {
+      coverUrl = await this.objects.getSignedUrl(thumbKey, this.signedTtlSec)
     }
     return {
       id: row.id,
