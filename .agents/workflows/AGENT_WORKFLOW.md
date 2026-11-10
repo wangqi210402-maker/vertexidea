@@ -28,3 +28,4 @@ Respect package ownership notes in `package.json` descriptions. If another agent
 - No production secrets in repo.
 - No expanding scope into sibling-owned app code when the task says OWN ONLY docs.
 - No claiming version complete without an `ACCEPTED` acceptance record for that claim.
+- Removing a worktree: unregister it and delete the directory shell (`~/.cursor/worktrees/<repo>/<id>`, plus the empty `<repo>` folder). A leftover shell still shows up as a branch tree — `.cursor/rules/15-worktrees.mdc`.

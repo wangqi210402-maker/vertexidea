@@ -593,6 +593,44 @@
   object-fit: cover;
 }
 
+.createMediaBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.createMediaLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vi-fg-mute);
+}
+
+.createMediaPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.createMediaVideo {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  border-radius: var(--vi-r-sm);
+  border: 1px solid var(--vi-line);
+  background: #111;
+}
+
+.createMediaCover {
+  display: block;
+  width: 120px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--vi-r-sm);
+  border: 1px solid var(--vi-line);
+}
+
 .createThumbRemove {
   position: absolute;
   top: 3px;

@@ -1,0 +1,86 @@
+/* Fullscreen video player — portaled to document.body (same shell constraint as JobOutputLightbox). */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  /* Above packages/ui Dialog/Modal (1000) and Drawer (1100). */
+  z-index: 1200;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: rgb(12 14 18 / 0.92);
+  animation: vi-fade-in var(--vi-duration) var(--vi-ease) both;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(255 255 255 / 0.94);
+  color: var(--vi-fg);
+}
+
+.title {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.close {
+  flex: 0 0 auto;
+}
+
+.stage {
+  /* minmax(0,1fr) + min-height:0 — let the grid row shrink below video intrinsic size. */
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  /* Extra bottom inset so native controls stay clear of the viewport edge. */
+  padding: 20px 24px 28px;
+  cursor: pointer;
+}
+
+.video {
+  display: block;
+  box-sizing: border-box;
+  /* Absolute dvh cap: % max-height is unreliable on <video> replaced elements. */
+  max-width: min(100%, 720px);
+  max-height: calc(100dvh - 52px - 48px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: #000;
+  border-radius: var(--vi-r-sm, 6px);
+  outline: none;
+}
+
+@media (max-width: 560px) {
+  .stage {
+    padding: 12px 12px 20px;
+  }
+
+  .video {
+    max-width: 100%;
+    max-height: calc(100dvh - 52px - 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer {
+    animation: none;
+  }
+}

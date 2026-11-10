@@ -85,7 +85,9 @@ apps/api/src/modules/generation/
 
 - Contract: `Template.previewVideoUrl` (stable public/CDN path).
 - Client: `MediaWall` hover → `PreviewGate` (1 active) + `PreviewMediaCache` LRU (warm pause; idle unload).
-- Transport: progressive MP4 + HTTP Range; L1 `Cache-Control` on `/mock/templates/*` in Vite middleware.
+- Source pack: `assets/aicgy-templates/video/**/V*.mp4` (+ `V*.thumb.webp`). Upload with `pnpm upload:video-templates-tos` → logical keys `templates/video/V00x.mp4|.webp` (+ `templates/video/manifest.json`) under `S3_OBJECT_PREFIX`.
+- Seed: set `TEMPLATE_MEDIA_PUBLIC_BASE` (see `deploy/.env.example`) so `SEED_ON_BOOT` writes absolute URLs `{base}/templates/video/V00x.*`. Without the base, seed falls back to Vite `/mock/templates/video/vid-XX.*` for local/CI only.
+- Transport: progressive MP4 + HTTP Range; upload sets `Cache-Control: public, max-age=31536000, immutable`, `Content-Disposition: inline`, and `ACL: public-read` (default `*.tos-s3-*.volces.com` otherwise forces attachment and breaks `<video>`). Prefer a custom CDN domain on `TEMPLATE_MEDIA_PUBLIC_BASE` when available. CORS must allow the web Origin GET/HEAD (+ Range).
 - Do **not** put short-TTL signed URLs in the list DTO — they break HTTP cache keys.
 
 ## Out of scope

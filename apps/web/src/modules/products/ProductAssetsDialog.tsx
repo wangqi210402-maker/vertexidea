@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   defaultTitleForAngle,
   type Product,
@@ -9,13 +9,25 @@ import {
 import {
   Button,
   Check,
+  createIcon,
   Drawer,
   Download,
+  IconButton,
   Input,
   Trash,
   Upload,
   cx,
 } from '@vertexidea/ui'
+
+const Maximize = createIcon(
+  <>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+    <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+    <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+    <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+  </>,
+  'Maximize',
+)
 import {
   addProductAssets,
   deleteProductAsset,
@@ -23,7 +35,13 @@ import {
   updateProductAsset,
 } from '../../api/resources'
 import { getSessionToken } from '../../auth/session'
+import { SignedMediaImg } from '../../components/SignedMediaImg'
 import { filesFromList, isUploadImage } from '../../lib/collect-upload-images'
+import { resolveSignedMediaUrl } from '../../lib/signed-url-cache'
+import {
+  JobOutputLightbox,
+  type JobOutputPreview,
+} from '../jobs/JobOutputLightbox'
 import { runUploadJob } from './transfer/transfer-upload-queue'
 import styles from './products.module.css'
 
@@ -57,6 +75,7 @@ export function ProductAssetsDialog({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftLabel, setDraftLabel] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [lightbox, setLightbox] = useState<JobOutputPreview | null>(null)
   const activeProductIdRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -65,6 +84,7 @@ export function ProductAssetsDialog({
       setDetail(null)
       setLoading(false)
       setLoadError(null)
+      setLightbox(null)
       return
     }
     const authToken = token || getSessionToken() || ''
@@ -99,8 +119,28 @@ export function ProductAssetsDialog({
   }, [open, productId, token])
 
   const handleClose = useCallback(() => {
+    setLightbox(null)
     onOpenChange(false)
   }, [onOpenChange])
+
+  const selectedAsset = useMemo(() => {
+    if (!detail) return null
+    return (
+      detail.assets.find((a) => a.id === selectedId) ?? detail.assets[0] ?? null
+    )
+  }, [detail, selectedId])
+
+  const openLightbox = useCallback(
+    (asset?: ProductDetailAsset | null) => {
+      const target = asset ?? selectedAsset
+      if (!detail || !target?.url) return
+      // Always enlarge the original, never the web preview.
+      const url = resolveSignedMediaUrl(target.objectKey, target.url)
+      if (!url) return
+      setLightbox({ url, alt: target.label || detail.name })
+    },
+    [detail, selectedAsset],
+  )
 
   function applyDetail(next: ProductDetail) {
     setDetail(next)
@@ -129,6 +169,7 @@ export function ProductAssetsDialog({
       const start = detail.assets.length
       const uploaded: {
         objectKey: string
+        thumbObjectKey?: string | null
         label: string
         angle: ProductAssetAngle
         isPrimary: boolean
@@ -138,10 +179,11 @@ export function ProductAssetsDialog({
         token,
         label: detail.sku || detail.name,
         files: images,
-        onUploaded: ({ objectKey, index }) => {
+        onUploaded: ({ objectKey, thumbObjectKey, index }) => {
           const angle = angles[(start + index) % angles.length]!
           uploaded.push({
             objectKey,
+            thumbObjectKey,
             label: defaultTitleForAngle(angle, start + index),
             angle,
             isPrimary: false,
@@ -225,7 +267,18 @@ export function ProductAssetsDialog({
     ? `${detail.sku || detail.id}${detail.category ? ` · ${detail.category}` : ''}`
     : preview?.sku || preview?.id
 
+  const heroKey =
+    selectedAsset?.thumbObjectKey ||
+    selectedAsset?.objectKey ||
+    detail?.coverThumbObjectKey ||
+    detail?.coverObjectKey
+  const heroUrl =
+    selectedAsset?.thumbUrl ||
+    selectedAsset?.url ||
+    detail?.coverUrl
+
   return (
+    <>
     <Drawer
       open={open}
       title={title}
@@ -269,14 +322,33 @@ export function ProductAssetsDialog({
         <p className={styles.state}>加载素材…</p>
       ) : detail ? (
         <div className={styles.detail}>
-          <div className={styles.detailCover}>
-            {detail.coverUrl ? (
-              <img src={detail.coverUrl} alt="" />
-            ) : (
-              <div className={styles.coverFallback}>
-                <span>无封面</span>
-              </div>
-            )}
+          <div className={styles.detailCoverWrap}>
+            <button
+              type="button"
+              className={styles.detailCover}
+              aria-label="双击放大预览"
+              title="双击放大"
+              onDoubleClick={() => openLightbox()}
+            >
+              <SignedMediaImg
+                objectKey={heroKey}
+                src={heroUrl}
+                alt=""
+                fallback={
+                  <div className={styles.coverFallback}>
+                    <span>无封面</span>
+                  </div>
+                }
+              />
+            </button>
+            <IconButton
+              className={styles.detailCoverZoom}
+              icon={Maximize}
+              aria-label="放大预览"
+              title="放大预览"
+              disabled={!heroUrl}
+              onClick={() => openLightbox()}
+            />
           </div>
           <ul className={styles.assetManageList}>
             {detail.assets.map((asset) => {
@@ -293,9 +365,23 @@ export function ProductAssetsDialog({
                   <button
                     type="button"
                     className={styles.assetManageThumb}
+                    title="双击放大"
                     onClick={() => setSelectedId(asset.id)}
+                    onDoubleClick={() => {
+                      setSelectedId(asset.id)
+                      openLightbox(asset)
+                    }}
                   >
-                    <img src={asset.url} alt="" />
+                    <SignedMediaImg
+                      objectKey={asset.thumbObjectKey || asset.objectKey}
+                      src={asset.thumbUrl || asset.url}
+                      alt=""
+                      fallback={
+                        <span className={styles.coverFallback}>
+                          <span>加载失败</span>
+                        </span>
+                      }
+                    />
                   </button>
                   <div className={styles.assetManageBody}>
                     {editing ? (
@@ -383,5 +469,13 @@ export function ProductAssetsDialog({
         </p>
       )}
     </Drawer>
+    {lightbox ? (
+      <JobOutputLightbox
+        label="商品素材预览"
+        preview={lightbox}
+        onClose={() => setLightbox(null)}
+      />
+    ) : null}
+    </>
   )
 }

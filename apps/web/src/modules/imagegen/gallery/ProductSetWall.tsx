@@ -11,6 +11,7 @@ import {
   Select,
 } from '@vertexidea/ui'
 import { MediaWall } from '../../../components/MediaWall'
+import { MediaWallSkeleton } from '../../../components/MediaWallSkeleton'
 import { ProductSetDetail } from '../products/ProductSetDetail'
 import styles from '../imagegen.module.css'
 import { useProductSetWall } from './useProductSetWall'
@@ -94,7 +95,7 @@ export function ProductSetWall({ onConfirmScenes }: Props) {
           }}
         />
       ) : !wall.hasSets && wall.loading ? (
-        <p className={styles.loading}>正在载入套图…</p>
+        <MediaWallSkeleton />
       ) : !wall.hasSets ? (
         <p className={styles.empty} role="status">
           {wall.query.trim()

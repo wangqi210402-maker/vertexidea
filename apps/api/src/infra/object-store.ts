@@ -173,6 +173,8 @@ export class S3ObjectStore implements ObjectStorePort {
     const cmd = new GetObjectCommand({
       Bucket: this.bucket,
       Key: this.toPhysical(key),
+      // Lets the browser HTTP-cache a stable signed URL for its lifetime.
+      ResponseCacheControl: `private, max-age=${expiresInSec}`,
     })
     return getSignedUrl(this.signClient, cmd, { expiresIn: expiresInSec })
   }

@@ -64,19 +64,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [handleUnauthorized])
 
   useEffect(() => {
+    let cancelled = false
     void (async () => {
       const existing = getSessionToken()
       if (!existing) {
         setStatus('anonymous')
         return
       }
-      try {
-        await refreshMe()
-      } catch {
-        setStatus('anonymous')
-        clearSession()
+      // API restarts (tsx watch) briefly refuse /me — retry instead of wiping
+      // a still-valid token, which was kicking users to login mid-session.
+      const delays = [0, 400, 1000]
+      for (let i = 0; i < delays.length; i++) {
+        const wait = delays[i] ?? 0
+        if (wait > 0) await new Promise((r) => window.setTimeout(r, wait))
+        if (cancelled) return
+        try {
+          await refreshMe()
+          return
+        } catch (err) {
+          if (err instanceof ApiClientError && err.isUnauthorized) {
+            // refreshMe already cleared the session
+            return
+          }
+          if (i === delays.length - 1) {
+            // Keep token: next full reload / later refreshMe can recover.
+            setStatus('anonymous')
+          }
+        }
       }
     })()
+    return () => {
+      cancelled = true
+    }
   }, [refreshMe])
 
   const login = useCallback(async (email: string, password: string) => {

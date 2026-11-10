@@ -7,9 +7,14 @@ export type Asset = {
   mimeType: string
   /** Byte size; server-validated. */
   sizeBytes: number
+  /** Signed original (lightbox / job input). */
   url: string
+  /** Signed web preview for grids; falls back to `url` when missing. */
+  thumbUrl?: string | null
   /** Tenant-scoped object key for zip / exports download (no credentials). */
   objectKey?: string | null
+  /** Web-preview object key (`.thumb.webp`). */
+  thumbObjectKey?: string | null
   /** Product SKU for group view; null when unlinked. */
   sku?: string | null
   width?: number | null
@@ -37,6 +42,8 @@ export type CreateAssetRequest = {
    * (`{orgId}/{projectId}/assets/...`). When set, API skips byte ingest.
    */
   objectKey?: string
+  /** Optional web-preview sibling already uploaded via presign. */
+  thumbObjectKey?: string | null
   sku?: string | null
   width?: number | null
   height?: number | null
@@ -50,6 +57,11 @@ export type PresignUploadRequest = {
   contentType: string
   contentLength?: number
   fileName?: string
+  /**
+   * Client-chosen logical key within tenant scope (e.g. sibling `.thumb.webp`).
+   * When set, skips random-id / image-set path generation.
+   */
+  objectKey?: string
   /**
    * When both set, key is `{org}/{project}/image-sets/{imageSetId}/{sceneId}.{ext}`
    * (must pass assertTenantObjectKey; scene registered via POST /image-sets/:id/scenes).

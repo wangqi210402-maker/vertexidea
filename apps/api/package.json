@@ -16,7 +16,9 @@
     "test:realtime": "vitest run src/modules/realtime",
     "test:watch": "vitest",
     "smoke:tos": "node --env-file=../../deploy/.env ./scripts/smoke-tos-storage.mjs",
-    "upload:aicgy-tos": "node --env-file=../../deploy/.env ./scripts/upload-aicgy-templates-to-tos.mjs"
+    "upload:aicgy-tos": "node --env-file=../../deploy/.env ./scripts/upload-aicgy-templates-to-tos.mjs",
+    "upload:video-templates-tos": "node --env-file=../../deploy/.env ./scripts/upload-video-templates-to-tos.mjs",
+    "backfill:media-thumbs": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs ./scripts/backfill-media-thumbs.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1163.0",
@@ -31,11 +33,13 @@
     "fastify": "^5.2.0",
     "ioredis": "^5.4.2",
     "postgres": "^3.4.5",
+    "sharp": "^0.35.5",
     "undici": "^8.12.4",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/sharp": "^0.32.0",
     "@vertexidea/config": "workspace:*",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

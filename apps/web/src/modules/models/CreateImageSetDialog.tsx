@@ -13,7 +13,7 @@ import {
   createImageSet,
   registerImageSetScenes,
 } from '../../api/resources'
-import { uploadFileWithProgress } from '../../api/upload'
+import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import {
   filesFromDataTransfer,
   filesFromList,
@@ -139,6 +139,7 @@ export function CreateImageSetDialog({
       const uploaded: {
         id: string
         objectKey: string
+        thumbObjectKey?: string | null
         name: string
         sortOrder: number
       }[] = []
@@ -146,7 +147,7 @@ export function CreateImageSetDialog({
       await Promise.all(
         drafts.map(async (draft, index) => {
           const id = sceneId()
-          const { key } = await uploadFileWithProgress(
+          const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
             token,
             draft.file,
             'image',
@@ -154,7 +155,8 @@ export function CreateImageSetDialog({
           )
           uploaded.push({
             id,
-            objectKey: key,
+            objectKey,
+            thumbObjectKey,
             name: draft.name.trim() || `场景 ${index + 1}`,
             sortOrder: index,
           })

@@ -13,11 +13,12 @@ import {
   updateImageSet,
   updateImageSetScene,
 } from '../../api/resources'
-import { uploadFileWithProgress } from '../../api/upload'
+import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import {
   filesFromList,
   isUploadImage,
 } from '../../lib/collect-upload-images'
+import { resolveSignedMediaUrl } from '../../lib/signed-url-cache'
 import { MediaWall, mediaWallAct } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
@@ -203,13 +204,16 @@ export function ImageSetDetail({
       const scenes = await Promise.all(
         images.map(async (file, i) => {
           const id = sceneId()
-          const { key } = await uploadFileWithProgress(token, file, 'image', {
-            imageSetId: detail.id,
-            sceneId: id,
-          })
+          const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
+            token,
+            file,
+            'image',
+            { imageSetId: detail.id, sceneId: id },
+          )
           return {
             id,
-            objectKey: key,
+            objectKey,
+            thumbObjectKey,
             name: file.name.replace(/\.[^.]+$/, '') || `场景 ${base + i + 2}`,
             sortOrder: base + i + 1,
           }
@@ -243,6 +247,15 @@ export function ImageSetDetail({
       setError(onError(err))
       setBusy(false)
     }
+  }
+
+  function openPreview(sc: ImageSetScene) {
+    const url = resolveSignedMediaUrl(
+      sc.objectKey,
+      sc.imageUrl ?? sc.thumbUrl,
+    )
+    if (!url) return
+    setPreviewUrl(url)
   }
 
   return (
@@ -348,6 +361,10 @@ export function ImageSetDetail({
             <MediaWall
               aria-label="套图场景"
               items={wallItems}
+              onItemDoubleClick={(item) => {
+                const sc = detail.scenes.find((s) => s.id === item.id)
+                if (sc) openPreview(sc)
+              }}
               renderActions={(item) => {
                 const sc = detail.scenes.find((s) => s.id === item.id)
                 if (!sc) return null
@@ -356,9 +373,7 @@ export function ImageSetDetail({
                     <button
                       type="button"
                       className={mediaWallAct.act}
-                      onClick={() =>
-                        setPreviewUrl(sc.imageUrl ?? sc.thumbUrl)
-                      }
+                      onClick={() => openPreview(sc)}
                     >
                       预览
                     </button>

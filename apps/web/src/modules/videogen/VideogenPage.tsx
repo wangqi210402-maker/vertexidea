@@ -31,7 +31,6 @@ import {
   Upload,
   User,
   Video,
-  X,
   Zap,
   cx,
 } from '@vertexidea/ui'
@@ -39,6 +38,17 @@ import { fetchCatalogModels } from '../../api/catalog'
 import { createJob } from '../../api/jobs'
 import { fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
+import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
+import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
+import {
+  MediaAttachSlot,
+  MediaPickerDrawer,
+  appendUniqueMediaRef,
+  catalogAssetIds,
+  mediaUrls,
+  type MediaPickerSlot,
+  type MediaRef,
+} from '../../components/media-attach'
 import {
   MediaWall,
   mediaWallAct,
@@ -46,13 +56,6 @@ import {
 } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
-import {
-  appendUniqueMediaRef,
-  catalogAssetIds,
-  mediaUrls,
-  type MediaRef,
-} from './media-ref'
-import { RefMediaPickerDrawer, type RefPickerSlot } from './RefMediaPickerDrawer'
 import styles from './videogen.module.css'
 
 type VideoMode =
@@ -213,89 +216,10 @@ function matchesCategory(
   return t.tags.includes('家居') || /家居|室内/.test(t.title)
 }
 
-type RefAttachSlotProps = {
-  label: string
-  icon: typeof Upload
-  assets: MediaRef[]
-  onOpen: () => void
-  onRemove: (id: string) => void
-  /** When true, only one asset — add button hidden once filled. */
-  single?: boolean
-  video?: boolean
-}
-
-function RefAttachSlot({
-  label,
-  icon: Icon,
-  assets,
-  onOpen,
-  onRemove,
-  single = false,
-  video = false,
-}: RefAttachSlotProps) {
-  const showAdd = !single || assets.length === 0
-  return (
-    <div className={styles.attachGroup} data-slot={label}>
-      {assets.map((asset) => (
-        <button
-          key={asset.id}
-          type="button"
-          className={cx(styles.attach, styles.attachHas)}
-          onClick={onOpen}
-          aria-label={`${label}已选`}
-        >
-          {asset.url ? (
-            video ? (
-              <video src={asset.url} muted playsInline preload="metadata" />
-            ) : (
-              <img src={asset.url} alt="" />
-            )
-          ) : (
-            <span className={styles.attachMeta}>
-              <Icon size={14} />
-            </span>
-          )}
-          <span
-            className={styles.attachClear}
-            role="button"
-            tabIndex={0}
-            aria-label={`清除${label}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove(asset.id)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                e.stopPropagation()
-                onRemove(asset.id)
-              }
-            }}
-          >
-            <X size={12} />
-          </span>
-        </button>
-      ))}
-      {showAdd ? (
-        <button
-          type="button"
-          className={styles.attach}
-          onClick={onOpen}
-          aria-label={`选择或上传${label}`}
-        >
-          <span className={styles.attachMeta}>
-            <Icon size={14} />
-            <span>{label}</span>
-          </span>
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
 export default function VideogenPage(_props: ModulePageProps) {
   const { requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
+  const jobsQueue = useJobsQueueOptional()
 
   const [prompt, setPrompt] = useState('')
   const [mode, setMode] = useState<VideoMode>('shoe')
@@ -313,7 +237,7 @@ export default function VideogenPage(_props: ModulePageProps) {
   const [apparelAssets, setApparelAssets] = useState<MediaRef[]>([])
   const [faceAssets, setFaceAssets] = useState<MediaRef[]>([])
   const [videoAsset, setVideoAsset] = useState<MediaRef | null>(null)
-  const [pickSlot, setPickSlot] = useState<RefPickerSlot>('shoe')
+  const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('shoe')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [templates, setTemplates] = useState<Template[]>([])
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('featured')
@@ -432,7 +356,7 @@ export default function VideogenPage(_props: ModulePageProps) {
     })
   }, [templates, tab, category, favorites])
 
-  const openPicker = (slot: RefPickerSlot) => {
+  const openPicker = (slot: MediaPickerSlot) => {
     setPickSlot(slot)
     setPickerOpen(true)
   }
@@ -450,7 +374,7 @@ export default function VideogenPage(_props: ModulePageProps) {
     else setFaceAssets(merge)
   }
 
-  const removeRefAsset = (slot: RefPickerSlot, id?: string) => {
+  const removeRefAsset = (slot: MediaPickerSlot, id?: string) => {
     if (slot === 'video') {
       setVideoAsset(null)
       return
@@ -575,6 +499,7 @@ export default function VideogenPage(_props: ModulePageProps) {
         idemKey,
       )
       submitIdempotencyKey.current = null
+      jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
       setOk(
         `任务 ${job.id} 已排队 · 预期 ${job.expectedOutputCount} 个产出 · 预估 ${job.costPoints} 积分`,
       )
@@ -619,7 +544,7 @@ export default function VideogenPage(_props: ModulePageProps) {
           >
             <div className={styles.composerMain}>
               <div className={styles.attachStrip} aria-label="参考素材">
-                <RefAttachSlot
+                <MediaAttachSlot
                   label="鞋子"
                   icon={Upload}
                   assets={shoeAssets}
@@ -627,7 +552,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                   onRemove={(id) => removeRefAsset('shoe', id)}
                 />
                 {showApparelSlot ? (
-                  <RefAttachSlot
+                  <MediaAttachSlot
                     label="衣服"
                     icon={Layers}
                     assets={apparelAssets}
@@ -636,7 +561,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                   />
                 ) : null}
                 {showFaceSlot ? (
-                  <RefAttachSlot
+                  <MediaAttachSlot
                     label="人脸"
                     icon={User}
                     assets={faceAssets}
@@ -644,7 +569,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                     onRemove={(id) => removeRefAsset('face', id)}
                   />
                 ) : null}
-                <RefAttachSlot
+                <MediaAttachSlot
                   label="视频"
                   icon={Video}
                   assets={videoAsset ? [videoAsset] : []}
@@ -994,7 +919,7 @@ export default function VideogenPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <RefMediaPickerDrawer
+      <MediaPickerDrawer
         open={pickerOpen}
         slot={pickSlot}
         selectedIds={selectedInPicker}

@@ -457,7 +457,8 @@
 .viewer {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  /* Above packages/ui Dialog/Modal (1000) and Drawer (1100). */
+  z-index: 1200;
   display: grid;
   grid-template-rows: auto 1fr;
   width: 100vw;

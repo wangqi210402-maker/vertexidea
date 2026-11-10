@@ -5,7 +5,7 @@ import {
   type ProductDetail,
 } from '@vertexidea/shared'
 import { createProduct } from '../../../api/resources'
-import { uploadFileWithProgress } from '../../../api/upload'
+import { uploadImageWithPreview } from '../../../lib/upload-with-preview'
 
 const ANGLE_CYCLE: ProductAssetAngle[] = [
   'hero',
@@ -91,14 +91,20 @@ async function createOneProduct(
   for (let i = 0; i < product.files.length; i++) {
     const file = product.files[i]!
     const angle = ANGLE_CYCLE[i % ANGLE_CYCLE.length]!
-    const { key } = await uploadFileWithProgress(token, file, 'image', {
-      onProgress: (p) => {
-        onFileProgress?.(i + p.percent / 100)
+    const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
+      token,
+      file,
+      'image',
+      {
+        onProgress: (p) => {
+          onFileProgress?.(i + p.percent / 100)
+        },
       },
-    })
+    )
     onFileProgress?.(i + 1)
     uploaded.push({
-      objectKey: key,
+      objectKey,
+      thumbObjectKey,
       label: defaultTitleForAngle(angle, i),
       angle,
       isPrimary: i === 0,

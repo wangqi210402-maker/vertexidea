@@ -43,13 +43,13 @@ export class AuthService {
       .from(users)
       .where(eq(users.email, email.trim().toLowerCase()))
       .limit(1)
-    if (!user) throw AppError.unauthorized('Invalid email or password')
+    if (!user) throw AppError.unauthorized('邮箱或密码错误')
     if (user.accountStatus === 'suspended') {
       throw AppError.forbidden('Account suspended')
     }
 
     const ok = await argon2.verify(user.passwordHash, password)
-    if (!ok) throw AppError.unauthorized('Invalid email or password')
+    if (!ok) throw AppError.unauthorized('邮箱或密码错误')
 
     const token = newAccessToken()
     const tokenHash = hashToken(token, this.sessionSecret)

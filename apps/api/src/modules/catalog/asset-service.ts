@@ -112,6 +112,13 @@ export class AssetService {
     let storedUrl = body.url ?? ''
 
     const claimed = body.objectKey?.trim()
+    const claimedThumb = body.thumbObjectKey?.trim() || null
+    if (claimedThumb) {
+      const prefix = `${auth.orgId}/${auth.projectId}/`
+      if (!claimedThumb.startsWith(prefix)) {
+        throw AppError.validation('thumbObjectKey outside tenant scope')
+      }
+    }
     if (claimed) {
       const prefix = `${auth.orgId}/${auth.projectId}/`
       if (!claimed.startsWith(prefix)) {
@@ -157,6 +164,7 @@ export class AssetService {
       sizeBytes,
       url: storedUrl,
       objectKey,
+      thumbObjectKey: claimedThumb,
       bucket,
       sku: body.sku ?? null,
       width: body.width ?? null,
@@ -202,6 +210,13 @@ export class AssetService {
         /* object GC is best-effort; DB row already gone */
       }
     }
+    if (row.thumbObjectKey && this.objects.delete) {
+      try {
+        await this.objects.delete(row.thumbObjectKey)
+      } catch {
+        /* best-effort */
+      }
+    }
     return { deleted: id }
   }
 
@@ -210,6 +225,15 @@ export class AssetService {
     if (row.objectKey) {
       url = await this.objects.getSignedUrl(row.objectKey, this.signedTtlSec)
     }
+    let thumbUrl: string | null = url
+    const thumbKey = row.thumbObjectKey?.trim() || null
+    if (thumbKey) {
+      try {
+        thumbUrl = await this.objects.getSignedUrl(thumbKey, this.signedTtlSec)
+      } catch {
+        thumbUrl = url
+      }
+    }
     return {
       id: row.id,
       name: row.name,
@@ -217,7 +241,9 @@ export class AssetService {
       mimeType: row.mimeType,
       sizeBytes: row.sizeBytes,
       url,
+      thumbUrl,
       objectKey: row.objectKey,
+      thumbObjectKey: thumbKey,
       sku: row.sku,
       width: row.width,
       height: row.height,

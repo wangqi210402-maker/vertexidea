@@ -26,6 +26,7 @@ export class TemplateService {
       page?: number
       pageSize?: number
       kind?: string
+      origin?: string
     },
   ): Promise<Page<Template>> {
     const page = Math.max(1, query.page ?? 1)
@@ -43,6 +44,9 @@ export class TemplateService {
       .orderBy(desc(templates.updatedAt))
 
     if (query.kind) rows = rows.filter((r) => r.kind === query.kind)
+    if (query.origin === 'system' || query.origin === 'user') {
+      rows = rows.filter((r) => r.origin === query.origin)
+    }
     if (query.q?.trim()) {
       const hits = await this.search.search(
         auth.orgId,
@@ -104,6 +108,7 @@ export class TemplateService {
       previewVideoUrl: body.previewVideoUrl ?? null,
       tags: body.tags ?? [],
       visibility: 'project',
+      origin: 'user',
       createdAt: now,
       updatedAt: now,
     })
@@ -128,6 +133,7 @@ function toDto(row: typeof templates.$inferSelect): Template {
     featureId: row.featureId,
     thumbUrl: row.thumbUrl,
     previewVideoUrl: row.previewVideoUrl,
+    origin: row.origin === 'system' ? 'system' : 'user',
     tags: row.tags ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

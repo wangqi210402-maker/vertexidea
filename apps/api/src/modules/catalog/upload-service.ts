@@ -4,7 +4,8 @@ import { newId } from '../../infra/ids.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import type { AuthContext } from '../identity/auth-service.js'
 
-const MAX_BYTES = 50 * 1024 * 1024
+/** Max upload bytes (presign / putProxy / Fastify bodyLimit). */
+export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 
 const IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -52,7 +53,7 @@ export function assertUploadMime(
   contentType: string,
   contentLength?: number,
 ): void {
-  if (contentLength != null && contentLength > MAX_BYTES) {
+  if (contentLength != null && contentLength > UPLOAD_MAX_BYTES) {
     throw AppError.validation('file too large')
   }
   if (contentLength != null && contentLength <= 0) {
@@ -97,10 +98,14 @@ export class UploadService {
     const contentType = normalizeUploadContentType(body.contentType)
     assertUploadMime(kind, contentType, body.contentLength)
 
+    const claimedKey = body.objectKey?.trim()
     const imageSetId = body.imageSetId?.trim()
     const sceneId = body.sceneId?.trim()
     let key: string
-    if (imageSetId || sceneId) {
+    if (claimedKey) {
+      assertTenantObjectKey(auth, claimedKey)
+      key = claimedKey
+    } else if (imageSetId || sceneId) {
       if (!imageSetId || !sceneId) {
         throw AppError.validation('imageSetId and sceneId required together')
       }
@@ -133,7 +138,7 @@ export class UploadService {
   ): Promise<{ key: string }> {
     assertTenantObjectKey(auth, key)
     const contentType = normalizeUploadContentType(contentTypeRaw)
-    if (body.byteLength > MAX_BYTES) {
+    if (body.byteLength > UPLOAD_MAX_BYTES) {
       throw AppError.validation('file too large')
     }
     if (body.byteLength <= 0) {

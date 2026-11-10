@@ -45,9 +45,20 @@ function filterSets(
   })
 }
 
-function filterVideos(items: Template[], tag: string, q: string): Template[] {
+function videosHaveOrigin(items: Template[]): boolean {
+  return items.every((t) => t.origin === 'system' || t.origin === 'user')
+}
+
+function filterVideos(
+  items: Template[],
+  tag: string,
+  q: string,
+  scope: SetScope,
+): Template[] {
   const needle = q.trim().toLowerCase()
   return items.filter((t) => {
+    if (scope === 'public' && t.origin !== 'system') return false
+    if (scope === 'private' && t.origin !== 'user') return false
     if (tag && !t.tags.includes(tag)) return false
     if (!needle) return true
     return (
@@ -92,7 +103,8 @@ export function useModelsCatalog(kind: ModelsKind) {
   )
   const [allVideos, setAllVideos] = useState<Template[]>(() => {
     const hit = readCatalogCache<VideoTemplatesCache>('templates:video')
-    return hit && !hit.stale ? hit.data.items : []
+    if (!hit || hit.stale || !videosHaveOrigin(hit.data.items)) return []
+    return hit.data.items
   })
 
   const [q, setQ] = useState('')
@@ -213,7 +225,9 @@ export function useModelsCatalog(kind: ModelsKind) {
 
   const fetchVideos = useCallback(async (force: boolean) => {
     const hit = readCatalogCache<VideoTemplatesCache>('templates:video')
-    if (!force && hit && !hit.stale) {
+    const cacheOk =
+      Boolean(hit) && !hit!.stale && videosHaveOrigin(hit!.data.items)
+    if (!force && cacheOk && hit) {
       setAllVideos(hit.data.items)
       if (hit.halfStale && !inFlightRef.current.videos) {
         const p = (async () => {
@@ -292,8 +306,8 @@ export function useModelsCatalog(kind: ModelsKind) {
   )
 
   const videos = useMemo(
-    () => filterVideos(allVideos, tag, debouncedQ),
-    [allVideos, tag, debouncedQ],
+    () => filterVideos(allVideos, tag, debouncedQ, setScope),
+    [allVideos, tag, debouncedQ, setScope],
   )
 
   const refresh = useCallback(async () => {

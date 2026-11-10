@@ -1,6 +1,11 @@
-import type { Asset, CatalogModel } from '@vertexidea/shared'
+import type { CatalogModel } from '@vertexidea/shared'
 import { JOB_MAX_OUTPUTS_PHASE_A } from '@vertexidea/shared'
-import { Select, Sparkles, Upload, X, cx } from '@vertexidea/ui'
+import { Select, Sparkles, Upload } from '@vertexidea/ui'
+import {
+  MediaAttachSlot,
+  mediaAttachStyles,
+  type MediaRef,
+} from '../../../components/media-attach'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
@@ -9,7 +14,7 @@ const COUNT_OPTIONS = [JOB_MAX_OUTPUTS_PHASE_A] as const
 type Props = {
   prompt: string
   onPromptChange: (value: string) => void
-  refAsset: Asset | null
+  refAsset: MediaRef | null
   onPickRef: () => void
   onClearRef: () => void
   catalogModels: CatalogModel[]
@@ -50,43 +55,15 @@ export function promptComposerSlots({
 }: Props): ComposerSlots {
   return {
     attach: (
-      <div className={styles.attachStrip} aria-label="参考素材">
-        <button
-          type="button"
-          className={cx(styles.attach, refAsset && styles.attachHas)}
-          onClick={onPickRef}
-          aria-label="添加参考图"
-        >
-          {refAsset?.url ? (
-            <>
-              <img src={refAsset.url} alt="" />
-              <span
-                className={styles.attachClear}
-                role="button"
-                tabIndex={0}
-                aria-label="清除参考图"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onClearRef()
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onClearRef()
-                  }
-                }}
-              >
-                <X size={12} />
-              </span>
-            </>
-          ) : (
-            <span className={styles.attachMeta}>
-              <Upload size={14} />
-              <span>参考图</span>
-            </span>
-          )}
-        </button>
+      <div className={mediaAttachStyles.attachStrip} aria-label="参考素材">
+        <MediaAttachSlot
+          label="参考图"
+          icon={Upload}
+          assets={refAsset ? [refAsset] : []}
+          onOpen={onPickRef}
+          onRemove={() => onClearRef()}
+          single
+        />
       </div>
     ),
     body: (

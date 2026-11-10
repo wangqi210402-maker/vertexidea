@@ -226,6 +226,7 @@ export function UploadProductDialog({
       try {
         const uploaded: {
           objectKey: string
+          thumbObjectKey?: string | null
           label: string
           angle: ProductAssetAngle
           isPrimary: boolean
@@ -235,10 +236,11 @@ export function UploadProductDialog({
           token,
           label: sku,
           files: assetsSnapshot.map((asset) => asset.file),
-          onUploaded: ({ objectKey, index }) => {
+          onUploaded: ({ objectKey, thumbObjectKey, index }) => {
             const asset = assetsSnapshot[index]!
             uploaded.push({
               objectKey,
+              thumbObjectKey,
               label: asset.title,
               angle: asset.angle,
               isPrimary: asset.isPrimary,

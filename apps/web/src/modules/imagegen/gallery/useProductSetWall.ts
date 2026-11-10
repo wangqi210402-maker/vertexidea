@@ -26,7 +26,7 @@ export function useProductSetWall() {
   const [query, setQuery] = useState('')
   const [sets, setSets] = useState<ProductSetSummary[]>([])
   const [groups, setGroups] = useState<string[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const requireTokenRef = useRef(requireToken)

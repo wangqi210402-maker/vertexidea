@@ -34,6 +34,8 @@ export const products = pgTable(
     coverAssetId: text('cover_asset_id'),
     coverUrl: text('cover_url'),
     coverObjectKey: text('cover_object_key'),
+    /** Web-preview sibling of cover (grids). */
+    coverThumbObjectKey: text('cover_thumb_object_key'),
     tags: text('tags').array().notNull().default([]),
     visibility: varchar('visibility', { length: 32 }).notNull().default('project'),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -67,6 +69,8 @@ export const productAssets = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     objectKey: text('object_key').notNull(),
+    /** Web-preview sibling (`.thumb.webp`). */
+    thumbObjectKey: text('thumb_object_key'),
     label: varchar('label', { length: 256 }).notNull(),
     angle: varchar('angle', { length: 32 }),
     isPrimary: boolean('is_primary').notNull().default(false),
@@ -130,6 +134,8 @@ export const assets = pgTable(
     /** Legacy / external URL; prefer objectKey + signed URL at read time. */
     url: text('url').notNull().default(''),
     objectKey: text('object_key'),
+    /** Web-preview sibling (`.thumb.webp`). */
+    thumbObjectKey: text('thumb_object_key'),
     bucket: text('bucket'),
     sku: varchar('sku', { length: 128 }),
     width: integer('width'),
@@ -169,6 +175,8 @@ export const templates = pgTable(
     previewVideoUrl: text('preview_video_url'),
     tags: text('tags').array().notNull().default([]),
     visibility: varchar('visibility', { length: 32 }).notNull().default('project'),
+    /** system = seeded catalog; user = POST /templates (default). */
+    origin: varchar('origin', { length: 16 }).notNull().default('user'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

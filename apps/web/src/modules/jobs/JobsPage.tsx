@@ -89,14 +89,15 @@ function JobThumb({
   onDownload: () => void
   onPreview: () => void
 }) {
-  const url = slot.output?.url
+  const fullUrl = slot.output?.url
+  const thumbSrc = slot.output?.thumbUrl || fullUrl
   const previewable = canPreviewSlot(slot)
   return (
     <div
       className={thumbClassName(slot, selected, previewable)}
       title={slot.phase === 'failed' ? (slot.failLabel ?? undefined) : undefined}
     >
-      {url ? (
+      {thumbSrc ? (
         previewable ? (
           <button
             type="button"
@@ -106,18 +107,23 @@ function JobThumb({
           >
             <img
               className={styles.thumbImg}
-              src={url}
+              src={thumbSrc}
               alt="任务产出"
               draggable={false}
             />
           </button>
         ) : (
-          <img className={styles.thumbImg} src={url} alt="" draggable={false} />
+          <img
+            className={styles.thumbImg}
+            src={thumbSrc}
+            alt=""
+            draggable={false}
+          />
         )
       ) : (
         <div className={styles.thumbPlaceholder} aria-hidden />
       )}
-      {slot.phase === 'ready' && url ? (
+      {slot.phase === 'ready' && fullUrl ? (
         <>
           <button
             type="button"

@@ -40,7 +40,10 @@ import {
   type UpsertProductPriceRequest,
   VertexProductCategory,
 } from '@vertexidea/shared'
-import { assertTenantObjectKey } from '../modules/catalog/upload-service.js'
+import {
+  assertTenantObjectKey,
+  UPLOAD_MAX_BYTES,
+} from '../modules/catalog/upload-service.js'
 import type { AppContext } from '../app-context.js'
 import { sendSuccess } from './envelope.js'
 import { AppError } from './errors.js'
@@ -779,25 +782,34 @@ export async function registerRoutes(
     return sendSuccess(reply, data, req.requestId)
   })
 
-  app.put(ApiPath.uploadsPut, async (req, reply) => {
-    const auth = await requireAuth(ctx, req)
-    const q = req.query as { key?: string }
-    if (!q.key?.trim()) throw AppError.validation('key required')
-    const raw = req.body
-    const buf = Buffer.isBuffer(raw)
-      ? raw
-      : raw instanceof Uint8Array
-        ? Buffer.from(raw)
-        : Buffer.from(
-            typeof raw === 'string' ? raw : JSON.stringify(raw ?? ''),
-          )
-    const contentType =
-      typeof req.headers['content-type'] === 'string'
-        ? req.headers['content-type']
-        : 'application/octet-stream'
-    const data = await ctx.uploads.putProxy(auth, q.key.trim(), buf, contentType)
-    return sendSuccess(reply, data, req.requestId)
-  })
+  app.put(
+    ApiPath.uploadsPut,
+    { bodyLimit: UPLOAD_MAX_BYTES },
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      const q = req.query as { key?: string }
+      if (!q.key?.trim()) throw AppError.validation('key required')
+      const raw = req.body
+      const buf = Buffer.isBuffer(raw)
+        ? raw
+        : raw instanceof Uint8Array
+          ? Buffer.from(raw)
+          : Buffer.from(
+              typeof raw === 'string' ? raw : JSON.stringify(raw ?? ''),
+            )
+      const contentType =
+        typeof req.headers['content-type'] === 'string'
+          ? req.headers['content-type']
+          : 'application/octet-stream'
+      const data = await ctx.uploads.putProxy(
+        auth,
+        q.key.trim(),
+        buf,
+        contentType,
+      )
+      return sendSuccess(reply, data, req.requestId)
+    },
+  )
 
   app.get(ApiPath.templates, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
@@ -807,6 +819,7 @@ export async function registerRoutes(
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
       kind: q.kind,
+      origin: q.origin,
     })
     return sendSuccess(reply, page, req.requestId)
   })

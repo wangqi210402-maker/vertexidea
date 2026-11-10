@@ -148,7 +148,6 @@ export function deleteProductAsset(
     method: 'DELETE',
     token,
     idempotencyKey,
-    headers: { 'Content-Type': CONTENT_TYPE_JSON },
   })
 }
 
@@ -256,7 +255,6 @@ export function deleteAsset(
     method: 'DELETE',
     token,
     idempotencyKey,
-    headers: { 'Content-Type': CONTENT_TYPE_JSON },
   })
 }
 

@@ -19,7 +19,10 @@ import {
 } from './modules/jobs/job-service.js'
 import { ProductService } from './modules/catalog/product-service.js'
 import { AssetService } from './modules/catalog/asset-service.js'
-import { UploadService } from './modules/catalog/upload-service.js'
+import {
+  UploadService,
+  UPLOAD_MAX_BYTES,
+} from './modules/catalog/upload-service.js'
 import { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
 import { ImageSetService } from './modules/catalog/image-set-service.js'
 import { TemplateService } from './modules/catalog/template-service.js'
@@ -189,11 +192,12 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     },
     genReqId: () => requestId(),
     requestIdHeader: 'x-request-id',
+    bodyLimit: UPLOAD_MAX_BYTES,
   })
 
   await app.register(cors, { origin: true })
   await app.register(multipart, {
-    limits: { fileSize: 50 * 1024 * 1024 },
+    limits: { fileSize: UPLOAD_MAX_BYTES },
   })
 
   // Browser upload proxy + raw image/video bodies for PUT /uploads/put.
@@ -218,6 +222,23 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     const rid = req.requestId ?? String(req.id)
     if (err instanceof AppError) {
       return sendAppError(reply, err, rid)
+    }
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : ''
+    const statusCode =
+      err && typeof err === 'object' && 'statusCode' in err
+        ? Number((err as { statusCode?: unknown }).statusCode)
+        : NaN
+    if (code === 'FST_ERR_CTP_BODY_TOO_LARGE' || statusCode === 413) {
+      return sendAppError(reply, AppError.validation('file too large'), rid)
+    }
+    if (
+      code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
+      code === 'FST_ERR_CTP_INVALID_JSON_BODY'
+    ) {
+      return sendAppError(reply, AppError.validation('invalid json body'), rid)
     }
     req.log.error({ err }, 'unhandled error')
     return sendAppError(reply, AppError.internal(), rid)

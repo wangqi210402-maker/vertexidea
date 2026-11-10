@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Product, ProductDetail } from '@vertexidea/shared'
 import {
-  Badge,
   Button,
   Check,
   DensityToggle,
@@ -26,6 +25,7 @@ import {
   fetchProducts,
 } from '../../api/resources'
 import { getSessionToken } from '../../auth/session'
+import { SignedMediaImg } from '../../components/SignedMediaImg'
 import {
   productPageColumnsForDensity,
   VirtualThumbGrid,
@@ -338,8 +338,11 @@ export default function ProductsPage(_props: ModulePageProps) {
                   详
                 </button>
               </div>
-              <DensityToggle value={density} onChange={setDensity} />
-              <Badge tone="neutral">{items.length}</Badge>
+              <DensityToggle
+                value={density === 'detail' ? 'md' : density}
+                onChange={setDensity}
+                sizes={['lg', 'md', 'sm']}
+              />
             </div>
           }
         />
@@ -412,11 +415,14 @@ export default function ProductsPage(_props: ModulePageProps) {
                           onClick={() => setViewProductId(p.id)}
                         >
                           <span className={styles.miniThumb}>
-                            {p.coverUrl ? (
-                              <img src={p.coverUrl} alt="" />
-                            ) : (
-                              <Package size={14} />
-                            )}
+                            <SignedMediaImg
+                              objectKey={
+                                p.coverThumbObjectKey || p.coverObjectKey
+                              }
+                              src={p.coverUrl}
+                              alt=""
+                              fallback={<Package size={14} />}
+                            />
                           </span>
                           {p.name}
                         </button>
@@ -516,24 +522,26 @@ export default function ProductsPage(_props: ModulePageProps) {
                       onClick={() => setViewProductId(p.id)}
                     >
                       <div className={cx(styles.cover, styles.coverSquare)}>
-                        {p.coverUrl ? (
-                          <img
-                            src={p.coverUrl}
-                            alt=""
-                            sizes={meta.sizes}
-                            // Native fetch priority — shore MockImage / object-image-cache analogue.
-                            fetchPriority={meta.fetchPriority}
-                            loading={
-                              meta.fetchPriority === 'high' ? 'eager' : 'lazy'
-                            }
-                            decoding="async"
-                          />
-                        ) : (
-                          <div className={styles.coverFallback}>
-                            <Package size={22} />
-                            <span>无封面</span>
-                          </div>
-                        )}
+                        <SignedMediaImg
+                          objectKey={
+                            p.coverThumbObjectKey || p.coverObjectKey
+                          }
+                          src={p.coverUrl}
+                          alt=""
+                          sizes={meta.sizes}
+                          // Native fetch priority — shore MockImage / object-image-cache analogue.
+                          fetchPriority={meta.fetchPriority}
+                          loading={
+                            meta.fetchPriority === 'high' ? 'eager' : 'lazy'
+                          }
+                          decoding="async"
+                          fallback={
+                            <div className={styles.coverFallback}>
+                              <Package size={22} />
+                              <span>无封面</span>
+                            </div>
+                          }
+                        />
                         <div className={styles.scrim}>
                           <strong className={styles.scrimName}>{p.name}</strong>
                           <span className={styles.scrimMeta}>

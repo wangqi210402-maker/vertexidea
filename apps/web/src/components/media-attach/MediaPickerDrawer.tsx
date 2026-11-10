@@ -1,0 +1,881 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from 'react'
+import type {
+  Asset,
+  ImageSetDetail,
+  ImageSetListResponse,
+  Product,
+  ProductDetail,
+  ProductSetDetail,
+  ProductSetListResponse,
+} from '@vertexidea/shared'
+import {
+  Button,
+  Check,
+  ChevronLeft,
+  IconButton,
+  Image as ImageIcon,
+  Package,
+  SearchField,
+  Upload,
+  X,
+  cx,
+} from '@vertexidea/ui'
+import {
+  createAsset,
+  fetchAssets,
+  fetchImageSet,
+  fetchImageSets,
+  fetchProductDetail,
+  fetchProductSet,
+  fetchProductSets,
+  fetchProducts,
+} from '../../api/resources'
+import { SignedMediaImg } from '../SignedMediaImg'
+import { uploadImageWithPreview } from '../../lib/upload-with-preview'
+import {
+  MEDIA_PICKER_TITLE,
+  isImagePickerSlot,
+  type MediaPickerSlot,
+} from './media-picker-slot'
+import { assetToMediaRef, sceneToMediaRef, type MediaRef } from './media-ref'
+import styles from './media-picker.module.css'
+
+type TabId = 'upload' | 'library'
+
+type TemplateSetCard = {
+  source: 'private' | 'public'
+  id: string
+  group: string
+  name: string
+  count: number
+  coverUrl: string | null
+}
+
+type TemplateSceneView = {
+  id: string
+  name: string
+  url: string
+  thumbUrl: string
+  objectKey: string | null
+}
+
+type ActiveTemplate = {
+  source: 'private' | 'public'
+  id: string
+  group: string
+  name: string
+  scenes: TemplateSceneView[]
+}
+
+function toPrivateTemplateCards(data: ImageSetListResponse): TemplateSetCard[] {
+  return data.sets.map((s) => ({
+    source: 'private',
+    id: s.id,
+    group: s.group,
+    name: s.name,
+    count: s.count,
+    coverUrl: s.coverUrl,
+  }))
+}
+
+function toPublicTemplateCards(data: ProductSetListResponse): TemplateSetCard[] {
+  return data.sets.map((s) => ({
+    source: 'public',
+    id: s.id,
+    group: s.group,
+    name: s.name,
+    count: s.count,
+    coverUrl: s.coverUrl,
+  }))
+}
+
+type Props = {
+  open: boolean
+  slot: MediaPickerSlot
+  selectedIds: ReadonlySet<string>
+  requireToken: () => string
+  onError: (err: unknown) => string
+  onClose: () => void
+  /** Called for each picked ref (upload / asset / product / template). */
+  onPick: (refs: MediaRef[]) => void
+}
+
+function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
+  return set.scenes.map((sc) => ({
+    id: sc.id,
+    name: sc.name,
+    url: (sc.imageUrl || sc.thumbUrl || '').trim(),
+    thumbUrl: (sc.thumbUrl || sc.imageUrl || '').trim(),
+    objectKey: sc.objectKey ?? null,
+  }))
+}
+
+function publicScenes(set: ProductSetDetail): TemplateSceneView[] {
+  return set.scenes.map((sc, i) => {
+    const url = (sc.imageUrl || sc.thumbUrl || '').trim()
+    const thumbUrl = (sc.thumbUrl || sc.imageUrl || '').trim()
+    return {
+      id: `ps:${set.group}/${set.id}/${encodeURIComponent(sc.name || String(i))}`,
+      name: sc.name || `场景 ${i + 1}`,
+      url,
+      thumbUrl,
+      objectKey: null,
+    }
+  })
+}
+
+export function MediaPickerDrawer({
+  open,
+  slot,
+  selectedIds,
+  requireToken,
+  onError,
+  onClose,
+  onPick,
+}: Props) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState<TabId>('upload')
+  const [dragOver, setDragOver] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
+  const [localError, setLocalError] = useState<string | null>(null)
+
+  const [productQ, setProductQ] = useState('')
+  const [products, setProducts] = useState<Product[]>([])
+  const [loadingProducts, setLoadingProducts] = useState(false)
+  const [activeProduct, setActiveProduct] = useState<ProductDetail | null>(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [pickedShotIds, setPickedShotIds] = useState<Set<string>>(
+    () => new Set(),
+  )
+
+  const [setQuery, setSetQuery] = useState('')
+  const [templateSets, setTemplateSets] = useState<TemplateSetCard[]>([])
+  const [loadingSets, setLoadingSets] = useState(false)
+  const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(
+    null,
+  )
+  const [loadingTemplateDetail, setLoadingTemplateDetail] = useState(false)
+
+  const [videoAssets, setVideoAssets] = useState<Asset[]>([])
+  const [loadingVideos, setLoadingVideos] = useState(false)
+
+  const imageMode = isImagePickerSlot(slot)
+  const libraryKind: 'assets' | 'products' | 'templates' =
+    slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
+  /** Effect / ref / video are single-pick; product (and shoe/apparel/face) allow multi. */
+  const allowMultiple = imageMode && slot !== 'effect' && slot !== 'ref'
+  const accept = imageMode ? 'image/*' : 'video/*'
+
+  useEffect(() => {
+    if (!open) return
+    setTab('upload')
+    setLocalError(null)
+    setUploadProgress(null)
+    setActiveProduct(null)
+    setActiveTemplate(null)
+    setPickedShotIds(new Set())
+    setProductQ('')
+    setSetQuery('')
+    setDragOver(false)
+  }, [open, slot])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  const loadProducts = useCallback(
+    async (q: string) => {
+      setLoadingProducts(true)
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const page = await fetchProducts(token, {
+          q: q.trim() || undefined,
+          pageSize: 48,
+        })
+        setProducts(page.items)
+      } catch (err) {
+        setLocalError(onError(err))
+      } finally {
+        setLoadingProducts(false)
+      }
+    },
+    [requireToken, onError],
+  )
+
+  const loadTemplateSets = useCallback(
+    async (q: string) => {
+      setLoadingSets(true)
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const query = q.trim() || undefined
+        const [priv, pub] = await Promise.all([
+          fetchImageSets(token, { q: query }),
+          fetchProductSets(token, { q: query }).catch(() => null),
+        ])
+        setTemplateSets([
+          ...toPrivateTemplateCards(priv),
+          ...(pub ? toPublicTemplateCards(pub) : []),
+        ])
+      } catch (err) {
+        setLocalError(onError(err))
+        setTemplateSets([])
+      } finally {
+        setLoadingSets(false)
+      }
+    },
+    [requireToken, onError],
+  )
+
+  const loadVideos = useCallback(async () => {
+    setLoadingVideos(true)
+    setLocalError(null)
+    try {
+      const token = requireToken()
+      const page = await fetchAssets(token, {
+        kind: 'video',
+        pageSize: 40,
+      })
+      setVideoAssets(page.items)
+    } catch (err) {
+      setLocalError(onError(err))
+    } finally {
+      setLoadingVideos(false)
+    }
+  }, [requireToken, onError])
+
+  useEffect(() => {
+    if (!open || tab !== 'library') return
+    if (libraryKind === 'products') void loadProducts('')
+    else if (libraryKind === 'templates') void loadTemplateSets('')
+    else void loadVideos()
+  }, [
+    open,
+    tab,
+    libraryKind,
+    slot,
+    loadProducts,
+    loadTemplateSets,
+    loadVideos,
+  ])
+
+  const openProduct = async (productId: string) => {
+    setLoadingDetail(true)
+    setLocalError(null)
+    setPickedShotIds(new Set())
+    try {
+      const token = requireToken()
+      const detail = await fetchProductDetail(token, productId)
+      setActiveProduct(detail)
+    } catch (err) {
+      setLocalError(onError(err))
+    } finally {
+      setLoadingDetail(false)
+    }
+  }
+
+  const openTemplate = async (card: TemplateSetCard) => {
+    setLoadingTemplateDetail(true)
+    setLocalError(null)
+    try {
+      const token = requireToken()
+      if (card.source === 'private') {
+        const set = await fetchImageSet(token, card.id)
+        setActiveTemplate({
+          source: 'private',
+          id: set.id,
+          group: set.group,
+          name: set.name,
+          scenes: privateScenes(set),
+        })
+      } else {
+        const set = await fetchProductSet(token, card.group, card.id)
+        setActiveTemplate({
+          source: 'public',
+          id: set.id,
+          group: set.group,
+          name: set.name,
+          scenes: publicScenes(set),
+        })
+      }
+    } catch (err) {
+      setLocalError(onError(err))
+    } finally {
+      setLoadingTemplateDetail(false)
+    }
+  }
+
+  const uploadFiles = async (files: FileList | File[]) => {
+    let list = Array.from(files).filter((f) => {
+      if (imageMode) return f.type.startsWith('image/')
+      return f.type.startsWith('video/')
+    })
+    if (list.length === 0) {
+      setLocalError(imageMode ? '请选择图片文件' : '请选择视频文件')
+      return
+    }
+    let truncateHint: string | null = null
+    if (!allowMultiple && list.length > 1) {
+      list = list.slice(0, 1)
+      truncateHint =
+        slot === 'effect'
+          ? '图1（效果图）只能上传 1 张，已保留第一张'
+          : !imageMode
+            ? '参考视频一次只能上传一个'
+            : '该槽位只能上传 1 张，已保留第一张'
+    }
+
+    setUploading(true)
+    setLocalError(truncateHint)
+    const created: MediaRef[] = []
+    try {
+      const token = requireToken()
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i]!
+        setUploadProgress(`上传中 ${i + 1}/${list.length}…`)
+        const uploaded = await uploadImageWithPreview(
+          token,
+          file,
+          imageMode ? 'image' : 'video',
+          {
+            withPreview: imageMode,
+            onProgress: (p) => {
+              setUploadProgress(
+                `上传中 ${i + 1}/${list.length} · ${p.percent}%`,
+              )
+            },
+          },
+        )
+        const asset = await createAsset(
+          token,
+          {
+            name: file.name,
+            kind: imageMode ? 'image' : 'video',
+            mimeType: uploaded.contentType,
+            sizeBytes: uploaded.sizeBytes,
+            objectKey: uploaded.objectKey,
+            thumbObjectKey: uploaded.thumbObjectKey,
+            tags: ['upload', slot],
+          },
+          crypto.randomUUID(),
+        )
+        created.push(assetToMediaRef(asset, 'upload'))
+      }
+      if (created.length > 0) {
+        onPick(created)
+        if (!allowMultiple) onClose()
+      }
+      setUploadProgress(
+        created.length > 0 ? `已添加 ${created.length} 个文件` : null,
+      )
+    } catch (err) {
+      setLocalError(onError(err))
+      setUploadProgress(null)
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (files && files.length > 0) void uploadFiles(files)
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDragOver(false)
+    if (uploading) return
+    if (e.dataTransfer.files?.length) void uploadFiles(e.dataTransfer.files)
+  }
+
+  const toggleShot = (id: string) => {
+    setPickedShotIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const confirmProductShots = () => {
+    if (!activeProduct) return
+    const refs: MediaRef[] = activeProduct.assets
+      .filter((a) => pickedShotIds.has(a.id) && a.url.trim())
+      .map((a) => ({
+        id: a.id,
+        url: a.url,
+        thumbUrl: a.thumbUrl || a.url,
+        thumbObjectKey: a.thumbObjectKey ?? null,
+        objectKey: a.objectKey,
+        name: a.label || activeProduct.name,
+        kind: 'image' as const,
+        source: 'product' as const,
+      }))
+    if (refs.length === 0) {
+      setLocalError('请至少选择一张商品图')
+      return
+    }
+    onPick(refs)
+    onClose()
+  }
+
+  const pickVideoAsset = (asset: Asset) => {
+    onPick([assetToMediaRef(asset, 'asset')])
+    onClose()
+  }
+
+  const pickTemplateScene = (sc: TemplateSceneView) => {
+    const ref = sceneToMediaRef(sc)
+    if (!ref) {
+      setLocalError('该场景暂无可用图片')
+      return
+    }
+    onPick([ref])
+    onClose()
+  }
+
+  const libraryTabLabel =
+    libraryKind === 'assets'
+      ? '素材库'
+      : libraryKind === 'templates'
+        ? '模板库'
+        : '商品库'
+
+  const footer =
+    tab === 'library' && libraryKind === 'products' && activeProduct ? (
+      <div className={styles.footerRow}>
+        <Button variant="ghost" onClick={onClose}>
+          取消
+        </Button>
+        <Button
+          onClick={confirmProductShots}
+          disabled={pickedShotIds.size === 0}
+        >
+          添加{pickedShotIds.size > 0 ? ` (${pickedShotIds.size})` : ''}
+        </Button>
+      </div>
+    ) : (
+      <div className={styles.footerRow}>
+        <Button variant="ghost" onClick={onClose}>
+          关闭
+        </Button>
+      </div>
+    )
+
+  if (!open) return null
+
+  const description =
+    libraryKind === 'assets'
+      ? '本地上传或从素材库选择参考视频'
+      : libraryKind === 'templates'
+        ? '本地上传或从模板库选择'
+        : '本地上传或从商品库选择'
+
+  return (
+    <div className={styles.backdrop} role="presentation" onClick={onClose}>
+      <div
+        className={styles.panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="media-picker-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className={styles.header}>
+          <div className={styles.heading}>
+            <h2 id="media-picker-title" className={styles.title}>
+              {MEDIA_PICKER_TITLE[slot]}
+            </h2>
+            <p className={styles.desc}>{description}</p>
+          </div>
+          <IconButton icon={X} aria-label="关闭" onClick={onClose} />
+        </header>
+
+        <div className={styles.body}>
+          <div className={styles.tabs} role="tablist" aria-label="素材来源">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'upload'}
+              className={cx(styles.tab, tab === 'upload' && styles.tabOn)}
+              onClick={() => setTab('upload')}
+            >
+              本地上传
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'library'}
+              className={cx(styles.tab, tab === 'library' && styles.tabOn)}
+              onClick={() => setTab('library')}
+            >
+              {libraryTabLabel}
+            </button>
+          </div>
+
+          {localError ? (
+            <p className={styles.uploadError}>{localError}</p>
+          ) : null}
+
+          {tab === 'upload' ? (
+            <div role="tabpanel" className={styles.uploadPanel}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className={styles.hiddenInput}
+                accept={accept}
+                multiple={allowMultiple}
+                onChange={onFileChange}
+                disabled={uploading}
+              />
+              <div
+                className={cx(styles.dropzone, dragOver && styles.dropzoneDrag)}
+                role="button"
+                tabIndex={0}
+                aria-label={
+                  imageMode ? '点击或拖拽上传图片' : '点击或拖拽上传视频'
+                }
+                onClick={() => {
+                  if (!uploading) fileInputRef.current?.click()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    if (!uploading) fileInputRef.current?.click()
+                  }
+                }}
+                onDragEnter={(e) => {
+                  e.preventDefault()
+                  setDragOver(true)
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragOver(true)
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={onDrop}
+              >
+                <span className={styles.dropzoneIconWell} aria-hidden>
+                  <Upload size={26} />
+                </span>
+                <div className={styles.dropzoneCopy}>
+                  <p className={styles.dropzoneTitle}>
+                    {uploading
+                      ? '上传中…'
+                      : dragOver
+                        ? imageMode
+                          ? '松开以上传图片'
+                          : '松开以上传视频'
+                        : imageMode
+                          ? '点击或拖拽图片到此处'
+                          : '点击或拖拽视频到此处'}
+                  </p>
+                  <p className={styles.dropzoneHint}>
+                    {imageMode
+                      ? allowMultiple
+                        ? '支持 JPG / PNG / WEBP，可一次多张；上传后自动加入参考槽'
+                        : '支持 JPG / PNG / WEBP；该槽位一次一张'
+                      : '支持常见视频格式；一次仅一个参考视频'}
+                  </p>
+                </div>
+                {!uploading ? (
+                  <span className={styles.dropzoneAction}>
+                    {imageMode ? '选择图片' : '选择视频'}
+                  </span>
+                ) : null}
+              </div>
+              {uploadProgress ? (
+                <p className={styles.uploadStatus}>{uploadProgress}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {tab === 'library' && libraryKind === 'products' ? (
+            <div role="tabpanel">
+              {activeProduct ? (
+                <>
+                  <div className={styles.detailHead}>
+                    <button
+                      type="button"
+                      className={styles.backBtn}
+                      onClick={() => {
+                        setActiveProduct(null)
+                        setPickedShotIds(new Set())
+                      }}
+                    >
+                      <ChevronLeft size={16} aria-hidden />
+                      返回
+                    </button>
+                    <h3 className={styles.detailTitle}>{activeProduct.name}</h3>
+                  </div>
+                  {loadingDetail ? (
+                    <p className={styles.empty}>加载商品素材…</p>
+                  ) : activeProduct.assets.length === 0 ? (
+                    <p className={styles.empty}>该商品暂无素材</p>
+                  ) : (
+                    <div className={styles.shotGrid} aria-label="商品素材">
+                      {activeProduct.assets.map((shot) => {
+                        const on = pickedShotIds.has(shot.id)
+                        const already = selectedIds.has(shot.id)
+                        return (
+                          <button
+                            key={shot.id}
+                            type="button"
+                            className={cx(styles.shot, on && styles.shotOn)}
+                            aria-pressed={on}
+                            aria-label={shot.label || '商品图'}
+                            onClick={() => toggleShot(shot.id)}
+                          >
+                            {shot.url || shot.thumbUrl ? (
+                              <SignedMediaImg
+                                objectKey={
+                                  shot.thumbObjectKey || shot.objectKey
+                                }
+                                src={shot.thumbUrl || shot.url}
+                                alt=""
+                              />
+                            ) : (
+                              <span />
+                            )}
+                            {on || already ? (
+                              <span className={styles.shotCheck} aria-hidden>
+                                <Check size={12} />
+                              </span>
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className={styles.searchRow}>
+                    <SearchField
+                      value={productQ}
+                      onChange={(e) => setProductQ(e.target.value)}
+                      onClear={() => setProductQ('')}
+                      placeholder="搜索商品"
+                      aria-label="搜索商品"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void loadProducts(productQ)
+                        }
+                      }}
+                    />
+                  </div>
+                  {loadingProducts ? (
+                    <p className={styles.empty}>加载商品…</p>
+                  ) : products.length === 0 ? (
+                    <p className={styles.empty}>暂无商品 — 请先在商品库上传</p>
+                  ) : (
+                    <div className={styles.productGrid} aria-label="商品列表">
+                      {products.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={styles.productCard}
+                          onClick={() => void openProduct(p.id)}
+                        >
+                          {p.coverUrl ? (
+                            <SignedMediaImg
+                              className={styles.productThumb}
+                              objectKey={
+                                p.coverThumbObjectKey || p.coverObjectKey
+                              }
+                              src={p.coverUrl}
+                              alt=""
+                            />
+                          ) : (
+                            <span className={styles.productThumbEmpty}>
+                              <Package size={18} aria-hidden />
+                            </span>
+                          )}
+                          <span className={styles.productMeta}>
+                            <strong>{p.name}</strong>
+                            <span>{p.assetCount} 张</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {tab === 'library' && libraryKind === 'templates' ? (
+            <div role="tabpanel">
+              {activeTemplate ? (
+                <>
+                  <div className={styles.detailHead}>
+                    <button
+                      type="button"
+                      className={styles.backBtn}
+                      onClick={() => setActiveTemplate(null)}
+                    >
+                      <ChevronLeft size={16} aria-hidden />
+                      返回
+                    </button>
+                    <h3 className={styles.detailTitle}>{activeTemplate.name}</h3>
+                  </div>
+                  {loadingTemplateDetail ? (
+                    <p className={styles.empty}>加载套图场景…</p>
+                  ) : activeTemplate.scenes.length === 0 ? (
+                    <p className={styles.empty}>该套图暂无场景</p>
+                  ) : (
+                    <div className={styles.shotGrid} aria-label="模板场景">
+                      {activeTemplate.scenes.map((sc) => {
+                        const already = selectedIds.has(sc.id)
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            className={cx(
+                              styles.shot,
+                              already && styles.shotOn,
+                            )}
+                            aria-label={sc.name}
+                            onClick={() => pickTemplateScene(sc)}
+                          >
+                            {sc.thumbUrl || sc.url ? (
+                              <SignedMediaImg
+                                objectKey={sc.objectKey}
+                                src={sc.thumbUrl || sc.url}
+                                alt=""
+                              />
+                            ) : (
+                              <span />
+                            )}
+                            {already ? (
+                              <span className={styles.shotCheck} aria-hidden>
+                                <Check size={12} />
+                              </span>
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className={styles.searchRow}>
+                    <SearchField
+                      value={setQuery}
+                      onChange={(e) => setSetQuery(e.target.value)}
+                      onClear={() => setSetQuery('')}
+                      placeholder="搜索模板"
+                      aria-label="搜索模板"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void loadTemplateSets(setQuery)
+                        }
+                      }}
+                    />
+                  </div>
+                  {loadingSets ? (
+                    <p className={styles.empty}>加载模板…</p>
+                  ) : templateSets.length === 0 ? (
+                    <p className={styles.empty}>
+                      暂无模板 — 请先在模板中心创建套图
+                    </p>
+                  ) : (
+                    <div className={styles.productGrid} aria-label="模板列表">
+                      {templateSets.map((s) => (
+                        <button
+                          key={`${s.source}:${s.id}`}
+                          type="button"
+                          className={styles.productCard}
+                          onClick={() => void openTemplate(s)}
+                        >
+                          {s.coverUrl ? (
+                            <SignedMediaImg
+                              className={styles.productThumb}
+                              src={s.coverUrl}
+                              alt=""
+                            />
+                          ) : (
+                            <span className={styles.productThumbEmpty}>
+                              <ImageIcon size={18} aria-hidden />
+                            </span>
+                          )}
+                          <span className={styles.productMeta}>
+                            <strong>{s.name}</strong>
+                            <span>{s.count} 张</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {tab === 'library' && libraryKind === 'assets' ? (
+            <div role="tabpanel">
+              {loadingVideos ? (
+                <p className={styles.empty}>加载素材…</p>
+              ) : videoAssets.length === 0 ? (
+                <p className={styles.empty}>暂无视频素材</p>
+              ) : (
+                <div className={styles.assetList} aria-label="视频素材">
+                  {videoAssets.map((a) => {
+                    const on = selectedIds.has(a.id)
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        className={cx(
+                          styles.assetRow,
+                          on && styles.assetRowOn,
+                        )}
+                        onClick={() => pickVideoAsset(a)}
+                      >
+                        {a.url ? (
+                          <video
+                            src={a.url}
+                            muted
+                            playsInline
+                            preload="metadata"
+                          />
+                        ) : (
+                          <span />
+                        )}
+                        <div>
+                          <strong>{a.name}</strong>
+                          <span>
+                            视频 · {Math.round(a.sizeBytes / 1024)} KB
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className={styles.footer}>{footer}</footer>
+      </div>
+    </div>
+  )
+}

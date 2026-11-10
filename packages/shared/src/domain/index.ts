@@ -63,7 +63,12 @@ export {
   PRODUCT_ASSET_ANGLES,
   defaultTitleForAngle,
 } from './products.js'
-export type { TemplateKind, Template, CreateTemplateRequest } from './templates.js'
+export type {
+  TemplateKind,
+  TemplateOrigin,
+  Template,
+  CreateTemplateRequest,
+} from './templates.js'
 export type {
   AssetKind,
   Asset,
@@ -72,6 +77,13 @@ export type {
   PresignUploadRequest,
   PresignUploadResponse,
 } from './assets.js'
+export {
+  MEDIA_THUMB_MAX_EDGE,
+  MEDIA_THUMB_QUALITY,
+  thumbObjectKeyFor,
+  displayThumbUrl,
+  displayFullUrl,
+} from './media-thumb.js'
 export type {
   ChannelId,
   ModelModality,

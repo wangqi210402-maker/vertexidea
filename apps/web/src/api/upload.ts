@@ -110,6 +110,8 @@ export async function uploadFileWithProgress(
     /** Tenant image-set object key segments (see PresignUploadRequest). */
     imageSetId?: string
     sceneId?: string
+    /** Client-chosen logical key (e.g. sibling `.thumb.webp`). */
+    objectKey?: string
   } = {},
 ): Promise<{ key: string; contentType: string; sizeBytes: number }> {
   const contentType = normalizeContentType(file.type)
@@ -123,7 +125,9 @@ export async function uploadFileWithProgress(
       contentLength: file.size,
       fileName: file.name,
     }
-    if (opts.imageSetId && opts.sceneId) {
+    if (opts.objectKey?.trim()) {
+      body.objectKey = opts.objectKey.trim()
+    } else if (opts.imageSetId && opts.sceneId) {
       body.imageSetId = opts.imageSetId
       body.sceneId = opts.sceneId
     }

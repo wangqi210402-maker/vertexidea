@@ -6,7 +6,7 @@
 
 | Kind | Where | Use |
 |---|---|---|
-| **Rules** | [`.cursor/rules/`](.cursor/rules/) | Always-on / glob constraints (thin client, security, architecture, UI, TS, API, **rule-sync**) |
+| **Rules** | [`.cursor/rules/`](.cursor/rules/) | Always-on / glob constraints (thin client, security, architecture, UI, TS, API, **worktrees**, **rule-sync**) |
 | **Skills** | [`.agents/skills/`](.agents/skills/) | Procedural how-tos (feature, mock parity, acceptance, workbench) |
 | **Workflows** | [`.agents/workflows/`](.agents/workflows/) | Session loop + indexing |
 | **Standards** | [`.agents/standards/`](.agents/standards/) | Deep reference — do not dump into rules |
@@ -36,6 +36,7 @@ Enforced in rules; detail in standards:
 4. Channel gate — closed channel ⇒ no catalog models, no job route/upstream (`.agents/standards/CHANNELS.md`)
 5. **ACCEPTANCE FAIL ⇒ rework**
 6. **Rule sync** — when runtime/authority changes, update `.cursor/rules` + this file (`05-rule-sync`)
+7. **Worktree removal** — delete the directory shell too, including pnpm junction leftovers (`15-worktrees`)
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

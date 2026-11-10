@@ -6,6 +6,7 @@ import {
 } from '@vertexidea/shared'
 import { fetchProductDetail } from '../../../api/resources'
 import { getSessionToken } from '../../../auth/session'
+import { useJobsQueueOptional } from '../../../shell/jobs-queue/JobsQueueContext'
 import { downloadExportImages } from '../../products/transfer/export-download'
 import { apiProductSetPort, loadProductSetScenes } from './api-port'
 import { applyFolderSelection } from './folder-grid'
@@ -127,6 +128,7 @@ function filterLocal<
 export function useProductSetWorkspace(
   port: ProductSetPort = apiProductSetPort,
 ): ProductSetWorkspaceState {
+  const jobsQueue = useJobsQueueOptional()
   const [workGroups, setWorkGroups] = useState<ProductSetWorkGroup[]>(() => {
     const first = newGroup()
     return [first]
@@ -884,6 +886,10 @@ export function useProductSetWorkspace(
       )
       return
     }
+    const fromEl =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     setPending(true)
     setError(null)
     setOk(null)
@@ -948,6 +954,7 @@ export function useProductSetWorkspace(
         note: null,
         pointsPerJob,
       })
+      jobsQueue?.notifyJobCreated(fromEl, result.jobIds.length)
       setOk(result.message)
     } catch (err) {
       const raw = err instanceof Error ? err.message : '生成失败'

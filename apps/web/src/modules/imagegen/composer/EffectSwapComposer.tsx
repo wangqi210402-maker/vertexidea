@@ -1,6 +1,11 @@
-import type { Asset, EffectgenSwapMode, VertexProductDef } from '@vertexidea/shared'
+import type { EffectgenSwapMode, VertexProductDef } from '@vertexidea/shared'
 import { EFFECT_STILL_MAX_INPUT_IMAGES } from '@vertexidea/shared'
-import { Select, Upload, X, cx } from '@vertexidea/ui'
+import { Select, Upload, cx } from '@vertexidea/ui'
+import {
+  MediaAttachSlot,
+  mediaAttachStyles,
+  type MediaRef,
+} from '../../../components/media-attach'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
@@ -14,18 +19,18 @@ const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
 
 function swapModeHint(mode: EffectgenSwapMode): string {
   if (mode === 'smart') {
-    return '上传一张效果图与至少一张商品图；衣服、背景也放进商品图槽，由识图区分角色后一并替换。'
+    return '图1 放效果图（仅 1 张）；商品图可多张，衣服、背景也放进商品图槽，由识图区分角色后一并替换。'
   }
   if (mode === 'combo') {
-    return '上传一张效果图与至少两张不同款商品鞋图；效果图中多双鞋将按位置分别绑定替换。'
+    return '图1 放效果图（仅 1 张）；商品图至少两张不同款，效果图中多双鞋将按位置分别绑定替换。'
   }
-  return '上传一张效果图与至少一张商品图；识图与换鞋在服务端完成，无需手写提示词。'
+  return '图1 放效果图（仅 1 张）；商品图可继续点「添加」上传多张；识图与换鞋在服务端完成，无需手写提示词。'
 }
 
 type Props = {
   product: VertexProductDef
-  effectAsset: Asset | null
-  productAssets: Asset[]
+  effectAsset: MediaRef | null
+  productAssets: MediaRef[]
   resolution: string
   swapMode: EffectgenSwapMode
   pending: boolean
@@ -65,88 +70,30 @@ export function effectSwapComposerSlots({
     !missingProducts &&
     !overLimit
 
+  const productMax = Math.max(1, EFFECT_STILL_MAX_INPUT_IMAGES - 1)
+
   return {
     attach: (
-      <div className={styles.attachStrip} aria-label="替换素材">
-        <button
-          type="button"
-          className={cx(styles.attach, effectAsset && styles.attachHas)}
-          onClick={onPickEffect}
-          aria-label="选择效果图"
-        >
-          {effectAsset?.url ? (
-            <>
-              <img src={effectAsset.url} alt="" />
-              <span
-                className={styles.attachClear}
-                role="button"
-                tabIndex={0}
-                aria-label="清除效果图"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onClearEffect()
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onClearEffect()
-                  }
-                }}
-              >
-                <X size={12} />
-              </span>
-            </>
-          ) : (
-            <span className={styles.attachMeta}>
-              <Upload size={14} />
-              <span>效果图</span>
-            </span>
-          )}
-        </button>
-
-        {productAssets.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className={cx(styles.attach, styles.attachHas)}
-            onClick={onPickProduct}
-            aria-label={`商品图 ${a.name}`}
-          >
-            {a.url ? <img src={a.url} alt="" /> : null}
-            <span
-              className={styles.attachClear}
-              role="button"
-              tabIndex={0}
-              aria-label="移除商品图"
-              onClick={(e) => {
-                e.stopPropagation()
-                onRemoveProduct(a.id)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onRemoveProduct(a.id)
-                }
-              }}
-            >
-              <X size={12} />
-            </span>
-          </button>
-        ))}
-
-        <button
-          type="button"
-          className={styles.attach}
-          onClick={onPickProduct}
-          aria-label="添加商品图"
-        >
-          <span className={styles.attachMeta}>
-            <Upload size={14} />
-            <span>商品图</span>
-          </span>
-        </button>
+      <div className={mediaAttachStyles.attachStrip} aria-label="替换素材">
+        <MediaAttachSlot
+          label="图1"
+          icon={Upload}
+          assets={effectAsset ? [effectAsset] : []}
+          onOpen={onPickEffect}
+          onRemove={() => onClearEffect()}
+          single
+          indexOffset={1}
+        />
+        <span className={mediaAttachStyles.attachSep} aria-hidden />
+        <MediaAttachSlot
+          label="商品图"
+          icon={Upload}
+          assets={productAssets}
+          onOpen={onPickProduct}
+          onRemove={onRemoveProduct}
+          max={productMax}
+          indexOffset={2}
+        />
       </div>
     ),
     body: (

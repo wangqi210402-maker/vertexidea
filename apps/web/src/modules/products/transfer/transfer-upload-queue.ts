@@ -1,4 +1,5 @@
-import { uploadFileWithProgress, type UploadProgress } from '../../../api/upload'
+import { type UploadProgress } from '../../../api/upload'
+import { uploadImageWithPreview } from '../../../lib/upload-with-preview'
 
 export type TransferUploadJob = {
   id: string
@@ -12,6 +13,7 @@ export type TransferUploadJob = {
 export type TransferUploadItemResult = {
   file: File
   objectKey: string
+  thumbObjectKey: string | null
   index: number
 }
 
@@ -88,15 +90,25 @@ async function runJob(
     const file = files[i]!
     try {
       setFileProgress(id, i, 0)
-      const { key } = await uploadFileWithProgress(token, file, 'image', {
-        onProgress: (p: UploadProgress) => {
-          setFileProgress(id, i, p.percent / 100)
+      const { objectKey, thumbObjectKey } = await uploadImageWithPreview(
+        token,
+        file,
+        'image',
+        {
+          onProgress: (p: UploadProgress) => {
+            setFileProgress(id, i, p.percent / 100)
+          },
         },
-      })
+      )
       if (onUploaded) {
-        await onUploaded({ file, objectKey: key, index: i })
+        await onUploaded({
+          file,
+          objectKey,
+          thumbObjectKey,
+          index: i,
+        })
       }
-      keys[i] = key
+      keys[i] = objectKey
       setFileProgress(id, i, 1)
     } catch (err) {
       const message = friendlyTransferUploadError(err)

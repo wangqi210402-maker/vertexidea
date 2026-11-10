@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import '@vertexidea/ui/styles.css'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthContext'
+import { RouteErrorBoundary } from './shell/RouteErrorBoundary'
 import './styles/app.css'
 
 function boot() {
@@ -14,7 +15,9 @@ function boot() {
     <StrictMode>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <RouteErrorBoundary label="app">
+            <App />
+          </RouteErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </StrictMode>,

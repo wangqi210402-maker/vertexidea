@@ -8,6 +8,7 @@ import {
   type ModulePageProps,
 } from '../registry'
 import { ModuleRouteSkeleton } from '../shell/ModuleRouteSkeleton'
+import { RouteErrorBoundary } from '../shell/RouteErrorBoundary'
 
 const lazyCache = new Map<
   string,
@@ -52,12 +53,13 @@ export function ModuleRoute() {
   }
 
   return (
-    <Suspense fallback={<ModuleRouteSkeleton moduleId={moduleId} />}>
-      <LazyPage
-        key={moduleId}
-        module={resolved.module}
-        featureId={resolved.feature.id || null}
-      />
-    </Suspense>
+    <RouteErrorBoundary label={moduleId} key={moduleId}>
+      <Suspense fallback={<ModuleRouteSkeleton moduleId={moduleId} />}>
+        <LazyPage
+          module={resolved.module}
+          featureId={resolved.feature.id || null}
+        />
+      </Suspense>
+    </RouteErrorBoundary>
   )
 }

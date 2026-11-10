@@ -15,7 +15,12 @@ export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus]
 export type JobOutput = {
   id: string
   kind: 'image' | 'video' | 'file' | 'json' | 'other'
+  /** Signed original for lightbox / download. */
   url?: string
+  /** Signed web preview for job thumbs; falls back to `url`. */
+  thumbUrl?: string
+  objectKey?: string | null
+  thumbObjectKey?: string | null
   mimeType?: string
   width?: number
   height?: number

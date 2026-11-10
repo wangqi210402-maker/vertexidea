@@ -12,6 +12,7 @@ import {
 } from '@vertexidea/shared'
 import type { Db } from '../infra/pg.js'
 import { newId } from '../infra/ids.js'
+import { ensureObjectThumb } from '../infra/image-thumb.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
 import type { ChannelService } from '../modules/channels/catalog/channel-service.js'
@@ -71,6 +72,14 @@ export async function processJob(deps: {
     for (const out of result.outputs) {
       const id = out.id || newId('out')
       outputIds.push(id)
+      let thumbObjectKey: string | null = null
+      if (
+        out.kind === 'image' &&
+        out.objectKey &&
+        deps.objects
+      ) {
+        thumbObjectKey = await ensureObjectThumb(deps.objects, out.objectKey)
+      }
       await db.insert(jobOutputs).values({
         id,
         jobId,
@@ -79,6 +88,7 @@ export async function processJob(deps: {
         // process cannot re-sign (e.g. MemoryObjectStore is per-process).
         url: out.url ?? null,
         objectKey: out.objectKey ?? null,
+        thumbObjectKey,
         bucket: out.bucket ?? null,
         mimeType: out.mimeType ?? null,
         width: out.width ?? null,

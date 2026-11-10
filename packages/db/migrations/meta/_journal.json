@@ -71,6 +71,20 @@
       "when": 1762671000000,
       "tag": "0010_template_preview_video",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1762680000000,
+      "tag": "0011_template_origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1762750000000,
+      "tag": "0012_media_thumbs",
+      "breakpoints": true
     }
   ]
 }

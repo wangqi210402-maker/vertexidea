@@ -115,15 +115,35 @@ export class ProductService {
       .orderBy(asc(productAssets.sortOrder))
 
     const assets: ProductDetailAsset[] = await Promise.all(
-      assetRows.map(async (a) => ({
-        id: a.id,
-        url: await this.objects.getSignedUrl(a.objectKey, this.signedTtlSec),
-        label: a.label,
-        objectKey: a.objectKey,
-        isPrimary: a.isPrimary,
-        angle: a.angle,
-        sortOrder: a.sortOrder,
-      })),
+      assetRows.map(async (a) => {
+        const url = await this.objects.getSignedUrl(
+          a.objectKey,
+          this.signedTtlSec,
+        )
+        const thumbKey = a.thumbObjectKey?.trim() || null
+        let thumbUrl: string | null = url
+        if (thumbKey) {
+          try {
+            thumbUrl = await this.objects.getSignedUrl(
+              thumbKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            thumbUrl = url
+          }
+        }
+        return {
+          id: a.id,
+          url,
+          thumbUrl,
+          label: a.label,
+          objectKey: a.objectKey,
+          thumbObjectKey: thumbKey,
+          isPrimary: a.isPrimary,
+          angle: a.angle,
+          sortOrder: a.sortOrder,
+        }
+      }),
     )
 
     const base = await this.toDto(row, assets.length)
@@ -144,11 +164,15 @@ export class ProductService {
 
     for (const asset of assetInputs) {
       assertTenantObjectKey(auth, asset.objectKey)
+      if (asset.thumbObjectKey) {
+        assertTenantObjectKey(auth, asset.thumbObjectKey)
+      }
     }
 
     const primary =
       assetInputs.find((a) => a.isPrimary) ?? assetInputs[0] ?? null
     const coverObjectKey = primary?.objectKey ?? null
+    const coverThumbObjectKey = primary?.thumbObjectKey?.trim() || null
 
     await this.db.insert(products).values({
       id,
@@ -162,6 +186,7 @@ export class ProductService {
       coverAssetId: body.coverAssetId ?? null,
       coverUrl: null,
       coverObjectKey,
+      coverThumbObjectKey,
       tags,
       visibility: 'project',
       createdAt: now,
@@ -176,6 +201,7 @@ export class ProductService {
           orgId: auth.orgId,
           projectId: auth.projectId,
           objectKey: a.objectKey,
+          thumbObjectKey: a.thumbObjectKey?.trim() || null,
           label: a.label.trim() || `素材 ${i + 1}`,
           angle: a.angle ?? null,
           isPrimary: primary ? a.objectKey === primary.objectKey : i === 0,
@@ -231,6 +257,9 @@ export class ProductService {
     if (inputs.length > 12) throw AppError.validation('too many assets')
     for (const asset of inputs) {
       assertTenantObjectKey(auth, asset.objectKey)
+      if (asset.thumbObjectKey) {
+        assertTenantObjectKey(auth, asset.thumbObjectKey)
+      }
     }
 
     const existing = await this.db
@@ -252,6 +281,7 @@ export class ProductService {
         orgId: auth.orgId,
         projectId: auth.projectId,
         objectKey: a.objectKey,
+        thumbObjectKey: a.thumbObjectKey?.trim() || null,
         label: a.label.trim() || `素材 ${existing.length + i + 1}`,
         angle: a.angle ?? null,
         isPrimary: makePrimary && i === 0,
@@ -265,6 +295,7 @@ export class ProductService {
         .update(products)
         .set({
           coverObjectKey: inputs[0].objectKey,
+          coverThumbObjectKey: inputs[0].thumbObjectKey?.trim() || null,
           updatedAt: now,
         })
         .where(eq(products.id, productId))
@@ -322,7 +353,11 @@ export class ProductService {
         .where(eq(productAssets.id, assetId))
       await this.db
         .update(products)
-        .set({ coverObjectKey: asset.objectKey, updatedAt: now })
+        .set({
+          coverObjectKey: asset.objectKey,
+          coverThumbObjectKey: asset.thumbObjectKey ?? null,
+          updatedAt: now,
+        })
         .where(eq(products.id, productId))
     } else {
       await this.db
@@ -370,9 +405,17 @@ export class ProductService {
       .update(products)
       .set({
         coverObjectKey: nextCover.objectKey,
+        coverThumbObjectKey: nextCover.thumbObjectKey ?? null,
         updatedAt: now,
       })
       .where(eq(products.id, productId))
+    if (asset.thumbObjectKey && this.objects.delete) {
+      try {
+        await this.objects.delete(asset.thumbObjectKey)
+      } catch {
+        /* best-effort GC */
+      }
+    }
 
     const dto = await this.getDetail(auth, productId)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
@@ -548,9 +591,11 @@ export class ProductService {
     assetCount: number,
   ): Promise<Product> {
     let coverUrl = row.coverUrl
-    const key = row.coverObjectKey
-    if (key) {
-      coverUrl = await this.objects.getSignedUrl(key, this.signedTtlSec)
+    const thumbKey = row.coverThumbObjectKey?.trim() || null
+    const fullKey = row.coverObjectKey
+    const signKey = thumbKey || fullKey
+    if (signKey) {
+      coverUrl = await this.objects.getSignedUrl(signKey, this.signedTtlSec)
     }
     return {
       id: row.id,
@@ -561,6 +606,7 @@ export class ProductService {
       coverAssetId: row.coverAssetId,
       coverUrl,
       coverObjectKey: row.coverObjectKey,
+      coverThumbObjectKey: thumbKey,
       assetCount,
       tags: row.tags ?? [],
       createdAt: row.createdAt.toISOString(),
@@ -571,11 +617,14 @@ export class ProductService {
 
 function normalizeAssets(
   assets: ProductAssetInput[] | undefined,
-): Array<ProductAssetInput & { objectKey: string; label: string }> {
+): Array<
+  ProductAssetInput & { objectKey: string; label: string; thumbObjectKey: string | null }
+> {
   if (!assets?.length) return []
   return assets
     .map((a, i) => ({
       objectKey: String(a.objectKey ?? '').trim(),
+      thumbObjectKey: String(a.thumbObjectKey ?? '').trim() || null,
       label: String(a.label ?? '').trim() || `素材 ${i + 1}`,
       angle: a.angle ?? null,
       isPrimary: Boolean(a.isPrimary),

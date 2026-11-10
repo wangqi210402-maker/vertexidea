@@ -1,0 +1,18 @@
+---
+description: Removing a worktree must also delete its directory shell
+alwaysApply: true
+---
+
+# Worktrees
+
+Cursor lists every subdirectory of `~/.cursor/worktrees/<repo>/` as a worktree. `git worktree remove` drops the git registration and tracked files. On Windows, pnpm `node_modules` junctions and empty directories stay behind, so the picker still shows a branch tree.
+
+**A worktree is removed only when its directory is gone.**
+
+1. Unregister it (`git worktree remove`, or the equivalent).
+2. Delete the checkout directory, including `~/.cursor/worktrees/<repo>/<id>`. If that was the last id, delete the empty `<repo>` folder too.
+3. On Windows, pnpm leaves directory junctions. Confirm each junction target stays inside that worktree. Unlink any target outside it with `rmdir` (no `/s`), then `cmd /c rmdir /s /q \\?\<worktree-root>`. Do not use PowerShell `Remove-Item -Recurse` on these trees — it follows junctions.
+4. If removal returns "being used by another process", a worker or indexer still has that path open (agent worker, `codegraph serve --path <worktree>`). Stop that process, then delete the shell. An empty directory that remains is still a shell.
+5. Confirm `git worktree list` no longer names it and the folder is absent.
+
+**FAIL:** a path remains under `~/.cursor/worktrees/<repo>/` after the worktree was removed, including a shell with no `.git` and only empty dirs or junction leftovers.

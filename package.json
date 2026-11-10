@@ -16,7 +16,8 @@
     "smoke:api": "node scripts/smoke-api.mjs",
     "smoke:sse": "node scripts/sse-listen.mjs",
     "smoke:load-help": "node scripts/load-placeholder.mjs",
-    "upload:aicgy-tos": "pnpm --filter @vertexidea/api upload:aicgy-tos"
+    "upload:aicgy-tos": "pnpm --filter @vertexidea/api upload:aicgy-tos",
+    "upload:video-templates-tos": "pnpm --filter @vertexidea/api upload:video-templates-tos"
   },
   "devDependencies": {
     "turbo": "^2.3.3",

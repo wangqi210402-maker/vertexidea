@@ -1,7 +1,10 @@
-import { eq } from 'drizzle-orm'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { and, eq, like, notInArray } from 'drizzle-orm'
 import { templates } from '@vertexidea/db'
-import type { Db } from '../../infra/pg.js'
 import type { Redis } from 'ioredis'
+import type { Db } from '../../infra/pg.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 
 type SeedTpl = {
@@ -13,6 +16,8 @@ type SeedTpl = {
   tags: string[]
   thumbUrl?: string | null
   previewVideoUrl?: string | null
+  /** TOS / pack stem (e.g. V001) — 1:1 with uploaded templates/video/V00x.* */
+  mediaStem?: string
 }
 
 /**
@@ -202,179 +207,120 @@ const IMAGE_TEMPLATES: SeedTpl[] = [
   },
 ]
 
-const VIDEO_TEMPLATES: SeedTpl[] = [
-  // 模板中心 / 视频墙 — Shore DATA.templates
-  {
-    id: 'tpl_vid_01',
-    title: '靴子手持踩椅坐姿快切',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:14'],
-  },
-  {
-    id: 'tpl_vid_02',
-    title: '靴子展示（细节）',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:12'],
-  },
-  {
-    id: 'tpl_vid_03',
-    title: '短靴展示 三视角',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:15'],
-  },
-  {
-    id: 'tpl_vid_04',
-    title: '皮料细节和工艺',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:18'],
-  },
-  {
-    id: 'tpl_vid_05',
-    title: '上脚试穿 走两步',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['单人展示', '剧情演绎', '女鞋', 'dur:0:22'],
-  },
-  {
-    id: 'tpl_vid_06',
-    title: '开箱 拆盒手感',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'story',
-    tags: ['剧情演绎', '女鞋', 'dur:0:26'],
-  },
-  {
-    id: 'tpl_vid_07',
-    title: '通勤换装 一天三套',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'outfit',
-    tags: ['穿搭', '女鞋', 'dur:0:30'],
-  },
-  {
-    id: 'tpl_vid_08',
-    title: '雨雪天防滑实测',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'story',
-    tags: ['剧情演绎', '女鞋', 'dur:0:24'],
-  },
-  {
-    id: 'tpl_vid_09',
-    title: '口播 卖点三条',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'talking',
-    tags: ['口播', '女鞋', 'dur:0:35'],
-  },
-  {
-    id: 'tpl_vid_10',
-    title: '平铺摆拍 极简',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:10'],
-  },
-  {
-    id: 'tpl_vid_11',
-    title: '双人同框 情侣款',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'outfit',
-    tags: ['穿搭', '女鞋', 'dur:0:28'],
-  },
-  {
-    id: 'tpl_vid_12',
-    title: '细节微距 拉链五金',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:14'],
-  },
-  // Shore ZY_TPL 智影墙
-  {
-    id: 'tpl_vid_zy_01',
-    title: '短靴·复古室内·多角度动态特写',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:15'],
-  },
-  {
-    id: 'tpl_vid_zy_02',
-    title: '雪地靴·户外雪景·防滑实测',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'story',
-    tags: ['剧情演绎', '女鞋', 'dur:0:18'],
-  },
-  {
-    id: 'tpl_vid_zy_03',
-    title: '乐福鞋·极简白底棚·多角度上身',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:12'],
-  },
-  {
-    id: 'tpl_vid_zy_04',
-    title: '马丁靴·街头夜景·氛围感扫街',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'outfit',
-    tags: ['穿搭', '剧情演绎', '女鞋', 'dur:0:20'],
-  },
-  {
-    id: 'tpl_vid_zy_05',
-    title: '切尔西靴·木质地台·材质特写',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'showcase',
-    tags: ['产品展示', '女鞋', 'dur:0:14'],
-  },
-  {
-    id: 'tpl_vid_zy_06',
-    title: '细跟短靴·复古洋房·电影感实拍',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'story',
-    tags: ['剧情演绎', '女鞋', 'dur:0:22'],
-  },
-  {
-    id: 'tpl_vid_zy_07',
-    title: '粗跟踝靴·纯色背景·卖点演示',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'talking',
-    tags: ['口播', '产品展示', '女鞋', 'dur:0:16'],
-  },
-  {
-    id: 'tpl_vid_zy_08',
-    title: '长筒靴·城市街拍·秋冬 OOTD',
-    kind: 'video',
-    moduleId: 'videogen',
-    featureId: 'outfit',
-    tags: ['穿搭', '女鞋', 'dur:0:19'],
-  },
-]
+/** One Template row per aicgy pack clip (V00x) — not a fixed 20-row demo list. */
+function loadSceneTitleMap(): Map<string, string> {
+  const map = new Map<string, string>()
+  const packRoot = path.join(repoRootFromSeed(), 'assets', 'aicgy-templates', 'video')
+  if (!existsSync(packRoot)) return map
 
-export const DEMO_TEMPLATE_SEEDS: readonly SeedTpl[] = [
-  ...IMAGE_TEMPLATES,
-  ...VIDEO_TEMPLATES,
-]
+  const walk = (dir: string) => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const ent of entries) {
+      const abs = path.join(dir, ent.name)
+      if (ent.isDirectory()) {
+        walk(abs)
+        continue
+      }
+      if (!ent.isFile() || ent.name !== 'meta.json') continue
+      try {
+        const doc = JSON.parse(readFileSync(abs, 'utf8')) as {
+          scenes?: Array<{ name?: string; fileName?: string }>
+        }
+        for (const sc of doc.scenes ?? []) {
+          const file = sc.fileName || sc.name || ''
+          const m = /^V(\d+)\.mp4$/i.exec(file)
+          if (!m) continue
+          const stem = `V${m[1]!.padStart(3, '0')}`
+          const title = (sc.name || file).replace(/\.mp4$/i, '').trim() || stem
+          map.set(stem, title)
+        }
+      } catch {
+        /* ignore bad meta */
+      }
+    }
+  }
+  walk(packRoot)
+  return map
+}
+
+function buildVideoTemplates(): SeedTpl[] {
+  const stems = loadVideoStems()
+  const titles = loadSceneTitleMap()
+  return stems.map((stem) => ({
+    id: `tpl_vid_${stem.toLowerCase()}`,
+    title: titles.get(stem) ?? `视频模板 ${stem}`,
+    kind: 'video' as const,
+    moduleId: 'videogen',
+    featureId: 'showcase',
+    tags: ['视频', '产品展示', stem],
+    mediaStem: stem,
+  }))
+}
+
+export function getDemoTemplateSeeds(): SeedTpl[] {
+  return [...IMAGE_TEMPLATES, ...buildVideoTemplates()]
+}
 
 /** Aicgy pack thumbs served by Vite from `apps/web/public/mock/templates/`. */
 const MOCK_IMG_COUNT = 32
 const MOCK_VID_COUNT = 16
+
+/** Fallback stems when aicgy pack / tos-manifest is absent (matches current pack). */
+const DEFAULT_VIDEO_STEMS = [
+  'V001',
+  'V002',
+  'V003',
+  'V004',
+  'V006',
+  'V007',
+  'V008',
+  'V009',
+  'V010',
+  'V011',
+  'V012',
+  'V013',
+  'V014',
+  'V015',
+  'V016',
+  'V017',
+  'V018',
+  'V019',
+  'V020',
+  'V021',
+  'V022',
+  'V023',
+  'V024',
+  'V025',
+  'V026',
+  'V027',
+  'V028',
+  'V029',
+  'V030',
+  'V031',
+  'V032',
+  'V033',
+  'V034',
+  'V035',
+  'V036',
+  'V037',
+  'V038',
+  'V039',
+  'V040',
+  'V041',
+  'V042',
+  'V043',
+  'V044',
+  'V045',
+  'V046',
+  'V047',
+  'V049',
+  'V050',
+] as const
 
 function mockImg(n: number): string {
   return `/mock/templates/img-${String((n % MOCK_IMG_COUNT) + 1).padStart(2, '0')}.webp`
@@ -386,6 +332,83 @@ function mockVidThumb(n: number): string {
 
 function mockVidPreview(n: number): string {
   return `/mock/templates/video/vid-${String((n % MOCK_VID_COUNT) + 1).padStart(2, '0')}.mp4`
+}
+
+function normalizePublicBase(raw: string | undefined): string | null {
+  const t = raw?.trim()
+  if (!t) return null
+  return t.replace(/\/+$/, '')
+}
+
+function repoRootFromSeed(): string {
+  // apps/api/src/modules/catalog → repo root
+  return path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../../../',
+  )
+}
+
+function scanVideoStems(packRoot: string): string[] {
+  const ids = new Set<string>()
+  const walk = (dir: string) => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const ent of entries) {
+      const abs = path.join(dir, ent.name)
+      if (ent.isDirectory()) {
+        walk(abs)
+        continue
+      }
+      if (!ent.isFile()) continue
+      const m = /^V(\d+)\.mp4$/i.exec(ent.name)
+      if (!m) continue
+      try {
+        if (!statSync(abs).isFile()) continue
+      } catch {
+        continue
+      }
+      ids.add(`V${m[1]!.padStart(3, '0')}`)
+    }
+  }
+  walk(packRoot)
+  return [...ids].sort((a, b) => a.localeCompare(b))
+}
+
+/** Prefer upload manifest / local aicgy pack; else DEFAULT_VIDEO_STEMS. */
+function loadVideoStems(): string[] {
+  const root = repoRootFromSeed()
+  const packRoot = path.join(root, 'assets', 'aicgy-templates', 'video')
+  const manifestPath = path.join(packRoot, 'tos-manifest.json')
+  if (existsSync(manifestPath)) {
+    try {
+      const doc = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        items?: Array<{ id?: string }>
+      }
+      const ids = (doc.items ?? [])
+        .map((i) => i.id?.trim())
+        .filter((id): id is string => Boolean(id))
+      if (ids.length > 0) return ids
+    } catch {
+      /* fall through */
+    }
+  }
+  if (existsSync(packRoot)) {
+    const scanned = scanVideoStems(packRoot)
+    if (scanned.length > 0) return scanned
+  }
+  return [...DEFAULT_VIDEO_STEMS]
+}
+
+function tosVidThumb(base: string, stem: string): string {
+  return `${base}/templates/video/${stem}.webp`
+}
+
+function tosVidPreview(base: string, stem: string): string {
+  return `${base}/templates/video/${stem}.mp4`
 }
 
 export async function seedDemoTemplates(
@@ -400,53 +423,72 @@ export async function seedDemoTemplates(
   let skipped = 0
   let imgIdx = 0
   let vidIdx = 0
+  const mediaBase = normalizePublicBase(process.env.TEMPLATE_MEDIA_PUBLIC_BASE)
+  const seeds = getDemoTemplateSeeds()
+  const keepVideoIds = seeds
+    .filter((s) => s.kind === 'video')
+    .map((s) => s.id)
 
-  for (const def of DEMO_TEMPLATE_SEEDS) {
+  for (const def of seeds) {
     const slot = def.kind === 'video' ? vidIdx++ : imgIdx++
+    const stem =
+      def.kind === 'video' ? (def.mediaStem ?? null) : null
     const thumbUrl =
       def.thumbUrl ??
-      (def.kind === 'video' ? mockVidThumb(slot) : mockImg(slot))
+      (def.kind === 'video'
+        ? mediaBase && stem
+          ? tosVidThumb(mediaBase, stem)
+          : mockVidThumb(slot)
+        : mockImg(slot))
     const previewVideoUrl =
       def.kind === 'video'
-        ? (def.previewVideoUrl ?? mockVidPreview(slot))
+        ? (def.previewVideoUrl ??
+          (mediaBase && stem
+            ? tosVidPreview(mediaBase, stem)
+            : mockVidPreview(slot)))
         : null
     const [existing] = await db
       .select({
         id: templates.id,
         thumbUrl: templates.thumbUrl,
         previewVideoUrl: templates.previewVideoUrl,
+        title: templates.title,
+        origin: templates.origin,
       })
       .from(templates)
       .where(eq(templates.id, def.id))
       .limit(1)
 
     if (existing) {
-      if (
-        existing.thumbUrl !== thumbUrl ||
-        (existing.previewVideoUrl ?? null) !== (previewVideoUrl ?? null)
-      ) {
-        await db
-          .update(templates)
-          .set({
-            thumbUrl,
-            previewVideoUrl,
-            title: def.title,
-            tags: def.tags,
-            featureId: def.featureId ?? null,
-            updatedAt: now,
-          })
-          .where(eq(templates.id, def.id))
-        await search.upsert(opts.orgId, 'templates', {
-          id: def.id,
-          text: [def.title, def.moduleId, def.featureId ?? '', def.kind],
-          tags: def.tags,
-          updatedAt: now.toISOString(),
-          projectId: opts.projectId,
-        })
-        updated += 1
-      } else {
+      const sameUrls =
+        existing.thumbUrl === thumbUrl &&
+        (existing.previewVideoUrl ?? null) === (previewVideoUrl ?? null)
+      const sameTitle = existing.title === def.title
+      const sameOrigin = existing.origin === 'system'
+      if (sameUrls && sameTitle && sameOrigin) {
         skipped += 1
+        continue
       }
+      await db
+        .update(templates)
+        .set({
+          thumbUrl,
+          previewVideoUrl,
+          title: def.title,
+          tags: def.tags,
+          featureId: def.featureId ?? null,
+          origin: 'system',
+          updatedAt: now,
+        })
+        .where(eq(templates.id, def.id))
+      await search.upsert(opts.orgId, 'templates', {
+        id: def.id,
+        text: [def.title, def.moduleId, def.featureId ?? '', def.kind],
+        tags: def.tags,
+        updatedAt: now.toISOString(),
+        projectId: opts.projectId,
+      })
+      updated += 1
       continue
     }
 
@@ -463,6 +505,7 @@ export async function seedDemoTemplates(
       previewVideoUrl,
       tags: def.tags,
       visibility: 'project',
+      origin: 'system',
       createdAt: now,
       updatedAt: now,
     })
@@ -474,6 +517,24 @@ export async function seedDemoTemplates(
       projectId: opts.projectId,
     })
     inserted += 1
+  }
+
+  // Drop legacy fixed 20-row demo videos (tpl_vid_01 / tpl_vid_zy_*) once pack rows exist.
+  if (keepVideoIds.length > 0) {
+    const obsolete = await db
+      .select({ id: templates.id })
+      .from(templates)
+      .where(
+        and(
+          eq(templates.kind, 'video'),
+          like(templates.id, 'tpl_vid_%'),
+          notInArray(templates.id, keepVideoIds),
+        ),
+      )
+    for (const row of obsolete) {
+      await db.delete(templates).where(eq(templates.id, row.id))
+      await search.remove(opts.orgId, 'templates', row.id)
+    }
   }
 
   return { inserted, updated, skipped }

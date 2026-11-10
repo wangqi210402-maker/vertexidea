@@ -38,6 +38,7 @@ export type MediaWallItem = {
 export type MediaWallProps = {
   items: MediaWallItem[]
   onItemClick?: (item: MediaWallItem) => void
+  onItemDoubleClick?: (item: MediaWallItem) => void
   renderActions?: (item: MediaWallItem) => ReactNode
   /** Show top-left check affordance for multi-select walls. */
   selectable?: boolean
@@ -55,11 +56,13 @@ function MediaWallCard({
   actions,
   selectable,
   onItemClick,
+  onItemDoubleClick,
 }: {
   item: MediaWallItem
   actions: ReactNode
   selectable: boolean
   onItemClick?: (item: MediaWallItem) => void
+  onItemDoubleClick?: (item: MediaWallItem) => void
 }) {
   const hasActs = Boolean(actions)
   const previewUrl = item.previewVideoUrl?.trim() || ''
@@ -139,6 +142,9 @@ function MediaWallCard({
       )}
       aria-pressed={selectable ? Boolean(item.selected) : undefined}
       onClick={onItemClick ? () => onItemClick(item) : undefined}
+      onDoubleClick={
+        onItemDoubleClick ? () => onItemDoubleClick(item) : undefined
+      }
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
     >
@@ -186,6 +192,7 @@ function MediaWallCard({
           <div
             className={styles.hoverActs}
             onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
           >
             {actions}
           </div>
@@ -198,6 +205,7 @@ function MediaWallCard({
 export function MediaWall({
   items,
   onItemClick,
+  onItemDoubleClick,
   renderActions,
   selectable = false,
   className,
@@ -212,6 +220,7 @@ export function MediaWall({
           actions={renderActions?.(item)}
           selectable={selectable}
           onItemClick={onItemClick}
+          onItemDoubleClick={onItemDoubleClick}
         />
       ))}
     </div>

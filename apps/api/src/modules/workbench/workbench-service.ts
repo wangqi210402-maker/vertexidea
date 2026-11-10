@@ -69,7 +69,8 @@ export class WorkbenchService {
             : j.outputs[0]?.kind === 'video'
               ? ('video' as const)
               : ('image' as const),
-        thumbUrl: j.outputs[0]?.url ?? null,
+        thumbUrl:
+          j.outputs[0]?.thumbUrl ?? j.outputs[0]?.url ?? null,
         createdAt: j.createdAt,
         jobId: j.id,
         href: `/jobs`,

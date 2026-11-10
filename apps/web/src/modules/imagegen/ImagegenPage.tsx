@@ -8,7 +8,6 @@ import {
 } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type {
-  Asset,
   CatalogModel,
   CatalogProduct,
   EffectgenSwapMode,
@@ -21,8 +20,6 @@ import {
   parseImageCapabilities,
 } from '@vertexidea/shared'
 import {
-  Badge,
-  Button,
   Copy,
   Image,
   Layers,
@@ -34,8 +31,15 @@ import {
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
 import { createJob } from '../../api/jobs'
-import { fetchAssets } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
+import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
+import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
+import {
+  MediaPickerDrawer,
+  appendUniqueMediaRef,
+  type MediaPickerSlot,
+  type MediaRef,
+} from '../../components/media-attach'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
@@ -107,6 +111,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [searchParams] = useSearchParams()
   const { requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
+  const jobsQueue = useJobsQueueOptional()
   const features = useMemo(
     () => [...module.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [module.features],
@@ -124,17 +129,13 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [resolution, setResolution] = useState('')
   const [count, setCount] = useState<number>(JOB_MAX_OUTPUTS_PHASE_A)
   const submitIdempotencyKey = useRef<string | null>(null)
-  const [refAsset, setRefAsset] = useState<Asset | null>(null)
-  const [effectAsset, setEffectAsset] = useState<Asset | null>(null)
-  const [productAssets, setProductAssets] = useState<Asset[]>([])
+  const [refAsset, setRefAsset] = useState<MediaRef | null>(null)
+  const [effectAsset, setEffectAsset] = useState<MediaRef | null>(null)
+  const [productAssets, setProductAssets] = useState<MediaRef[]>([])
   const [replaceResolution, setReplaceResolution] = useState('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
-  const [assetPickMode, setAssetPickMode] = useState<
-    'ref' | 'effect' | 'product'
-  >('ref')
-  const [assetOpen, setAssetOpen] = useState(false)
-  const [assets, setAssets] = useState<Asset[]>([])
-  const [loadingAssets, setLoadingAssets] = useState(false)
+  const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
@@ -157,19 +158,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     const points = quoted?.points ?? vertexProduct.defaultPoints
     return `约 ${points} 积分`
   }, [vertexProduct, catalogProducts])
-
-  const loadAssets = useCallback(async () => {
-    setLoadingAssets(true)
-    try {
-      const token = requireToken()
-      const page = await fetchAssets(token, { pageSize: 40, kind: 'image' })
-      setAssets(page.items)
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setLoadingAssets(false)
-    }
-  }, [requireToken, onError])
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -204,11 +192,34 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
   }, [vertexProduct])
 
-  const openAssets = (mode: 'ref' | 'effect' | 'product' = 'ref') => {
-    setAssetPickMode(mode)
-    setAssetOpen(true)
-    void loadAssets()
+  const openPicker = (slot: MediaPickerSlot) => {
+    setPickSlot(slot)
+    setPickerOpen(true)
   }
+
+  const applyPickedRefs = (refs: MediaRef[]) => {
+    if (refs.length === 0) return
+    if (pickSlot === 'effect') {
+      setEffectAsset(refs[0] ?? null)
+      setPickerOpen(false)
+      return
+    }
+    if (pickSlot === 'ref') {
+      setRefAsset(refs[0] ?? null)
+      setPickerOpen(false)
+      return
+    }
+    setProductAssets((prev) =>
+      refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+    )
+  }
+
+  const selectedInPicker =
+    pickSlot === 'effect'
+      ? new Set(effectAsset ? [effectAsset.id] : [])
+      : pickSlot === 'ref'
+        ? new Set(refAsset ? [refAsset.id] : [])
+        : new Set(productAssets.map((a) => a.id))
 
   const composerSlots =
     isReplace && vertexProduct
@@ -220,8 +231,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           swapMode,
           pending,
           costHint: productCostHint,
-          onPickEffect: () => openAssets('effect'),
-          onPickProduct: () => openAssets('product'),
+          onPickEffect: () => openPicker('effect'),
+          onPickProduct: () => openPicker('product'),
           onClearEffect: () => setEffectAsset(null),
           onRemoveProduct: (id) =>
             setProductAssets((prev) => prev.filter((a) => a.id !== id)),
@@ -232,7 +243,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           prompt,
           onPromptChange: setPrompt,
           refAsset,
-          onPickRef: () => openAssets('ref'),
+          onPickRef: () => openPicker('ref'),
           onClearRef: () => setRefAsset(null),
           catalogModels,
           modelId,
@@ -255,7 +266,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
 
     if (isReplace && vertexProduct) {
       if (!effectAsset?.url) {
-        setError('请选择效果图')
+        setError('请选择图1（效果图）')
         return
       }
       const productUrls = productAssets
@@ -300,6 +311,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           idemKey,
         )
         submitIdempotencyKey.current = null
+        jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
         setOk(
           `任务 ${job.id} 已排队 · 顶点替换 · 预估 ${job.costPoints} 积分（完成后结算）`,
         )
@@ -338,9 +350,13 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             aspect: aspect || undefined,
             resolution: resolution || undefined,
             count,
-            refAssetId: refAsset?.id ?? null,
+            refAssetId:
+              refAsset &&
+              (refAsset.source === 'upload' || refAsset.source === 'asset')
+                ? refAsset.id
+                : null,
             templateId: null,
-            productRef: refAsset?.sku ?? null,
+            productRef: null,
             bgStyle:
               featureKey === 'bg-replace' ? 'studio-white' : undefined,
             sellingPoints:
@@ -350,6 +366,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         idemKey,
       )
       submitIdempotencyKey.current = null
+      jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
       setOk(
         `任务 ${job.id} 已排队 · 预期 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分（完成后结算）`,
       )
@@ -445,86 +462,15 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         />
       </div>
 
-      {assetOpen ? (
-        <div
-          className={styles.drawer}
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            assetPickMode === 'effect'
-              ? '选择效果图'
-              : assetPickMode === 'product'
-                ? '选择商品图'
-                : '选择参考图'
-          }
-          onClick={() => setAssetOpen(false)}
-        >
-          <div
-            className={styles.drawerPanel}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className={styles.drawerTitle}>
-              {assetPickMode === 'effect'
-                ? '选择效果图'
-                : assetPickMode === 'product'
-                  ? '选择商品图'
-                  : '选择参考图'}
-            </h2>
-            {loadingAssets ? (
-              <p className={styles.loading}>加载素材…</p>
-            ) : assets.length === 0 ? (
-              <p className={styles.empty} role="status">
-                暂无素材
-              </p>
-            ) : (
-              <div className={styles.assetList}>
-                {assets.map((a) => {
-                  const selected =
-                    assetPickMode === 'effect'
-                      ? effectAsset?.id === a.id
-                      : assetPickMode === 'product'
-                        ? productAssets.some((p) => p.id === a.id)
-                        : refAsset?.id === a.id
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      className={cx(
-                        styles.assetRow,
-                        selected && styles.assetRowOn,
-                      )}
-                      onClick={() => {
-                        if (assetPickMode === 'effect') {
-                          setEffectAsset(a)
-                        } else if (assetPickMode === 'product') {
-                          setProductAssets((prev) =>
-                            prev.some((p) => p.id === a.id)
-                              ? prev
-                              : [...prev, a],
-                          )
-                        } else {
-                          setRefAsset(a)
-                        }
-                        setAssetOpen(false)
-                      }}
-                    >
-                      {a.url ? <img src={a.url} alt="" /> : <span />}
-                      <div>
-                        <strong>{a.name}</strong>
-                        <span>{a.sku ?? a.kind}</span>
-                      </div>
-                      {selected ? <Badge tone="accent">已选</Badge> : null}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            <Button variant="ghost" onClick={() => setAssetOpen(false)}>
-              关闭
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      <MediaPickerDrawer
+        open={pickerOpen}
+        slot={pickSlot}
+        selectedIds={selectedInPicker}
+        requireToken={requireToken}
+        onError={onError}
+        onClose={() => setPickerOpen(false)}
+        onPick={applyPickedRefs}
+      />
     </Page>
   )
 }

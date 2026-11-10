@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
+import {
+  clearSignedUrlCache,
+  parseSignedUrlExpiryMs,
+  resolveSignedMediaUrl,
+  signedUrlCacheSize,
+} from './signed-url-cache.js'
+
+function amzUrl(date: string, expiresSec: number, sig: string): string {
+  return `https://shore-storage.tos-s3-cn-beijing.volces.com/k.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=x&X-Amz-Date=${date}&X-Amz-Expires=${expiresSec}&X-Amz-SignedHeaders=host&X-Amz-Signature=${sig}`
+}
+
+describe('parseSignedUrlExpiryMs', () => {
+  it('parses X-Amz-Date + X-Amz-Expires', () => {
+    const url = amzUrl('20240101T120000Z', 900, 'aaa')
+    assert.equal(
+      parseSignedUrlExpiryMs(url),
+      Date.UTC(2024, 0, 1, 12, 0, 0) + 900_000,
+    )
+  })
+
+  it('returns null without amz params', () => {
+    assert.equal(parseSignedUrlExpiryMs('https://example.com/a.jpg'), null)
+  })
+})
+
+describe('resolveSignedMediaUrl', () => {
+  beforeEach(() => {
+    clearSignedUrlCache()
+  })
+
+  it('returns null for empty fresh url', () => {
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', null), null)
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', '  '), null)
+  })
+
+  it('passes through when objectKey missing', () => {
+    assert.equal(resolveSignedMediaUrl(null, 'https://x/a'), 'https://x/a')
+  })
+
+  it('reuses cached url within ttl skew', () => {
+    const t0 = Date.UTC(2024, 0, 1, 12, 0, 0)
+    const first = amzUrl('20240101T120000Z', 900, 'sig1')
+    const second = amzUrl('20240101T120000Z', 900, 'sig2')
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', first, t0), first)
+    assert.equal(
+      resolveSignedMediaUrl('org/a.jpg', second, t0 + 60_000),
+      first,
+    )
+    assert.equal(signedUrlCacheSize(), 1)
+  })
+
+  it('refreshes when within skew of expiry', () => {
+    const start = Date.UTC(2024, 0, 1, 12, 0, 0)
+    const first = amzUrl('20240101T120000Z', 900, 'sig1')
+    const next = amzUrl('20240101T121400Z', 900, 'sig2')
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', first, start), first)
+    // 900s TTL, 60s skew → refresh at start + 840s
+    const nearExpiry = start + 850_000
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', next, nearExpiry), next)
+  })
+
+  it('does not memo data urls into object-key map as signed', () => {
+    const data = 'data:image/png;base64,aaa'
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', data), data)
+    assert.equal(signedUrlCacheSize(), 0)
+  })
+})

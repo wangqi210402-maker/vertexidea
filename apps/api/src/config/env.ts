@@ -52,6 +52,11 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   SIGNED_URL_TTL_SEC: z.coerce.number().int().positive().default(900),
+  /**
+   * Stable public/CDN base for template thumbs + hover MP4s (no trailing slash).
+   * When set, seed writes absolute TOS URLs instead of Vite `/mock/...` paths.
+   */
+  TEMPLATE_MEDIA_PUBLIC_BASE: z.string().optional(),
 })
 
 export type AppConfig = z.infer<typeof envSchema>

@@ -22,6 +22,7 @@ import { createJob } from '../../api/jobs'
 import { createProduct, fetchProducts, fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
 import type { ModulePageProps } from '../../registry'
 import styles from './replicate.module.css'
 
@@ -113,6 +114,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
+  const jobsQueue = useJobsQueueOptional()
   const packInputId = useId()
   const photoInputId = useId()
   const packInputRef = useRef<HTMLInputElement>(null)
@@ -268,6 +270,10 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
       setMessageOk(false)
       return
     }
+    const fromEl =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     setPending(true)
     setMessage(null)
     const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
@@ -293,6 +299,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
         idemKey,
       )
       submitIdempotencyKey.current = null
+      jobsQueue?.notifyJobCreated(fromEl)
       setDraft((d) => ({ ...d, lastJob: job }))
       setMessage(
         `任务已提交 ${job.id} · 预期 ${job.expectedOutputCount} 个产出 · 预估 ${job.costPoints} 积分`,

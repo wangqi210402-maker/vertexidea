@@ -62,6 +62,8 @@ export const jobOutputs = pgTable(
     kind: varchar('kind', { length: 32 }).notNull(),
     url: text('url'),
     objectKey: text('object_key'),
+    /** Web-preview sibling for job thumbs (`.thumb.webp`). */
+    thumbObjectKey: text('thumb_object_key'),
     bucket: text('bucket'),
     mimeType: varchar('mime_type', { length: 128 }),
     width: integer('width'),

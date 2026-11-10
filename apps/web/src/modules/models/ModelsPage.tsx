@@ -3,7 +3,6 @@ import {
   useMemo,
   useState,
   type CSSProperties,
-  type FormEvent,
   type MouseEvent,
 } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -14,9 +13,7 @@ import {
   Chip,
   Drawer,
   Eye,
-  Field,
   IconButton,
-  Input,
   ModalConfirm,
   Page,
   Plus,
@@ -27,17 +24,21 @@ import {
   ToolbarCount,
   ToolbarRule,
   Trash,
+  cx,
 } from '@vertexidea/ui'
+import { deleteImageSet, deleteImageSetGroup } from '../../api/resources'
 import {
-  createTemplate,
-  deleteImageSet,
-  deleteImageSetGroup,
-} from '../../api/resources'
+  MediaWall,
+  mediaWallAct,
+  wallAspectRatio,
+} from '../../components/MediaWall'
+import { VideoLightbox } from '../../components/VideoLightbox'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ProductSetDetail } from '../imagegen/products/ProductSetDetail'
 import { CreateImageSetDialog } from './CreateImageSetDialog'
 import { CreateImageSetGroupDialog } from './CreateImageSetGroupDialog'
+import { CreateVideoTemplateDialog } from './CreateVideoTemplateDialog'
 import { ImageSetDetail } from './ImageSetDetail'
 import styles from './models.module.css'
 import {
@@ -47,15 +48,10 @@ import {
   type PrivateFolderCard,
   type SetScope,
 } from './useModelsCatalog'
-
-const VIDEO_CATEGORIES = [
-  { id: '', label: '全部' },
-  { id: '产品展示', label: '产品展示' },
-  { id: '剧情演绎', label: '剧情演绎' },
-  { id: '口播', label: '口播' },
-  { id: '穿搭', label: '穿搭' },
-  { id: '场景', label: '场景' },
-] as const
+import {
+  VIDEO_CATEGORIES,
+  videoCategoryLabel,
+} from './videoCategories'
 
 const KIND_FILTERS: { id: ModelsKind; label: string }[] = [
   { id: 'image', label: '图片' },
@@ -64,14 +60,13 @@ const KIND_FILTERS: { id: ModelsKind; label: string }[] = [
 
 const SCOPE_FILTERS: { id: SetScope; label: string }[] = [
   { id: 'all', label: '全部' },
-  { id: 'public', label: '公用' },
+  { id: 'public', label: '系统' },
   { id: 'private', label: '我的' },
 ]
 
 type WallItem =
   | { type: 'set'; key: string; set: CatalogSetCard }
   | { type: 'folder'; key: string; folder: PrivateFolderCard }
-  | { type: 'video'; key: string; template: Template }
 
 type ActiveSet =
   | { source: 'private'; id: string }
@@ -117,10 +112,7 @@ function scopeToParam(scope: SetScope): string | null {
 }
 
 function videoCategoryOf(t: Template): string {
-  return (
-    VIDEO_CATEGORIES.find((c) => c.id && t.tags.includes(c.id))?.label ??
-    '视频'
-  )
+  return videoCategoryLabel(t.tags)
 }
 
 export default function ModelsPage(_props: ModulePageProps) {
@@ -154,14 +146,13 @@ export default function ModelsPage(_props: ModulePageProps) {
     onKindChange: onCatalogKindChange,
   } = catalog
 
-  const [title, setTitle] = useState('')
-  const [pending, setPending] = useState(false)
   const [createVideoOpen, setCreateVideoOpen] = useState(false)
   const [createSetOpen, setCreateSetOpen] = useState(false)
   const [createGroupOpen, setCreateGroupOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [selected, setSelected] = useState<Template | null>(null)
+  const [videoPreview, setVideoPreview] = useState<Template | null>(null)
   const [activeSet, setActiveSet] = useState<ActiveSet | null>(() =>
     parseActiveSet(searchParams.get('set')),
   )
@@ -183,6 +174,7 @@ export default function ModelsPage(_props: ModulePageProps) {
 
   const showSets = kindFilter === 'image'
   const showVideos = kindFilter === 'video'
+  const showScopeFilters = showSets || showVideos
   const showSetFilters = kindFilter === 'image'
   const showVideoCategories = kindFilter === 'video'
   const mineFoldersView =
@@ -216,53 +208,44 @@ export default function ModelsPage(_props: ModulePageProps) {
 
   const wallItems = useMemo((): WallItem[] => {
     const items: WallItem[] = []
-    if (showSets) {
-      if (mineFoldersView) {
-        for (const folder of filteredFolders) {
-          items.push({
-            type: 'folder',
-            key: `folder:${folder.id}`,
-            folder,
-          })
-        }
-      } else if (mineSetsView) {
-        for (const set of mineSetsInGroup) {
-          items.push({
-            type: 'set',
-            key: `set:${set.id}`,
-            set,
-          })
-        }
-      } else {
-        for (const set of sets) {
-          items.push({
-            type: 'set',
-            key: `${set.source}:${set.group}/${set.id}`,
-            set,
-          })
-        }
-      }
-    }
-    if (showVideos) {
-      for (const template of videos) {
+    if (!showSets) return items
+    if (mineFoldersView) {
+      for (const folder of filteredFolders) {
         items.push({
-          type: 'video',
-          key: `video:${template.id}`,
-          template,
+          type: 'folder',
+          key: `folder:${folder.id}`,
+          folder,
+        })
+      }
+    } else if (mineSetsView) {
+      for (const set of mineSetsInGroup) {
+        items.push({
+          type: 'set',
+          key: `set:${set.id}`,
+          set,
+        })
+      }
+    } else {
+      for (const set of sets) {
+        items.push({
+          type: 'set',
+          key: `${set.source}:${set.group}/${set.id}`,
+          set,
         })
       }
     }
     return items
   }, [
     showSets,
-    showVideos,
     mineFoldersView,
     mineSetsView,
     filteredFolders,
     mineSetsInGroup,
     sets,
-    videos,
   ])
+
+  const listCount = showVideos ? videos.length : wallItems.length
+  const listEmpty = listCount === 0
 
   function writeParams(patch: {
     scope?: SetScope
@@ -286,35 +269,26 @@ export default function ModelsPage(_props: ModulePageProps) {
     setSearchParams(next, { replace: true })
   }
 
-  const onCreateVideo = async (e: FormEvent) => {
-    e.preventDefault()
-    setPending(true)
-    try {
-      const tok = requireToken()
-      const tpl = await createTemplate(
-        tok,
-        {
-          title: title.trim(),
-          kind: 'video',
-          moduleId: 'videogen',
-          tags: ['user', tag || '产品展示'].filter(Boolean),
-        },
-        crypto.randomUUID(),
-      )
-      setTitle('')
-      setCreateVideoOpen(false)
-      setSelected(tpl)
-      setKindFilter('video')
-      onCatalogKindChange('video')
-      await invalidateVideos()
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setPending(false)
-    }
+  const onVideoTemplateCreated = async (tpl: Template) => {
+    setKindFilter('video')
+    onCatalogKindChange('video')
+    setSetScope('private')
+    writeParams({ scope: 'private', clearSet: true })
+    const cat = tpl.tags.find((tg) =>
+      VIDEO_CATEGORIES.some((c) => c.id && c.id === tg),
+    )
+    setTag(cat ?? '')
+    await invalidateVideos()
+    setSelected(tpl)
   }
 
   const openVideo = (t: Template) => setSelected(t)
+
+  const openVideoView = (t: Template) => {
+    const url = t.previewVideoUrl?.trim()
+    if (url) setVideoPreview(t)
+    else setSelected(t)
+  }
 
   const openSet = (card: CatalogSetCard) => {
     const next: ActiveSet =
@@ -433,9 +407,13 @@ export default function ModelsPage(_props: ModulePageProps) {
         : mineSetsView
           ? '该分类下暂无套图 — 点击「新建套图」上传'
           : setScope === 'public'
-            ? '暂无公用套图目录'
-            : '暂无套图 — 可浏览公用模板，或到「我的」管理私有套图'
-      : '换个筛选，或新建一张视频模板'
+            ? '暂无系统套图目录'
+            : '暂无套图 — 可浏览系统模板，或到「我的」管理私有套图'
+      : setScope === 'public'
+        ? '暂无系统视频模板'
+        : setScope === 'private'
+          ? '还没有我的视频模板 — 点击「新建模板」'
+          : '换个筛选，或新建一张视频模板'
 
   const showCategoryChips =
     showSetFilters && setScope !== 'private' && groupLabels.length > 0
@@ -533,72 +511,83 @@ export default function ModelsPage(_props: ModulePageProps) {
                     onClear={() => setQ('')}
                   />
                 </div>
-                {showSetFilters || showVideoCategories ? <ToolbarRule /> : null}
-                {showSetFilters ? (
-                  <>
-                    <div className={styles.filters} role="group" aria-label="套图来源">
-                      {SCOPE_FILTERS.map((s) => (
-                        <Chip
-                          key={s.id}
-                          active={setScope === s.id}
-                          onClick={() => onScopeChip(s.id)}
-                        >
-                          {s.label}
-                        </Chip>
-                      ))}
-                    </div>
-                    {showCategoryChips ? <ToolbarRule /> : null}
-                    {showCategoryChips ? (
-                      <div className={styles.filters} role="group" aria-label="套图类目">
-                        <Chip
-                          active={setGroup === ''}
-                          onClick={() => setSetGroup('')}
-                        >
-                          全部分类
-                        </Chip>
-                        {groupLabels.map((g) => (
-                          <Chip
-                            key={g}
-                            active={setGroup === g}
-                            onClick={() => setSetGroup(g)}
-                          >
-                            {g}
-                          </Chip>
-                        ))}
-                      </div>
-                    ) : null}
-                  </>
+                {showScopeFilters || showVideoCategories || showCategoryChips ? (
+                  <ToolbarRule />
                 ) : null}
-                {showVideoCategories ? (
-                  <div className={styles.filters} role="group" aria-label="视频分类">
-                    {VIDEO_CATEGORIES.map((c) => (
+                {showScopeFilters ? (
+                  <div
+                    className={styles.filters}
+                    role="group"
+                    aria-label={showVideos ? '视频来源' : '套图来源'}
+                  >
+                    {SCOPE_FILTERS.map((s) => (
                       <Chip
-                        key={c.label}
-                        active={tag === c.id}
-                        onClick={() => setTag(c.id)}
+                        key={s.id}
+                        active={setScope === s.id}
+                        onClick={() => onScopeChip(s.id)}
                       >
-                        {c.label}
+                        {s.label}
                       </Chip>
                     ))}
                   </div>
                 ) : null}
+                {showCategoryChips ? <ToolbarRule /> : null}
+                {showCategoryChips ? (
+                  <div className={styles.filters} role="group" aria-label="套图类目">
+                    <Chip
+                      active={setGroup === ''}
+                      onClick={() => setSetGroup('')}
+                    >
+                      全部分类
+                    </Chip>
+                    {groupLabels.map((g) => (
+                      <Chip
+                        key={g}
+                        active={setGroup === g}
+                        onClick={() => setSetGroup(g)}
+                      >
+                        {g}
+                      </Chip>
+                    ))}
+                  </div>
+                ) : null}
+                {showVideoCategories ? (
+                  <>
+                    {showScopeFilters ? <ToolbarRule /> : null}
+                    <div className={styles.filters} role="group" aria-label="视频分类">
+                      {VIDEO_CATEGORIES.map((c) => (
+                        <Chip
+                          key={c.label}
+                          active={tag === c.id}
+                          onClick={() => setTag(c.id)}
+                        >
+                          {c.label}
+                        </Chip>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
               </>
             }
-            end={<ToolbarCount>{wallItems.length}</ToolbarCount>}
+            end={<ToolbarCount>{listCount}</ToolbarCount>}
           />
 
           {error ? <p className={styles.errorText}>{error}</p> : null}
 
-          {loading && wallItems.length === 0 ? (
+          {loading && listEmpty ? (
             <p className={styles.stateBlock}>加载模板墙…</p>
-          ) : wallItems.length === 0 ? (
+          ) : listEmpty ? (
             <div className={styles.empty}>
               <p className={styles.emptyTitle}>
                 {mineFoldersView
                   ? '暂无分类'
                   : kindFilter === 'image'
                     ? '暂无套图'
-                    : '暂无模板'}
+                    : setScope === 'public'
+                      ? '暂无系统模板'
+                      : setScope === 'private'
+                        ? '暂无我的模板'
+                        : '暂无模板'}
               </p>
               <p>{emptyHint}</p>
               <div className={styles.emptyActions}>
@@ -607,6 +596,47 @@ export default function ModelsPage(_props: ModulePageProps) {
                 </Button>
               </div>
             </div>
+          ) : showVideos ? (
+            <MediaWall
+              aria-label="视频模板"
+              items={videos.map((tpl) => ({
+                id: tpl.id,
+                title: tpl.title,
+                thumbUrl: tpl.thumbUrl,
+                previewVideoUrl: tpl.previewVideoUrl ?? null,
+                mediaKind: 'video' as const,
+                aspectRatio: wallAspectRatio(tpl.id),
+                meta: `${tpl.origin === 'system' ? '系统' : '我的'} · ${videoCategoryOf(tpl)}`,
+                selected: selected?.id === tpl.id,
+              }))}
+              onItemClick={(item) => {
+                const tpl = videos.find((t) => t.id === item.id)
+                if (tpl) openVideoView(tpl)
+              }}
+              renderActions={(item) => {
+                const tpl = videos.find((t) => t.id === item.id)
+                if (!tpl) return null
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className={mediaWallAct.act}
+                      onClick={() => openVideo(tpl)}
+                    >
+                      使用
+                    </button>
+                    <button
+                      type="button"
+                      className={cx(mediaWallAct.act, mediaWallAct.ghost)}
+                      aria-label="全屏播放"
+                      onClick={() => openVideoView(tpl)}
+                    >
+                      查看
+                    </button>
+                  </>
+                )
+              }}
+            />
           ) : (
             <div className={styles.wall}>
               {wallItems.map((item, i) => {
@@ -673,90 +703,12 @@ export default function ModelsPage(_props: ModulePageProps) {
                   )
                 }
 
-                if (item.type === 'set') {
-                  const { set } = item
-                  const isMine = set.source === 'private'
-                  return (
-                    <article
-                      key={item.key}
-                      className={`${styles.card} ${styles.cardImage!}`}
-                      style={
-                        {
-                          animationDelay: `${Math.min(i, 14) * 24}ms`,
-                        } as CSSProperties
-                      }
-                    >
-                      <button
-                        type="button"
-                        className={styles.hit}
-                        onClick={() => openSet(set)}
-                        aria-label={set.name}
-                      >
-                        {set.coverUrl ? (
-                          <img
-                            className={styles.media}
-                            src={set.coverUrl}
-                            alt=""
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className={styles.mediaFallback}>套图</span>
-                        )}
-                        <span className={styles.scrim}>
-                          <span className={styles.title}>{set.name}</span>
-                          <span className={styles.meta}>
-                            {isMine ? '我的' : '公用'} · {set.group} · {set.count}{' '}
-                            张
-                          </span>
-                        </span>
-                      </button>
-                      <div className={styles.hoverBar}>
-                        <button
-                          type="button"
-                          className={styles.hoverBtn}
-                          onClick={(e) => {
-                            stop(e)
-                            openSet(set)
-                          }}
-                        >
-                          <Sparkles size={13} />
-                          {isMine ? '管理' : '查看'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.hoverBtn} ${styles.hoverIcon}`}
-                          aria-label="查看详情"
-                          onClick={(e) => {
-                            stop(e)
-                            openSet(set)
-                          }}
-                        >
-                          <Eye size={14} />
-                        </button>
-                        {isMine ? (
-                          <button
-                            type="button"
-                            className={`${styles.hoverBtn} ${styles.hoverIcon} ${styles.hoverDanger}`}
-                            aria-label={`删除套图 ${set.name}`}
-                            onClick={(e) => {
-                              stop(e)
-                              requestDeleteSet(set)
-                            }}
-                          >
-                            <Trash size={14} />
-                          </button>
-                        ) : null}
-                      </div>
-                    </article>
-                  )
-                }
-
-                const t = item.template
-                const on = selected?.id === t.id
+                const { set } = item
+                const isMine = set.source === 'private'
                 return (
                   <article
                     key={item.key}
-                    className={`${styles.card} ${styles.cardVideo!}${on ? ` ${styles.cardOn}` : ''}`}
+                    className={`${styles.card} ${styles.cardImage!}`}
                     style={
                       {
                         animationDelay: `${Math.min(i, 14) * 24}ms`,
@@ -766,24 +718,24 @@ export default function ModelsPage(_props: ModulePageProps) {
                     <button
                       type="button"
                       className={styles.hit}
-                      onClick={() => openVideo(t)}
-                      aria-pressed={on}
-                      aria-label={t.title}
+                      onClick={() => openSet(set)}
+                      aria-label={set.name}
                     >
-                      {t.thumbUrl ? (
+                      {set.coverUrl ? (
                         <img
                           className={styles.media}
-                          src={t.thumbUrl}
+                          src={set.coverUrl}
                           alt=""
                           loading="lazy"
                         />
                       ) : (
-                        <span className={styles.mediaFallback}>视频</span>
+                        <span className={styles.mediaFallback}>套图</span>
                       )}
                       <span className={styles.scrim}>
-                        <span className={styles.title}>{t.title}</span>
+                        <span className={styles.title}>{set.name}</span>
                         <span className={styles.meta}>
-                          {videoCategoryOf(t)} · 视频
+                          {isMine ? '我的' : '系统'} · {set.group} · {set.count}{' '}
+                          张
                         </span>
                       </span>
                     </button>
@@ -793,11 +745,11 @@ export default function ModelsPage(_props: ModulePageProps) {
                         className={styles.hoverBtn}
                         onClick={(e) => {
                           stop(e)
-                          openVideo(t)
+                          openSet(set)
                         }}
                       >
                         <Sparkles size={13} />
-                        使用
+                        {isMine ? '管理' : '查看'}
                       </button>
                       <button
                         type="button"
@@ -805,11 +757,24 @@ export default function ModelsPage(_props: ModulePageProps) {
                         aria-label="查看详情"
                         onClick={(e) => {
                           stop(e)
-                          openVideo(t)
+                          openSet(set)
                         }}
                       >
                         <Eye size={14} />
                       </button>
+                      {isMine ? (
+                        <button
+                          type="button"
+                          className={`${styles.hoverBtn} ${styles.hoverIcon} ${styles.hoverDanger}`}
+                          aria-label={`删除套图 ${set.name}`}
+                          onClick={(e) => {
+                            stop(e)
+                            requestDeleteSet(set)
+                          }}
+                        >
+                          <Trash size={14} />
+                        </button>
+                      ) : null}
                     </div>
                   </article>
                 )
@@ -869,46 +834,13 @@ export default function ModelsPage(_props: ModulePageProps) {
         onCancel={() => !deleteBusy && setPendingDelete(null)}
       />
 
-      <Drawer
+      <CreateVideoTemplateDialog
         open={createVideoOpen}
-        title="新建视频模板"
-        onClose={() => setCreateVideoOpen(false)}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCreateVideoOpen(false)}>
-              取消
-            </Button>
-            <Button
-              variant="primary"
-              disabled={pending || !title.trim()}
-              onClick={() => {
-                const form = document.getElementById(
-                  'tpl-create-form',
-                ) as HTMLFormElement | null
-                form?.requestSubmit()
-              }}
-            >
-              {pending ? '创建中…' : '创建'}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="tpl-create-form"
-          className={styles.formGrid}
-          onSubmit={(e) => void onCreateVideo(e)}
-        >
-          <Field label="标题" htmlFor="tpl-title">
-            <Input
-              id="tpl-title"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              autoFocus
-            />
-          </Field>
-        </form>
-      </Drawer>
+        token={token ?? ''}
+        defaultCategory={tag}
+        onOpenChange={setCreateVideoOpen}
+        onCreated={(tpl) => void onVideoTemplateCreated(tpl)}
+      />
 
       <Drawer
         open={selected != null}
@@ -976,6 +908,16 @@ export default function ModelsPage(_props: ModulePageProps) {
           </div>
         ) : null}
       </Drawer>
+
+      {videoPreview?.previewVideoUrl ? (
+        <VideoLightbox
+          url={videoPreview.previewVideoUrl}
+          title={videoPreview.title}
+          poster={videoPreview.thumbUrl}
+          label="模板视频预览"
+          onClose={() => setVideoPreview(null)}
+        />
+      ) : null}
     </Page>
   )
 }

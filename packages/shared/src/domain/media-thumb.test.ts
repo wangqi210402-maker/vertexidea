@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  thumbObjectKeyFor,
+} from './media-thumb.js'
+
+describe('media-thumb', () => {
+  it('thumbObjectKeyFor swaps extension', () => {
+    expect(thumbObjectKeyFor('org/proj/assets/upl_1.jpg')).toBe(
+      'org/proj/assets/upl_1.thumb.webp',
+    )
+    expect(thumbObjectKeyFor('org/proj/assets/upl_1.png', 'jpg')).toBe(
+      'org/proj/assets/upl_1.thumb.jpg',
+    )
+    expect(thumbObjectKeyFor('org/proj/assets/upl_1.thumb.webp')).toBe(
+      'org/proj/assets/upl_1.thumb.webp',
+    )
+  })
+
+  it('displayThumbUrl prefers thumb', () => {
+    expect(displayThumbUrl({ thumbUrl: 't', url: 'f', imageUrl: 'i' })).toBe(
+      't',
+    )
+    expect(displayThumbUrl({ url: 'f' })).toBe('f')
+    expect(displayThumbUrl({})).toBeNull()
+  })
+
+  it('displayFullUrl prefers image/original', () => {
+    expect(
+      displayFullUrl({ imageUrl: 'i', url: 'f', thumbUrl: 't' }),
+    ).toBe('i')
+    expect(displayFullUrl({ url: 'f', thumbUrl: 't' })).toBe('f')
+  })
+})

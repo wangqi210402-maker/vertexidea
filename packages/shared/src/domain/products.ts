@@ -37,6 +37,8 @@ export function defaultTitleForAngle(
 /** Asset row already uploaded via presign → PUT (objectKey in tenant scope). */
 export type ProductAssetInput = {
   objectKey: string
+  /** Optional web preview sibling (`.thumb.webp`); grids prefer this. */
+  thumbObjectKey?: string | null
   label: string
   angle?: ProductAssetAngle | string | null
   isPrimary?: boolean
@@ -51,9 +53,14 @@ export type Product = {
   category: string
   status: ProductStatus
   coverAssetId?: string | null
+  /**
+   * Signed cover for grids — prefers `coverThumbObjectKey` when present.
+   */
   coverUrl?: string | null
-  /** Cover object key for zip download (tenant-scoped). */
+  /** Cover original object key for zip download / lightbox (tenant-scoped). */
   coverObjectKey?: string | null
+  /** Cover web-preview object key (grids). */
+  coverThumbObjectKey?: string | null
   assetCount: number
   tags: string[]
   createdAt: string
@@ -62,9 +69,13 @@ export type Product = {
 
 export type ProductDetailAsset = {
   id: string
+  /** Signed original for lightbox / job input. */
   url: string
+  /** Signed web preview for grids; falls back to `url` when missing. */
+  thumbUrl?: string | null
   label: string
   objectKey: string
+  thumbObjectKey?: string | null
   isPrimary: boolean
   angle: string | null
   sortOrder: number

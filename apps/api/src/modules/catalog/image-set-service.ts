@@ -443,10 +443,24 @@ export class ImageSetService {
     groupName: string,
   ): Promise<ImageSetSummary> {
     let coverUrl: string | null = null
-    if (row.coverObjectKey) {
+    // Prefer first scene's web preview for wall cards.
+    const [firstScene] = await this.db
+      .select({
+        objectKey: imageSetScenes.objectKey,
+        thumbObjectKey: imageSetScenes.thumbObjectKey,
+      })
+      .from(imageSetScenes)
+      .where(eq(imageSetScenes.setId, row.id))
+      .orderBy(asc(imageSetScenes.sortOrder), asc(imageSetScenes.createdAt))
+      .limit(1)
+    const coverKey =
+      firstScene?.thumbObjectKey?.trim() ||
+      firstScene?.objectKey ||
+      row.coverObjectKey
+    if (coverKey) {
       try {
         coverUrl = await this.objects.getSignedUrl(
-          row.coverObjectKey,
+          coverKey,
           this.signedTtlSec,
         )
       } catch {

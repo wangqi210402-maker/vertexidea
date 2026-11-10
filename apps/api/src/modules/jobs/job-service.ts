@@ -365,10 +365,19 @@ export class JobService {
       } else if (o.objectKey && !url) {
         url = undefined
       }
+      let thumbUrl: string | undefined
+      if (this.resolveOutputUrl && o.thumbObjectKey) {
+        thumbUrl =
+          (await this.resolveOutputUrl(o.thumbObjectKey, null)) ?? undefined
+      }
+      if (!thumbUrl) thumbUrl = url
       out.push({
         id: o.id,
         kind: o.kind as JobOutput['kind'],
         url,
+        thumbUrl,
+        objectKey: o.objectKey,
+        thumbObjectKey: o.thumbObjectKey,
         mimeType: o.mimeType ?? undefined,
         width: o.width ?? undefined,
         height: o.height ?? undefined,

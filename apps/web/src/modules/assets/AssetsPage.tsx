@@ -26,7 +26,7 @@ import {
   cx,
 } from '@vertexidea/ui'
 import { createAsset, fetchAssets } from '../../api/resources'
-import { uploadFileDirect } from '../../api/upload'
+import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import styles from './assets.module.css'
@@ -131,9 +131,10 @@ function AssetCard({
   const dur = formatDuration(asset.durationMs)
   const showMedia = asset.kind === 'image' || asset.kind === 'video'
   const sku = asset.sku?.trim() || '—'
-  const thumb = asset.kind === 'video' && asset.url.endsWith('.mp4')
-    ? asset.url.replace(/\.mp4$/, '.webp')
-    : asset.url
+  const thumb =
+    asset.kind === 'video' && asset.url.endsWith('.mp4')
+      ? asset.url.replace(/\.mp4$/, '.webp')
+      : asset.thumbUrl || asset.url
 
   const stop = (e: MouseEvent) => e.stopPropagation()
 
@@ -291,7 +292,9 @@ export default function AssetsPage(_props: ModulePageProps) {
     setPending(true)
     try {
       const token = requireToken()
-      const uploaded = await uploadFileDirect(token, file, kind)
+      const uploaded = await uploadImageWithPreview(token, file, kind, {
+        withPreview: kind === 'image',
+      })
       const asset = await createAsset(
         token,
         {
@@ -299,7 +302,8 @@ export default function AssetsPage(_props: ModulePageProps) {
           kind,
           mimeType: uploaded.contentType,
           sizeBytes: uploaded.sizeBytes,
-          objectKey: uploaded.key,
+          objectKey: uploaded.objectKey,
+          thumbObjectKey: uploaded.thumbObjectKey,
           sku: sku.trim() || null,
           tags: ['upload'],
         },

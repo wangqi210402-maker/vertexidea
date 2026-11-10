@@ -1,6 +1,7 @@
 import { Avatar } from '@vertexidea/ui'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { JobsQueueButton } from './jobs-queue/JobsQueueButton'
 import styles from './shell.module.css'
 
 /** Quiet chrome — balance + account from `/api/v0/me` via AuthContext (server/mock authority). */
@@ -16,6 +17,8 @@ export function ShellTopbar() {
         <span className={styles.version}>v0.0.0</span>
       </div>
       <div className={styles.topbarEnd}>
+        <JobsQueueButton />
+        <span className={styles.topbarSep} aria-hidden />
         <button
           type="button"
           className={styles.credits}

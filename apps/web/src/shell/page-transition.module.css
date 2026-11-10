@@ -14,7 +14,9 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  animation: vi-fade-up var(--vi-nav-duration) var(--vi-nav-ease) both;
+  /* forwards only — avoid fill-mode:both leaving opacity:0 if the
+     enter animation is interrupted (HMR / remount before first paint). */
+  animation: vi-fade-up var(--vi-nav-duration) var(--vi-nav-ease) forwards;
 }
 
 /* Enter variants (default: fade-up when attr omitted) */

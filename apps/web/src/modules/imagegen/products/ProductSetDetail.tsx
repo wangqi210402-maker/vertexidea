@@ -6,6 +6,7 @@ import type {
 import { Button, cx } from '@vertexidea/ui'
 import { fetchProductSet } from '../../../api/resources'
 import { MediaWall, mediaWallAct } from '../../../components/MediaWall'
+import { MediaWallSkeleton } from '../../../components/MediaWallSkeleton'
 import { useApiGuard } from '../../../hooks/useApiGuard'
 import { JobOutputLightbox } from '../../jobs/JobOutputLightbox'
 import styles from '../imagegen.module.css'
@@ -106,6 +107,12 @@ export function ProductSetDetail({
     onConfirm?.({ set: detail, scenes: selectedScenes })
   }
 
+  const openPreview = (sc: ProductSetScene) => {
+    const url = (sc.imageUrl ?? sc.thumbUrl)?.trim()
+    if (!url) return
+    setPreviewUrl(url)
+  }
+
   return (
     <div className={styles.setDetail}>
       <div className={styles.setDetailHead}>
@@ -141,7 +148,7 @@ export function ProductSetDetail({
       </div>
 
       {loading ? (
-        <p className={styles.loading}>正在载入套图…</p>
+        <MediaWallSkeleton aria-label="正在载入套图场景" />
       ) : error ? (
         <p className={styles.empty} role="alert">
           {error}
@@ -151,13 +158,18 @@ export function ProductSetDetail({
       ) : (
         <>
           <p className={styles.setSelectHint}>
-            点击卡片选择场景；悬停预览可缩放、拖拽平移
+            单击选择场景；双击或悬停「预览」打开全屏
           </p>
           <MediaWall
             aria-label="套图场景"
             selectable
             items={wallItems}
             onItemClick={(item) => toggleOne(item.id)}
+            onItemDoubleClick={(item) => {
+              const idx = wallItems.findIndex((x) => x.id === item.id)
+              const sc = detail.scenes[idx]
+              if (sc) openPreview(sc)
+            }}
             renderActions={(item) => {
               const idx = wallItems.findIndex((x) => x.id === item.id)
               const sc = detail.scenes[idx]
@@ -166,9 +178,7 @@ export function ProductSetDetail({
                 <button
                   type="button"
                   className={mediaWallAct.act}
-                  onClick={() =>
-                    setPreviewUrl(sc.imageUrl ?? sc.thumbUrl)
-                  }
+                  onClick={() => openPreview(sc)}
                 >
                   预览
                 </button>
