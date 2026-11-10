@@ -14,6 +14,7 @@ import {
   IconButton,
   Input,
   Layers,
+  ModalConfirm,
   Page,
   Plus,
   Refresh,
@@ -21,14 +22,17 @@ import {
   Select,
   Toolbar,
   ToolbarRule,
+  Trash,
   Upload,
   Video,
   cx,
 } from '@vertexidea/ui'
-import { createAsset, fetchAssets } from '../../api/resources'
+import { createAsset, deleteAsset, fetchAssets } from '../../api/resources'
+import { VideoLightbox } from '../../components/VideoLightbox'
 import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
 import styles from './assets.module.css'
 
 type ViewMode = 'grid' | 'group'
@@ -87,6 +91,22 @@ function coverTone(asset: Asset): string {
   return styles.coverFile!
 }
 
+function isFileKind(kind: AssetKind): boolean {
+  return kind !== 'image' && kind !== 'video'
+}
+
+/** Card / video poster. Unsigned `.mp4` paths swap to a sibling webp; signed URLs keep `thumbUrl`. */
+function assetThumb(asset: Asset): string {
+  if (asset.kind === 'video' && asset.url.endsWith('.mp4')) {
+    return asset.url.replace(/\.mp4$/, '.webp')
+  }
+  return asset.thumbUrl || asset.url
+}
+
+type MediaPreview =
+  | { kind: 'image'; id: string; url: string; alt: string }
+  | { kind: 'video'; id: string; url: string; title: string; poster: string | null }
+
 function groupKey(asset: Asset): string {
   const sku = asset.sku?.trim()
   return sku || UNGROUPED
@@ -122,19 +142,18 @@ function AssetCard({
   index,
   active,
   onOpen,
+  onDelete,
 }: {
   asset: Asset
   index: number
   active: boolean
   onOpen: (asset: Asset) => void
+  onDelete: (asset: Asset) => void
 }) {
   const dur = formatDuration(asset.durationMs)
   const showMedia = asset.kind === 'image' || asset.kind === 'video'
   const sku = asset.sku?.trim() || '—'
-  const thumb =
-    asset.kind === 'video' && asset.url.endsWith('.mp4')
-      ? asset.url.replace(/\.mp4$/, '.webp')
-      : asset.thumbUrl || asset.url
+  const thumb = assetThumb(asset)
 
   const stop = (e: MouseEvent) => e.stopPropagation()
 
@@ -164,6 +183,17 @@ function AssetCard({
         >
           <Download size={13} />
         </a>
+        <button
+          type="button"
+          className={cx(styles.actBtn, styles.actBtnDanger)}
+          aria-label={`删除素材 ${asset.name}`}
+          onClick={(e) => {
+            stop(e)
+            onDelete(asset)
+          }}
+        >
+          <Trash size={13} />
+        </button>
       </div>
       <button type="button" className={styles.cardHit} onClick={() => onOpen(asset)}>
         <div className={cx(styles.cover, coverTone(asset))}>
@@ -220,7 +250,10 @@ export default function AssetsPage(_props: ModulePageProps) {
   const [file, setFile] = useState<File | null>(null)
   const [pending, setPending] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [filePreviewId, setFilePreviewId] = useState<string | null>(null)
+  const [mediaPreview, setMediaPreview] = useState<MediaPreview | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Asset | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -235,9 +268,13 @@ export default function AssetsPage(_props: ModulePageProps) {
       setItems(page.items)
       setTotal(page.total)
       setError(null)
-      setPreviewId((cur) => {
+      setFilePreviewId((cur) => {
         if (!cur) return null
-        return page.items.some((a) => a.id === cur) ? cur : null
+        return page.items.some((a) => a.id === cur && isFileKind(a.kind)) ? cur : null
+      })
+      setMediaPreview((cur) => {
+        if (!cur) return null
+        return page.items.some((a) => a.id === cur.id) ? cur : null
       })
     } catch (err) {
       setError(onError(err))
@@ -250,38 +287,80 @@ export default function AssetsPage(_props: ModulePageProps) {
     void load()
   }, [load])
 
-  const previewIndex = useMemo(
-    () => (previewId ? items.findIndex((a) => a.id === previewId) : -1),
-    [items, previewId],
+  const fileItems = useMemo(() => items.filter((a) => isFileKind(a.kind)), [items])
+  const fileIndex = useMemo(
+    () => (filePreviewId ? fileItems.findIndex((a) => a.id === filePreviewId) : -1),
+    [fileItems, filePreviewId],
   )
-  const selected = previewIndex >= 0 ? items[previewIndex] : null
+  const fileSelected = fileIndex >= 0 ? fileItems[fileIndex] : null
   const groups = useMemo(() => buildGroups(items), [items])
 
-  const stepPreview = useCallback(
+  const openAsset = useCallback((asset: Asset) => {
+    if (asset.kind === 'image') {
+      setFilePreviewId(null)
+      setMediaPreview({ kind: 'image', id: asset.id, url: asset.url, alt: asset.name })
+      return
+    }
+    if (asset.kind === 'video') {
+      setFilePreviewId(null)
+      const poster = assetThumb(asset)
+      setMediaPreview({
+        kind: 'video',
+        id: asset.id,
+        url: asset.url,
+        title: asset.name,
+        poster: poster || null,
+      })
+      return
+    }
+    setMediaPreview(null)
+    setFilePreviewId(asset.id)
+  }, [])
+
+  const stepFile = useCallback(
     (delta: number) => {
-      if (previewIndex < 0) return
-      const next = previewIndex + delta
-      const target = items[next]
+      if (fileIndex < 0) return
+      const target = fileItems[fileIndex + delta]
       if (!target) return
-      setPreviewId(target.id)
+      setFilePreviewId(target.id)
     },
-    [items, previewIndex],
+    [fileItems, fileIndex],
   )
 
   useEffect(() => {
-    if (!selected) return
+    if (!fileSelected) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
-        stepPreview(-1)
+        stepFile(-1)
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
-        stepPreview(1)
+        stepFile(1)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected, stepPreview])
+  }, [fileSelected, stepFile])
+
+  const confirmDelete = async () => {
+    if (!pendingDelete || deleteBusy) return
+    const id = pendingDelete.id
+    setDeleteBusy(true)
+    try {
+      const token = requireToken()
+      await deleteAsset(token, id, crypto.randomUUID())
+      setPendingDelete(null)
+      setMediaPreview((cur) => (cur?.id === id ? null : cur))
+      setFilePreviewId((cur) => (cur === id ? null : cur))
+      setItems((cur) => cur.filter((item) => item.id !== id))
+      setTotal((count) => Math.max(0, count - 1))
+    } catch (err) {
+      setError(onError(err))
+      setPendingDelete(null)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
 
   const onCreate = async (e: FormEvent) => {
     e.preventDefault()
@@ -313,7 +392,7 @@ export default function AssetsPage(_props: ModulePageProps) {
       setSku('')
       setFile(null)
       setCreateOpen(false)
-      setPreviewId(asset.id)
+      openAsset(asset)
       await load()
     } catch (err) {
       setError(onError(err))
@@ -445,8 +524,9 @@ export default function AssetsPage(_props: ModulePageProps) {
                       key={asset.id}
                       asset={asset}
                       index={i}
-                      active={selected?.id === asset.id}
-                      onOpen={(a) => setPreviewId(a.id)}
+                      active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
+                      onOpen={openAsset}
+                      onDelete={setPendingDelete}
                     />
                   ))}
                 </div>
@@ -460,8 +540,9 @@ export default function AssetsPage(_props: ModulePageProps) {
                 key={asset.id}
                 asset={asset}
                 index={i}
-                active={selected?.id === asset.id}
-                onOpen={(a) => setPreviewId(a.id)}
+                active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
+                onOpen={openAsset}
+                onDelete={setPendingDelete}
               />
             ))}
           </div>
@@ -544,100 +625,115 @@ export default function AssetsPage(_props: ModulePageProps) {
       </Drawer>
 
       <Drawer
-        open={selected != null}
-        title={selected?.name ?? '素材预览'}
+        open={fileSelected != null}
+        title={fileSelected?.name ?? '素材预览'}
         description={
-          selected
-            ? `${KIND_LABEL[selected.kind]} · ${selected.sku?.trim() || '未关联货号'} · ${formatBytes(selected.sizeBytes)}`
+          fileSelected
+            ? `${KIND_LABEL[fileSelected.kind]} · ${fileSelected.sku?.trim() || '未关联货号'} · ${formatBytes(fileSelected.sizeBytes)}`
             : undefined
         }
-        onClose={() => setPreviewId(null)}
+        onClose={() => setFilePreviewId(null)}
         footer={
           <div className={styles.nav}>
             <IconButton
               icon={ChevronLeft}
-              aria-label="上一张"
-              disabled={previewIndex <= 0}
-              onClick={() => stepPreview(-1)}
+              aria-label="上一个"
+              disabled={fileIndex <= 0}
+              onClick={() => stepFile(-1)}
             />
             <span className={styles.navCount}>
-              {previewIndex >= 0 ? `${previewIndex + 1} / ${items.length}` : '—'}
+              {fileIndex >= 0 ? `${fileIndex + 1} / ${fileItems.length}` : '—'}
             </span>
             <IconButton
               icon={ChevronRight}
-              aria-label="下一张"
-              disabled={previewIndex < 0 || previewIndex >= items.length - 1}
-              onClick={() => stepPreview(1)}
+              aria-label="下一个"
+              disabled={fileIndex < 0 || fileIndex >= fileItems.length - 1}
+              onClick={() => stepFile(1)}
             />
             <span className={styles.navSpacer} />
-            <Button variant="ghost" onClick={() => setPreviewId(null)}>
+            <Button variant="ghost" onClick={() => setFilePreviewId(null)}>
               关闭
             </Button>
           </div>
         }
       >
-        {selected ? (
+        {fileSelected ? (
           <div className={styles.preview}>
             <div className={styles.stage}>
-              {selected.kind === 'image' || selected.kind === 'video' ? (
-                <>
-                  <img
-                    src={
-                      selected.kind === 'video' && selected.url.endsWith('.mp4')
-                        ? selected.url.replace(/\.mp4$/, '.webp')
-                        : selected.url
-                    }
-                    alt=""
-                  />
-                  {selected.kind === 'video' ? (
-                    <div className={styles.videoMark} aria-hidden>
-                      <span>
-                        <Video size={16} />
-                      </span>
-                    </div>
-                  ) : null}
-                </>
-              ) : (
-                <div className={styles.stageFallback}>
-                  <Folder size={22} />
-                  <span>{KIND_LABEL[selected.kind]}</span>
-                </div>
-              )}
+              <div className={styles.stageFallback}>
+                <Folder size={22} />
+                <span>{KIND_LABEL[fileSelected.kind]}</span>
+              </div>
             </div>
             <div className={styles.detailRows}>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>货号</span>
                 <span className={cx(styles.detailValue, styles.mono)}>
-                  {selected.sku?.trim() || '—'}
+                  {fileSelected.sku?.trim() || '—'}
                 </span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>尺寸</span>
                 <span className={styles.detailValue}>
-                  {selected.width ?? '—'} × {selected.height ?? '—'}
-                  {formatDuration(selected.durationMs)
-                    ? ` · ${formatDuration(selected.durationMs)}`
+                  {fileSelected.width ?? '—'} × {fileSelected.height ?? '—'}
+                  {formatDuration(fileSelected.durationMs)
+                    ? ` · ${formatDuration(fileSelected.durationMs)}`
                     : ''}
                 </span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>时间</span>
-                <span className={styles.detailValue}>{formatWhen(selected.createdAt)}</span>
+                <span className={styles.detailValue}>{formatWhen(fileSelected.createdAt)}</span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>标签</span>
                 <span className={styles.detailValue}>
-                  {selected.tags.length ? selected.tags.join(' · ') : '—'}
+                  {fileSelected.tags.length ? fileSelected.tags.join(' · ') : '—'}
                 </span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>ID</span>
-                <span className={cx(styles.detailValue, styles.mono)}>{selected.id}</span>
+                <span className={cx(styles.detailValue, styles.mono)}>{fileSelected.id}</span>
               </div>
             </div>
           </div>
         ) : null}
       </Drawer>
+
+      {mediaPreview?.kind === 'image' ? (
+        <JobOutputLightbox
+          label="素材预览"
+          preview={{ url: mediaPreview.url, alt: mediaPreview.alt }}
+          onClose={() => setMediaPreview(null)}
+        />
+      ) : null}
+      {mediaPreview?.kind === 'video' ? (
+        <VideoLightbox
+          url={mediaPreview.url}
+          title={mediaPreview.title}
+          poster={mediaPreview.poster}
+          label="素材视频预览"
+          onClose={() => setMediaPreview(null)}
+        />
+      ) : null}
+
+      <ModalConfirm
+        open={pendingDelete != null}
+        title="删除素材"
+        description={
+          pendingDelete
+            ? `确认删除素材「${pendingDelete.name}」？此操作不可恢复。`
+            : undefined
+        }
+        confirmLabel="删除"
+        cancelLabel="取消"
+        danger
+        busy={deleteBusy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => {
+          if (!deleteBusy) setPendingDelete(null)
+        }}
+      />
     </Page>
   )
 }

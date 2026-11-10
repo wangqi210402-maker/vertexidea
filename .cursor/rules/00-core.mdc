@@ -8,6 +8,7 @@ alwaysApply: true
 - Product: **Vertexidea** monorepo. Current runtime: **FE–BE cutover** — SPA → Vite `/api` → `apps/api` (`docs/acceptance/v0.1.1-fe-be-cutover.md`). Dev builds **do not promise backward compatibility**.
 - **Thin client**: `apps/web` renders UX and calls `/api/v0`. Business authority (quota, search, jobs, authz, channel catalog, writes) lives on **`apps/api`** — never invent success locally.
 - **Channel gate**: closed channel ⇒ models absent from product catalog and rejected on create/execute (see `25-channels` / `.agents/standards/CHANNELS.md`).
+- **Hot reads**: Postgres is for cold load and the final save. The same user reading the same query again hits Redis (`.agents/standards/ARCHITECTURE.md`, `docs/architecture/read-cache.md`).
 - **No MVP shortcuts**: do not drop security, envelopes, acceptance, or thin-client boundaries to “ship faster.”
 - **Commercial bar**: deliver workbench-quality UX and gates; **ACCEPTANCE FAIL ⇒ rework** — never claim done with FAIL.
 - **Rules drift**: when reality changes, update `.cursor/rules` / `AGENTS.md` in the same change — see `05-rule-sync`.

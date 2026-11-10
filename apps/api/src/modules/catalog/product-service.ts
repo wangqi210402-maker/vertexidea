@@ -17,6 +17,11 @@ import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import { assertTenantObjectKey } from './upload-service.js'
 
@@ -28,9 +33,57 @@ export class ProductService {
     private readonly search: RedisEntitySearch,
     private readonly objects: ObjectStorePort,
     private readonly signedTtlSec: number,
+    private readonly hot: ReadCache,
   ) {}
 
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.products,
+      variant,
+      signedTtlSec: this.signedTtlSec,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.products,
+    })
+  }
+
   async list(
+    auth: AuthContext,
+    query: {
+      q?: string
+      category?: string
+      page?: number
+      pageSize?: number
+    },
+  ): Promise<Page<Product>> {
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        q: query.q?.trim() ?? '',
+        category: query.category?.trim() ?? '',
+        page: Math.max(1, query.page ?? 1),
+        pageSize: Math.min(100, Math.max(1, query.pageSize ?? 20)),
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
     auth: AuthContext,
     query: {
       q?: string
@@ -89,12 +142,38 @@ export class ProductService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Product> {
-    const detail = await this.getDetail(auth, id)
-    const { assets: _assets, ...product } = detail
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const product = await this.hotRead<Product | null>(
+      auth,
+      { op: 'get', id },
+      async () => {
+        const detail = await this.loadDetail(auth, id)
+        if (!detail) return null
+        const { assets: _assets, ...rest } = detail
+        return rest
+      },
+      true,
+    )
+    if (!product) throw AppError.notFound('Product not found')
     return product
   }
 
   async getDetail(auth: AuthContext, id: string): Promise<ProductDetail> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const detail = await this.hotRead<ProductDetail | null>(
+      auth,
+      { op: 'detail', id },
+      () => this.loadDetail(auth, id),
+      true,
+    )
+    if (!detail) throw AppError.notFound('Product not found')
+    return detail
+  }
+
+  private async loadDetail(
+    auth: AuthContext,
+    id: string,
+  ): Promise<ProductDetail | null> {
     const [row] = await this.db
       .select()
       .from(products)
@@ -106,7 +185,7 @@ export class ProductService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Product not found')
+    if (!row) return null
 
     const assetRows = await this.db
       .select()
@@ -211,8 +290,10 @@ export class ProductService {
       )
     }
 
+    await this.dropHot(auth)
     const dto = await this.getDetail(auth, id)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
+    await this.dropHot(auth)
     return dto
   }
 
@@ -241,8 +322,10 @@ export class ProductService {
         updatedAt: now,
       })
       .where(eq(products.id, id))
+    await this.dropHot(auth)
     const dto = await this.get(auth, id)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
+    await this.dropHot(auth)
     return dto
   }
 
@@ -306,8 +389,10 @@ export class ProductService {
         .where(eq(products.id, productId))
     }
 
+    await this.dropHot(auth)
     const dto = await this.getDetail(auth, productId)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
+    await this.dropHot(auth)
     return dto
   }
 
@@ -366,8 +451,10 @@ export class ProductService {
         .where(eq(products.id, productId))
     }
 
+    await this.dropHot(auth)
     const dto = await this.getDetail(auth, productId)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
+    await this.dropHot(auth)
     return dto
   }
 
@@ -417,12 +504,22 @@ export class ProductService {
       }
     }
 
+    await this.dropHot(auth)
     const dto = await this.getDetail(auth, productId)
     await this.indexProduct(auth.orgId, dto, auth.projectId)
+    await this.dropHot(auth)
     return dto
   }
 
   async listCategories(auth: AuthContext): Promise<ProductCategory[]> {
+    return this.hotRead(auth, { op: 'categories' }, () =>
+      this.listCategoriesCold(auth),
+    )
+  }
+
+  private async listCategoriesCold(
+    auth: AuthContext,
+  ): Promise<ProductCategory[]> {
     const rows = await this.db
       .select()
       .from(productCategories)
@@ -484,6 +581,7 @@ export class ProductService {
       .from(productCategories)
       .where(eq(productCategories.id, id))
       .limit(1)
+    await this.dropHot(auth)
     return categoryToDto(row!)
   }
 
@@ -503,6 +601,7 @@ export class ProductService {
     await this.db
       .delete(productCategories)
       .where(eq(productCategories.id, id))
+    await this.dropHot(auth)
   }
 
   async deleteMany(
@@ -530,6 +629,7 @@ export class ProductService {
     for (const id of owned) {
       await this.search.remove(auth.orgId, CATALOG_TYPE, id)
     }
+    await this.dropHot(auth)
     return { deleted: owned }
   }
 

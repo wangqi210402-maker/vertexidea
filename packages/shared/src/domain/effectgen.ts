@@ -48,6 +48,12 @@ export type EffectgenJobInput = {
   providerKey?: string
   /** 换装模式. Default `shoes`. */
   swapMode?: EffectgenSwapMode
+  /**
+   * Optional user guidance for DeepSeek joint recognition.
+   * Blank / omitted → default replace flow; non-empty is injected as 【用户补充需求】.
+   * No app-side length cap — bounded by DeepSeek single-request input limits.
+   */
+  userPrompt?: string
   /** Dev: skip DeepSeek and use a fixed prompt (no live recognition). */
   skipRecognition?: boolean
   /**
@@ -186,6 +192,14 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
           typeof o.resolution === 'string' ? o.resolution : String(o.resolution),
         )
 
+  const userPromptRaw =
+    typeof o.userPrompt === 'string'
+      ? o.userPrompt
+      : typeof o.prompt === 'string'
+        ? o.prompt
+        : ''
+  const userPrompt = userPromptRaw.trim() || undefined
+
   const parsed: EffectgenJobInput = {
     feature,
     effectImageUrls,
@@ -199,6 +213,7 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     channelId: typeof o.channelId === 'string' ? o.channelId : undefined,
     providerKey: typeof o.providerKey === 'string' ? o.providerKey : undefined,
     swapMode,
+    userPrompt,
     skipRecognition: o.skipRecognition === true,
     forceView:
       o.forceView === 'rear' || o.forceView === 'other'

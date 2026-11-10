@@ -2,6 +2,7 @@ import { Worker } from 'bullmq'
 import { loadConfig } from '../config/env.js'
 import { createPg, closePg } from '../infra/pg.js'
 import { createRedis, closeRedis } from '../infra/redis.js'
+import { ReadCache } from '../infra/read-cache.js'
 import { WalletService } from '../modules/billing/wallet-service.js'
 import {
   buildChannelAdapters,
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
   const objects = await createObjectStoreReady(config)
 
   const wallet = new WalletService(pg.db, redis)
+  const hot = new ReadCache(redis)
 
   const proxies = new ProxyService(pg.db)
   const channelHolder: { svc: ChannelService | null } = { svc: null }
@@ -71,6 +73,7 @@ async function main(): Promise<void> {
           payload: bullJob.data,
           objects,
           channels,
+          hot,
         })
     },
     {

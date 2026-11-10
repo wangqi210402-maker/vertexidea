@@ -3,6 +3,8 @@ import { jobs, notifications } from '@vertexidea/db'
 import type { Job, Notification, WorkbenchSummary } from '@vertexidea/shared'
 import { buildWorkbenchSummary } from '@vertexidea/shared/algo/server'
 import type { Db } from '../../infra/pg.js'
+import { HotResource, type ReadCache } from '../../infra/read-cache.js'
+import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { AuthService } from '../identity/auth-service.js'
 import type { JobService } from '../jobs/job-service.js'
@@ -12,9 +14,23 @@ export class WorkbenchService {
     private readonly db: Db,
     private readonly auth: AuthService,
     private readonly jobs: JobService,
+    private readonly hot: ReadCache,
+    private readonly signedTtlSec: number,
   ) {}
 
   async summary(auth: AuthContext): Promise<WorkbenchSummary> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      resource: HotResource.workbench,
+      variant: { op: 'summary' },
+      signedTtlSec: this.signedTtlSec,
+      load: () => this.summaryCold(auth),
+    })
+  }
+
+  private async summaryCold(auth: AuthContext): Promise<WorkbenchSummary> {
     const me = await this.auth.toMe(auth.userId)
 
     const jobRows = await this.db
@@ -28,7 +44,9 @@ export class WorkbenchService {
 
     const jobDtos: Job[] = []
     for (const row of jobRows) {
-      jobDtos.push(await this.jobs.get(auth, row.id))
+      const job = await this.jobs.loadJobUncached(auth, row.id)
+      if (!job) throw AppError.notFound('Job not found')
+      jobDtos.push(job)
     }
 
     const ntfRows = await this.db

@@ -20,7 +20,7 @@ Client (apps/web)
 - **api** — short HTTP + SSE subscribe
 - **worker** — BullMQ job consumer, StubProvider, quota commit/rollback, SSE publish, object put
 - **postgres:16** — durable SoT
-- **redis:7** — search index, quota, idempotency, queues, SSE fanout
+- **redis:7** — hot-read cache, search index, quota, idempotency, queues, SSE fanout
 - **minio** — private bucket for assets / job outputs (signed URLs)
 
 ## How to run (local)

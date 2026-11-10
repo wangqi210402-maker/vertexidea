@@ -9,12 +9,61 @@ import type {
 import { markNotificationsRead } from '@vertexidea/shared/algo/server'
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
+import { HotResource, type ReadCache } from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 
 export class NotificationService {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly hot: ReadCache,
+  ) {}
+
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      resource: HotResource.notifications,
+      scope: 'user',
+      variant,
+      load,
+    })
+  }
+
+  private async dropHot(auth: AuthContext): Promise<void> {
+    await this.hot.invalidate({
+      orgId: auth.orgId,
+      userId: auth.userId,
+      resource: HotResource.notifications,
+      scope: 'user',
+    })
+    await this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.workbench,
+    })
+  }
 
   async list(
+    auth: AuthContext,
+    query: { page?: number; pageSize?: number },
+  ): Promise<Page<Notification>> {
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        page: Math.max(1, query.page ?? 1),
+        pageSize: Math.min(100, Math.max(1, query.pageSize ?? 20)),
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
     auth: AuthContext,
     query: { page?: number; pageSize?: number },
   ): Promise<Page<Notification>> {
@@ -65,6 +114,7 @@ export class NotificationService {
         .set({ read: true, readAt: now })
         .where(eq(notifications.id, id))
     }
+    if (result.updatedIds.length > 0) await this.dropHot(auth)
     return result
   }
 
@@ -92,6 +142,7 @@ export class NotificationService {
       jobId: input.jobId ?? null,
       createdAt: now,
     })
+    await this.dropHot(auth)
     return {
       id,
       kind: input.kind ?? 'system',

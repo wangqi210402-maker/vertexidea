@@ -19,6 +19,11 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import { reserveQuota } from '../../infra/quota.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
 import type { Redis } from 'ioredis'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { WalletService } from '../billing/wallet-service.js'
@@ -83,6 +88,8 @@ export class JobService {
     private readonly redis: Redis,
     private readonly queue: Queue<JobQueuePayload>,
     private readonly wallet: WalletService,
+    private readonly hot: ReadCache,
+    private readonly signedTtlSec: number,
     private readonly resolveOutputUrl?: (
       objectKey: string | null,
       fallbackUrl: string | null,
@@ -90,6 +97,31 @@ export class JobService {
     private readonly pricing?: JobPricingPort,
     private readonly channels?: JobChannelPort,
   ) {}
+
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      resource: HotResource.jobs,
+      variant,
+      signedTtlSec: this.signedTtlSec,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidateMany(
+      { orgId: auth.orgId, projectId: auth.projectId },
+      [HotResource.jobs, HotResource.workbench],
+    )
+  }
 
   // resolveOutputUrl: prefer live signed URL from objectKey; fall back to stored url
 
@@ -278,6 +310,7 @@ export class JobService {
       throw err
     }
 
+    await this.dropHot(auth)
     return {
       id,
       module: body.module,
@@ -294,17 +327,65 @@ export class JobService {
   }
 
   async get(auth: AuthContext, jobId: string): Promise<Job> {
+    if (!isCacheableId(jobId)) throw AppError.validation('invalid id')
+    const job = await this.hotRead<Job | null>(
+      auth,
+      { op: 'get', id: jobId },
+      () => this.loadJobUncached(auth, jobId),
+      true,
+    )
+    if (!job) throw AppError.notFound('Job not found')
+    return job
+  }
+
+  /** Cold load. Does not read or write the hot cache. */
+  async loadJobUncached(
+    auth: AuthContext,
+    jobId: string,
+  ): Promise<Job | null> {
     const [row] = await this.db
       .select()
       .from(jobs)
-      .where(and(eq(jobs.id, jobId), eq(jobs.orgId, auth.orgId)))
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.orgId, auth.orgId),
+          eq(jobs.projectId, auth.projectId),
+        ),
+      )
       .limit(1)
-    if (!row) throw AppError.notFound('Job not found')
+    if (!row) return null
     const outputs = await this.loadOutputs(jobId)
     return this.toDto(row, outputs)
   }
 
   async list(
+    auth: AuthContext,
+    query: {
+      page?: number
+      pageSize?: number
+      module?: string
+      feature?: string
+      status?: string
+      q?: string
+    },
+  ): Promise<Page<Job>> {
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        page: Math.max(1, query.page ?? 1),
+        pageSize: Math.min(100, Math.max(1, query.pageSize ?? 20)),
+        module: query.module ?? '',
+        feature: query.feature ?? '',
+        status: query.status ?? '',
+        q: query.q?.trim() ?? '',
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
     auth: AuthContext,
     query: {
       page?: number

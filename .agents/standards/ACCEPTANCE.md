@@ -52,7 +52,7 @@ Design refs: `docs/architecture/backend-target.md`, `data-model.md`, `realtime-s
 |---|---|---|
 | B1 | Fastify + Node/TS API | Product HTTP is not Fastify/Node-TS, or `/api/v0` envelope/header parity with shared breaks |
 | B2 | Postgres durability | Tenant/job/ledger/session authority not durable in Postgres (lost on process restart) |
-| B3 | Redis coordination | Search, quota reservation, idempotency, queues, or SSE fanout missing Redis roles per data-model design |
+| B3 | Redis coordination | Search, quota reservation, idempotency, queues, SSE fanout, or hot reads missing their Redis roles per data-model / `read-cache.md`. FAIL when a repeated identical user read hits Postgres again, or when penetration, stampede, or avalanche protection is absent. |
 | B4 | Multi-tenant hierarchy | Missing `organization → project → resource_share`, or jobs not bound to `organizationId + projectId + userId` |
 | B5 | Tenant authz isolation | Cross-org/project read or mutate succeeds without membership/`resource_share` |
 | B6 | Quota reserve/commit | Job debit skips reserve→commit/release, double-charges, or leaks holds without reconcile path |

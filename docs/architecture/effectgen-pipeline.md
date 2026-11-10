@@ -56,6 +56,7 @@ apps/api/src/modules/generation/
 - Channel: `apimart` for images; `deepseek` for recognition only
 - Input flag `skipRecognition: true` skips DeepSeek (dev/smoke; fixed EDIT_PROMPT)
 - Input flag `forceView: "rear" | "other"` switches rear vs Banana branch for tests
+- Optional `userPrompt` (alias `prompt`) is injected into DeepSeek joint recognition as 【用户补充需求】; omit / blank keeps the default replace flow
 
 ## Channel / security
 

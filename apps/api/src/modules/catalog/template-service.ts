@@ -9,6 +9,11 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 
 const CATALOG_TYPE = 'templates'
@@ -17,9 +22,58 @@ export class TemplateService {
   constructor(
     private readonly db: Db,
     private readonly search: RedisEntitySearch,
+    private readonly hot: ReadCache,
   ) {}
 
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.templates,
+      variant,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.templates,
+    })
+  }
+
   async list(
+    auth: AuthContext,
+    query: {
+      q?: string
+      page?: number
+      pageSize?: number
+      kind?: string
+      origin?: string
+    },
+  ): Promise<Page<Template>> {
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        q: query.q?.trim() ?? '',
+        kind: query.kind ?? '',
+        origin: query.origin ?? '',
+        page: Math.max(1, query.page ?? 1),
+        pageSize: Math.min(100, Math.max(1, query.pageSize ?? 20)),
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
     auth: AuthContext,
     query: {
       q?: string
@@ -70,6 +124,21 @@ export class TemplateService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Template> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const template = await this.hotRead<Template | null>(
+      auth,
+      { op: 'get', id },
+      () => this.loadOne(auth, id),
+      true,
+    )
+    if (!template) throw AppError.notFound('Template not found')
+    return template
+  }
+
+  private async loadOne(
+    auth: AuthContext,
+    id: string,
+  ): Promise<Template | null> {
     const [row] = await this.db
       .select()
       .from(templates)
@@ -81,7 +150,7 @@ export class TemplateService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Template not found')
+    if (!row) return null
     return toDto(row)
   }
 
@@ -112,6 +181,7 @@ export class TemplateService {
       createdAt: now,
       updatedAt: now,
     })
+    await this.dropHot(auth)
     const dto = await this.get(auth, id)
     await this.search.upsert(auth.orgId, CATALOG_TYPE, {
       id,
@@ -120,6 +190,7 @@ export class TemplateService {
       updatedAt: dto.updatedAt,
       projectId: auth.projectId,
     })
+    await this.dropHot(auth)
     return dto
   }
 }

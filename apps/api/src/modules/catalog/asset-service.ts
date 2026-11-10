@@ -11,6 +11,11 @@ import { AppError } from '../../http/errors.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import { PLACEHOLDER_PNG } from '../../infra/object-store.js'
+import {
+  HotResource,
+  isCacheableId,
+  type ReadCache,
+} from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 
 const CATALOG_TYPE = 'assets'
@@ -22,9 +27,59 @@ export class AssetService {
     private readonly search: RedisEntitySearch,
     private readonly objects: ObjectStorePort,
     private readonly signedTtlSec: number,
+    private readonly hot: ReadCache,
   ) {}
 
+  private hotRead<T>(
+    auth: AuthContext,
+    variant: unknown,
+    load: () => Promise<T>,
+    negative = false,
+  ): Promise<T> {
+    return this.hot.read({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.assets,
+      variant,
+      signedTtlSec: this.signedTtlSec,
+      negative,
+      load,
+    })
+  }
+
+  private dropHot(auth: AuthContext): Promise<void> {
+    return this.hot.invalidate({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      resource: HotResource.assets,
+    })
+  }
+
   async list(
+    auth: AuthContext,
+    query: {
+      q?: string
+      page?: number
+      pageSize?: number
+      kind?: string
+      sort?: string
+    },
+  ): Promise<Page<Asset>> {
+    return this.hotRead(
+      auth,
+      {
+        op: 'list',
+        q: query.q?.trim() ?? '',
+        kind: query.kind ?? '',
+        sort: query.sort ?? 'new',
+        page: Math.max(1, query.page ?? 1),
+        pageSize: Math.min(100, Math.max(1, query.pageSize ?? 20)),
+      },
+      () => this.listCold(auth, query),
+    )
+  }
+
+  private async listCold(
     auth: AuthContext,
     query: {
       q?: string
@@ -78,6 +133,21 @@ export class AssetService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Asset> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const asset = await this.hotRead<Asset | null>(
+      auth,
+      { op: 'get', id },
+      () => this.loadOne(auth, id),
+      true,
+    )
+    if (!asset) throw AppError.notFound('Asset not found')
+    return asset
+  }
+
+  private async loadOne(
+    auth: AuthContext,
+    id: string,
+  ): Promise<Asset | null> {
     const [row] = await this.db
       .select()
       .from(assets)
@@ -89,7 +159,7 @@ export class AssetService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Asset not found')
+    if (!row) return null
     return this.toDto(row)
   }
 
@@ -176,6 +246,7 @@ export class AssetService {
       updatedAt: now,
     })
 
+    await this.dropHot(auth)
     const dto = await this.get(auth, id)
     await this.search.upsert(auth.orgId, CATALOG_TYPE, {
       id,
@@ -184,6 +255,7 @@ export class AssetService {
       updatedAt: dto.updatedAt,
       projectId: auth.projectId,
     })
+    await this.dropHot(auth)
     return dto
   }
 
@@ -217,6 +289,7 @@ export class AssetService {
         /* best-effort */
       }
     }
+    await this.dropHot(auth)
     return { deleted: id }
   }
 
