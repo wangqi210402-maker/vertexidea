@@ -83,6 +83,69 @@
   animation: jobsQueueArrive 0.45s var(--vi-ease);
 }
 
+.hint {
+  position: fixed;
+  z-index: 1400;
+  width: 228px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-sm);
+  background: var(--vi-surface);
+  box-shadow: 0 16px 36px rgb(11 12 15 / 0.14);
+  text-align: left;
+  animation: jobsQueueHint 0.28s var(--vi-ease);
+}
+
+.hint::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  background: var(--vi-surface);
+  border-top: 1px solid var(--vi-line);
+  border-left: 1px solid var(--vi-line);
+  transform: rotate(45deg);
+}
+
+.hintTitle {
+  margin: 0;
+  color: var(--vi-fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hintBody {
+  margin: 4px 0 0;
+  color: var(--vi-fg-mute);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.hintGo {
+  margin-top: 10px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--vi-r-xs);
+  background: var(--vi-fg);
+  color: var(--vi-surface);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hintGo:hover {
+  filter: brightness(1.08);
+}
+
+.hintGo:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: 2px;
+}
+
 @keyframes jobsQueueIdle {
   0%,
   100% {
@@ -119,10 +182,22 @@
   }
 }
 
+@keyframes jobsQueueHint {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btnIdle,
   .badgePulse,
-  .arrive {
+  .arrive,
+  .hint {
     animation: none;
   }
 }

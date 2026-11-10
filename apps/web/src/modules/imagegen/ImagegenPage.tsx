@@ -300,6 +300,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setPending(true)
       setError(null)
       setOk(null)
+      const origin = submitOriginFromEvent(e)
       const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
       submitIdempotencyKey.current = idemKey
       try {
@@ -322,11 +323,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           idemKey,
         )
         submitIdempotencyKey.current = null
-        const origin =
-          e?.currentTarget instanceof HTMLElement
-            ? e.currentTarget
-            : submitOriginFromEvent(e)
         jobsQueue?.notifyJobCreated(origin)
+        setOk('已提交。进度和结果在右上角任务队列。')
         void refreshMe()
       } catch (err) {
         setError(onError(err))
@@ -347,6 +345,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     setPending(true)
     setError(null)
     setOk(null)
+    const origin = submitOriginFromEvent(e)
     const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
     submitIdempotencyKey.current = idemKey
     try {
@@ -378,7 +377,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         idemKey,
       )
       submitIdempotencyKey.current = null
-      jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
+      jobsQueue?.notifyJobCreated(origin)
       setOk(
         `任务 ${job.id} 已排队 · 预期 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分（完成后结算）`,
       )

@@ -23,6 +23,8 @@ const ACTIVE_STATUS = [
 
 type JobsQueueContextValue = {
   activeCount: number
+  /** Increments each time a job is submitted, so the queue button can point at itself. */
+  submittedTick: number
   registerIcon: (el: HTMLButtonElement | null) => void
   /** Optimistic bump + fly animation; then refresh from API. */
   notifyJobCreated: (fromEl?: HTMLElement | null, count?: number) => void
@@ -34,6 +36,7 @@ const JobsQueueContext = createContext<JobsQueueContextValue | null>(null)
 export function JobsQueueProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [activeCount, setActiveCount] = useState(0)
+  const [submittedTick, setSubmittedTick] = useState(0)
   const iconRef = useRef<HTMLButtonElement | null>(null)
 
   const refresh = useCallback(async () => {
@@ -92,6 +95,7 @@ export function JobsQueueProvider({ children }: { children: ReactNode }) {
     (fromEl?: HTMLElement | null, count = 1) => {
       const bump = Math.max(1, Math.floor(count))
       setActiveCount((n) => n + bump)
+      setSubmittedTick((n) => n + 1)
       flyToJobsQueue(fromEl, iconRef.current)
       window.setTimeout(() => {
         void refresh()
@@ -103,11 +107,12 @@ export function JobsQueueProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       activeCount,
+      submittedTick,
       registerIcon,
       notifyJobCreated,
       refresh,
     }),
-    [activeCount, registerIcon, notifyJobCreated, refresh],
+    [activeCount, submittedTick, registerIcon, notifyJobCreated, refresh],
   )
 
   return (
