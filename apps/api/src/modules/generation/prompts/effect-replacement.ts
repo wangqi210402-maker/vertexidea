@@ -1,4 +1,9 @@
 import type { EffectgenSwapMode } from '@vertexidea/shared'
+import {
+  effectSlotRoleLines,
+  effectSlotsActive,
+  type EffectSlotCounts,
+} from './effect-slots.js'
 
 /** Authoring budget, not a model context/token limit. */
 export const EFFECT_EDIT_PROMPT_MAX_CHARS = 500
@@ -26,6 +31,44 @@ export const EFFECT_REPLACEMENT_PROMPT_COMBO = `仅编辑图1。按 EDIT_PROMPT 
 
 /** @deprecated Prefer mode-aware helper; default shoes template. */
 export const EFFECT_REPLACEMENT_PROMPT = EFFECT_REPLACEMENT_PROMPT_SHOES
+
+function effectSlotReplacementPrompt(
+  slots: EffectSlotCounts,
+  swapMode: EffectgenSwapMode,
+): string {
+  const lines = [
+    '仅编辑图1。按下面的槽位替换，未上传的类别保持图1原样。参考图只提供对应槽位的外观，不要把整张参考图的构图贴进图1。',
+    ...effectSlotRoleLines(slots),
+  ]
+  if (slots.productCount > 0) {
+    lines.push(
+      swapMode === 'combo'
+        ? '商品图：每只鞋按位置绑定到对应商品图，不把未绑定的鞋款套到错误位置。新鞋鞋头与后跟对应同一原鞋的方向，不互换。姿态类别不变，只做必要的接触微调。'
+        : '商品图：把图1中的实体鞋换成商品图的鞋款。新鞋鞋头与后跟对应同一原鞋的方向，不互换。保持区域、尺度、指向和前后关系。姿态类别不变，只做必要的接触微调。',
+    )
+  }
+  if (slots.modelCount > 0) {
+    lines.push(
+      '模特图：把图1中的人物换成模特图的外貌与体态气质，保留原构图、裁切和动作。不要带入模特图里的鞋、衣服和背景。',
+    )
+  }
+  if (slots.garmentCount > 0) {
+    lines.push(
+      '服装图：把图1人物的可见衣物换成服装图的版型、材质和配色，保留人体姿态与裁切。不要改脸，也不要改鞋，除非另有商品图。',
+    )
+  }
+  if (slots.backgroundCount > 0) {
+    lines.push(
+      '背景图：把图1背景换成背景图的场景与色调。人物、鞋和衣物的相对位置不变。',
+    )
+  }
+  lines.push(
+    '配色与材质以对应槽位参考图的实色为准，估计 HEX 仅辅助中间调。只输出一张编辑后的图片。',
+    '',
+    '{{EDIT_PROMPT}}',
+  )
+  return lines.join('\n')
+}
 
 function applyRearGeometryOverride(base: string): string {
   return base
@@ -63,14 +106,23 @@ export const EFFECT_REAR_REPLACEMENT_PROMPT = applyRearGeometryOverride(
 export function effectReplacementPromptFor(
   swapMode: EffectgenSwapMode = 'shoes',
   view?: 'rear' | 'other' | 'uncertain',
+  slots?: EffectSlotCounts,
 ): string {
-  const base =
-    swapMode === 'smart'
+  const slotted = slots != null && effectSlotsActive(slots)
+  const base = slotted
+    ? effectSlotReplacementPrompt(slots, swapMode)
+    : swapMode === 'smart'
       ? EFFECT_REPLACEMENT_PROMPT_SMART
       : swapMode === 'combo'
         ? EFFECT_REPLACEMENT_PROMPT_COMBO
         : EFFECT_REPLACEMENT_PROMPT_SHOES
-  if (view === 'rear') return applyRearGeometryOverride(base)
+  if (view === 'rear' && !slotted) return applyRearGeometryOverride(base)
+  if (view === 'rear' && slotted && slots.productCount > 0) {
+    return base.replace(
+      '{{EDIT_PROMPT}}',
+      '图1只提供鞋的位置与朝向，不锁死旧鞋体积；按商品图还原形体比例并适配场景。\n\n{{EDIT_PROMPT}}',
+    )
+  }
   return base
 }
 

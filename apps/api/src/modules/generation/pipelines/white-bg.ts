@@ -3,6 +3,7 @@ import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   parseWhiteBgJobInput,
   whiteBgAngleLabel,
+  whiteBgDeliverySlots,
   type WhiteBgAngleId,
   type WhiteBgJobInput,
 } from '@vertexidea/shared'
@@ -158,8 +159,11 @@ export async function renderWhiteBgAngle(
   input: WhiteBgJobInput,
   prepared: { dossier: WhiteBgDossier; refs: string[] },
   angle: WhiteBgAngleId,
+  round = 1,
 ): Promise<{ output: ProviderOutput; taskId: string }> {
   const label = whiteBgAngleLabel(angle)
+  const roundIndex =
+    Number.isFinite(round) && round >= 1 ? Math.trunc(round) : 1
   const apimartCfg = await resolveApimartCfg(ctx)
   const prompt = buildWhiteBgAnglePrompt(angle, prepared.dossier, input.userPrompt)
   const { taskId, imageUrl } = await runApimartImage({
@@ -190,6 +194,7 @@ export async function renderWhiteBgAngle(
       meta: {
         role: 'main-800',
         angle,
+        round: roundIndex,
         angleLabel: label,
         skippedMask: cleaned.skippedMask,
         studioObjectKey: studio.key,
@@ -216,17 +221,24 @@ export const whiteBgPipeline: GenerationPipeline = {
 
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []
-    const total = input.angles.length
+    const slots = whiteBgDeliverySlots(input.angles, input.rounds)
+    const total = slots.length
 
     for (let index = 0; index < total; index++) {
-      const angle = input.angles[index]!
+      const slot = slots[index]!
       const base = 20 + Math.round((index / total) * 70)
       await ctx.onEvent({
         type: 'progress',
         progress: base,
-        message: whiteBgAngleLabel(angle),
+        message: whiteBgAngleLabel(slot.angle),
       })
-      const rendered = await renderWhiteBgAngle(ctx, input, prepared, angle)
+      const rendered = await renderWhiteBgAngle(
+        ctx,
+        input,
+        prepared,
+        slot.angle,
+        slot.round,
+      )
       outputs.push(rendered.output)
       taskIds.push(rendered.taskId)
       const mapped = Math.min(92, base + Math.round(60 / total))

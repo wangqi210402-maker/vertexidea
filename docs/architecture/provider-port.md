@@ -48,13 +48,16 @@ Hard rules:
 
 ## Pricing
 
-- Table `model_prices.bill_unit = per_call`.
-- `JobService.resolveCostPoints` quotes by `input.modelId` or `channelId`+`modelKey` after routability assert; missing price → flat fallback.
+- `model_prices.points` is the per-call amount, or the default resolution's unit price.
+- `model_prices.tiers_json` maps capability resolution tokens to points. Image tiers are points per image. Video tiers are points per second. Null tiers means per call.
+- Bill unit is derived from the capability table (`resolutions` present → `per_image` / `per_second`). The stored `bill_unit` is rewritten on save.
+- `JobService.resolveCostPoints` calls `PricingService.quoteChannel` after the vertex-product branch. A named model without a price fails validation. Flat fallback is only for jobs that name no model.
+- Capability JSON is not a price list. `qualityTiers[].points` and `generateAudio` do not change the quote.
 
 ## Admin surface
 
 - `/admin/channels` — 渠道管理（开关 / Base URL / 密钥 / 出站代理选用 / health）；可看禁用行
-- `/admin/pricing` — 定价（按渠道 + 模态 Tab 改按次积分）
+- `/admin/pricing` — 定价（图片按分辨率、视频按秒、文本按次；顶点创想产品仍按次）
 - `/admin/debug` — 渠道调试（四模态 Tab · 可路由模型 · 真实最小上游调用；不入队、不扣平台积分）
 - `/admin/proxies` — 出站代理档案（完整自定义 URL，主机/端口任意；禁用则引用渠道直连）
 - Routes require `auth.role === 'admin'`.
@@ -67,7 +70,6 @@ Design for workbench **imagegen / videogen** → catalog → createJob → worke
 
 ## Non-goals (this phase)
 
-- Second-based / resolution auto pricing matrices
 - Live **qixing** image/video execute *(Phase C — see image-video-upstream.md)*
 - Putting channel config in user template center
 

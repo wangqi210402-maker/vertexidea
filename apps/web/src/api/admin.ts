@@ -2,6 +2,8 @@ import {
   ApiPath,
   CONTENT_TYPE_JSON,
   type AdminAdjustPointsRequest,
+  type AdminAssignPhoneRequest,
+  type AdminAssignPhoneResult,
   type AdminAdjustPointsResult,
   type AdminOverview,
   type AdminSystemStatus,
@@ -76,6 +78,21 @@ export function resetAdminUserPassword(
   idempotencyKey: string,
 ): Promise<AdminResetPasswordResult> {
   return apiFetch<AdminResetPasswordResult>(ApiPath.adminUserPassword(id), {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function assignAdminUserPhone(
+  token: string,
+  id: string,
+  body: AdminAssignPhoneRequest,
+  idempotencyKey: string,
+): Promise<AdminAssignPhoneResult> {
+  return apiFetch<AdminAssignPhoneResult>(ApiPath.adminUserPhone(id), {
     method: 'POST',
     token,
     idempotencyKey,

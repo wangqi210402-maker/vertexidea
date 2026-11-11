@@ -23,6 +23,11 @@ export const WHITE_BG_ANGLE_LABEL: Record<WhiteBgAngleId, string> = {
 
 export type WhiteBgResolution = '2K' | '4K'
 
+/** One round regenerates the full selected angle set (variants). */
+export const WHITE_BG_ROUND_MIN = 1
+export const WHITE_BG_ROUND_MAX = 4
+export const WHITE_BG_DEFAULT_ROUNDS = 1
+
 /**
  * Job progress stays below this while the shared recognition message runs.
  * Angle messages never write a lower value, so the task card can tell
@@ -38,35 +43,94 @@ export type WhiteBgThumbOutput = {
   meta?: Record<string, unknown> | null
 }
 
+/** One still in delivery order: round-major, then canonical angles. */
+export type WhiteBgDeliverySlot = {
+  angle: WhiteBgAngleId
+  /** 1-based round index. */
+  round: number
+}
+
 /**
- * One view per selected angle, in the given order.
+ * Expand selected angles × rounds into delivery slots.
+ * Round 1 = first full set; round 2+ = additional variants of the same angles.
+ */
+export function whiteBgDeliverySlots(
+  angles: readonly WhiteBgAngleId[],
+  rounds: number,
+): WhiteBgDeliverySlot[] {
+  const r = Math.min(
+    WHITE_BG_ROUND_MAX,
+    Math.max(WHITE_BG_ROUND_MIN, Math.trunc(rounds) || WHITE_BG_DEFAULT_ROUNDS),
+  )
+  const out: WhiteBgDeliverySlot[] = []
+  for (let round = 1; round <= r; round++) {
+    for (const angle of angles) {
+      out.push({ angle, round })
+    }
+  }
+  return out
+}
+
+/**
+ * One view per delivery slot (angle × round), in the given order.
  * A failed job does not treat already-written images as success.
+ * Legacy outputs without `meta.round` match round 1.
  */
 export function whiteBgThumbViews(args: {
   status: string
   progress: number
-  angles: readonly string[]
+  slots: readonly WhiteBgDeliverySlot[]
   outputs: readonly WhiteBgThumbOutput[]
-}): { angle: string; view: WhiteBgThumbView; outputId: string | null }[] {
+}): {
+  angle: string
+  round: number
+  view: WhiteBgThumbView
+  outputId: string | null
+}[] {
   const abnormal = args.status === 'failed' || args.status === 'cancelled'
   const finished = args.status === 'succeeded' || args.status === 'archived'
   const generating =
     Number.isFinite(args.progress) && args.progress >= WHITE_BG_GENERATE_PROGRESS
-  return args.angles.map((angle) => {
-    const output = args.outputs.find((item) => item.meta?.angle === angle)
+  return args.slots.map((slot) => {
+    const output = args.outputs.find((item) => {
+      const meta = item.meta
+      if (!meta || typeof meta !== 'object') return false
+      if (meta.angle !== slot.angle) return false
+      const round =
+        typeof meta.round === 'number' && Number.isFinite(meta.round)
+          ? Math.trunc(meta.round)
+          : 1
+      return round === slot.round
+    })
     const hasUrl = Boolean(output?.url)
     if (abnormal) {
-      return { angle, view: 'failed', outputId: null }
+      return {
+        angle: slot.angle,
+        round: slot.round,
+        view: 'failed' as const,
+        outputId: null,
+      }
     }
     if (hasUrl && output) {
-      return { angle, view: 'ready', outputId: output.id }
+      return {
+        angle: slot.angle,
+        round: slot.round,
+        view: 'ready' as const,
+        outputId: output.id,
+      }
     }
     if (finished) {
-      return { angle, view: 'failed', outputId: null }
+      return {
+        angle: slot.angle,
+        round: slot.round,
+        view: 'failed' as const,
+        outputId: null,
+      }
     }
     return {
-      angle,
-      view: generating ? 'generate' : 'recognize',
+      angle: slot.angle,
+      round: slot.round,
+      view: generating ? ('generate' as const) : ('recognize' as const),
       outputId: null,
     }
   })
@@ -79,6 +143,8 @@ export type WhiteBgJobInput = {
   /** Selected angles in canonical order. */
   angles: WhiteBgAngleId[]
   resolution: WhiteBgResolution
+  /** 1–4. Each round regenerates the full selected angle set. */
+  rounds: number
   /** Optional note: which color, or which image is the texture anchor. */
   userPrompt?: string
 }
@@ -93,20 +159,50 @@ export function whiteBgAngleLabel(id: WhiteBgAngleId): string {
   return WHITE_BG_ANGLE_LABEL[id]
 }
 
+/** Missing rounds stay at 1. An explicit value outside 1–4 is rejected. */
+export function whiteBgRounds(raw?: unknown): number {
+  const source =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as { rounds?: unknown }).rounds
+      : raw
+  if (source == null || source === '') return WHITE_BG_DEFAULT_ROUNDS
+  const value =
+    typeof source === 'number' ? source : Number(String(source).trim())
+  if (
+    !Number.isInteger(value) ||
+    value < WHITE_BG_ROUND_MIN ||
+    value > WHITE_BG_ROUND_MAX
+  ) {
+    throw new Error('白底图次数仅支持 1–4')
+  }
+  return value
+}
+
+function uniqueSelectedAngles(input: unknown): WhiteBgAngleId[] {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return []
+  const angles = (input as { angles?: unknown }).angles
+  if (!Array.isArray(angles)) return []
+  const seen = new Set<WhiteBgAngleId>()
+  for (const id of angles) {
+    if (typeof id === 'string' && isWhiteBgAngleId(id)) seen.add(id)
+  }
+  return WHITE_BG_ANGLE_IDS.filter((id) => seen.has(id))
+}
+
 /**
- * How many angles this input will generate and bill.
+ * How many stills this input will generate and bill = angles × rounds.
  * Invalid or empty input bills as one so a bad row cannot quote zero.
  */
 export function whiteBgBillableAngleCount(input: unknown): number {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return 1
-  const angles = (input as { angles?: unknown }).angles
-  if (!Array.isArray(angles)) return 1
-  const seen = new Set<string>()
-  for (const id of angles) {
-    if (typeof id === 'string' && ANGLE_SET.has(id)) seen.add(id)
+  const angles = uniqueSelectedAngles(input)
+  if (angles.length < 1) return 1
+  let rounds = WHITE_BG_DEFAULT_ROUNDS
+  try {
+    rounds = whiteBgRounds(input)
+  } catch {
+    rounds = WHITE_BG_DEFAULT_ROUNDS
   }
-  if (seen.size < 1) return 1
-  return Math.min(WHITE_BG_ANGLE_IDS.length, seen.size)
+  return angles.length * rounds
 }
 
 function asUrlList(raw: unknown): string[] {
@@ -178,6 +274,7 @@ export function parseWhiteBgJobInput(raw: unknown): WhiteBgJobInput {
     imageUrls,
     angles,
     resolution: normalizeResolution(o.resolution),
+    rounds: whiteBgRounds(o),
     userPrompt,
   }
 }

@@ -97,7 +97,7 @@ describe('EmailCodeService', () => {
     })
     const code = sent[0]?.code ?? ''
     expect(sent[0]?.to).toBe('user@example.com')
-    expect(await service.consume('user@example.com', 'login', code)).toBe(false)
+    expect(await service.consume('user@example.com', 'reset_password', code)).toBe(false)
     expect(await service.consume('user@example.com', 'register', code)).toBe(true)
   })
 
@@ -111,9 +111,16 @@ describe('EmailCodeService', () => {
     })
     await service.issue({
       email: 'missing@example.com',
-      purpose: 'login',
+      purpose: 'reset_password',
       ip: '1.1.1.2',
       accountExists: false,
+    })
+    await service.issue({
+      email: 'paused@example.com',
+      purpose: 'reset_password',
+      ip: '1.1.1.3',
+      accountExists: true,
+      suspended: true,
     })
     expect(sent).toEqual([])
   })
@@ -122,43 +129,43 @@ describe('EmailCodeService', () => {
     const { sent, service, redis } = harness()
     await service.issue({
       email: 'a@b.co',
-      purpose: 'login',
+      purpose: 'reset_password',
       ip: '1.1.1.1',
       accountExists: true,
     })
     const code = sent[0]?.code ?? ''
     for (let i = 0; i < 5; i += 1) {
-      expect(await service.consume('a@b.co', 'login', '000000')).toBe(false)
+      expect(await service.consume('a@b.co', 'reset_password', '000000')).toBe(false)
     }
     redis.advance(61_000)
-    expect(await service.consume('a@b.co', 'login', code)).toBe(false)
+    expect(await service.consume('a@b.co', 'reset_password', code)).toBe(false)
   })
 
   it('expires the code', async () => {
     const { sent, service, redis } = harness()
     await service.issue({
       email: 'a@b.co',
-      purpose: 'login',
+      purpose: 'reset_password',
       ip: '1.1.1.1',
       accountExists: true,
     })
     const code = sent[0]?.code ?? ''
     redis.advance(10 * 60 * 1000 + 1)
-    expect(await service.consume('a@b.co', 'login', code)).toBe(false)
+    expect(await service.consume('a@b.co', 'reset_password', code)).toBe(false)
   })
 
   it('rate limits a second send inside the cooldown', async () => {
     const { service } = harness()
     await service.issue({
       email: 'a@b.co',
-      purpose: 'login',
+      purpose: 'reset_password',
       ip: '1.1.1.1',
       accountExists: true,
     })
     await expect(
       service.issue({
         email: 'a@b.co',
-        purpose: 'login',
+        purpose: 'reset_password',
         ip: '1.1.1.1',
         accountExists: true,
       }),
@@ -170,7 +177,7 @@ describe('EmailCodeService', () => {
     for (let i = 0; i < 5; i += 1) {
       await service.issue({
         email: 'a@b.co',
-        purpose: 'login',
+        purpose: 'reset_password',
         ip: '1.1.1.1',
         accountExists: true,
       })
@@ -179,7 +186,7 @@ describe('EmailCodeService', () => {
     await expect(
       service.issue({
         email: 'a@b.co',
-        purpose: 'login',
+        purpose: 'reset_password',
         ip: '1.1.1.1',
         accountExists: true,
       }),

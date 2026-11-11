@@ -1,22 +1,27 @@
 import type { CatalogModel } from '@vertexidea/shared'
-import { JOB_MAX_OUTPUTS_PHASE_A } from '@vertexidea/shared'
+import { CREATIVE_OUTPUT_COUNT_MAX } from '@vertexidea/shared'
 import { Select, Sparkles, Upload } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
   mediaAttachStyles,
   type MediaRef,
 } from '../../../components/media-attach'
+import { channelQuoteLabel } from '../../jobs/channel-quote-label'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
-const COUNT_OPTIONS = [JOB_MAX_OUTPUTS_PHASE_A] as const
+const COUNT_OPTIONS = Array.from(
+  { length: CREATIVE_OUTPUT_COUNT_MAX },
+  (_, i) => i + 1,
+)
 
 type Props = {
   prompt: string
   onPromptChange: (value: string) => void
-  refAsset: MediaRef | null
+  refAssets: MediaRef[]
+  refMax: number
   onPickRef: () => void
-  onClearRef: () => void
+  onRemoveRef: (id: string) => void
   catalogModels: CatalogModel[]
   modelId: string
   onModelChange: (id: string) => void
@@ -36,9 +41,10 @@ type Props = {
 export function promptComposerSlots({
   prompt,
   onPromptChange,
-  refAsset,
+  refAssets,
+  refMax,
   onPickRef,
-  onClearRef,
+  onRemoveRef,
   catalogModels,
   modelId,
   onModelChange,
@@ -53,16 +59,22 @@ export function promptComposerSlots({
   selectedModel,
   pending,
 }: Props): ComposerSlots {
+  const costLabel = selectedModel
+    ? channelQuoteLabel(selectedModel, {
+        resolution: resolution || undefined,
+        count,
+      })
+    : '—'
   return {
     attach: (
       <div className={mediaAttachStyles.attachStrip} aria-label="参考素材">
         <MediaAttachSlot
           label="参考图"
           icon={Upload}
-          assets={refAsset ? [refAsset] : []}
+          assets={refAssets}
           onOpen={onPickRef}
-          onRemove={() => onClearRef()}
-          single
+          onRemove={onRemoveRef}
+          max={refMax}
         />
       </div>
     ),
@@ -148,9 +160,7 @@ export function promptComposerSlots({
           ))}
         </Select>
         <div className={styles.footRight}>
-          <span className={styles.cost}>
-            {selectedModel ? `约 ${selectedModel.pricePoints} 积分` : '—'}
-          </span>
+          <span className={styles.cost}>{costLabel}</span>
           <button
             type="submit"
             className={styles.go}

@@ -44,8 +44,12 @@ import {
 } from './modules/channels/index.js'
 import { closeSharedProxyAgents } from './modules/channels/egress/proxy-fetch.js'
 import { ProductPricingService } from './modules/products/index.js'
-import { MailSettingsService } from './modules/mail/mail-settings-service.js'
+import { selectMailDeliver } from './modules/mail/mail-deliver.js'
 import { EmailCodeService } from './modules/mail/email-code-service.js'
+import { MailSettingsService } from './modules/mail/mail-settings-service.js'
+import { createSmsSender } from './modules/sms/create-sender.js'
+import { OtpStore } from './modules/sms/otp-store.js'
+import { SmsCodeService } from './modules/sms/sms-code-service.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
 import { startEventLoopMonitor } from './modules/system/process-sample.js'
@@ -71,7 +75,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const wallet = new WalletService(pg.db, redis)
   const pricing = new PricingService(pg.db)
   const productPricing = new ProductPricingService(pg.db)
-  const mail = new MailSettingsService(pg.db, config.SESSION_SECRET)
+  const mail = new MailSettingsService(
+    pg.db,
+    config.SESSION_SECRET,
+    selectMailDeliver(config),
+  )
+  const smsCodes = new SmsCodeService(
+    new OtpStore(redis, config.SESSION_SECRET),
+    await createSmsSender(config),
+  )
   const emailCodes = new EmailCodeService(
     redis,
     config.SESSION_SECRET,
@@ -124,8 +136,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
       return fallback ?? undefined
     },
     {
-      quotePerCall: (id) => pricing.quotePerCall(id),
-      quoteByChannelModelKey: (c, k) => pricing.quoteByChannelModelKey(c, k),
+      quoteChannel: (input) => pricing.quoteChannel(input),
       quoteProduct: (code) => productPricing.quote(code),
     },
     channels,
@@ -200,6 +211,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     pricing,
     productPricing,
     mail,
+    smsCodes,
     emailCodes,
     jobQueue,
   }

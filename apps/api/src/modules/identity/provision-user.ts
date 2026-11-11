@@ -1,4 +1,5 @@
 import type { Redis } from 'ioredis'
+import { AppError } from '../../http/errors.js'
 import {
   memberships,
   organizations,
@@ -13,8 +14,17 @@ import { syncQuotaBalance } from '../../infra/quota.js'
 export async function provisionPersonalTenant(
   db: Db,
   redis: Redis,
-  input: { email: string; passwordHash: string; displayName: string },
+  input: {
+    passwordHash: string
+    displayName: string
+    phoneE164?: string | null
+    phoneMasked?: string | null
+    email?: string | null
+  },
 ): Promise<string> {
+  if (!input.phoneE164 && !input.email) {
+    throw AppError.validation('账号至少需要手机号或邮箱')
+  }
   const userId = newId('user')
   const orgId = newId('org')
   const projectId = newId('proj')
@@ -40,11 +50,13 @@ export async function provisionPersonalTenant(
     })
     await tx.insert(users).values({
       id: userId,
-      email: input.email,
+      email: input.email ?? null,
       passwordHash: input.passwordHash,
       displayName: input.displayName,
       roleGlobal: 'user',
-      phoneBound: false,
+      phoneE164: input.phoneE164 ?? null,
+      phoneMasked: input.phoneMasked ?? null,
+      phoneBound: Boolean(input.phoneE164),
       accountStatus: 'active',
       createdAt: now,
       updatedAt: now,

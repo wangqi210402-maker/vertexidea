@@ -5,13 +5,14 @@ import { Button, Field, Input } from '@vertexidea/ui'
 import { ApiClientError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { moduleIndex } from '../registry'
-import { useEmailCode } from './useEmailCode'
+import { clearValidity, onInvalidZh } from './field-validity'
 import styles from './login.module.css'
 
 function safePostLoginPath(candidate: string | undefined): string {
   if (!candidate || candidate.startsWith('/login') || candidate.startsWith('/register')) {
     return '/workbench'
   }
+  if (candidate.startsWith('/reset-password')) return '/workbench'
   if (candidate === '/workspace' || candidate.startsWith('/workspace/')) {
     return '/workbench'
   }
@@ -23,23 +24,19 @@ function safePostLoginPath(candidate: string | undefined): string {
   return '/workbench'
 }
 
-function digits(value: string): string {
-  return value.replace(/\D/g, '').slice(0, 6)
-}
-
 export function LoginPage() {
-  const { status, login, loginWithCode } = useAuth()
+  const { status, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = safePostLoginPath(
     (location.state as { from?: string } | null)?.from,
   )
-  const codeSender = useEmailCode('login')
+  const resetDone = Boolean(
+    (location.state as { reset?: boolean } | null)?.reset,
+  )
 
-  const [mode, setMode] = useState<'password' | 'code'>('password')
-  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,12 +49,8 @@ export function LoginPage() {
     setPending(true)
     setError(null)
     try {
-      if (mode === 'password') {
-        assertPasswordCharset(password)
-        await login(email.trim(), password)
-      } else {
-        await loginWithCode(email.trim(), code)
-      }
+      assertPasswordCharset(password)
+      await login(phone.trim(), password)
       navigate(from, { replace: true })
     } catch (err) {
       setError(
@@ -72,109 +65,61 @@ export function LoginPage() {
     }
   }
 
-  const onSend = async () => {
-    setError(null)
-    try {
-      await codeSender.send(email)
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : '验证码发送失败')
-    }
-  }
-
   return (
-    <div className={styles.page}>
-      <div className={styles.atmosphere} aria-hidden="true" />
-      <main className={styles.panel}>
-        <header className={styles.header}>
-          <p className={styles.brand}>vertexidea</p>
-          <h1 className={styles.title}>登录</h1>
-          <p className={styles.sub}>使用邮箱密码或邮箱验证码进入工作台</p>
-        </header>
-        <div className={styles.modes}>
-          <Button
-            type="button"
-            variant={mode === 'password' ? 'primary' : 'ghost'}
-            onClick={() => {
-              setMode('password')
-              setError(null)
+    <>
+      <header className={styles.header}>
+        <h1 className={styles.title}>登录</h1>
+        <p className={styles.sub}>使用手机号或邮箱和密码进入工作台</p>
+      </header>
+      <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+        <Field label="手机号或邮箱" htmlFor="login-phone">
+          <Input
+            id="login-phone"
+            type="text"
+            autoComplete="username"
+            autoFocus
+            value={phone}
+            onChange={(ev) => {
+              clearValidity(ev)
+              setPhone(ev.target.value.slice(0, 320))
             }}
-          >
-            密码登录
-          </Button>
-          <Button
-            type="button"
-            variant={mode === 'code' ? 'primary' : 'ghost'}
-            onClick={() => {
-              setMode('code')
-              setError(null)
+            onInvalid={onInvalidZh}
+            required
+          />
+        </Field>
+        <Field label="密码" htmlFor="login-password">
+          <Input
+            id="login-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(ev) => {
+              clearValidity(ev)
+              setPassword(stripHan(ev.target.value))
             }}
-          >
-            验证码登录
+            onInvalid={onInvalidZh}
+            required
+          />
+        </Field>
+        {resetDone ? (
+          <p className={styles.sub}>密码已重置，请使用新密码登录</p>
+        ) : null}
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" disabled={pending}>
+            {pending ? '登录中…' : '登录'}
           </Button>
         </div>
-        <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
-          <Field label="邮箱" htmlFor="login-email">
-            <Input
-              id="login-email"
-              type="email"
-              autoComplete="username"
-              autoFocus
-              value={email}
-              onChange={(ev) => setEmail(ev.target.value)}
-              required
-            />
-          </Field>
-          {mode === 'password' ? (
-            <Field label="密码" htmlFor="login-password">
-              <Input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(ev) => setPassword(stripHan(ev.target.value))}
-                required
-              />
-            </Field>
-          ) : (
-            <div className={styles.codeRow}>
-              <Field label="验证码" htmlFor="login-code">
-                <Input
-                  id="login-code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={code}
-                  onChange={(ev) => setCode(digits(ev.target.value))}
-                  required
-                />
-              </Field>
-              <Button
-                type="button"
-                disabled={codeSender.sending || codeSender.cooldown > 0 || !email.trim()}
-                onClick={() => void onSend()}
-              >
-                {codeSender.cooldown > 0
-                  ? `${codeSender.cooldown}s`
-                  : codeSender.sending
-                    ? '发送中…'
-                    : '发送验证码'}
-              </Button>
-            </div>
-          )}
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
-          <div className={styles.actions}>
-            <Button type="submit" variant="primary" disabled={pending}>
-              {pending ? '登录中…' : '登录'}
-            </Button>
-          </div>
-        </form>
-        <p className={styles.switch}>
-          还没有账号？ <Link to="/register">注册</Link>
-        </p>
-      </main>
-    </div>
+      </form>
+      <p className={styles.switch}>
+        <Link to="/reset-password">忘记密码</Link>
+        <span> · </span>
+        还没有账号？ <Link to="/register">注册</Link>
+      </p>
+    </>
   )
 }

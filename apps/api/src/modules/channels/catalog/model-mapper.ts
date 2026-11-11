@@ -1,8 +1,11 @@
-import type {
-  AdminChannel,
-  AdminChannelModel,
-  CatalogModel,
-  ChannelId,
+import {
+  presentChannelPrice,
+  priceCardFromStored,
+  type AdminChannel,
+  type AdminChannelModel,
+  type CatalogModel,
+  type ChannelId,
+  type ModelModality,
 } from '@vertexidea/shared'
 import type {
   ModelPrice,
@@ -34,10 +37,20 @@ export function toAdminChannel(
   }
 }
 
+function presentedPrice(model: ProviderModel, price: ModelPrice | null | undefined) {
+  const capabilities = (model.capabilitiesJson as Record<string, unknown>) ?? {}
+  return presentChannelPrice(
+    model.modality as ModelModality,
+    capabilities,
+    priceCardFromStored(price?.points ?? 0, price?.tiersJson),
+  )
+}
+
 export function toAdminChannelModel(
   model: ProviderModel,
   price: ModelPrice | null | undefined,
 ): AdminChannelModel {
+  const capabilities = (model.capabilitiesJson as Record<string, unknown>) ?? {}
   return {
     id: model.id,
     channelId: model.channelId as ChannelId,
@@ -45,10 +58,9 @@ export function toAdminChannelModel(
     modelKey: model.modelKey,
     label: model.label,
     enabled: model.enabled,
-    capabilities: (model.capabilitiesJson as Record<string, unknown>) ?? {},
+    capabilities,
     sort: model.sort,
-    pricePoints: price?.points ?? 0,
-    billUnit: 'per_call',
+    ...presentedPrice(model, price),
   }
 }
 
@@ -66,7 +78,6 @@ export function toCatalogModel(
     label: model.label,
     capabilities: (model.capabilitiesJson as Record<string, unknown>) ?? {},
     sort: model.sort,
-    pricePoints: price?.points ?? 0,
-    billUnit: 'per_call',
+    ...presentedPrice(model, price),
   }
 }

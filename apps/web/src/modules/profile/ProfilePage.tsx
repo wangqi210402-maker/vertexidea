@@ -9,6 +9,7 @@ import {
 import {
   formatPointsLedgerEntry,
   assertPasswordCharset,
+  normalizeCnMobile,
   stripHan,
   type PointsLedgerEntry,
   type PointsLedgerKind,
@@ -28,10 +29,17 @@ import {
   Select,
 } from '@vertexidea/ui'
 import {
+  bindEmail,
   bindPhone,
+  challengeCurrentEmail,
+  challengeCurrentPhone,
   changePassword,
   fetchPointsLedger,
+  sendNewEmailCode,
+  sendNewPhoneCode,
   updateMe,
+  verifyCurrentEmail,
+  verifyCurrentPhone,
 } from '../../api/me'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
@@ -39,14 +47,23 @@ import type { ModulePageProps } from '../../registry'
 import styles from './profile.module.css'
 
 const PAGE_SIZE = 8
-const DEMO_SMS = '123456'
 
-type ModalKind = 'phone' | 'password' | null
+type ModalKind = 'phone' | 'email' | 'password' | null
 type RangeDays = 0 | 7 | 30
 
 function formatAmt(delta: number): string {
   const abs = Math.abs(delta).toLocaleString('zh-CN')
   return delta > 0 ? `+${abs}` : `−${abs}`
+}
+
+function formatDay(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 function formatWhen(iso: string): string {
@@ -102,9 +119,19 @@ export default function ProfilePage(_props: ModulePageProps) {
   const [nickDraft, setNickDraft] = useState(user?.displayName ?? '')
   const [modal, setModal] = useState<ModalKind>(null)
 
-  const [phone, setPhone] = useState('')
-  const [code, setCode] = useState(DEMO_SMS)
-  const [smsCooldown, setSmsCooldown] = useState(0)
+  const [phoneStep, setPhoneStep] = useState<'current' | 'new'>('current')
+  const [currentCode, setCurrentCode] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [newCode, setNewCode] = useState('')
+  const [currentCooldown, setCurrentCooldown] = useState(0)
+  const [newCooldown, setNewCooldown] = useState(0)
+
+  const [emailStep, setEmailStep] = useState<'current' | 'new'>('current')
+  const [currentEmailCode, setCurrentEmailCode] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newEmailCode, setNewEmailCode] = useState('')
+  const [emailCurrentCooldown, setEmailCurrentCooldown] = useState(0)
+  const [emailNewCooldown, setEmailNewCooldown] = useState(0)
 
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -126,10 +153,31 @@ export default function ProfilePage(_props: ModulePageProps) {
   }, [user?.displayName])
 
   useEffect(() => {
-    if (smsCooldown <= 0) return
-    const t = window.setTimeout(() => setSmsCooldown((c) => c - 1), 1000)
+    if (currentCooldown <= 0) return
+    const t = window.setTimeout(() => setCurrentCooldown((c) => c - 1), 1000)
     return () => window.clearTimeout(t)
-  }, [smsCooldown])
+  }, [currentCooldown])
+
+  useEffect(() => {
+    if (newCooldown <= 0) return
+    const t = window.setTimeout(() => setNewCooldown((c) => c - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [newCooldown])
+
+  useEffect(() => {
+    if (emailCurrentCooldown <= 0) return
+    const t = window.setTimeout(
+      () => setEmailCurrentCooldown((c) => c - 1),
+      1000,
+    )
+    return () => window.clearTimeout(t)
+  }, [emailCurrentCooldown])
+
+  useEffect(() => {
+    if (emailNewCooldown <= 0) return
+    const t = window.setTimeout(() => setEmailNewCooldown((c) => c - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [emailNewCooldown])
 
   useEffect(() => {
     if (!modal) return
@@ -222,10 +270,25 @@ export default function ProfilePage(_props: ModulePageProps) {
   }
 
   const openPhone = () => {
-    setPhone('')
-    setCode(DEMO_SMS)
-    setSmsCooldown(0)
+    setPhoneStep(user?.phoneBound ? 'current' : 'new')
+    setCurrentCode('')
+    setNewPhone('')
+    setNewCode('')
+    setCurrentCooldown(0)
+    setNewCooldown(0)
     setModal('phone')
+    setError(null)
+    setMessage(null)
+  }
+
+  const openEmail = () => {
+    setEmailStep(user?.email ? 'current' : 'new')
+    setCurrentEmailCode('')
+    setNewEmail('')
+    setNewEmailCode('')
+    setEmailCurrentCooldown(0)
+    setEmailNewCooldown(0)
+    setModal('email')
     setError(null)
     setMessage(null)
   }
@@ -239,30 +302,112 @@ export default function ProfilePage(_props: ModulePageProps) {
     setMessage(null)
   }
 
-  const onSendSms = () => {
-    const digits = phone.replace(/\D/g, '')
-    if (digits.length !== 11) {
-      setError('请输入 11 位手机号')
+  const onSendCurrentCode = () => {
+    void run('phone-send', async () => {
+      const token = requireToken()
+      await challengeCurrentPhone(token)
+      setCurrentCooldown(60)
+      setMessage('验证码已发送到当前手机号')
+    })
+  }
+
+  const onVerifyCurrent = (e: FormEvent) => {
+    e.preventDefault()
+    void run('phone', async () => {
+      const token = requireToken()
+      await verifyCurrentPhone(token, { code: currentCode })
+      setPhoneStep('new')
+      setMessage(null)
+      setError(null)
+    })
+  }
+
+  const onSendNewCode = () => {
+    if (!normalizeCnMobile(newPhone)) {
+      setError('请输入 11 位大陆手机号')
       return
     }
-    setError(null)
-    setCode(DEMO_SMS)
-    setSmsCooldown(60)
-    setMessage('验证码已发送（演示码 123456）')
+    void run('phone-send', async () => {
+      const token = requireToken()
+      await sendNewPhoneCode(token, { phone: newPhone })
+      setNewCooldown(60)
+      setMessage('验证码已发送到新手机号')
+    })
   }
 
   const onBindPhone = (e: FormEvent) => {
     e.preventDefault()
+    if (!normalizeCnMobile(newPhone)) {
+      setError('请输入 11 位大陆手机号')
+      return
+    }
     void run('phone', async () => {
       const token = requireToken()
       const next = await bindPhone(
         token,
-        { phone, code },
+        { phone: newPhone, code: newCode },
         crypto.randomUUID(),
       )
       setUser(next)
       setModal(null)
-      setMessage('手机已绑定')
+      setMessage('手机号已更新')
+    })
+  }
+
+  const plausibleEmail = (value: string) => {
+    const email = value.trim().toLowerCase()
+    return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  }
+
+  const onSendCurrentEmail = () => {
+    void run('email-send', async () => {
+      const token = requireToken()
+      await challengeCurrentEmail(token)
+      setEmailCurrentCooldown(60)
+      setMessage('验证码已发送到当前邮箱')
+    })
+  }
+
+  const onVerifyCurrentEmail = (e: FormEvent) => {
+    e.preventDefault()
+    void run('email', async () => {
+      const token = requireToken()
+      await verifyCurrentEmail(token, { code: currentEmailCode })
+      setEmailStep('new')
+      setMessage(null)
+      setError(null)
+    })
+  }
+
+  const onSendNewEmail = () => {
+    if (!plausibleEmail(newEmail)) {
+      setError('请输入有效邮箱')
+      return
+    }
+    void run('email-send', async () => {
+      const token = requireToken()
+      await sendNewEmailCode(token, { email: newEmail })
+      setEmailNewCooldown(60)
+      setMessage('验证码已发送到新邮箱')
+    })
+  }
+
+  const onBindEmail = (e: FormEvent) => {
+    e.preventDefault()
+    if (!plausibleEmail(newEmail)) {
+      setError('请输入有效邮箱')
+      return
+    }
+    void run('email', async () => {
+      const token = requireToken()
+      const next = await bindEmail(
+        token,
+        { email: newEmail, code: newEmailCode },
+        crypto.randomUUID(),
+      )
+      setUser(next)
+      setModal(null)
+      setMessage('邮箱已更新')
     })
   }
 
@@ -424,12 +569,14 @@ export default function ProfilePage(_props: ModulePageProps) {
                   </>
                 )}
               </div>
-              <span className={styles.email}>{user?.email}</span>
             </div>
 
             <div className={styles.actions}>
               <Button size="sm" onClick={openPhone}>
                 {user?.phoneBound ? '换绑手机' : '绑定手机'}
+              </Button>
+              <Button size="sm" onClick={openEmail}>
+                {user?.email ? '换绑邮箱' : '绑定邮箱'}
               </Button>
               <Button size="sm" onClick={openPassword}>
                 修改密码
@@ -440,14 +587,43 @@ export default function ProfilePage(_props: ModulePageProps) {
             </div>
           </div>
 
-          <div className={styles.grid}>
+          <dl className={styles.grid}>
             <div className={styles.cell}>
-              <span className={styles.cellLabel}>剩余积分</span>
-              <b className={`${styles.cellValue} ${styles.cellAccent}`}>
-                {(user?.pointsBalance ?? 0).toLocaleString('zh-CN')}
-              </b>
+              <dt className={styles.cellLabel}>邮箱</dt>
+              <dd
+                className={`${styles.cellValue} ${user?.email ? '' : styles.cellEmpty}`}
+                title={user?.email ?? undefined}
+              >
+                {user?.email || '未绑定'}
+              </dd>
             </div>
-          </div>
+            <div className={styles.cell}>
+              <dt className={styles.cellLabel}>手机号</dt>
+              <dd
+                className={`${styles.cellValue} ${user?.phoneMasked ? '' : styles.cellEmpty}`}
+              >
+                {user?.phoneMasked || '未绑定'}
+              </dd>
+            </div>
+            <div className={styles.cell}>
+              <dt className={styles.cellLabel}>套餐</dt>
+              <dd className={styles.cellValue}>{user?.planName || '—'}</dd>
+            </div>
+            <div className={styles.cell}>
+              <dt className={styles.cellLabel}>有效期</dt>
+              <dd className={styles.cellValue}>{formatDay(user?.planExpiresAt)}</dd>
+            </div>
+            <div className={styles.cell}>
+              <dt className={styles.cellLabel}>剩余积分</dt>
+              <dd className={`${styles.cellValue} ${styles.cellAccent}`}>
+                {(user?.pointsBalance ?? 0).toLocaleString('zh-CN')}
+              </dd>
+            </div>
+            <div className={styles.cell}>
+              <dt className={styles.cellLabel}>注册时间</dt>
+              <dd className={styles.cellValue}>{formatDay(user?.createdAt)}</dd>
+            </div>
+          </dl>
         </section>
 
         <section className={styles.panel}>
@@ -565,47 +741,80 @@ export default function ProfilePage(_props: ModulePageProps) {
             aria-modal="true"
             aria-labelledby="pf-phone-title"
             onClick={(e) => e.stopPropagation()}
-            onSubmit={onBindPhone}
+            onSubmit={phoneStep === 'current' ? onVerifyCurrent : onBindPhone}
           >
             <h2 id="pf-phone-title" className={styles.dialogTitle}>
-              {user?.phoneBound ? '换绑手机' : '绑定手机'}
+              {phoneStep === 'current'
+                ? '验证当前手机'
+                : user?.phoneBound
+                  ? '换绑手机'
+                  : '绑定手机'}
             </h2>
             <div className={styles.dialogBody}>
-              {user?.phoneBound ? (
-                <p className={styles.panelHint}>
-                  当前：{user.phoneMasked ?? '已绑定'}
-                </p>
-              ) : null}
+              <p className={styles.panelHint}>
+                {phoneStep === 'current'
+                  ? `当前：${user?.phoneMasked ?? '已绑定'}`
+                  : '验证码将发到新手机号'}
+              </p>
               {error ? (
                 <p className={`${styles.flash} ${styles.flashErr}`}>{error}</p>
               ) : null}
-              <Field label="手机号" htmlFor="pf-phone">
-                <Input
-                  id="pf-phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="11 位手机号"
-                  required
-                  inputMode="numeric"
-                  autoComplete="tel"
-                />
-              </Field>
-              <div className={styles.codeRow}>
-                <Field label="验证码" htmlFor="pf-code">
+              {message && modal === 'phone' ? (
+                <p className={styles.flash}>{message}</p>
+              ) : null}
+              {phoneStep === 'new' ? (
+                <Field label="新手机号" htmlFor="pf-phone">
                   <Input
-                    id="pf-code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
+                    id="pf-phone"
+                    value={newPhone}
+                    onChange={(e) =>
+                      setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 11))
+                    }
+                    placeholder="11 位手机号"
+                    required
+                    inputMode="numeric"
+                    autoComplete="tel"
+                  />
+                </Field>
+              ) : null}
+              <div className={styles.codeRow}>
+                <Field
+                  label="验证码"
+                  htmlFor={phoneStep === 'current' ? 'pf-code' : 'pf-new-code'}
+                >
+                  <Input
+                    id={phoneStep === 'current' ? 'pf-code' : 'pf-new-code'}
+                    value={phoneStep === 'current' ? currentCode : newCode}
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 6)
+                      if (phoneStep === 'current') setCurrentCode(next)
+                      else setNewCode(next)
+                    }}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     required
                   />
                 </Field>
                 <Button
                   type="button"
                   size="sm"
-                  disabled={smsCooldown > 0}
-                  onClick={onSendSms}
+                  disabled={
+                    pending === 'phone-send' ||
+                    (phoneStep === 'current'
+                      ? currentCooldown > 0
+                      : newCooldown > 0 || newPhone.length !== 11)
+                  }
+                  onClick={
+                    phoneStep === 'current' ? onSendCurrentCode : onSendNewCode
+                  }
                 >
-                  {smsCooldown > 0 ? `${smsCooldown}s` : '获取验证码'}
+                  {phoneStep === 'current'
+                    ? currentCooldown > 0
+                      ? `${currentCooldown}s`
+                      : '获取验证码'
+                    : newCooldown > 0
+                      ? `${newCooldown}s`
+                      : '获取验证码'}
                 </Button>
               </div>
             </div>
@@ -623,7 +832,109 @@ export default function ProfilePage(_props: ModulePageProps) {
                 variant="primary"
                 disabled={pending === 'phone'}
               >
-                {pending === 'phone' ? '提交中…' : '确认绑定'}
+                {pending === 'phone'
+                  ? '提交中…'
+                  : phoneStep === 'current'
+                    ? '下一步'
+                    : '确认绑定'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {modal === 'email' ? (
+        <div
+          className={styles.backdrop}
+          role="presentation"
+          onClick={() => setModal(null)}
+        >
+          <form
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pf-email-title"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={emailStep === 'current' ? onVerifyCurrentEmail : onBindEmail}
+          >
+            <h2 id="pf-email-title" className={styles.dialogTitle}>
+              {emailStep === 'current' ? '验证当前邮箱' : '绑定邮箱'}
+            </h2>
+            <div className={styles.dialogBody}>
+              <p className={styles.panelHint}>
+                {emailStep === 'current'
+                  ? `当前：${user?.email ?? '已绑定'}`
+                  : '验证码将发到新邮箱'}
+              </p>
+              {error ? (
+                <p className={`${styles.flash} ${styles.flashErr}`}>{error}</p>
+              ) : null}
+              {message && modal === 'email' ? (
+                <p className={styles.flash}>{message}</p>
+              ) : null}
+              {emailStep === 'new' ? (
+                <Field label="邮箱" htmlFor="pf-email">
+                  <Input
+                    id="pf-email"
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value.slice(0, 320))}
+                    autoComplete="email"
+                    required
+                  />
+                </Field>
+              ) : null}
+              <div className={styles.codeRow}>
+                <Field label="验证码" htmlFor="pf-email-code">
+                  <Input
+                    id="pf-email-code"
+                    value={emailStep === 'current' ? currentEmailCode : newEmailCode}
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 6)
+                      if (emailStep === 'current') setCurrentEmailCode(next)
+                      else setNewEmailCode(next)
+                    }}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    pending === 'email-send' ||
+                    (emailStep === 'current'
+                      ? emailCurrentCooldown > 0
+                      : emailNewCooldown > 0 || !plausibleEmail(newEmail))
+                  }
+                  onClick={emailStep === 'current' ? onSendCurrentEmail : onSendNewEmail}
+                >
+                  {emailStep === 'current'
+                    ? emailCurrentCooldown > 0
+                      ? `${emailCurrentCooldown}s`
+                      : '获取验证码'
+                    : emailNewCooldown > 0
+                      ? `${emailNewCooldown}s`
+                      : '获取验证码'}
+                </Button>
+              </div>
+            </div>
+            <div className={styles.dialogActions}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setModal(null)}
+                disabled={pending === 'email'}
+              >
+                取消
+              </Button>
+              <Button type="submit" variant="primary" disabled={pending === 'email'}>
+                {pending === 'email'
+                  ? '提交中…'
+                  : emailStep === 'current'
+                    ? '下一步'
+                    : '确认绑定'}
               </Button>
             </div>
           </form>

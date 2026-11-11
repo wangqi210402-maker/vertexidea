@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   pgTable,
   text,
@@ -5,13 +6,14 @@ import {
   varchar,
   boolean,
   uniqueIndex,
+  check,
 } from 'drizzle-orm/pg-core'
 
 export const users = pgTable(
   'users',
   {
     id: text('id').primaryKey(),
-    email: varchar('email', { length: 320 }).notNull(),
+    email: varchar('email', { length: 320 }),
     passwordHash: text('password_hash').notNull(),
     displayName: varchar('display_name', { length: 256 }).notNull(),
     avatarUrl: text('avatar_url'),
@@ -30,7 +32,18 @@ export const users = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [uniqueIndex('users_email_uidx').on(t.email)],
+  (t) => [
+    uniqueIndex('users_email_uidx')
+      .on(t.email)
+      .where(sql`${t.email} is not null`),
+    uniqueIndex('users_phone_e164_uidx')
+      .on(t.phoneE164)
+      .where(sql`${t.phoneE164} is not null`),
+    check(
+      'users_login_id_chk',
+      sql`${t.email} is not null or ${t.phoneE164} is not null`,
+    ),
+  ],
 )
 
 export type User = typeof users.$inferSelect

@@ -3,7 +3,13 @@ export type ChannelId = 'apimart' | 'qixing' | 'deepseek'
 
 export type ModelModality = 'text' | 'image' | 'video' | 'audio'
 
-export type BillUnit = 'per_call'
+export type BillUnit = 'per_call' | 'per_image' | 'per_second'
+
+/** One resolution's price. The token matches the capability table verbatim. */
+export type ModelPriceTier = {
+  resolution: string
+  points: number
+}
 
 /** Admin-facing channel config — never includes secret plaintext. */
 export type AdminChannel = {
@@ -43,8 +49,11 @@ export type AdminChannelModel = {
   enabled: boolean
   capabilities: Record<string, unknown>
   sort: number
+  /** Per-call amount, or the default resolution's unit price. */
   pricePoints: number
   billUnit: BillUnit
+  /** Priced resolutions. Empty when the model bills per call. */
+  priceTiers: ModelPriceTier[]
 }
 
 export type UpdateChannelModelRequest = {
@@ -55,7 +64,13 @@ export type UpdateChannelModelRequest = {
 }
 
 export type UpsertModelPriceRequest = {
-  points: number
+  /** Required when the model bills per call. Ignored for resolution tiers. */
+  points?: number
+  /**
+   * Required for image and video models that list resolutions.
+   * Keys must match the capability table exactly.
+   */
+  tiers?: Record<string, number>
   note?: string | null
 }
 
@@ -200,6 +215,9 @@ export type CatalogModel = {
   label: string
   capabilities: Record<string, unknown>
   sort: number
+  /** Per-call amount, or the default resolution's unit price. */
   pricePoints: number
   billUnit: BillUnit
+  /** Priced resolutions. Empty when the model bills per call. */
+  priceTiers: ModelPriceTier[]
 }

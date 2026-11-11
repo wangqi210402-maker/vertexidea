@@ -8,14 +8,23 @@ import {
   pointsLedger,
 } from '@vertexidea/db'
 import type { Db } from '../../infra/pg.js'
+import { maskCnMobile, normalizeCnMobile } from '@vertexidea/shared'
 import { hashPassword } from '../identity/auth-service.js'
 import { syncQuotaBalance } from '../../infra/quota.js'
 import { seedDemoTemplates } from '../catalog/templates.seed.js'
 import type { Redis } from 'ioredis'
 
-/** Local demo login — keep in sync with docs / Help page. */
+/** Local demo login — keep in sync with the Help page. */
 export const DEMO_USER_EMAIL = '123@123.com'
 export const DEMO_USER_PASSWORD = '123456'
+/** Staff demo mobile. The super-admin stays on DEMO_USER_EMAIL and has no phone. */
+export const DEMO_STAFF_PHONE = '13800000002'
+
+function demoPhone(national: string): { phoneE164: string; phoneMasked: string } {
+  const phoneE164 = normalizeCnMobile(national)
+  if (!phoneE164) throw new Error(`invalid demo phone ${national}`)
+  return { phoneE164, phoneMasked: maskCnMobile(phoneE164) }
+}
 
 /** Deterministic local seed — sole super-admin is DEMO_USER; staff account is non-admin. */
 export async function seedDemoTenant(
@@ -38,12 +47,16 @@ export async function seedDemoTenant(
     .limit(1)
   if (existing) {
     // Sole super-admin: DEMO_USER only. Demote any other global admins on boot.
+    const staff = demoPhone(DEMO_STAFF_PHONE)
     await db
       .update(users)
       .set({
         email: DEMO_USER_EMAIL,
         passwordHash: demoHash,
         roleGlobal: 'admin',
+        phoneE164: null,
+        phoneMasked: null,
+        phoneBound: false,
         updatedAt: now,
       })
       .where(eq(users.id, userId))
@@ -52,6 +65,9 @@ export async function seedDemoTenant(
       .set({
         roleGlobal: 'user',
         passwordHash: adminHash,
+        phoneE164: staff.phoneE164,
+        phoneMasked: staff.phoneMasked,
+        phoneBound: true,
         updatedAt: now,
       })
       .where(eq(users.id, adminId))
@@ -123,6 +139,7 @@ export async function seedDemoTenant(
     updatedAt: now,
   })
 
+  const staff = demoPhone(DEMO_STAFF_PHONE)
   await db.insert(users).values([
     {
       id: userId,
@@ -140,7 +157,9 @@ export async function seedDemoTenant(
       passwordHash: adminHash,
       displayName: 'Staff',
       roleGlobal: 'user',
-      phoneBound: false,
+      phoneE164: staff.phoneE164,
+      phoneMasked: staff.phoneMasked,
+      phoneBound: true,
       createdAt: now,
       updatedAt: now,
     },

@@ -1,43 +1,57 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { modelPrices, providerModels } from '@vertexidea/db'
+import {
+  billUnitFor,
+  billingResolutions,
+  defaultBillingResolution,
+  isPointsAmount,
+  priceCardFromStored,
+  quoteChannelModel,
+  type ChannelQuoteInput,
+  type ModelModality,
+  type UpsertModelPriceRequest,
+} from '@vertexidea/shared'
 import type { Db } from '../../../infra/pg.js'
 import { AppError } from '../../../http/errors.js'
+
+export type ModelPriceWriteResult = {
+  modelId: string
+  points: number
+  billUnit: string
+  tiers: Record<string, number> | null
+}
 
 export class PricingService {
   constructor(private readonly db: Db) {}
 
-  async quotePerCall(modelId: string | null | undefined): Promise<number | null> {
-    if (!modelId) return null
-    const [row] = await this.db
+  async quoteChannel(input: ChannelQuoteInput): Promise<number> {
+    const model = await this.findModel(input)
+    if (!model) throw AppError.validation('未找到渠道模型，无法计价')
+    const [price] = await this.db
       .select()
       .from(modelPrices)
-      .where(eq(modelPrices.modelId, modelId))
+      .where(eq(modelPrices.modelId, model.id))
       .limit(1)
-    if (!row) return null
-    return row.points
-  }
+    if (!price) throw AppError.validation('该模型尚未定价')
 
-  async quoteByChannelModelKey(
-    channelId: string,
-    modelKey: string,
-  ): Promise<number | null> {
-    const rows = await this.db
-      .select()
-      .from(providerModels)
-      .where(eq(providerModels.channelId, channelId))
-    const match = rows.find((m) => m.modelKey === modelKey)
-    if (!match) return null
-    return this.quotePerCall(match.id)
+    const outcome = quoteChannelModel({
+      modality: model.modality as ModelModality,
+      capabilities: (model.capabilitiesJson as Record<string, unknown>) ?? {},
+      card: priceCardFromStored(price.points, price.tiersJson),
+      request: {
+        resolution: input.resolution,
+        durationSec: input.durationSec,
+        count: input.count,
+      },
+    })
+    if (!outcome.ok) throw AppError.validation(outcome.message)
+    return outcome.points
   }
 
   async upsertPrice(
     modelId: string,
-    points: number,
-    note?: string | null,
-  ): Promise<{ modelId: string; points: number; billUnit: string }> {
-    if (!Number.isInteger(points) || points < 0) {
-      throw AppError.validation('points must be a non-negative integer')
-    }
+    body: UpsertModelPriceRequest,
+  ): Promise<ModelPriceWriteResult> {
     const [model] = await this.db
       .select()
       .from(providerModels)
@@ -45,13 +59,87 @@ export class PricingService {
       .limit(1)
     if (!model) throw AppError.notFound('Model not found')
 
+    const modality = model.modality as ModelModality
+    const capabilities = (model.capabilitiesJson as Record<string, unknown>) ?? {}
+    const billUnit = billUnitFor(modality, capabilities)
     const now = new Date()
+
+    if (billUnit === 'per_call') {
+      if (body.tiers && Object.keys(body.tiers).length > 0) {
+        throw AppError.validation('按次模型不接受分辨率档位')
+      }
+      if (!isPointsAmount(body.points)) {
+        throw AppError.validation('积分须为非负整数')
+      }
+      await this.write(modelId, billUnit, body.points, null, body.note, now)
+      return { modelId, points: body.points, billUnit, tiers: null }
+    }
+
+    const resolutions = billingResolutions(modality, capabilities)
+    const tiers = body.tiers
+    if (!tiers) throw AppError.validation('请为每个分辨率填写积分')
+    const keys = Object.keys(tiers)
+    const extra = keys.filter((key) => !resolutions.includes(key))
+    if (extra.length > 0) {
+      throw AppError.validation('存在能力表之外的分辨率档位')
+    }
+    const missing = resolutions.filter((key) => !keys.includes(key))
+    if (missing.length > 0) {
+      throw AppError.validation(`缺少分辨率档位：${missing.join('、')}`)
+    }
+    for (const key of resolutions) {
+      if (!isPointsAmount(tiers[key])) {
+        throw AppError.validation('积分须为非负整数')
+      }
+    }
+    const stored: Record<string, number> = {}
+    for (const key of resolutions) stored[key] = tiers[key]!
+    const preferred = defaultBillingResolution(modality, capabilities)
+    const points = stored[preferred] ?? stored[resolutions[0]!] ?? 0
+    await this.write(modelId, billUnit, points, stored, body.note, now)
+    return { modelId, points, billUnit, tiers: stored }
+  }
+
+  private async findModel(input: ChannelQuoteInput) {
+    if (input.modelId) {
+      const [row] = await this.db
+        .select()
+        .from(providerModels)
+        .where(eq(providerModels.id, input.modelId))
+        .limit(1)
+      return row ?? null
+    }
+    if (input.channelId && input.modelKey) {
+      const [row] = await this.db
+        .select()
+        .from(providerModels)
+        .where(
+          and(
+            eq(providerModels.channelId, input.channelId),
+            eq(providerModels.modelKey, input.modelKey),
+          ),
+        )
+        .limit(1)
+      return row ?? null
+    }
+    return null
+  }
+
+  private async write(
+    modelId: string,
+    billUnit: string,
+    points: number,
+    tiers: Record<string, number> | null,
+    note: string | null | undefined,
+    now: Date,
+  ): Promise<void> {
     await this.db
       .insert(modelPrices)
       .values({
         modelId,
-        billUnit: 'per_call',
+        billUnit,
         points,
+        tiersJson: tiers,
         note: note ?? null,
         updatedAt: now,
       })
@@ -59,12 +147,11 @@ export class PricingService {
         target: modelPrices.modelId,
         set: {
           points,
+          tiersJson: tiers,
           note: note ?? null,
-          billUnit: 'per_call',
+          billUnit,
           updatedAt: now,
         },
       })
-
-    return { modelId, points, billUnit: 'per_call' }
   }
 }

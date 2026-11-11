@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminUserRow } from '@vertexidea/shared'
-import { assertPasswordCharset, stripHan } from '@vertexidea/shared'
+import { accountLabel, assertPasswordCharset, normalizeCnMobile, stripHan } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -11,6 +11,7 @@ import {
 } from '@vertexidea/ui'
 import {
   adjustAdminUserPoints,
+  assignAdminUserPhone,
   patchAdminUserStatus,
   resetAdminUserPassword,
 } from '../api/admin'
@@ -39,6 +40,10 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   const [passwordMsg, setPasswordMsg] = useState<string | null>(null)
   const [passwordBusy, setPasswordBusy] = useState(false)
 
+  const [phone, setPhone] = useState('')
+  const [phoneMsg, setPhoneMsg] = useState<string | null>(null)
+  const [phoneBusy, setPhoneBusy] = useState(false)
+
   const [delta, setDelta] = useState('')
   const [reason, setReason] = useState('')
   const [pointsMsg, setPointsMsg] = useState<string | null>(null)
@@ -52,6 +57,8 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
     setPassword('')
     setPasswordConfirm('')
     setPasswordMsg(null)
+    setPhone('')
+    setPhoneMsg(null)
     setDelta('')
     setReason('')
     setPointsMsg(null)
@@ -123,6 +130,33 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
     }
   }
 
+  const submitPhone = async () => {
+    if (!user) return
+    setPhoneMsg(null)
+    setActionError(null)
+    if (!normalizeCnMobile(phone)) {
+      setPhoneMsg('请输入 11 位大陆手机号')
+      return
+    }
+    setPhoneBusy(true)
+    try {
+      const token = requireToken()
+      const next = await assignAdminUserPhone(
+        token,
+        user.id,
+        { phone },
+        crypto.randomUUID(),
+      )
+      onUserUpdated(next)
+      setPhone('')
+      setPhoneMsg('已写入手机号')
+    } catch (err) {
+      setActionError(onError(err))
+    } finally {
+      setPhoneBusy(false)
+    }
+  }
+
   const submitPoints = async () => {
     if (!user) return
     setPointsMsg(null)
@@ -166,7 +200,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
       <Drawer
         open={open}
         title={user?.displayName ?? '用户'}
-        description={user?.email}
+        description={user ? accountLabel(user) : undefined}
         onClose={onClose}
       >
         {user ? (
@@ -230,6 +264,35 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
               {suspending && isSelf ? (
                 <p className={styles.drawerHint}>不能停用当前登录账号</p>
               ) : null}
+            </section>
+
+            <section className={styles.drawerSection}>
+              <h3 className={styles.drawerSectionTitle}>绑定手机号</h3>
+              <p className={styles.drawerHint}>
+                线下确认身份后写入。用户之后用该手机号和原密码登录。
+              </p>
+              <div className={styles.drawerForm}>
+                <Field label="手机号" htmlFor="admin-user-phone">
+                  <Input
+                    id="admin-user-phone"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) =>
+                      setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))
+                    }
+                    placeholder="11 位大陆手机号"
+                  />
+                </Field>
+                {phoneMsg ? <p className={styles.drawerHint}>{phoneMsg}</p> : null}
+                <Button
+                  size="sm"
+                  disabled={phoneBusy || phone.length !== 11}
+                  onClick={() => void submitPhone()}
+                >
+                  {phoneBusy ? '提交中…' : '写入手机号'}
+                </Button>
+              </div>
             </section>
 
             <section className={styles.drawerSection}>
@@ -340,8 +403,8 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
         description={
           user
             ? suspending
-              ? `将停用 ${user.displayName}（${user.email}）。`
-              : `将恢复 ${user.displayName}（${user.email}）。`
+              ? `将停用 ${user.displayName}（${accountLabel(user)}）。`
+              : `将恢复 ${user.displayName}（${accountLabel(user)}）。`
             : undefined
         }
         confirmLabel={suspending ? '停用' : '恢复'}

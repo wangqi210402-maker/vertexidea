@@ -85,7 +85,12 @@ export function putAdminChannelModelPrice(
   modelId: string,
   body: UpsertModelPriceRequest,
   idempotencyKey: string,
-): Promise<{ modelId: string; points: number; billUnit: string }> {
+): Promise<{
+  modelId: string
+  points: number
+  billUnit: string
+  tiers: Record<string, number> | null
+}> {
   return apiFetch(ApiPath.adminChannelModelPrice(channelId, modelId), {
     method: 'PUT',
     token,

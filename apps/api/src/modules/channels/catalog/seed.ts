@@ -9,6 +9,7 @@ import { APIMART_SEED } from '../apimart/models.seed.js'
 import { QIXING_SEED } from '../qixing/models.seed.js'
 import { DEEPSEEK_SEED } from '../deepseek/models.seed.js'
 import type { ChannelSeed } from '../types.js'
+import { initialPriceCard } from '../pricing/initial-price-card.js'
 import {
   bindApimartToSeedProxy,
   seedEgressProxies,
@@ -30,7 +31,7 @@ function modelIdFor(channelId: string, modelKey: string): string {
   return `mdl_${channelId}_${modelKey}`.replace(/[^a-zA-Z0-9_.-]/g, '_')
 }
 
-/** Idempotent channel + model + default per-call price seed. */
+/** Idempotent channel + model seed. Prices are inserted only for new models. */
 export async function seedChannels(db: Db): Promise<void> {
   const now = new Date()
 
@@ -95,10 +96,17 @@ export async function seedChannels(db: Db): Promise<void> {
           createdAt: now,
           updatedAt: now,
         })
+        const card = initialPriceCard({
+          modality: m.modality,
+          capabilities: m.capabilities ?? {},
+          defaultPoints: m.defaultPoints,
+          defaultTiers: m.defaultTiers,
+        })
         await db.insert(modelPrices).values({
           modelId,
-          billUnit: 'per_call',
-          points: m.defaultPoints,
+          billUnit: card.billUnit,
+          points: card.points,
+          tiersJson: card.tiers,
           note: 'seed default',
           updatedAt: now,
         })

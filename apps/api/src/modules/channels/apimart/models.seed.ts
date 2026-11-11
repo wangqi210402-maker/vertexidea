@@ -77,7 +77,8 @@ export const APIMART_SEED: ChannelSeed = {
       modelKey: 'wan3.0-video',
       label: 'Wan 3.0',
       modality: 'video',
-      defaultPoints: 20,
+      // Per second. A 5s clip stays near the previous 20-point per-call price.
+      defaultPoints: 4,
       // 开声音 / Prime 档都是同模型上的选项，不是额外目录行。
       // 上游 request 的 model 字段：standard → wan3.0-video；prime → wan3.0-video-prime
       capabilities: {
@@ -94,8 +95,8 @@ export const APIMART_SEED: ChannelSeed = {
       modelKey: 'seedance-2.5',
       label: 'Seedance 2.5',
       modality: 'video',
-      // Align with qixing Seedance 2.5 sibling (30); not Wan standard/prime tiers.
-      defaultPoints: 30,
+      // Per second. A 5s clip stays near the previous 30-point per-call price.
+      defaultPoints: 6,
       capabilities: { ...CAPS_SEEDANCE_25_APIMART },
       sort: 20,
     },

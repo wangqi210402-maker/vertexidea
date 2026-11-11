@@ -13,7 +13,7 @@ Related: [provider-port.md](./provider-port.md) · [videogen-shoe-swap.md](./vid
 
 | 模块 | 已做 | 缺口 |
 |---|---|---|
-| `ImagegenPage` | `GET /catalog/models?modality=image`；`parseImageCapabilities` 驱动画幅/分辨率；`createJob` 带 `modelId` + `aspect` / `resolution` / `count`；`Job.expectedOutputCount` 由 `normalizeJobCreateInput` 权威钳制（Phase A = 1）；结果 Tab 拉 `fetchJobs`；积分展示 `pricePoints` | 参考图仅传 `refAssetId`，adapter 尚无拉取上游多模态；多图 `count>1` 待 Phase B；SSE 订阅仍可加强 |
+| `ImagegenPage` | `GET /catalog/models?modality=image`；`parseImageCapabilities` 驱动画幅/分辨率与创意参考图上限（`maxInputImages`，未知 → 1）；`createJob` 带 `modelId` + `aspect` / `resolution` / `count` + `refImageUrls[]`；apimart adapter 写入上游 `image_urls`；`Job.expectedOutputCount` 由 `normalizeJobCreateInput` 权威钳制（Phase A = 1）；结果 Tab 拉 `fetchJobs`；积分展示 `pricePoints` | 多图 `count>1` 待后续；SSE 订阅仍可加强 |
 | `VideogenPage` | catalog `modality=video`；caps；四种 mode + 多槽参考；瀑布 **悬停渐进预览**（`previewVideoUrl` + LRU 温缓存 + PreviewGate）；鞋换装换脸 pipeline | 产品页 SSE 仍可选加强；预览 URL 须可缓存且支持 Range（勿用短 TTL 签名当列表字段） |
 | Jobs / SSE | 通用排队、进度、成功/失败事件已存在 | 产品页对 SSE 订阅不完整（imagegen 靠切 Tab 轮询 jobs） |
 
@@ -65,7 +65,7 @@ worker processJob → providers.get(providerKey)
         ▼
 [JobService.create]
   assertJobRoute(modelId) → providerKey = channelId
-  quotePerCall → reserveQuota → insert jobs → BullMQ enqueue
+  quoteChannel → reserveQuota → insert jobs → BullMQ enqueue
         │
         ▼
 [Worker processJob]
@@ -110,7 +110,7 @@ worker processJob → providers.get(providerKey)
 ### Job input 约定（产品）
 
 ```ts
-// imagegen
+// imagegen / creative — 权威形状见 shared parseCreativeImagegenJobInput
 {
   modelId: string
   prompt: string
@@ -118,8 +118,8 @@ worker processJob → providers.get(providerKey)
   resolution?: string
   size?: string
   seed?: number
-  count?: number      // Phase A：adapter 强制 n=1
-  refAssetId?: string | null  // Phase A 忽略上游引用
+  count?: number           // 创意生图 1–4；adapter 传 n 并持久化多张
+  refImageUrls?: string[]  // 参考图；create + adapter 按模型 maxInputImages 封顶（未知 → 1）
 }
 
 // videogen（鞋换装换脸 pipeline — 权威形状见 shared parseVideogenJobInput）
@@ -169,7 +169,6 @@ worker processJob → providers.get(providerKey)
 | 项 | 说明 |
 |---|---|
 | Draft / 草稿模式 | 本地未提交权威状态 |
-| 通用 imagegen 多参考图进上游 | 仍待；**videogen 鞋换装换脸**已走 pipeline i2v（见 videogen-shoe-swap.md） |
 | 按时长/分辨率矩阵计价 | 仍 `per_call` |
 | deepseek 图/视频 | 模态不在该通道 |
 | Web 直连上游 / 客户端密钥 | 永久禁止 |
@@ -223,7 +222,7 @@ Phase 完成定义：
 ## 7. 冒烟建议
 
 1. Admin：apimart 开通道 + 配密钥（需出境）；确认 catalog 出现 image/video 模型。
-2. **Imagegen**：选模型 → 提交 → Jobs/结果 Tab 出现真实图（非 Stub PNG）。
+2. **Imagegen / creative**：选模型 → 按 `maxInputImages` 多选参考图 → 提交 → Jobs/结果 Tab 出现真实图（非 Stub PNG）；超上限 create 拒。
 3. **Videogen / Seedance 2.5**：选 `Seedance 2.5` → 设 duration/aspect/resolution/开声音 → 提交 → 视频 output。
 4. 关通道或关模型 → createJob 拒或 worker fail（不 Stub）。
 5. 重启 **API + worker** 后测；Vite 可不动。

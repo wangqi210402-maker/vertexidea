@@ -4,6 +4,10 @@ import {
   recognizeDeepSeekImages,
   type DeepSeekRecognitionInput,
 } from '../../channels/deepseek/recognize.js'
+import {
+  effectSlotCounts,
+  effectSlotsActive,
+} from '../prompts/effect-slots.js'
 import { buildJointEffectRecognitionPrompt } from '../prompts/joint-effect.js'
 import {
   EFFECT_EDIT_PROMPT_MAX_CHARS,
@@ -66,6 +70,9 @@ export async function prepareJointEffectPrompt(
   input: {
     effectImageUrls: string[]
     productImageUrls: string[]
+    modelImageUrls?: string[]
+    garmentImageUrls?: string[]
+    backgroundImageUrls?: string[]
     swapMode?: EffectgenSwapMode
     userPrompt?: string
   },
@@ -73,11 +80,28 @@ export async function prepareJointEffectPrompt(
 ): Promise<JointEffectRecognitionResult> {
   const effects = input.effectImageUrls.filter(Boolean)
   const products = input.productImageUrls.filter(Boolean)
+  const models = (input.modelImageUrls ?? []).filter(Boolean)
+  const garments = (input.garmentImageUrls ?? []).filter(Boolean)
+  const backgrounds = (input.backgroundImageUrls ?? []).filter(Boolean)
   if (effects.length !== 1) throw new Error('联合识别必须恰好有一张效果图')
-  if (!products.length) throw new Error('联合识别缺少商品图')
+  const slots = effectSlotCounts({
+    productCount: products.length,
+    modelCount: models.length,
+    garmentCount: garments.length,
+    backgroundCount: backgrounds.length,
+  })
+  if (!products.length && !effectSlotsActive(slots)) {
+    throw new Error('联合识别缺少商品图')
+  }
+  if (
+    products.length + models.length + garments.length + backgrounds.length <
+    1
+  ) {
+    throw new Error('联合识别缺少参考图')
+  }
 
   const swapMode = deps.swapMode ?? input.swapMode ?? 'shoes'
-  const urls = [effects[0]!, ...products]
+  const urls = [effects[0]!, ...products, ...models, ...garments, ...backgrounds]
   const recognize =
     deps.recognize ??
     (async (req: DeepSeekRecognitionInput) => {
@@ -90,6 +114,9 @@ export async function prepareJointEffectPrompt(
       detectRearView: deps.detectRearView,
       swapMode,
       userPrompt: input.userPrompt,
+      modelCount: models.length,
+      garmentCount: garments.length,
+      backgroundCount: backgrounds.length,
     }),
     imageUrls: urls,
   })
@@ -129,7 +156,7 @@ export async function prepareJointEffectPrompt(
   const imageNumbers = [...editPrompt.matchAll(/图\s*(\d+)/g)].map((m) =>
     Number(m[1]),
   )
-  if (imageNumbers.some((index) => index < 1 || index > products.length + 1)) {
+  if (imageNumbers.some((index) => index < 1 || index > urls.length)) {
     throw new Error('联合识别换鞋指令引用了不存在的图片编号')
   }
 
@@ -142,7 +169,7 @@ export async function prepareJointEffectPrompt(
     throw new Error('联合识别换鞋指令需包含1～3个有效的六位HEX色码')
   }
 
-  const fixedPrompt = effectReplacementPromptFor(swapMode, view)
+  const fixedPrompt = effectReplacementPromptFor(swapMode, view, slots)
   const prompt = fixedPrompt.replace('{{EDIT_PROMPT}}', () => editPrompt)
   return view ? { prompt, view, editPrompt } : { prompt, editPrompt }
 }
@@ -151,13 +178,27 @@ export async function prepareJointEffectPrompt(
 export function buildSkipRecognitionPrompt(
   productCount: number,
   swapMode: EffectgenSwapMode = 'shoes',
+  slotsInput?: {
+    modelCount?: number
+    garmentCount?: number
+    backgroundCount?: number
+  },
 ): JointEffectRecognitionResult {
-  if (productCount < 1) throw new Error('联合识别缺少商品图')
-  const editPrompt =
-    productCount === 1
+  const slots = effectSlotCounts({
+    productCount,
+    modelCount: slotsInput?.modelCount,
+    garmentCount: slotsInput?.garmentCount,
+    backgroundCount: slotsInput?.backgroundCount,
+  })
+  if (productCount < 1 && !effectSlotsActive(slots)) {
+    throw new Error('联合识别缺少商品图')
+  }
+  const editPrompt = effectSlotsActive(slots)
+    ? '按已上传槽位替换图1中的对应内容；主色 #808080，辅色 #404040。'
+    : productCount === 1
       ? '图1中可见鞋改为图2同款；主色 #808080，辅色 #404040。'
       : `图1中可见鞋改为图2至图${productCount + 1}同款；主色 #808080，辅色 #404040。`
-  const prompt = effectReplacementPromptFor(swapMode).replace(
+  const prompt = effectReplacementPromptFor(swapMode, undefined, slots).replace(
     '{{EDIT_PROMPT}}',
     () => editPrompt,
   )

@@ -53,8 +53,35 @@ describe('parseEffectgenJobInput resolution', () => {
     expect(parsed.resolution).toBe('4K')
   })
 
+  it('accepts 1 to 4 output stills', () => {
+    expect(parseEffectgenJobInput(base).count).toBe(1)
+    expect(parseEffectgenJobInput({ ...base, count: 4 }).count).toBe(4)
+    expect(() => parseEffectgenJobInput({ ...base, count: 5 })).toThrow(
+      /1 到 4/,
+    )
+  })
+
   it('defaults swapMode to shoes', () => {
     expect(parseEffectgenJobInput(base).swapMode).toBe('shoes')
+  })
+
+  it('accepts a garment without a product image', () => {
+    const parsed = parseEffectgenJobInput({
+      effectImageUrls: ['https://example.com/effect.jpg'],
+      productImageUrls: [],
+      garmentImageUrls: ['https://example.com/coat.jpg'],
+    })
+    expect(parsed.productImageUrls).toEqual([])
+    expect(parsed.garmentImageUrls).toEqual(['https://example.com/coat.jpg'])
+  })
+
+  it('rejects an effect with no reference slot', () => {
+    expect(() =>
+      parseEffectgenJobInput({
+        effectImageUrls: ['https://example.com/effect.jpg'],
+        productImageUrls: [],
+      }),
+    ).toThrow(/商品图、模特图、服装图或背景图/)
   })
 
   it('requires two product images for combo', () => {

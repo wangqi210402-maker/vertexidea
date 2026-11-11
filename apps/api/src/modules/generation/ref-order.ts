@@ -1,12 +1,15 @@
 /**
  * Multimodal reference order for effectgen image providers.
- * reference_swap: effect canvas first, then product identity, then logo.
+ * reference_swap: effect, product, model, garment, background, then logo.
  * boots (when enabled): effect → size → logo → product.
  */
 
 export type ReferenceUrlGroups = {
   effectImageUrls: string[]
   productImageUrls: string[]
+  modelImageUrls?: string[]
+  garmentImageUrls?: string[]
+  backgroundImageUrls?: string[]
   logoImageUrls?: string[]
   sizeImageUrls?: string[]
 }
@@ -17,14 +20,16 @@ export function orderReferenceImageUrls(
 ): string[] {
   const product = groups.productImageUrls.filter(Boolean)
   const effect = groups.effectImageUrls.filter(Boolean)
+  const model = (groups.modelImageUrls ?? []).filter(Boolean)
+  const garment = (groups.garmentImageUrls ?? []).filter(Boolean)
+  const background = (groups.backgroundImageUrls ?? []).filter(Boolean)
   const logo = (groups.logoImageUrls ?? []).filter(Boolean)
   const size = (groups.sizeImageUrls ?? []).filter(Boolean)
 
   if (feature === 'boots' && size.length > 0) {
     return [...effect, ...size.slice(0, 1), ...logo.slice(0, 1), ...product]
   }
-  // effect / reference_swap default
-  return [...effect, ...product, ...logo]
+  return [...effect, ...product, ...model, ...garment, ...background, ...logo]
 }
 
 /** 图2 起的商品编号整体后移。从大到小替换，避免图12 被图1、图2 先改掉。图1 不动。 */

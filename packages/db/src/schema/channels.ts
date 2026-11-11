@@ -61,13 +61,18 @@ export const providerModels = pgTable(
   ],
 )
 
-/** Per-call points price for a catalog model. */
+/**
+ * Price card for a catalog model.
+ * `points` is the per-call amount, or the default resolution's unit price.
+ * `tiers_json` maps capability resolution tokens to points. Null means per call.
+ */
 export const modelPrices = pgTable('model_prices', {
   modelId: text('model_id')
     .primaryKey()
     .references(() => providerModels.id, { onDelete: 'cascade' }),
   billUnit: varchar('bill_unit', { length: 32 }).notNull().default('per_call'),
   points: integer('points').notNull().default(0),
+  tiersJson: jsonb('tiers_json').$type<Record<string, number> | null>(),
   note: text('note'),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

@@ -1,5 +1,5 @@
 import * as argon2 from 'argon2'
-import { eq, and, isNull, gt } from 'drizzle-orm'
+import { eq, and, isNull, gt, sql } from 'drizzle-orm'
 import {
   users,
   sessions,
@@ -11,6 +11,8 @@ import {
 import {
   PASSWORD_HAN_MESSAGE,
   assertPasswordCharset,
+  maskCnMobile,
+  normalizeCnMobile,
   type AdminUserRow,
   type Me,
   type LoginResponse,
@@ -32,6 +34,15 @@ export type AuthContext = {
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7
 
+/** Same login box accepts a mainland phone or a bound email. */
+function normalizeLoginEmail(value: string): string | null {
+  const email = value.trim().toLowerCase()
+  if (email.length > 320 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return null
+  }
+  return email
+}
+
 export function assertAccountPassword(password: string): void {
   try {
     assertPasswordCharset(password)
@@ -49,22 +60,58 @@ export class AuthService {
     private readonly sessionSecret: string,
   ) {}
 
-  async login(email: string, password: string): Promise<LoginResponse> {
+  async login(account: string, password: string): Promise<LoginResponse> {
     assertAccountPassword(password)
+    const phoneE164 = normalizeCnMobile(account)
+    if (phoneE164) {
+      const [user] = await this.db
+        .select()
+        .from(users)
+        .where(eq(users.phoneE164, phoneE164))
+        .limit(1)
+      if (!user) throw AppError.unauthorized('手机号或密码错误')
+      if (user.accountStatus === 'suspended') {
+        throw AppError.forbidden('Account suspended')
+      }
+      const ok = await argon2.verify(user.passwordHash, password)
+      if (!ok) throw AppError.unauthorized('手机号或密码错误')
+      return this.issueSession(user.id)
+    }
+
+    const email = normalizeLoginEmail(account)
+    if (!email) throw AppError.unauthorized('手机号或密码错误')
     const [user] = await this.db
       .select()
       .from(users)
-      .where(eq(users.email, email.trim().toLowerCase()))
+      .where(sql`lower(${users.email}) = ${email}`)
       .limit(1)
-    if (!user) throw AppError.unauthorized('邮箱或密码错误')
+    if (!user) throw AppError.unauthorized('手机号或密码错误')
     if (user.accountStatus === 'suspended') {
       throw AppError.forbidden('Account suspended')
     }
-
     const ok = await argon2.verify(user.passwordHash, password)
-    if (!ok) throw AppError.unauthorized('邮箱或密码错误')
-
+    if (!ok) throw AppError.unauthorized('手机号或密码错误')
     return this.issueSession(user.id)
+  }
+
+  /** Drop live sessions. Pass the current token hash to keep that browser signed in. */
+  async revokeUserSessions(
+    userId: string,
+    exceptTokenHash?: string,
+  ): Promise<void> {
+    const rows = await this.db
+      .select({ id: sessions.id, tokenHash: sessions.tokenHash })
+      .from(sessions)
+      .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+    const now = new Date()
+    for (const row of rows) {
+      if (exceptTokenHash && row.tokenHash === exceptTokenHash) continue
+      await this.db
+        .update(sessions)
+        .set({ revokedAt: now })
+        .where(eq(sessions.id, row.id))
+      await this.redis.del(`sess:${row.tokenHash}`)
+    }
   }
 
   async issueSession(userId: string): Promise<LoginResponse> {
@@ -280,22 +327,35 @@ export class AuthService {
     }
   }
 
-  async bindPhone(
-    userId: string,
-    phone: string,
-    code: string,
-  ): Promise<Me> {
-    if (code !== '123456') throw AppError.validation('Invalid verification code')
-    const digits = phone.replace(/\D/g, '')
-    if (digits.length < 8) throw AppError.validation('Invalid phone')
-    const masked = `${digits.slice(0, 3)}****${digits.slice(-4)}`
+  async setPhone(userId: string, phoneE164: string): Promise<Me> {
+    const [existing] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!existing) throw AppError.notFound('User not found')
     await this.db
       .update(users)
       .set({
-        phoneMasked: masked,
+        phoneE164,
+        phoneMasked: maskCnMobile(phoneE164),
         phoneBound: true,
         updatedAt: new Date(),
       })
+      .where(eq(users.id, userId))
+    return this.toMe(userId)
+  }
+
+  async setEmail(userId: string, email: string): Promise<Me> {
+    const [existing] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!existing) throw AppError.notFound('User not found')
+    await this.db
+      .update(users)
+      .set({ email, updatedAt: new Date() })
       .where(eq(users.id, userId))
     return this.toMe(userId)
   }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { relayUrlAllowed } from '../modules/mail/relay-contract.js'
 
 const envSchema = z.object({
   NODE_ENV: z
@@ -57,6 +58,56 @@ const envSchema = z.object({
    * When set, seed writes absolute TOS URLs instead of Vite `/mock/...` paths.
    */
   TEMPLATE_MEDIA_PUBLIC_BASE: z.string().optional(),
+  /**
+   * direct: this process connects to SMTP (local and the Hong Kong test server).
+   * relay: hand the message to MAIL_RELAY_URL.
+   */
+  MAIL_DELIVER: z.enum(['direct', 'relay']).default('direct'),
+  MAIL_RELAY_URL: z.string().optional(),
+  MAIL_RELAY_TOKEN: z.string().optional(),
+  /** stub: no outbound SMS. aliyun: Dysmsapi SendSms. */
+  SMS_DELIVER: z.enum(['stub', 'aliyun']).default('stub'),
+  ALIBABA_CLOUD_ACCESS_KEY_ID: z.string().optional(),
+  ALIBABA_CLOUD_ACCESS_KEY_SECRET: z.string().optional(),
+  ALIBABA_CLOUD_REGION_ID: z.string().default('cn-hangzhou'),
+  ALIYUN_SMS_SIGN_NAME: z.string().optional(),
+  ALIYUN_SMS_TEMPLATE_CODE: z.string().optional(),
+}).superRefine((val, ctx) => {
+  if (val.MAIL_DELIVER === 'relay') {
+    if (!val.MAIL_RELAY_URL?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_RELAY_URL'],
+        message: 'required when MAIL_DELIVER=relay',
+      })
+    } else if (!relayUrlAllowed(val.MAIL_RELAY_URL)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_RELAY_URL'],
+        message: 'must be https, or http on localhost',
+      })
+    }
+    if (!val.MAIL_RELAY_TOKEN || val.MAIL_RELAY_TOKEN.length < 16) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_RELAY_TOKEN'],
+        message: 'required and at least 16 characters when MAIL_DELIVER=relay',
+      })
+    }
+  }
+  if (val.SMS_DELIVER !== 'aliyun') return
+  const required: Array<[keyof typeof val, string]> = [
+    ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'required when SMS_DELIVER=aliyun'],
+    ['ALIBABA_CLOUD_ACCESS_KEY_SECRET', 'required when SMS_DELIVER=aliyun'],
+    ['ALIYUN_SMS_SIGN_NAME', 'required when SMS_DELIVER=aliyun'],
+    ['ALIYUN_SMS_TEMPLATE_CODE', 'required when SMS_DELIVER=aliyun'],
+  ]
+  for (const [path, message] of required) {
+    const value = val[path]
+    if (typeof value !== 'string' || !value.trim()) {
+      ctx.addIssue({ code: 'custom', path: [path], message })
+    }
+  }
 })
 
 export type AppConfig = z.infer<typeof envSchema>

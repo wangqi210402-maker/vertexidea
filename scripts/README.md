@@ -47,7 +47,7 @@ pnpm smoke:api
 # Skip ready: READY_PATH= pnpm smoke:api
 
 # Login (fixture accounts when mock/API supports them)
-EMAIL=123@123.com PASSWORD=123456 SMOKE_LOGIN=1 pnpm smoke:api
+PHONE=123@123.com PASSWORD=123456 SMOKE_LOGIN=1 pnpm smoke:api
 
 # Login + create job placeholder (Idempotency-Key auto-generated)
 TOKEN=vertexidea-mock-user SMOKE_CREATE_JOB=1 pnpm smoke:api

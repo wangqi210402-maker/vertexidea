@@ -1,0 +1,15 @@
+[Unit]
+Description=Vertexidea mail relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vertexidea/current/apps/api
+ExecStart=/usr/local/bin/node --env-file=/opt/vertexidea/deploy/mail-relay.env /opt/vertexidea/current/apps/api/node_modules/tsx/dist/cli.mjs src/mail-relay/main.ts
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

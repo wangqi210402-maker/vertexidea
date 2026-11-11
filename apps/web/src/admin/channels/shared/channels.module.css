@@ -270,6 +270,32 @@
   font-size: 12px !important;
 }
 
+.tierRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.tierField {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tierLabel {
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+  white-space: nowrap;
+}
+
+.capLine {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+}
+
 .hint {
   font-size: 11px;
   color: var(--vi-fg-mute);

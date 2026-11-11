@@ -21,7 +21,10 @@ describe('whiteBgFanoutPresence', () => {
 })
 
 describe('whiteBgAngleBullId', () => {
-  it('keeps the database job id and the angle in the queue id', () => {
-    expect(whiteBgAngleBullId('job_1', 'sole')).toBe('job_1:white-bg:sole')
+  it('keeps the database job id, angle, and round in the queue id', () => {
+    expect(whiteBgAngleBullId('job_1', 'sole')).toBe('job_1:white-bg:sole:r1')
+    expect(whiteBgAngleBullId('job_1', 'sole', 3)).toBe(
+      'job_1:white-bg:sole:r3',
+    )
   })
 })

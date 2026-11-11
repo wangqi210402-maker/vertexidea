@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { loadConfig } from '../../config/env.js'
 import { encryptSecret, decryptSecret } from '../channels/secrets/secret-box.js'
+import { selectMailDeliver } from './mail-deliver.js'
 import {
   nextSecretCiphertext,
   toMailSettingsPublic,
 } from './mail-settings-service.js'
+import { relayUrlAllowed } from './relay-contract.js'
 import {
   publicSmtpMessage,
+  sendViaNodemailer,
   sendWithTransport,
 } from './smtp-transport.js'
 
@@ -66,5 +70,35 @@ describe('smtp transport', () => {
     expect(publicSmtpMessage(new Error('auth failed s3cret'), 's3cret')).toBe(
       'auth failed',
     )
+  })
+})
+
+describe('mail deliver mode', () => {
+  it('uses this process for direct delivery', () => {
+    const config = loadConfig({})
+    expect(config.MAIL_DELIVER).toBe('direct')
+    expect(selectMailDeliver(config)).toBe(sendViaNodemailer)
+  })
+
+  it('rejects relay mode without an address or token', () => {
+    expect(() => loadConfig({ MAIL_DELIVER: 'relay' })).toThrow(/MAIL_RELAY_URL/)
+  })
+
+  it('rejects a non-local http relay and accepts https', () => {
+    expect(relayUrlAllowed('http://203.0.113.5:8787')).toBe(false)
+    expect(relayUrlAllowed('http://127.0.0.1:8787')).toBe(true)
+    expect(() =>
+      loadConfig({
+        MAIL_DELIVER: 'relay',
+        MAIL_RELAY_URL: 'http://203.0.113.5:8787',
+        MAIL_RELAY_TOKEN: '0123456789abcdef',
+      }),
+    ).toThrow(/https/)
+    const config = loadConfig({
+      MAIL_DELIVER: 'relay',
+      MAIL_RELAY_URL: 'https://mail.example.com',
+      MAIL_RELAY_TOKEN: '0123456789abcdef',
+    })
+    expect(selectMailDeliver(config)).not.toBe(sendViaNodemailer)
   })
 })

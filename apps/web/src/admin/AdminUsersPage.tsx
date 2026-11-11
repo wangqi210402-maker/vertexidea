@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AdminUserRow } from '@vertexidea/shared'
+import { accountLabel, type AdminUserRow } from '@vertexidea/shared'
 import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
@@ -98,7 +98,7 @@ export function AdminUsersPage() {
                     <td>
                       <div className={styles.cellMain}>
                         <span className={styles.cellTitle}>{u.displayName}</span>
-                        <span className={styles.cellMeta}>{u.email}</span>
+                        <span className={styles.cellMeta}>{accountLabel(u)}</span>
                       </div>
                     </td>
                     <td>

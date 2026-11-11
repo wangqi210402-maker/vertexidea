@@ -9,7 +9,7 @@ docker compose -f deploy/docker-compose.yml up -d postgres redis minio
 # Web: pnpm --filter @vertexidea/web dev (Vite proxies /api → :3001; no MSW)
 ```
 
-Seed on API boot (`SEED_ON_BOOT=true`): org `org_demo`, project `proj_demo`, user `123@123.com` / `123456`.
+Seed on API boot (`SEED_ON_BOOT=true`): org `org_demo`, project `proj_demo`, super-admin email `123@123.com` / `123456` (no phone). Any account can sign in with a bound phone or a bound email.
 
 ## 2. Health
 
@@ -25,7 +25,7 @@ curl -s http://127.0.0.1:3001/ready
 ```bash
 TOKEN=$(curl -s -X POST http://127.0.0.1:3001/api/v0/auth/login \
   -H 'content-type: application/json' \
-  -d '{"email":"123@123.com","password":"123456"}' | jq -r .data.token)
+  -d '{"phone":"123@123.com","password":"123456"}' | jq -r .data.token)
 curl -s http://127.0.0.1:3001/api/v0/me -H "Authorization: Bearer $TOKEN"
 ```
 

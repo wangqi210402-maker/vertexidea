@@ -9,6 +9,20 @@ describe('buildJointEffectRecognitionPrompt', () => {
     expect(prompt).toContain('衣物与背景保持不变')
   })
 
+  it('names uploaded slots instead of guessing', () => {
+    const prompt = buildJointEffectRecognitionPrompt(1, {
+      modelCount: 1,
+      garmentCount: 1,
+      backgroundCount: 1,
+    })
+    expect(prompt).toContain('图2是商品图')
+    expect(prompt).toContain('图3是模特图')
+    expect(prompt).toContain('图4是服装图')
+    expect(prompt).toContain('图5是背景图')
+    expect(prompt).toContain('不要返回 no_product_shoe')
+    expect(prompt).not.toContain('请分类为鞋/衣服/背景')
+  })
+
   it('branches smart classification', () => {
     const prompt = buildJointEffectRecognitionPrompt(3, { swapMode: 'smart' })
     expect(prompt).toContain('鞋/衣服/背景')

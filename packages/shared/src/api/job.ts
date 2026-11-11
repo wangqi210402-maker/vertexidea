@@ -1,3 +1,5 @@
+import { EFFECT_OUTPUT_COUNT_MAX } from '../domain/effectgen.js'
+import { CREATIVE_OUTPUT_COUNT_MAX } from '../domain/imagegen-creative.js'
 import { modelWhiteBillablePoseCount } from '../domain/model-white.js'
 import { whiteBgBillableAngleCount } from '../domain/white-bg.js'
 import type { FeatureId, ModuleId } from '../modules/ids.js'
@@ -31,9 +33,9 @@ export type JobOutput = {
 }
 
 /**
- * Phase A product paths: one Vertexidea **unit** job ⇒ one upstream generation.
- * Multi-output (`count>1`) stays server-gated until adapters honor `n`.
- * UI must never invent placeholder slots beyond this authority.
+ * Default unit-job output ceiling when a feature has no dedicated max.
+ * Creative imagegen allows 1–`CREATIVE_OUTPUT_COUNT_MAX`; effect stills use
+ * `EFFECT_OUTPUT_COUNT_MAX`. UI must never invent slots beyond server authority.
  * Batch parents carry N via `expectedOutputCount` / `units` — not via unit `count`.
  */
 export const JOB_MAX_OUTPUTS_PHASE_A = 1 as const
@@ -132,9 +134,14 @@ function asPositiveInt(raw: unknown, fallback: number): number {
   return n >= 1 ? n : fallback
 }
 
-function maxOutputsForModule(module: string): number {
-  // videogen / effectgen are single-artifact pipelines today.
-  if (module === 'videogen' || module === 'effectgen') return 1
+function maxOutputsForModule(module: string, feature?: string): number {
+  if (module === 'videogen') return 1
+  if (module === 'effectgen') {
+    return feature === 'effect' ? EFFECT_OUTPUT_COUNT_MAX : 1
+  }
+  if (module === 'imagegen' && feature === 'creative') {
+    return CREATIVE_OUTPUT_COUNT_MAX
+  }
   return JOB_MAX_OUTPUTS_PHASE_A
 }
 
@@ -162,7 +169,7 @@ export function resolveExpectedOutputCount(args: {
     bag.expectedOutputCount ?? bag.count ?? bag.n,
     1,
   )
-  const max = maxOutputsForModule(args.module)
+  const max = maxOutputsForModule(args.module, args.feature)
   return Math.min(max, requested)
 }
 

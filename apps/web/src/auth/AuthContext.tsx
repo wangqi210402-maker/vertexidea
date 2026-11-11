@@ -10,7 +10,6 @@ import {
 import type { Me, RegisterRequest } from '@vertexidea/shared'
 import {
   login as apiLogin,
-  loginWithCode as apiLoginWithCode,
   logout as apiLogout,
   registerAccount,
 } from '../api/auth'
@@ -24,8 +23,7 @@ type AuthContextValue = {
   status: AuthStatus
   token: string | null
   user: Me | null
-  login: (email: string, password: string) => Promise<void>
-  loginWithCode: (email: string, code: string) => Promise<void>
+  login: (phone: string, password: string) => Promise<void>
   register: (body: RegisterRequest, idempotencyKey: string) => Promise<void>
   logout: () => Promise<void>
   refreshMe: () => Promise<Me | null>
@@ -113,15 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      applySession(await apiLogin({ email, password }))
-    },
-    [applySession],
-  )
-
-  const loginWithCode = useCallback(
-    async (email: string, code: string) => {
-      applySession(await apiLoginWithCode({ email, code }))
+    async (phone: string, password: string) => {
+      applySession(await apiLogin({ phone, password }))
     },
     [applySession],
   )
@@ -154,14 +145,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       login,
-      loginWithCode,
       register,
       logout,
       refreshMe,
       setUser,
       handleUnauthorized,
     }),
-    [status, token, user, login, loginWithCode, register, logout, refreshMe, handleUnauthorized],
+    [status, token, user, login, register, logout, refreshMe, handleUnauthorized],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

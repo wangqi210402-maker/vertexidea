@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { AdminOverview, AdminUserRow } from '@vertexidea/shared'
+import { accountLabel, type AdminOverview, type AdminUserRow } from '@vertexidea/shared'
 import { IconButton, Refresh, Stat } from '@vertexidea/ui'
 import { fetchAdminOverview, fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
@@ -123,7 +123,7 @@ export function AdminQuotaPage() {
                             <span className={styles.cellTitle}>
                               {u.displayName}
                             </span>
-                            <span className={styles.cellMeta}>{u.email}</span>
+                            <span className={styles.cellMeta}>{accountLabel(u)}</span>
                           </div>
                         </td>
                         <td className={styles.cellMeta}>{u.planName}</td>

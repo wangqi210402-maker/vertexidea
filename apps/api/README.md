@@ -15,7 +15,7 @@ pnpm --filter @vertexidea/api dev:worker
 
 - Health: `GET http://127.0.0.1:3001/health`
 - Ready: `GET http://127.0.0.1:3001/ready`
-- Login: `123@123.com` / `123456`
+- Super-admin login: `123@123.com` / `123456` (same phone field). Other users use a phone.
 
 ## Layout
 

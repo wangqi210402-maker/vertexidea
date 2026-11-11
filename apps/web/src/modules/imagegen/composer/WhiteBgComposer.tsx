@@ -1,5 +1,6 @@
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
+  WHITE_BG_ROUND_MAX,
   type VertexProductDef,
   type WhiteBgAngleId,
   type WhiteBgResolution,
@@ -23,6 +24,8 @@ type Props = {
   onPromptChange: (value: string) => void
   angles: readonly WhiteBgAngleId[]
   onToggleAngle: (id: WhiteBgAngleId) => void
+  rounds: number
+  onRoundsChange: (value: number) => void
   resolution: WhiteBgResolution
   onResolutionChange: (value: WhiteBgResolution) => void
   pending: boolean
@@ -39,6 +42,8 @@ export function whiteBgComposerSlots({
   onPromptChange,
   angles,
   onToggleAngle,
+  rounds,
+  onRoundsChange,
   resolution,
   onResolutionChange,
   pending,
@@ -49,6 +54,7 @@ export function whiteBgComposerSlots({
   const overLimit = assets.length > EFFECT_STILL_MAX_INPUT_IMAGES
   const canSubmit =
     !pending && assets.length > 0 && angles.length > 0 && !overLimit
+  const sheets = Math.max(1, angles.length) * rounds
 
   return {
     attach: (
@@ -71,7 +77,7 @@ export function whiteBgComposerSlots({
           data-prompt
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
-          placeholder={`选填。一次只放同一型号，图1为取色基准，最多 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张。多种颜色时写明要哪一个，例如：只要黑色；质感照图2。`}
+          placeholder={`选填。一次只放同一型号，图1为取色基准，最多 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张。默认 1 次，每次按勾选角度出齐；多种颜色时写明要哪一个，例如：只要黑色；质感照图2。`}
           aria-label="白底图补充说明（选填）"
         />
         {overLimit ? (
@@ -105,11 +111,26 @@ export function whiteBgComposerSlots({
             </option>
           ))}
         </Select>
-        <span className={styles.chip} aria-label="张数">
-          {angles.length} 张
-        </span>
+        <Select
+          id="white-bg-rounds"
+          className={styles.footSelect}
+          value={String(rounds)}
+          onChange={(e) => onRoundsChange(Number(e.target.value))}
+          aria-label="次数"
+          placement="top"
+        >
+          {Array.from({ length: WHITE_BG_ROUND_MAX }, (_, index) => {
+            const n = index + 1
+            const nSheets = Math.max(1, angles.length) * n
+            return (
+              <option key={n} value={n}>
+                {n} 次 · {nSheets} 张
+              </option>
+            )
+          })}
+        </Select>
         <div className={styles.footRight}>
-          <span className={styles.cost}>{costHint ?? '按角度计费'}</span>
+          <span className={styles.cost}>{costHint ?? `按角度×次数计费 · ${sheets} 张`}</span>
           <button type="submit" className={styles.go} disabled={!canSubmit}>
             {pending ? '提交中…' : '开始生成'}
           </button>

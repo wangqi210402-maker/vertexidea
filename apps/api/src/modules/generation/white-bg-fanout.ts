@@ -9,6 +9,8 @@ export type WhiteBgPrepared = {
   dossier: WhiteBgDossier
   refs: string[]
   angles: WhiteBgAngleId[]
+  /** 1–4; missing on legacy dossiers → treat as 1. */
+  rounds: number
 }
 
 type RedisDossier = Pick<Redis, 'get' | 'set' | 'del'>
@@ -17,8 +19,13 @@ export function whiteBgDossierKey(jobId: string): string {
   return `whitebg:dossier:${jobId}`
 }
 
-export function whiteBgAngleBullId(jobId: string, angle: string): string {
-  return `${jobId}:white-bg:${angle}`
+export function whiteBgAngleBullId(
+  jobId: string,
+  angle: string,
+  round = 1,
+): string {
+  const r = Number.isFinite(round) && round >= 1 ? Math.trunc(round) : 1
+  return `${jobId}:white-bg:${angle}:r${r}`
 }
 
 /**
@@ -80,12 +87,20 @@ export async function loadWhiteBgPrepared(
   ) {
     return null
   }
+  const roundsRaw = record.rounds
+  const rounds =
+    typeof roundsRaw === 'number' &&
+    Number.isInteger(roundsRaw) &&
+    roundsRaw >= 1
+      ? roundsRaw
+      : 1
   return {
     dossier,
     refs: record.refs.filter((url): url is string => typeof url === 'string'),
     angles: record.angles.filter((id): id is WhiteBgAngleId =>
       typeof id === 'string' && isWhiteBgAngleId(id),
     ),
+    rounds,
   }
 }
 

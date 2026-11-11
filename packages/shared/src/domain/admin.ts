@@ -19,6 +19,13 @@ export type AdminResetPasswordRequest = {
 
 export type AdminResetPasswordResult = { ok: true }
 
+/** Operator assigns a login phone after verifying identity out of band. */
+export type AdminAssignPhoneRequest = {
+  phone: string
+}
+
+export type AdminAssignPhoneResult = AdminUserRow
+
 export type AdminAdjustPointsRequest = {
   /** Integer delta; positive credits, negative debits. */
   delta: number

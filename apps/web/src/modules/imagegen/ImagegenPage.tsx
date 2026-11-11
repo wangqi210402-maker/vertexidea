@@ -16,7 +16,10 @@ import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   JOB_MAX_OUTPUTS_PHASE_A,
   WHITE_BG_ANGLE_IDS,
+  WHITE_BG_DEFAULT_ROUNDS,
+  creativeRefMax,
   modelWhiteBillablePoseCount,
+  whiteBgBillableAngleCount,
   defaultImageAspectRatio,
   defaultImageResolution,
   parseImageCapabilities,
@@ -81,7 +84,7 @@ const WORKFLOWS: {
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'bg-replace', label: '白底模特', hint: '一次两张', icon: Layers },
-  { id: 'white-bg', label: '白底图', hint: '六角度主图', icon: Image },
+  { id: 'white-bg', label: '白底图', hint: '默认 1 次', icon: Image },
 ]
 
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
@@ -95,7 +98,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   },
   'one-to-one-replace': {
     title: '效果图在，款式随心换',
-    sub: '上传效果图与商品鞋图，由顶点替换完成识图与换鞋；比例跟随效果图，默认 2K 出图。',
+    sub: '上传效果图与商品图完成换鞋。智能替换可再选模特图、服装图和背景图，上传哪一类就替换哪一类。比例跟随效果图，默认 2K 出图。',
   },
   'bg-replace': {
     title: '商品和模特，一次两张白底全身',
@@ -103,7 +106,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   },
   'white-bg': {
     title: '同一双鞋，出齐白底主图',
-    sub: '上传同一型号的商品图。默认识图后出 45°、正面、内侧、后跟、鞋底和俯视，也可以只生成勾选的角度。',
+    sub: '上传同一型号的商品图。默认 1 次，每次按勾选角度出齐（可全选六角度）；最多 4 次，每次一套变体。',
   },
 }
 
@@ -138,9 +141,16 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [resolution, setResolution] = useState('')
   const [count, setCount] = useState<number>(JOB_MAX_OUTPUTS_PHASE_A)
   const submitIdempotencyKey = useRef<string | null>(null)
-  const [refAsset, setRefAsset] = useState<MediaRef | null>(null)
+  const [refAssets, setRefAssets] = useState<MediaRef[]>([])
   const [effectAsset, setEffectAsset] = useState<MediaRef | null>(null)
   const [productAssets, setProductAssets] = useState<MediaRef[]>([])
+  const [replaceModelAssets, setReplaceModelAssets] = useState<MediaRef[]>([])
+  const [replaceGarmentAssets, setReplaceGarmentAssets] = useState<MediaRef[]>(
+    [],
+  )
+  const [replaceBackgroundAssets, setReplaceBackgroundAssets] = useState<
+    MediaRef[]
+  >([])
   const [replaceResolution, setReplaceResolution] = useState('2K')
   const [whiteBgAssets, setWhiteBgAssets] = useState<MediaRef[]>([])
   const [whiteBgAngles, setWhiteBgAngles] = useState<WhiteBgAngleId[]>([
@@ -148,6 +158,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   ])
   const [whiteBgResolution, setWhiteBgResolution] =
     useState<WhiteBgResolution>('2K')
+  const [whiteBgRounds, setWhiteBgRounds] = useState(WHITE_BG_DEFAULT_ROUNDS)
   const [modelProducts, setModelProducts] = useState<MediaRef[]>([])
   const [modelIdentity, setModelIdentity] = useState<MediaRef | null>(null)
   const [modelFullbody, setModelFullbody] = useState<MediaRef | null>(null)
@@ -156,6 +167,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [modelWhiteResolution, setModelWhiteResolution] =
     useState<ModelWhiteResolution>('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
+  const [replaceCount, setReplaceCount] = useState(1)
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -173,6 +185,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   )
   const aspectOptions = imageCaps.aspectRatios ?? []
   const resolutionOptions = imageCaps.resolutions ?? []
+  const refMax = creativeRefMax(imageCaps)
 
   useEffect(() => {
     if (isReplace) setPromptOpen(false)
@@ -183,20 +196,23 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     const quoted = catalogProducts.find((p) => p.code === vertexProduct.code)
     const points = quoted?.points ?? vertexProduct.defaultPoints
     if (isWhiteBg) {
-      const n = Math.max(1, whiteBgAngles.length)
-      return `约 ${points * n} 积分`
+      return `约 ${points * whiteBgBillableAngleCount({ angles: whiteBgAngles, rounds: whiteBgRounds })} 积分`
     }
     if (isModelWhite) {
       return `约 ${points * modelWhiteBillablePoseCount({ rounds: modelWhiteRounds })} 积分`
     }
+    if (isReplace) return `约 ${points * replaceCount} 积分`
     return `约 ${points} 积分`
   }, [
     vertexProduct,
     catalogProducts,
     isWhiteBg,
     isModelWhite,
+    isReplace,
+    replaceCount,
     modelWhiteRounds,
-    whiteBgAngles.length,
+    whiteBgAngles,
+    whiteBgRounds,
   ])
 
   const loadCatalog = useCallback(async () => {
@@ -224,7 +240,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   useEffect(() => {
     setAspect(defaultImageAspectRatio(imageCaps))
     setResolution(defaultImageResolution(imageCaps))
-  }, [modelId, imageCaps])
+    setRefAssets((prev) =>
+      prev.length > refMax ? prev.slice(0, refMax) : prev,
+    )
+  }, [modelId, imageCaps, refMax])
 
   useEffect(() => {
     if (vertexProduct) {
@@ -245,8 +264,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       return
     }
     if (pickSlot === 'ref') {
-      setRefAsset(refs[0] ?? null)
-      setPickerOpen(false)
+      setRefAssets((prev) => {
+        const next = refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
+        return next.length > refMax ? next.slice(0, refMax) : next
+      })
       return
     }
     if (pickSlot === 'model') {
@@ -276,9 +297,21 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       )
       return
     }
-    setProductAssets((prev) =>
-      refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
-    )
+    const append = (prev: MediaRef[]) =>
+      refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
+    if (pickSlot === 'effectModel') {
+      setReplaceModelAssets(append)
+      return
+    }
+    if (pickSlot === 'effectGarment') {
+      setReplaceGarmentAssets(append)
+      return
+    }
+    if (pickSlot === 'effectBackground') {
+      setReplaceBackgroundAssets(append)
+      return
+    }
+    setProductAssets(append)
   }
 
   const selectedInPicker =
@@ -297,8 +330,14 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       : pickSlot === 'effect'
         ? new Set(effectAsset ? [effectAsset.id] : [])
         : pickSlot === 'ref'
-          ? new Set(refAsset ? [refAsset.id] : [])
-          : new Set(productAssets.map((a) => a.id))
+          ? new Set(refAssets.map((a) => a.id))
+          : pickSlot === 'effectModel'
+            ? new Set(replaceModelAssets.map((a) => a.id))
+            : pickSlot === 'effectGarment'
+              ? new Set(replaceGarmentAssets.map((a) => a.id))
+              : pickSlot === 'effectBackground'
+                ? new Set(replaceBackgroundAssets.map((a) => a.id))
+                : new Set(productAssets.map((a) => a.id))
 
   const toggleWhiteBgAngle = (id: WhiteBgAngleId) => {
     setWhiteBgAngles((prev) => {
@@ -343,6 +382,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPromptChange: setPrompt,
           angles: whiteBgAngles,
           onToggleAngle: toggleWhiteBgAngle,
+          rounds: whiteBgRounds,
+          onRoundsChange: setWhiteBgRounds,
           resolution: whiteBgResolution,
           onResolutionChange: setWhiteBgResolution,
           pending,
@@ -356,26 +397,44 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           product: vertexProduct,
           effectAsset,
           productAssets,
+          modelAssets: replaceModelAssets,
+          garmentAssets: replaceGarmentAssets,
+          backgroundAssets: replaceBackgroundAssets,
           prompt,
           onPromptChange: setPrompt,
           resolution: replaceResolution,
+          outputCount: replaceCount,
           swapMode,
           pending,
           costHint: productCostHint,
           onPickEffect: () => openPicker('effect'),
           onPickProduct: () => openPicker('product'),
+          onPickModel: () => openPicker('effectModel'),
+          onPickGarment: () => openPicker('effectGarment'),
+          onPickBackground: () => openPicker('effectBackground'),
           onClearEffect: () => setEffectAsset(null),
           onRemoveProduct: (id) =>
             setProductAssets((prev) => prev.filter((a) => a.id !== id)),
+          onRemoveModel: (id) =>
+            setReplaceModelAssets((prev) => prev.filter((a) => a.id !== id)),
+          onRemoveGarment: (id) =>
+            setReplaceGarmentAssets((prev) => prev.filter((a) => a.id !== id)),
+          onRemoveBackground: (id) =>
+            setReplaceBackgroundAssets((prev) =>
+              prev.filter((a) => a.id !== id),
+            ),
           onResolutionChange: setReplaceResolution,
+          onOutputCountChange: setReplaceCount,
           onSwapModeChange: setSwapMode,
         })
       : promptComposerSlots({
           prompt,
           onPromptChange: setPrompt,
-          refAsset,
+          refAssets,
+          refMax,
           onPickRef: () => openPicker('ref'),
-          onClearRef: () => setRefAsset(null),
+          onRemoveRef: (id) =>
+            setRefAssets((prev) => prev.filter((a) => a.id !== id)),
           catalogModels,
           modelId,
           onModelChange: setModelId,
@@ -397,24 +456,43 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
 
     if (isReplace && vertexProduct) {
       if (!effectAsset?.url) {
-        setError('请选择图1（效果图）')
+        setError('请选择效果图')
         return
       }
-      const productUrls = productAssets
-        .map((a) => a.url)
-        .filter((u): u is string => Boolean(u))
-      if (productUrls.length === 0) {
+      const urlsOf = (assets: MediaRef[]) =>
+        assets.map((a) => a.url).filter((u): u is string => Boolean(u))
+      const productUrls = urlsOf(productAssets)
+      const smart = swapMode === 'smart'
+      const modelUrls = smart ? urlsOf(replaceModelAssets) : []
+      const garmentUrls = smart ? urlsOf(replaceGarmentAssets) : []
+      const backgroundUrls = smart ? urlsOf(replaceBackgroundAssets) : []
+      if (smart) {
+        if (
+          productUrls.length +
+            modelUrls.length +
+            garmentUrls.length +
+            backgroundUrls.length ===
+          0
+        ) {
+          setError('请至少上传一张商品图、模特图、服装图或背景图')
+          return
+        }
+      } else if (swapMode === 'combo' && productUrls.length < 2) {
+        setError('组合商品替换至少需要两张商品图')
+        return
+      } else if (productUrls.length === 0) {
         setError('请至少选择一张商品图')
         return
       }
-      if (swapMode === 'combo' && productUrls.length < 2) {
-        setError('组合商品替换至少需要两张商品图')
-        return
-      }
-      const inputCount = 1 + productUrls.length
+      const inputCount =
+        1 +
+        productUrls.length +
+        modelUrls.length +
+        garmentUrls.length +
+        backgroundUrls.length
       if (inputCount > EFFECT_STILL_MAX_INPUT_IMAGES) {
         setError(
-          `参考图合计 ${inputCount} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少商品图后再试`,
+          `参考图合计 ${inputCount} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少参考图后再试`,
         )
         return
       }
@@ -435,9 +513,17 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               feature: vertexProduct.pipeline.feature,
               effectImageUrls: [effectAsset.url],
               productImageUrls: productUrls,
+              ...(modelUrls.length ? { modelImageUrls: modelUrls } : {}),
+              ...(garmentUrls.length
+                ? { garmentImageUrls: garmentUrls }
+                : {}),
+              ...(backgroundUrls.length
+                ? { backgroundImageUrls: backgroundUrls }
+                : {}),
               resolution: replaceResolution,
               ratio: vertexProduct.locks.ratio,
               swapMode,
+              count: replaceCount,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
             },
           },
@@ -490,6 +576,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               feature: 'white-bg',
               imageUrls,
               angles: whiteBgAngles,
+              rounds: whiteBgRounds,
               resolution: whiteBgResolution,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
             },
@@ -499,7 +586,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         submitIdempotencyKey.current = null
         jobsQueue?.notifyJobCreated(origin)
         setOk(
-          `已提交 ${job.expectedOutputCount} 个角度 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
+          `已提交 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
         )
         void refreshMe()
       } catch (err) {
@@ -602,11 +689,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             aspect: aspect || undefined,
             resolution: resolution || undefined,
             count,
-            refAssetId:
-              refAsset &&
-              (refAsset.source === 'upload' || refAsset.source === 'asset')
-                ? refAsset.id
-                : null,
+            refImageUrls: refAssets
+              .map((a) => a.url)
+              .filter((u): u is string => Boolean(u?.trim())),
             templateId: null,
             productRef: null,
             bgStyle:
@@ -749,6 +834,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         onError={onError}
         onClose={() => setPickerOpen(false)}
         onPick={applyPickedRefs}
+        maxSelect={
+          pickSlot === 'ref'
+            ? Math.max(0, refMax - refAssets.length)
+            : undefined
+        }
       />
     </Page>
   )

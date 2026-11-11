@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 
 const API = process.env.SMOKE_API_BASE || 'http://127.0.0.1:3001'
-const EMAIL = process.env.SMOKE_EMAIL || '123@123.com'
+const PHONE = process.env.SMOKE_PHONE || '123@123.com'
 const PASSWORD = process.env.SMOKE_PASSWORD || '123456'
 
 const TINY_PNG = Buffer.from(
@@ -43,7 +43,7 @@ async function main() {
 
   const login = await api('/api/v0/auth/login', {
     method: 'POST',
-    body: { email: EMAIL, password: PASSWORD },
+    body: { phone: PHONE, password: PASSWORD },
   })
   assert(login.res.ok && login.json?.ok, `login failed: ${login.text}`)
   const token = login.json.data.token

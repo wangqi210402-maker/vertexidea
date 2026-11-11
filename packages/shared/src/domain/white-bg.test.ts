@@ -3,22 +3,42 @@ import { EFFECT_STILL_MAX_INPUT_IMAGES } from './effectgen.js'
 import {
   parseWhiteBgJobInput,
   whiteBgBillableAngleCount,
+  whiteBgDeliverySlots,
+  whiteBgRounds,
   whiteBgThumbViews,
 } from './white-bg.js'
 
 const url = 'https://cdn.example.com/shoe.jpg'
 
 describe('parseWhiteBgJobInput', () => {
-  it('defaults to 2K and canonical angle order', () => {
+  it('defaults to 2K, 1 round, and canonical angle order', () => {
     const parsed = parseWhiteBgJobInput({
       imageUrls: [` ${url} `],
       angles: ['sole', 'side45', 'front'],
       userPrompt: '  黑色  ',
     })
     expect(parsed.resolution).toBe('2K')
+    expect(parsed.rounds).toBe(1)
     expect(parsed.angles).toEqual(['side45', 'front', 'sole'])
     expect(parsed.userPrompt).toBe('黑色')
     expect(parsed.imageUrls).toEqual([url])
+  })
+
+  it('accepts rounds 1–4 and rejects out of range', () => {
+    expect(
+      parseWhiteBgJobInput({
+        imageUrls: [url],
+        angles: ['front'],
+        rounds: 3,
+      }).rounds,
+    ).toBe(3)
+    expect(() =>
+      parseWhiteBgJobInput({
+        imageUrls: [url],
+        angles: ['front'],
+        rounds: 5,
+      }),
+    ).toThrow(/次数/)
   })
 
   it('rejects an empty set, unknown angles, and too many images', () => {
@@ -60,15 +80,32 @@ describe('parseWhiteBgJobInput', () => {
   })
 })
 
+describe('whiteBgDeliverySlots / whiteBgRounds', () => {
+  it('expands round-major then angles', () => {
+    expect(whiteBgRounds({})).toBe(1)
+    expect(
+      whiteBgDeliverySlots(['side45', 'front'], 2),
+    ).toEqual([
+      { angle: 'side45', round: 1 },
+      { angle: 'front', round: 1 },
+      { angle: 'side45', round: 2 },
+      { angle: 'front', round: 2 },
+    ])
+  })
+})
+
 describe('whiteBgThumbViews', () => {
-  const angles = ['side45', 'front'] as const
+  const slots = [
+    { angle: 'side45' as const, round: 1 },
+    { angle: 'front' as const, round: 1 },
+  ]
 
   it('shows every slot as recognition before generation starts', () => {
     expect(
       whiteBgThumbViews({
         status: 'running',
         progress: 5,
-        angles,
+        slots,
         outputs: [],
       }).map((slot) => slot.view),
     ).toEqual(['recognize', 'recognize'])
@@ -78,18 +115,18 @@ describe('whiteBgThumbViews', () => {
     const views = whiteBgThumbViews({
       status: 'running',
       progress: 10,
-      angles,
+      slots,
       outputs: [
         {
           id: 'out_front',
           url: 'https://cdn.example.com/front.jpg',
-          meta: { angle: 'front' },
+          meta: { angle: 'front', round: 1 },
         },
       ],
     })
     expect(views).toEqual([
-      { angle: 'side45', view: 'generate', outputId: null },
-      { angle: 'front', view: 'ready', outputId: 'out_front' },
+      { angle: 'side45', round: 1, view: 'generate', outputId: null },
+      { angle: 'front', round: 1, view: 'ready', outputId: 'out_front' },
     ])
   })
 
@@ -98,7 +135,7 @@ describe('whiteBgThumbViews', () => {
       whiteBgThumbViews({
         status: 'failed',
         progress: 40,
-        angles,
+        slots,
         outputs: [
           {
             id: 'out_front',
@@ -112,10 +149,16 @@ describe('whiteBgThumbViews', () => {
 })
 
 describe('whiteBgBillableAngleCount', () => {
-  it('counts unique known angles', () => {
+  it('counts unique known angles × rounds', () => {
     expect(
       whiteBgBillableAngleCount({ angles: ['sole', 'side45', 'side45'] }),
     ).toBe(2)
+    expect(
+      whiteBgBillableAngleCount({
+        angles: ['sole', 'side45'],
+        rounds: 3,
+      }),
+    ).toBe(6)
     expect(whiteBgBillableAngleCount({})).toBe(1)
   })
 })

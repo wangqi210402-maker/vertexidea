@@ -21,7 +21,7 @@ export type EffectgenFeatureId = 'effect' | 'boots'
  */
 export type EffectgenSwapMode = 'shoes' | 'smart' | 'combo'
 
-/** Single swap unit: one effect canvas + one or more product shoe refs. */
+/** One effect canvas plus the reference slots that should be replaced. */
 export type EffectgenJobInput = {
   /** Feature within module effectgen. Default `effect`. */
   feature?: EffectgenFeatureId
@@ -30,12 +30,20 @@ export type EffectgenJobInput = {
    * Prefer public/presigned URLs; DeepSeek rejects very long https URLs.
    */
   effectImageUrls: string[]
-  /** Product shoe identity refs (图2…). At least one. */
+  /** Shoe / product refs. Optional when another reference slot is present. */
   productImageUrls: string[]
+  /** Person refs. Present means replace the person in the effect image. */
+  modelImageUrls?: string[]
+  /** Clothing refs. Present means replace visible garments. */
+  garmentImageUrls?: string[]
+  /** Scene refs. Present means replace the background. */
+  backgroundImageUrls?: string[]
   /** Optional logo URLs (appended last for generate). */
   logoImageUrls?: string[]
   /** Boots only: shaft-height size refs. */
   sizeImageUrls?: string[]
+  /** How many stills to generate. Default 1, max 4. */
+  count?: number
   /** Output clarity. Default 2K. */
   resolution?: EffectgenResolution | string
   /** Aspect / `auto` (follow effect). Default `auto`. */
@@ -74,6 +82,26 @@ export const EFFECT_STILL_MAX_INPUT_IMAGES =
 export const EFFECT_REAR_MAX_INPUT_IMAGES =
   maxEffectgenInputImages(CAPS_GPT_IMAGE_25) ?? 16
 
+/** How many stills one 顶点替换 submit may ask for. */
+export const EFFECT_OUTPUT_COUNT_MAX = 4
+
+export function clampEffectgenOutputCount(raw: unknown): number {
+  const n =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim()
+        ? Number(raw)
+        : 1
+  if (!Number.isInteger(n) || n < 1) return 1
+  return Math.min(EFFECT_OUTPUT_COUNT_MAX, n)
+}
+
+export function effectReplaceBillableCount(input: unknown): number {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 1
+  const bag = input as { expectedOutputCount?: unknown; count?: unknown }
+  return clampEffectgenOutputCount(bag.expectedOutputCount ?? bag.count)
+}
+
 export function normalizeEffectgenResolution(
   raw?: string | null,
 ): EffectgenResolution {
@@ -95,6 +123,9 @@ export function countEffectgenInputImages(input: EffectgenJobInput): number {
   return (
     input.effectImageUrls.length +
     input.productImageUrls.length +
+    (input.modelImageUrls?.length ?? 0) +
+    (input.garmentImageUrls?.length ?? 0) +
+    (input.backgroundImageUrls?.length ?? 0) +
     (input.logoImageUrls?.length ?? 0)
   )
 }
@@ -128,6 +159,21 @@ export function assertEffectgenInputImageBudget(
   }
 }
 
+function parseEffectgenOutputCount(raw: unknown): number {
+  if (raw == null || raw === '') return 1
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isInteger(n) || n < 1 || n > EFFECT_OUTPUT_COUNT_MAX) {
+    throw new Error('替换张数仅支持 1 到 4 张')
+  }
+  return n
+}
+
+function optionalUrlList(raw: unknown, field: string): string[] | undefined {
+  if (raw == null) return undefined
+  const urls = asUrlList(raw, field)
+  return urls.length > 0 ? urls : undefined
+}
+
 function asUrlList(raw: unknown, field: string): string[] {
   if (!Array.isArray(raw)) {
     throw new Error(`${field} must be a string array`)
@@ -159,7 +205,19 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
           })()
 
   const effectImageUrls = asUrlList(o.effectImageUrls, 'effectImageUrls')
-  const productImageUrls = asUrlList(o.productImageUrls, 'productImageUrls')
+  const productImageUrls =
+    o.productImageUrls == null
+      ? []
+      : asUrlList(o.productImageUrls, 'productImageUrls')
+  const modelImageUrls = optionalUrlList(o.modelImageUrls, 'modelImageUrls')
+  const garmentImageUrls = optionalUrlList(
+    o.garmentImageUrls,
+    'garmentImageUrls',
+  )
+  const backgroundImageUrls = optionalUrlList(
+    o.backgroundImageUrls,
+    'backgroundImageUrls',
+  )
   const logoImageUrls =
     o.logoImageUrls == null
       ? undefined
@@ -177,13 +235,20 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     if (effectImageUrls.length !== 1) {
       throw new Error('效果换鞋必须恰好有一张效果图')
     }
-    if (productImageUrls.length < 1) {
-      throw new Error('效果换鞋缺少商品图')
+    const referenceCount =
+      productImageUrls.length +
+      (modelImageUrls?.length ?? 0) +
+      (garmentImageUrls?.length ?? 0) +
+      (backgroundImageUrls?.length ?? 0)
+    if (referenceCount < 1) {
+      throw new Error('请至少上传一张商品图、模特图、服装图或背景图')
     }
     if (swapMode === 'combo' && productImageUrls.length < 2) {
       throw new Error('组合商品替换至少需要两张商品图')
     }
   }
+
+  const count = parseEffectgenOutputCount(o.count ?? o.n)
 
   const resolution =
     o.resolution == null
@@ -204,8 +269,12 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     feature,
     effectImageUrls,
     productImageUrls,
+    modelImageUrls,
+    garmentImageUrls,
+    backgroundImageUrls,
     logoImageUrls,
     sizeImageUrls,
+    count,
     resolution,
     ratio: typeof o.ratio === 'string' ? o.ratio : undefined,
     modelId: typeof o.modelId === 'string' ? o.modelId : undefined,

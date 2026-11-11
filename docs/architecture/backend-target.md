@@ -41,7 +41,7 @@ pnpm --filter @vertexidea/api dev:worker
 pnpm --filter @vertexidea/web dev
 ```
 
-Demo login: `123@123.com` / `123456`
+Demo super-admin login: `123@123.com` / `123456` (typed into the phone field). Other users use a phone.
 
 Health: `GET /health`, ready: `GET /ready`
 

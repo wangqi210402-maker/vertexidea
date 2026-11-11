@@ -54,7 +54,7 @@ Client may hold:
 Client must never hold:
 
 - Vendor API keys, HMAC secrets, DB URLs with passwords, service accounts
-- SMTP passwords or email verification codes (API stores SMTP secrets as ciphertext and code hashes in Redis; web only sees `secretConfigured`)
+- SMTP passwords, Aliyun SMS access keys, or verification codes (API stores SMTP secrets as ciphertext and SMS code hashes in Redis; web only sees `secretConfigured` for mail, and never a phone in full — only `phoneMasked`)
 
 DTOs in shared must not define secret fields “for convenience.”
 

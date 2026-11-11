@@ -9,6 +9,11 @@ export type {
   UpdateMeResult,
   ChangePasswordResult,
   BindPhoneResult,
+  VerifyCurrentEmailRequest,
+  VerifyCurrentEmailResult,
+  SendNewEmailCodeRequest,
+  BindEmailRequest,
+  BindEmailResult,
 } from './me.js'
 export type { JobLedgerLabels } from './points-ledger-labels.js'
 export {
@@ -20,10 +25,12 @@ export type {
   LoginResponse,
   LogoutResponse,
   EmailCodePurpose,
+  PublicEmailPurpose,
   SendEmailCodeRequest,
   SendEmailCodeResponse,
+  PhoneRegisterRequest,
+  EmailRegisterRequest,
   RegisterRequest,
-  LoginWithCodeRequest,
   AdminMailSettings,
   UpdateAdminMailSettings,
   AdminMailTestRequest,
@@ -33,13 +40,40 @@ export {
   PASSWORD_HAN_MESSAGE,
   stripHan,
   assertPasswordCharset,
+  isPublicEmailPurpose,
 } from './auth.js'
+export type {
+  SmsCodePurpose,
+  PublicSmsPurpose,
+  SendSmsCodeRequest,
+  SendSmsCodeResponse,
+  RecoveryChannel,
+  SendRecoveryCodeRequest,
+  SendRecoveryCodeResponse,
+  ResetPasswordRequest,
+  ResetPasswordResult,
+  VerifyCurrentPhoneRequest,
+  VerifyCurrentPhoneResult,
+  SendNewPhoneCodeRequest,
+  PhoneOkResult,
+} from './phone.js'
+export {
+  SMS_CODE_PURPOSES,
+  PUBLIC_SMS_PURPOSES,
+  isPublicSmsPurpose,
+  normalizeCnMobile,
+  cnMobileNational,
+  maskCnMobile,
+  accountLabel,
+} from './phone.js'
 export type {
   AdminUserRow,
   AdminUserStatusRequest,
   AdminUserStatusResult,
   AdminResetPasswordRequest,
   AdminResetPasswordResult,
+  AdminAssignPhoneRequest,
+  AdminAssignPhoneResult,
   AdminAdjustPointsRequest,
   AdminAdjustPointsResult,
   AdminTemplateRow,
@@ -118,6 +152,7 @@ export type {
   ChannelId,
   ModelModality,
   BillUnit,
+  ModelPriceTier,
   AdminChannel,
   UpdateChannelRequest,
   AdminChannelModel,
@@ -150,6 +185,16 @@ export {
   hasImageGeometryControls,
   maxEffectgenInputImages,
 } from './image-capabilities.js'
+export type { CreativeImagegenJobInput } from './imagegen-creative.js'
+export {
+  CREATIVE_OUTPUT_COUNT_MAX,
+  clampCreativeOutputCount,
+  creativeBillableCount,
+  creativeRefMax,
+  assertCreativeInputImageBudget,
+  parseCreativeImagegenJobInput,
+  collectCreativeRefImageUrls,
+} from './imagegen-creative.js'
 export {
   CAPS_GPT_IMAGE_25,
   CAPS_NANO_BANANA_2,
@@ -184,6 +229,33 @@ export {
   CAPS_SEEDANCE_25_QIXING,
 } from './video-capability-presets.js'
 export type {
+  TextModelCapabilities,
+} from './text-capabilities.js'
+export {
+  parseTextCapabilities,
+  textCapabilityLabels,
+} from './text-capabilities.js'
+export type {
+  PriceCard,
+  QuoteRequest,
+  ChannelQuoteInput,
+  QuoteSuccess,
+  QuoteFailureCode,
+  QuoteFailure,
+  QuoteOutcome,
+} from './model-billing.js'
+export {
+  isPointsAmount,
+  billingResolutions,
+  billUnitFor,
+  defaultBillingResolution,
+  priceCardFromStored,
+  priceCardFromTiers,
+  presentChannelPrice,
+  buildInitialPriceCard,
+  quoteChannelModel,
+} from './model-billing.js'
+export type {
   AdminProxy,
   CreateProxyRequest,
   UpdateProxyRequest,
@@ -201,6 +273,9 @@ export {
   EFFECT_REAR_SWAP_MODEL_KEY,
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_REAR_MAX_INPUT_IMAGES,
+  EFFECT_OUTPUT_COUNT_MAX,
+  clampEffectgenOutputCount,
+  effectReplaceBillableCount,
   normalizeEffectgenResolution,
   normalizeEffectgenSwapMode,
   countEffectgenInputImages,
@@ -240,13 +315,19 @@ export type {
   WhiteBgJobInput,
   WhiteBgThumbOutput,
   WhiteBgThumbView,
+  WhiteBgDeliverySlot,
 } from './white-bg.js'
 export {
   WHITE_BG_ANGLE_IDS,
   WHITE_BG_ANGLE_LABEL,
   WHITE_BG_GENERATE_PROGRESS,
+  WHITE_BG_ROUND_MIN,
+  WHITE_BG_ROUND_MAX,
+  WHITE_BG_DEFAULT_ROUNDS,
   isWhiteBgAngleId,
   whiteBgAngleLabel,
+  whiteBgRounds,
+  whiteBgDeliverySlots,
   whiteBgBillableAngleCount,
   whiteBgThumbViews,
   parseWhiteBgJobInput,

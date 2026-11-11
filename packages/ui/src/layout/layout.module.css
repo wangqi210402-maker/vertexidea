@@ -31,10 +31,10 @@
 }
 
 .brandMark {
-  font-family: var(--vi-font-brand);
-  font-style: italic;
+  font-family: var(--vi-font-sans);
+  font-style: normal;
   font-size: 22px;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: var(--vi-ls-brand);
   color: var(--vi-fg);
 }

@@ -43,7 +43,7 @@ export const imagegenManifest = {
       route: 'white-bg',
       status: 'live',
       order: 5,
-      description: '同一型号六角度白底主图',
+      description: '同一型号白底主图，默认 1 次按勾选角度出齐',
     },
   ],
   defaultFeature: 'one-to-one-replace',

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { EmailCodePurpose } from '@vertexidea/shared'
+import type { PublicEmailPurpose } from '@vertexidea/shared'
 import { sendEmailCode } from '../api/auth'
 
-export function useEmailCode(purpose: EmailCodePurpose) {
+export function useEmailCode(purpose: PublicEmailPurpose) {
   const [cooldown, setCooldown] = useState(0)
   const [sending, setSending] = useState(false)
 

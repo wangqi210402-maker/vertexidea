@@ -15,9 +15,12 @@ export function assertPasswordCharset(password: string): void {
   }
 }
 
-/** Login credentials — never store plaintext on the client beyond the submit body. */
+/**
+ * Login credentials. `phone` is the login box: a mainland mobile or a bound
+ * email, plus the account password. Never store plaintext beyond the submit body.
+ */
 export type LoginRequest = {
-  email: string
+  phone: string
   password: string
 }
 
@@ -30,28 +33,48 @@ export type LogoutResponse = {
   ok: true
 }
 
-export type EmailCodePurpose = 'register' | 'login'
+export const EMAIL_CODE_PURPOSES = [
+  'register',
+  'reset_password',
+  'change_current',
+  'change_new',
+] as const
+
+export type EmailCodePurpose = (typeof EMAIL_CODE_PURPOSES)[number]
+
+/** Purposes a logged-out client may request. Bind codes stay on the session. */
+export const PUBLIC_EMAIL_PURPOSES = ['register', 'reset_password'] as const
+
+export type PublicEmailPurpose = (typeof PUBLIC_EMAIL_PURPOSES)[number]
+
+export function isPublicEmailPurpose(value: string): value is PublicEmailPurpose {
+  return (PUBLIC_EMAIL_PURPOSES as readonly string[]).includes(value)
+}
 
 export type SendEmailCodeRequest = {
   email: string
-  purpose: EmailCodePurpose
+  purpose: PublicEmailPurpose
 }
 
 export type SendEmailCodeResponse = {
   ok: true
 }
 
-export type RegisterRequest = {
+export type PhoneRegisterRequest = {
+  phone: string
+  code: string
+  password: string
+  displayName?: string
+}
+
+export type EmailRegisterRequest = {
   email: string
   code: string
   password: string
   displayName?: string
 }
 
-export type LoginWithCodeRequest = {
-  email: string
-  code: string
-}
+export type RegisterRequest = PhoneRegisterRequest | EmailRegisterRequest
 
 /** Admin SMTP settings. Secret plaintext never appears on this shape. */
 export type AdminMailSettings = {

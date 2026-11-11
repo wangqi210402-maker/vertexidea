@@ -5,18 +5,27 @@ import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
   VERTEX_MODEL_WHITE_CODE,
+  VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
+  assertCreativeInputImageBudget,
+  creativeBillableCount,
+  creativeRefMax,
+  effectReplaceBillableCount,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
   isModuleId,
   JOB_BATCH_MAX_UNITS,
   JobRole,
   normalizeJobCreateInput,
+  parseCreativeImagegenJobInput,
   parseEffectgenJobInput,
+  parseImageCapabilities,
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   parseVideogenJobInput,
   resolveExpectedOutputCount,
+  resolveVideogenReferenceDurationSec,
+  type ChannelQuoteInput,
   type CreateJobBatchRequest,
   type CreateJobRequest,
   type Job,
@@ -44,7 +53,7 @@ export const JOB_QUEUE_NAME = 'queue-jobs'
 
 export type WhiteBgQueueStep =
   | { phase: 'recognize' }
-  | { phase: 'angle'; angle: string }
+  | { phase: 'angle'; angle: string; round: number }
 
 export type ModelWhiteQueueStep =
   | { phase: 'recognize' }
@@ -87,11 +96,7 @@ export function estimateCost(req: CreateJobRequest): number {
 }
 
 export type JobPricingPort = {
-  quotePerCall(modelId: string | null | undefined): Promise<number | null>
-  quoteByChannelModelKey(
-    channelId: string,
-    modelKey: string,
-  ): Promise<number | null>
+  quoteChannel(input: ChannelQuoteInput): Promise<number>
   /** Vertex product per-call quote (product_prices). */
   quoteProduct?(code: string): Promise<number | null>
 }
@@ -107,6 +112,51 @@ export type JobChannelPort = {
     modelId: string
     modelKey: string
   } | null>
+  resolveExecuteModel(opts: {
+    channelId: string
+    modelId?: string
+    modelKey?: string
+  }): Promise<{
+    channelId: string
+    modelId: string
+    modelKey: string
+    capabilities: Record<string, unknown>
+  }>
+}
+
+function readString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed || undefined
+}
+
+function readChannelQuote(body: CreateJobRequest): ChannelQuoteInput {
+  const input = (body.input ?? {}) as Record<string, unknown>
+  const modelId = readString(input.modelId)
+  const modelKey = readString(input.modelKey)
+  const channelId = readString(input.channelId) ?? readString(input.providerKey)
+  const resolution = readString(input.resolution)
+  const count = typeof input.count === 'number' ? input.count : undefined
+  let durationSec: number | undefined
+  if (body.module === 'videogen') {
+    const measured = input.referenceDurationMs
+    if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) {
+      durationSec = resolveVideogenReferenceDurationSec(measured / 1000)
+    } else if (input.duration === -1) {
+      durationSec = -1
+    } else if (
+      typeof input.duration === 'number' &&
+      Number.isFinite(input.duration) &&
+      input.duration > 0
+    ) {
+      durationSec = resolveVideogenReferenceDurationSec(input.duration)
+    }
+  }
+  return { modelId, modelKey, channelId, resolution, durationSec, count }
+}
+
+function namesChannelModel(quote: ChannelQuoteInput): boolean {
+  return Boolean(quote.modelId || (quote.channelId && quote.modelKey))
 }
 
 export class JobService {
@@ -172,30 +222,25 @@ export class JobService {
       if (product.code === VERTEX_MODEL_WHITE_CODE) {
         return points * modelWhiteBillablePoseCount(body.input)
       }
+      if (product.code === VERTEX_REPLACE_CODE) {
+        return points * effectReplaceBillableCount(body.input)
+      }
       return points
     }
 
-    const input = (body.input ?? {}) as {
-      modelId?: string
-      modelKey?: string
-      channelId?: string
-      providerKey?: string
+    const quote = readChannelQuote(body)
+    if (body.module === 'imagegen' && body.feature === 'creative') {
+      quote.count = creativeBillableCount(body.input)
     }
-    if (this.pricing) {
-      if (input.modelId) {
-        const points = await this.pricing.quotePerCall(input.modelId)
-        if (points != null) return points
-      }
-      const channelId = input.channelId ?? input.providerKey
-      if (channelId && input.modelKey) {
-        const points = await this.pricing.quoteByChannelModelKey(
-          channelId,
-          input.modelKey,
-        )
-        if (points != null) return points
-      }
+    if (!namesChannelModel(quote)) {
+      const units =
+        body.module === 'imagegen' && body.feature === 'creative'
+          ? creativeBillableCount(body.input)
+          : 1
+      return estimateCostFallback(body) * units
     }
-    return estimateCostFallback(body)
+    if (!this.pricing) throw AppError.internal('定价服务未配置')
+    return this.pricing.quoteChannel(quote)
   }
 
   async create(auth: AuthContext, body: CreateJobRequest): Promise<Job> {
@@ -584,6 +629,16 @@ export class JobService {
           err instanceof Error ? err.message : 'videogen input invalid',
         )
       }
+    } else if (body.module === 'imagegen' && body.feature === 'creative') {
+      try {
+        const parsed = parseCreativeImagegenJobInput(rawInput)
+        rawInput = parsed
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : 'creative imagegen input invalid',
+        )
+      }
     }
 
     const { input: normalizedInput, expectedOutputCount } =
@@ -598,6 +653,7 @@ export class JobService {
       modelKey?: string
       channelId?: string
       providerKey?: string
+      refImageUrls?: string[]
     }
 
     let providerKey: string | null =
@@ -610,6 +666,26 @@ export class JobService {
       const route = await this.channels.assertJobRoute(input)
       if (route) {
         providerKey = route.channelId
+        if (
+          body.module === 'imagegen' &&
+          body.feature === 'creative' &&
+          route.modelId
+        ) {
+          const executed = await this.channels.resolveExecuteModel({
+            channelId: route.channelId,
+            modelId: route.modelId,
+          })
+          const max = creativeRefMax(
+            parseImageCapabilities(executed.capabilities),
+          )
+          try {
+            assertCreativeInputImageBudget(input.refImageUrls ?? [], max)
+          } catch (err) {
+            throw AppError.validation(
+              err instanceof Error ? err.message : '参考图超过模型上限',
+            )
+          }
+        }
       }
     }
 

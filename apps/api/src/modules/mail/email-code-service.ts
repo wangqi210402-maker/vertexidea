@@ -67,16 +67,23 @@ export class EmailCodeService {
     purpose: EmailCodePurpose
     ip: string
     accountExists: boolean
+    suspended?: boolean
   }): Promise<void> {
     const email = normalizeEmail(input.email)
     if (!isPlausibleEmail(email)) throw AppError.validation('邮箱格式不正确')
-    if (input.purpose !== 'register' && input.purpose !== 'login') {
+    if (
+      input.purpose !== 'register' &&
+      input.purpose !== 'reset_password' &&
+      input.purpose !== 'change_current' &&
+      input.purpose !== 'change_new'
+    ) {
       throw AppError.validation('验证码用途不正确')
     }
     await this.assertRate(email, input.ip)
     const suppress =
       (input.purpose === 'register' && input.accountExists) ||
-      (input.purpose === 'login' && !input.accountExists)
+      (input.purpose === 'reset_password' &&
+        (!input.accountExists || input.suspended === true))
     if (suppress) return
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0')

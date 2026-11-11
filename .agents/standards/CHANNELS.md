@@ -7,7 +7,7 @@ Authority for upstream **channels** (`apimart` | `qixing` | `deepseek`) and thei
 | Term | Meaning |
 |---|---|
 | **Channel** | Upstream adapter + config row (`provider_channels`) |
-| **Model** | Catalog row under a channel (`provider_models`) + per-call price |
+| **Model** | Catalog row under a channel (`provider_models`) + price card (`model_prices`). Image resolutions bill per image. Video resolutions bill per second. Text, audio, and models with no `resolutions` stay per call. |
 | **Capability** | Flag / table on a model (`capabilities_json`, e.g. `generateAudio`, image `aspectRatios`) — **not** a separate catalog row |
 | **Routable** | Allowed in user job UX **and** allowed to execute / charge |
 
@@ -98,7 +98,8 @@ Outbound HTTP proxies are **admin-managed profiles** (`egress_proxies`), not env
 
 - Endpoint: `GET /api/v0/catalog/models?modality=`
 - Returns **only routable** models (channel on + secret set + model on).
-- Includes public fields: `id`, `channelId`, `modality`, `modelKey`, `label`, `capabilities`, `pricePoints`, `billUnit`.
+- Includes public fields: `id`, `channelId`, `modality`, `modelKey`, `label`, `capabilities`, `pricePoints`, `billUnit`, `priceTiers`.
+- `pricePoints` is the per-call amount, or the default resolution's unit price. `priceTiers` lists priced resolutions. Web estimates call `quoteChannelModel`; `createJob` reserves the authoritative total.
 - Web modules (imagegen / videogen / …) **must** load pickers from this API (or a module-scoped wrapper that calls it). Do not seed pickers from admin channel pages or static Shore lists.
 
 ## Job create
@@ -108,7 +109,7 @@ On `POST /api/v0/jobs`, when `input` names a route (`modelId` and/or `channelId`
 1. Resolve model + channel.
 2. If not **routable** → `VERTEX_VALIDATION` (or `VERTEX_FORBIDDEN`), **no** quota reserve, **no** enqueue.
 3. Persist `provider_key = channelId` for the worker.
-4. Price via `PricingService` for that model; missing price → flat fallback only after routability passes.
+4. Price via `PricingService.quoteChannel` (`quoteChannelModel`). A named model with a missing price row or an unpriced resolution is `VERTEX_VALIDATION` — no reserve, no enqueue. Flat `estimateCostFallback` applies only when the input names no model.
 
 When `input` has **no** channel/model (legacy / stub path): job may run Stub. New product flows must send channel + model from catalog.
 

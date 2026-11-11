@@ -20,6 +20,7 @@ import {
 } from '@vertexidea/ui'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { SITE_NAME } from '../brand'
 import styles from './admin.module.css'
 
 const NAV: SidebarNavGroup[] = [
@@ -78,7 +79,7 @@ const TITLES: Record<string, { title: string; description: string }> = {
   },
   pricing: {
     title: '定价',
-    description: '渠道模型按次积分，或顶点创想产品按次价',
+    description: '渠道图片按分辨率、视频按秒，文本按次；顶点创想仍按次',
   },
   debug: {
     title: '渠道调试',
@@ -132,7 +133,7 @@ export function AdminLayout() {
       <AppShell
         sidebar={
           <Sidebar
-            brandMark="vertexidea"
+            brandMark={SITE_NAME}
             brandTag="admin"
             groups={groups}
             className={styles.side}

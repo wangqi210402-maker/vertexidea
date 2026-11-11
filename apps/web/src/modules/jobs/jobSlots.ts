@@ -9,10 +9,13 @@ import {
   modelWhiteThumbViews,
   resolveExpectedOutputCount,
   WHITE_BG_ANGLE_IDS,
+  whiteBgDeliverySlots,
+  whiteBgRounds,
   whiteBgThumbViews,
   type Job,
   type JobOutput,
   type JobUnitSummary,
+  type WhiteBgAngleId,
 } from '@vertexidea/shared'
 
 export type JobKindFilter = 'all' | 'image' | 'video'
@@ -144,33 +147,49 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
   return buildProgressThumbSlots(job)
 }
 
-function whiteBgAngles(job: Job): string[] {
+function whiteBgSlotsForJob(job: Job) {
   const input = job.input
+  let angles: WhiteBgAngleId[] = [...WHITE_BG_ANGLE_IDS]
+  let rounds = 1
   if (input && typeof input === 'object' && !Array.isArray(input)) {
-    const raw = (input as { angles?: unknown }).angles
-    if (Array.isArray(raw)) {
-      const angles = raw.filter(
-        (id): id is string => typeof id === 'string' && isWhiteBgAngleId(id),
+    const bag = input as { angles?: unknown; rounds?: unknown }
+    if (Array.isArray(bag.angles)) {
+      const picked = bag.angles.filter(
+        (id): id is WhiteBgAngleId =>
+          typeof id === 'string' && isWhiteBgAngleId(id),
       )
-      if (angles.length > 0) return angles
+      if (picked.length > 0) {
+        angles = WHITE_BG_ANGLE_IDS.filter((id) => picked.includes(id))
+      }
     }
+    try {
+      rounds = whiteBgRounds(bag)
+    } catch {
+      rounds = 1
+    }
+  } else {
+    const total = expectedSlotCount(job)
+    angles = WHITE_BG_ANGLE_IDS.slice(
+      0,
+      Math.min(total, WHITE_BG_ANGLE_IDS.length),
+    )
   }
-  const total = expectedSlotCount(job)
-  return WHITE_BG_ANGLE_IDS.slice(0, total)
+  return whiteBgDeliverySlots(angles, rounds)
 }
 
 function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
-  const angles = whiteBgAngles(job)
+  const slots = whiteBgSlotsForJob(job)
   const views = whiteBgThumbViews({
     status: job.status,
     progress: job.progress,
-    angles,
+    slots,
     outputs: job.outputs,
   })
   return views.map((view) => {
     const output = view.outputId
       ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
       : null
+    const slotKey = `${job.id}:slot:${view.angle}:r${view.round}`
     if (view.view === 'ready' && output?.url) {
       return {
         key: output.id,
@@ -185,7 +204,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
     }
     if (view.view === 'failed') {
       return {
-        key: `${job.id}:slot:${view.angle}`,
+        key: slotKey,
         phase: 'failed' as const,
         fillPct: 0,
         output: null,
@@ -196,7 +215,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
       }
     }
     return {
-      key: `${job.id}:slot:${view.angle}`,
+      key: slotKey,
       phase: 'running' as const,
       fillPct: view.view === 'recognize' ? 18 : 36,
       output: null,

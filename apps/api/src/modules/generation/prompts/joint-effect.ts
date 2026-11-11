@@ -1,5 +1,11 @@
 import type { EffectgenSwapMode } from '@vertexidea/shared'
 import { EFFECT_EDIT_PROMPT_MAX_CHARS } from './effect-replacement.js'
+import {
+  effectSlotCounts,
+  effectSlotRoleLines,
+  effectSlotsActive,
+  type EffectSlotCounts,
+} from './effect-slots.js'
 
 /** Shared closing rules for all swap modes (length / HEX / CANNOT_EDIT / user intent). */
 const SHARED_OUTPUT_RULES = `交叉核对相关商品图同一部位的配色与受光，颜色只取自商品图，不取图1原鞋或无关背景。选清晰、无明显色偏的代表性中间调，不固定图号、不因白底认定准确、不平均混色，不把阴影或高光当固有色。为1～3个主要色块估计近似sRGB HEX（#RRGGBB），正文绑定部位、商品图号及实际色相与饱和度，不按颜色名称套典型色码，不冒称像素实测。商品图实色优先于估计HEX；同材质共用配色，受光仅变明暗，不叠加场景色温。保留材质层次，金属、透明件不硬套单色。
@@ -31,6 +37,53 @@ export const JOINT_EFFECT_RECOGNITION_SYSTEM_PROMPT_SMART = `为Banana 2.1编写
 若有衣服类素材：正文写明将图1人物可见衣物换成对应商品图的服装外观（版型、材质、配色），保留人体姿态与裁切，不改鞋的替换结果。若有背景类素材：正文写明将图1背景换成对应背景图的场景氛围与色调，人物与鞋的相对位置不变。无衣服/背景素材时明确保留原衣物/原背景。
 
 ${SHARED_OUTPUT_RULES}`
+
+const SLOT_OUTPUT_RULES = `为每个被替换的主要色块估计 1～3 个近似 sRGB HEX（#RRGGBB）。颜色只取自对应槽位的参考图，不取图1里要被换掉的旧颜色，不把阴影或高光当固有色。正文绑定部位和图号。最多${EFFECT_EDIT_PROMPT_MAX_CHARS}字，只写这次替换必需的内容，不输出标题、分析或 JSON。
+
+无法编辑时不要写替换正文，只返回两行：第一行 CANNOT_EDIT，第二行一个原因代码，不附加解释。代码只能是 color_conflict（商品图颜色不一致）、style_conflict（商品图不是同一款鞋）、color_unclear（看不清要替换内容的主要颜色）、pose_unclear（看不清效果图里要替换对象的位置）、unmatched（商品图对不上效果图里的鞋）。槽位已经标明类别，不要返回 no_product_shoe 或 unclear_slot。
+
+若消息末尾含「【用户补充需求】」：在不改变槽位分工的前提下落实合理且不冲突的部分。与槽位硬约束冲突时以槽位为准。无该段时不臆造偏好。`
+
+function slotRecognitionPrompt(
+  counts: EffectSlotCounts,
+  swapMode: EffectgenSwapMode,
+): string {
+  const lines = [
+    '为Banana 2.1编写按槽位替换的提示词，只返回可直接用于编辑图片的一段中文正文。',
+    '',
+    ...effectSlotRoleLines(counts),
+    '',
+  ]
+  if (counts.productCount > 0) {
+    lines.push(
+      '商品图只替换图1中的实体鞋，包括后景和被遮挡鞋的可见部分。用画面位置区分各鞋。以鞋头尖端和鞋底后跟端为方向锚点，写上下左右投影，不互换两端。保持区域、指向、视角和遮挡次序。姿态类别不变，只微移或微调倾角恢复接触。穿着中的鞋保留脚位。综合商品图还原鞋型、材质和配色，不搬入商品图的摆放。',
+    )
+    if (swapMode === 'combo') {
+      lines.push(
+        '多张商品图是不同鞋款，按画面位置把每只鞋绑定到对应商品图。无法可靠对应时返回 CANNOT_EDIT 与 unmatched。',
+      )
+    } else if (counts.productCount > 1) {
+      lines.push('多张商品图是同一双鞋的不同角度。')
+    }
+  }
+  if (counts.modelCount > 0) {
+    lines.push(
+      '模特图只替换图1中的人物外貌与体态气质，保留原构图、裁切和动作。不要把模特图里的鞋、衣服和背景带进图1。',
+    )
+  }
+  if (counts.garmentCount > 0) {
+    lines.push(
+      '服装图只替换图1人物可见衣物的版型、材质和配色，保留人体姿态与裁切。不要改人物的脸，也不要改鞋，除非商品图槽位另有鞋图。',
+    )
+  }
+  if (counts.backgroundCount > 0) {
+    lines.push(
+      '背景图只替换图1的场景与色调。人物、鞋和衣物的位置保持不变。',
+    )
+  }
+  lines.push('', SLOT_OUTPUT_RULES)
+  return lines.join('\n')
+}
 
 /** 组合商品替换：效果图多双不同鞋，绑定多组商品图。 */
 export const JOINT_EFFECT_RECOGNITION_SYSTEM_PROMPT_COMBO = `为Banana 2.1编写组合商品替换提示词，只返回可直接用于编辑图片的一段中文正文。
@@ -71,17 +124,39 @@ export function buildJointEffectRecognitionPrompt(
     swapMode?: EffectgenSwapMode
     /** Optional user guidance; blank omitted. */
     userPrompt?: string
+    modelCount?: number
+    garmentCount?: number
+    backgroundCount?: number
   } = {},
 ): string {
-  if (!Number.isInteger(productCount) || productCount < 1) {
-    throw new Error('联合识别缺少商品图')
-  }
+  const slots = effectSlotCounts({
+    productCount,
+    modelCount: options.modelCount,
+    garmentCount: options.garmentCount,
+    backgroundCount: options.backgroundCount,
+  })
   const swapMode = options.swapMode ?? 'shoes'
   if (swapMode === 'combo' && productCount < 2) {
     throw new Error('组合商品替换至少需要两张商品图')
   }
-  const roles = rolesLine(productCount, swapMode)
-  let system = systemPromptForMode(swapMode)
+  if (!effectSlotsActive(slots)) {
+    if (!Number.isInteger(productCount) || productCount < 1) {
+      throw new Error('联合识别缺少商品图')
+    }
+  } else if (
+    productCount < 0 ||
+    slots.modelCount < 0 ||
+    slots.garmentCount < 0 ||
+    slots.backgroundCount < 0 ||
+    productCount + slots.modelCount + slots.garmentCount + slots.backgroundCount <
+      1
+  ) {
+    throw new Error('联合识别缺少参考图')
+  }
+  const roles = effectSlotsActive(slots) ? '' : rolesLine(productCount, swapMode)
+  let system = effectSlotsActive(slots)
+    ? slotRecognitionPrompt(slots, swapMode)
+    : systemPromptForMode(swapMode)
   if (options.detectRearView) {
     system = system.replace(
       '只返回可直接用于编辑图片的一段中文正文。',
@@ -89,8 +164,7 @@ export function buildJointEffectRecognitionPrompt(
     )
   }
   let text =
-    roles +
-    '\n\n' +
+    (roles ? roles + '\n\n' : '') +
     (options.detectRearView ? REAR_VIEW_ROUTING_RULE + '\n\n' : '') +
     system
   const need = options.userPrompt?.trim()

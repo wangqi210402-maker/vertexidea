@@ -1,4 +1,5 @@
 import { Settings, Sidebar, type SidebarNavGroup } from '@vertexidea/ui'
+import { SITE_NAME } from '../brand'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { moduleIndex } from '../registry'
@@ -53,7 +54,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar
-      brandMark="vertexidea"
+      brandMark={SITE_NAME}
       brandTag=""
       groups={[...byGroup.values()]}
       className={styles.sidebar}

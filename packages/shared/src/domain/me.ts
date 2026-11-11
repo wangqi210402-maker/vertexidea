@@ -2,7 +2,8 @@
 export type Me = {
   id: string
   displayName: string
-  email: string
+  /** Bound login email. Empty when the account has not linked one. */
+  email?: string | null
   avatarUrl?: string | null
   /** Masked phone for display, e.g. `138****5678`. Never full secret. */
   phoneMasked?: string | null
@@ -58,7 +59,7 @@ export type ChangePasswordRequest = {
 
 export type BindPhoneRequest = {
   phone: string
-  /** Mock SMS code; server validates. */
+  /** SMS code for the new number. Server validates and consumes it. */
   code: string
 }
 
@@ -67,3 +68,22 @@ export type UpdateMeResult = Me
 export type ChangePasswordResult = { ok: true }
 
 export type BindPhoneResult = Me
+
+export type VerifyCurrentEmailRequest = {
+  code: string
+}
+
+export type VerifyCurrentEmailResult = {
+  ok: true
+}
+
+export type SendNewEmailCodeRequest = {
+  email: string
+}
+
+export type BindEmailRequest = {
+  email: string
+  code: string
+}
+
+export type BindEmailResult = Me

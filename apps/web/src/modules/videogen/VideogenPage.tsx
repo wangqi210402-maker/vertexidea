@@ -52,6 +52,7 @@ import {
   wallAspectRatio,
 } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
 import styles from './videogen.module.css'
 
@@ -489,8 +490,15 @@ export default function VideogenPage(_props: ModulePageProps) {
           ? new Set(apparelAssets.map((a) => a.id))
           : new Set(faceAssets.map((a) => a.id))
 
+  const measuredSec =
+    videoAsset?.durationMs && videoAsset.durationMs > 0
+      ? Math.max(1, Math.round(videoAsset.durationMs / 1000))
+      : undefined
   const costLabel = selectedModel
-    ? `约 ${selectedModel.pricePoints} 积分`
+    ? channelQuoteLabel(selectedModel, {
+        resolution: resolution || undefined,
+        durationSec: measuredSec,
+      })
     : '—'
 
   return (

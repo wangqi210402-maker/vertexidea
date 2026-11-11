@@ -8,7 +8,13 @@ export type SeedModel = {
   modelKey: string
   label: string
   modality: 'text' | 'image' | 'video' | 'audio'
+  /**
+   * Per-call points, or the per-second rate when the model lists video resolutions.
+   * Image models copy this amount onto every resolution.
+   */
   defaultPoints: number
+  /** Optional per-resolution overrides for a new row. Missing keys use defaultPoints. */
+  defaultTiers?: Record<string, number>
   capabilities?: Record<string, unknown>
   sort?: number
 }

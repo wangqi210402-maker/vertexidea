@@ -4,6 +4,7 @@ import type {
   AdminChannelModel,
   ChannelId,
   ModelModality,
+  UpsertModelPriceRequest,
 } from '@vertexidea/shared'
 import { IconButton, Refresh } from '@vertexidea/ui'
 import {
@@ -89,7 +90,7 @@ export function PricingPage() {
   }, [channelId, loadModels, onError, scope])
 
   const savePrice = useCallback(
-    async (modelId: string, points: number) => {
+    async (modelId: string, body: UpsertModelPriceRequest) => {
       if (!channelId) return
       setSaving(true)
       try {
@@ -98,7 +99,7 @@ export function PricingPage() {
           token,
           channelId,
           modelId,
-          { points },
+          body,
           newIdemKey('price'),
         )
         await loadModels()
@@ -203,6 +204,7 @@ export function PricingPage() {
           ) : (
             <div className={styles.tableWrap}>
               <ModelPriceTable
+                modality={modality}
                 models={models}
                 saving={saving}
                 onSavePrice={savePrice}

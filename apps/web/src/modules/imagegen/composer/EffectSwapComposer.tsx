@@ -1,6 +1,9 @@
 import type { EffectgenSwapMode, VertexProductDef } from '@vertexidea/shared'
-import { EFFECT_STILL_MAX_INPUT_IMAGES } from '@vertexidea/shared'
-import { Select, Upload, cx } from '@vertexidea/ui'
+import {
+  EFFECT_OUTPUT_COUNT_MAX,
+  EFFECT_STILL_MAX_INPUT_IMAGES,
+} from '@vertexidea/shared'
+import { Grid, Image, Layers, Package, Select, User, cx } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
   mediaAttachStyles,
@@ -10,6 +13,7 @@ import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
 const RESOLUTION_OPTIONS = ['1K', '2K', '4K'] as const
+const OUTPUT_COUNT_OPTIONS = [1, 2, 3, 4].slice(0, EFFECT_OUTPUT_COUNT_MAX)
 
 const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
   { value: 'shoes', label: '换鞋' },
@@ -19,7 +23,7 @@ const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
 
 function swapModePlaceholder(mode: EffectgenSwapMode): string {
   if (mode === 'smart') {
-    return '选填补充需求（如强调材质、保留衣物细节）；不填则自动识图并替换鞋/衣服/背景。商品图可多张，衣服与背景也放进商品图槽。'
+    return '选填补充需求。商品图、模特图、服装图、背景图都可选，上传哪一类就替换哪一类。'
   }
   if (mode === 'combo') {
     return '选填补充需求；不填则自动按位置绑定多款鞋。商品图至少两张不同款。'
@@ -31,17 +35,28 @@ type Props = {
   product: VertexProductDef
   effectAsset: MediaRef | null
   productAssets: MediaRef[]
+  modelAssets: MediaRef[]
+  garmentAssets: MediaRef[]
+  backgroundAssets: MediaRef[]
   prompt: string
   onPromptChange: (value: string) => void
   resolution: string
+  outputCount: number
   swapMode: EffectgenSwapMode
   pending: boolean
   costHint: string | null
   onPickEffect: () => void
   onPickProduct: () => void
+  onPickModel: () => void
+  onPickGarment: () => void
+  onPickBackground: () => void
   onClearEffect: () => void
   onRemoveProduct: (id: string) => void
+  onRemoveModel: (id: string) => void
+  onRemoveGarment: (id: string) => void
+  onRemoveBackground: (id: string) => void
   onResolutionChange: (value: string) => void
+  onOutputCountChange: (value: number) => void
   onSwapModeChange: (value: EffectgenSwapMode) => void
 }
 
@@ -50,54 +65,90 @@ export function effectSwapComposerSlots({
   product,
   effectAsset,
   productAssets,
+  modelAssets,
+  garmentAssets,
+  backgroundAssets,
   prompt,
   onPromptChange,
   resolution,
+  outputCount,
   swapMode,
   pending,
   costHint,
   onPickEffect,
   onPickProduct,
+  onPickModel,
+  onPickGarment,
+  onPickBackground,
   onClearEffect,
   onRemoveProduct,
+  onRemoveModel,
+  onRemoveGarment,
+  onRemoveBackground,
   onResolutionChange,
+  onOutputCountChange,
   onSwapModeChange,
 }: Props): ComposerSlots {
   const { locks } = product
-  const inputCount = (effectAsset?.url ? 1 : 0) + productAssets.length
+  const smart = swapMode === 'smart'
+  const referenceCount = smart
+    ? productAssets.length +
+      modelAssets.length +
+      garmentAssets.length +
+      backgroundAssets.length
+    : productAssets.length
+  const inputCount = (effectAsset?.url ? 1 : 0) + referenceCount
   const overLimit = inputCount > EFFECT_STILL_MAX_INPUT_IMAGES
-  const minProducts = swapMode === 'combo' ? 2 : 1
-  const missingProducts = productAssets.length < minProducts
+  const missingRefs = smart
+    ? referenceCount < 1
+    : productAssets.length < (swapMode === 'combo' ? 2 : 1)
   const canSubmit =
-    !pending &&
-    Boolean(effectAsset?.url) &&
-    !missingProducts &&
-    !overLimit
-
-  const productMax = Math.max(1, EFFECT_STILL_MAX_INPUT_IMAGES - 1)
+    !pending && Boolean(effectAsset?.url) && !missingRefs && !overLimit
 
   return {
     attach: (
       <div className={mediaAttachStyles.attachStrip} aria-label="替换素材">
         <MediaAttachSlot
-          label="图1"
-          icon={Upload}
+          label="效果图"
+          icon={Image}
           assets={effectAsset ? [effectAsset] : []}
           onOpen={onPickEffect}
           onRemove={() => onClearEffect()}
           single
-          indexOffset={1}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />
         <MediaAttachSlot
           label="商品图"
-          icon={Upload}
+          icon={Package}
           assets={productAssets}
           onOpen={onPickProduct}
           onRemove={onRemoveProduct}
-          max={productMax}
-          indexOffset={2}
         />
+        {smart ? (
+          <>
+            <MediaAttachSlot
+              label="模特图"
+              icon={User}
+              assets={modelAssets}
+              onOpen={onPickModel}
+              onRemove={onRemoveModel}
+            />
+            <MediaAttachSlot
+              label="服装图"
+              icon={Layers}
+              assets={garmentAssets}
+              onOpen={onPickGarment}
+              onRemove={onRemoveGarment}
+            />
+            <MediaAttachSlot
+              label="背景图"
+              icon={Grid}
+              assets={backgroundAssets}
+              onOpen={onPickBackground}
+              onRemove={onRemoveBackground}
+            />
+          </>
+        ) : null}
       </div>
     ),
     body: (
@@ -113,7 +164,7 @@ export function effectSwapComposerSlots({
         {overLimit ? (
           <p className={styles.composerInlineError} role="alert">
             参考图合计 {inputCount} 张，超过当前生图模型上限{' '}
-            {EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少商品图后再试
+            {EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少参考图后再试
           </p>
         ) : null}
       </div>
@@ -144,9 +195,20 @@ export function effectSwapComposerSlots({
             </option>
           ))}
         </Select>
-        <span className={styles.chip} aria-label="张数">
-          {locks.count} 张
-        </span>
+        <Select
+          id="effect-swap-count"
+          className={styles.footSelect}
+          value={String(outputCount)}
+          onChange={(e) => onOutputCountChange(Number(e.target.value))}
+          aria-label="张数"
+          placement="top"
+        >
+          {OUTPUT_COUNT_OPTIONS.map((n) => (
+            <option key={n} value={String(n)}>
+              {n} 张
+            </option>
+          ))}
+        </Select>
         <Select
           id="effect-swap-mode"
           className={cx(styles.footSelect, styles.footSelectSwap)}

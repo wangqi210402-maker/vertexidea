@@ -7,8 +7,10 @@ import {
   type AdminModelDebugRequest,
   type AdminResetPasswordRequest,
   type AdminUserStatusRequest,
+  type BindEmailRequest,
   type BindPhoneRequest,
   type ChangePasswordRequest,
+  type AdminAssignPhoneRequest,
   type CreateAssetRequest,
   type CreateJobBatchRequest,
   type CreateJobRequest,
@@ -36,9 +38,19 @@ import {
   type UpdateLibraryModelRequest,
   type UpdateProductAssetRequest,
   type LoginRequest,
-  type LoginWithCodeRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
+  type SendNewEmailCodeRequest,
+  type SendNewPhoneCodeRequest,
+  type SendRecoveryCodeRequest,
   type SendEmailCodeRequest,
+  type SendSmsCodeRequest,
+  type VerifyCurrentEmailRequest,
+  type VerifyCurrentPhoneRequest,
+  isPublicEmailPurpose,
+  isPublicSmsPurpose,
+  maskCnMobile,
+  normalizeCnMobile,
   type UpdateAdminMailSettings,
   type AdminMailTestRequest,
   type MarkNotificationsReadRequest,
@@ -73,11 +85,30 @@ import { readRelease } from '../modules/system/release.js'
 import { withWriteIdempotency } from './idempotent-write.js'
 import { hashPassword } from '../modules/identity/auth-service.js'
 import { provisionPersonalTenant } from '../modules/identity/provision-user.js'
+import { registerAccount, registerWithEmail } from '../modules/identity/register-account.js'
+import { issueRecoveryCode, resolveRecoveryTarget } from '../modules/identity/recovery-code.js'
+import { resetPassword } from '../modules/identity/reset-password.js'
 import {
-  loginWithEmailCode,
-  registerAccount,
-} from '../modules/identity/register-account.js'
-import { normalizeEmail } from '../modules/mail/email.js'
+  assertNewPhoneAvailable,
+  confirmFirstPhone,
+  confirmPhoneChange,
+  markPhoneChangeVerified,
+  readPhoneChangeTicket,
+  rememberNewPhone,
+  consumePhoneChangeTicket,
+} from '../modules/identity/phone-bind.js'
+import {
+  assertNewEmailAvailable,
+  confirmEmailChange,
+  consumeEmailChangeTicket,
+  markEmailChangeVerified,
+  readEmailChangeTicket,
+  rememberNewEmail,
+  requireEmail,
+} from '../modules/identity/email-bind.js'
+import { isPlausibleEmail, normalizeEmail } from '../modules/mail/email.js'
+import { requireCnMobile } from '../modules/sms/phone.js'
+import { isUniqueViolation } from '../infra/pg-errors.js'
 
 export async function registerRoutes(
   app: FastifyInstance,
@@ -105,59 +136,195 @@ export async function registerRoutes(
 
   app.post(ApiPath.authLogin, async (req, reply) => {
     const body = req.body as LoginRequest
-    if (!body?.email?.trim() || !body.password) {
-      throw AppError.validation('email and password required')
+    if (!body?.phone?.trim() || !body.password) {
+      throw AppError.validation('手机号和密码不能为空')
     }
-    const data = await ctx.auth.login(body.email, body.password)
+    const data = await ctx.auth.login(body.phone, body.password)
     return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.authSmsCode, async (req, reply) => {
+    const body = req.body as SendSmsCodeRequest
+    if (!body?.purpose || !isPublicSmsPurpose(body.purpose)) {
+      throw AppError.validation('验证码用途不正确')
+    }
+    const phoneE164 = normalizeCnMobile(body.phone ?? '')
+    if (!phoneE164) throw AppError.validation('手机号格式不正确')
+    const [user] = await ctx.db
+      .select({ id: users.id, accountStatus: users.accountStatus })
+      .from(users)
+      .where(eq(users.phoneE164, phoneE164))
+      .limit(1)
+    await ctx.smsCodes.issue({
+      phoneE164,
+      purpose: body.purpose,
+      ip: req.ip || 'unknown',
+      accountExists: Boolean(user),
+      suspended: user?.accountStatus === 'suspended',
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
   })
 
   app.post(ApiPath.authEmailCode, async (req, reply) => {
     const body = req.body as SendEmailCodeRequest
-    if (body?.purpose !== 'register' && body?.purpose !== 'login') {
+    if (!body?.purpose || !isPublicEmailPurpose(body.purpose)) {
       throw AppError.validation('验证码用途不正确')
     }
     const email = normalizeEmail(body.email ?? '')
+    if (!isPlausibleEmail(email)) throw AppError.validation('邮箱格式不正确')
     const [user] = await ctx.db
-      .select({ id: users.id })
+      .select({ id: users.id, accountStatus: users.accountStatus })
       .from(users)
-      .where(eq(users.email, email))
+      .where(sql`lower(${users.email}) = ${email}`)
       .limit(1)
     await ctx.emailCodes.issue({
       email,
       purpose: body.purpose,
       ip: req.ip || 'unknown',
       accountExists: Boolean(user),
+      suspended: user?.accountStatus === 'suspended',
     })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.authRecoveryCode, async (req, reply) => {
+    const body = req.body as SendRecoveryCodeRequest
+    await issueRecoveryCode(
+      {
+        account: body?.account ?? '',
+        channel: body?.channel,
+        ip: req.ip || 'unknown',
+      },
+      {
+        findByPhone: async (phoneE164) => {
+          const [row] = await ctx.db
+            .select({
+              id: users.id,
+              accountStatus: users.accountStatus,
+              phoneE164: users.phoneE164,
+              email: users.email,
+            })
+            .from(users)
+            .where(eq(users.phoneE164, phoneE164))
+            .limit(1)
+          return row ?? null
+        },
+        findByEmail: async (email) => {
+          const [row] = await ctx.db
+            .select({
+              id: users.id,
+              accountStatus: users.accountStatus,
+              phoneE164: users.phoneE164,
+              email: users.email,
+            })
+            .from(users)
+            .where(sql`lower(${users.email}) = ${email}`)
+            .limit(1)
+          return row ?? null
+        },
+        sendSms: (phoneE164) =>
+          ctx.smsCodes.issue({
+            phoneE164,
+            purpose: 'reset_password',
+            ip: req.ip || 'unknown',
+            accountExists: true,
+          }),
+        sendEmail: (email) =>
+          ctx.emailCodes.issue({
+            email,
+            purpose: 'reset_password',
+            ip: req.ip || 'unknown',
+            accountExists: true,
+          }),
+      },
+    )
     return sendSuccess(reply, { ok: true as const }, req.requestId)
   })
 
   app.post(ApiPath.authRegister, async (req, reply) => {
     const body = req.body as RegisterRequest
     const idemKey = requireIdempotencyKey(req)
-    const email = normalizeEmail(body?.email ?? '')
+    const emailField = body && 'email' in body ? body.email : ''
+    const phoneField = body && 'phone' in body ? body.phone : ''
+    if (emailField && phoneField) {
+      throw AppError.validation('请只使用一种注册方式')
+    }
+    if (emailField) {
+      const email = normalizeEmail(emailField) || 'invalid'
+      const played = await withWriteIdempotency(
+        ctx.idempotency,
+        `email:${email}`,
+        'POST /auth/register',
+        idemKey,
+        req.requestId,
+        () =>
+          registerWithEmail(
+            {
+              email: emailField,
+              code: body && 'code' in body ? body.code : '',
+              password: body?.password ?? '',
+              displayName: body?.displayName,
+            },
+            {
+              normalize: (value) => {
+                const next = normalizeEmail(value)
+                return isPlausibleEmail(next) ? next : null
+              },
+              emailTaken: async (normalized) => {
+                const [row] = await ctx.db
+                  .select({ id: users.id })
+                  .from(users)
+                  .where(sql`lower(${users.email}) = ${normalized}`)
+                  .limit(1)
+                return Boolean(row)
+              },
+              consumeCode: (normalized, code) =>
+                ctx.emailCodes.consume(normalized, 'register', code),
+              provision: async (input) => {
+                const passwordHash = await hashPassword(input.password)
+                return provisionPersonalTenant(ctx.db, ctx.redis, {
+                  email: input.email,
+                  passwordHash,
+                  displayName: input.displayName,
+                })
+              },
+              issueSession: (userId) => ctx.auth.issueSession(userId),
+            },
+          ),
+      )
+      return reply.status(played.status).send(played.body)
+    }
+    const phoneE164 = normalizeCnMobile(phoneField ?? '') ?? 'invalid'
     const played = await withWriteIdempotency(
       ctx.idempotency,
-      `email:${email}`,
+      `phone:${phoneE164}`,
       'POST /auth/register',
       idemKey,
       req.requestId,
       () =>
-        registerAccount(body, {
-          emailTaken: async (normalized) => {
+        registerAccount(
+          {
+            phone: phoneField,
+            code: body && 'code' in body ? body.code : '',
+            password: body?.password ?? '',
+            displayName: body?.displayName,
+          },
+          {
+          phoneTaken: async (normalized) => {
             const [row] = await ctx.db
               .select({ id: users.id })
               .from(users)
-              .where(eq(users.email, normalized))
+              .where(eq(users.phoneE164, normalized))
               .limit(1)
             return Boolean(row)
           },
           consumeCode: (normalized, code) =>
-            ctx.emailCodes.consume(normalized, 'register', code),
+            ctx.smsCodes.consume(normalized, 'register', code),
           provision: async (input) => {
             const passwordHash = await hashPassword(input.password)
             return provisionPersonalTenant(ctx.db, ctx.redis, {
-              email: input.email,
+              phoneE164: input.phoneE164,
+              phoneMasked: maskCnMobile(input.phoneE164),
               passwordHash,
               displayName: input.displayName,
             })
@@ -168,21 +335,59 @@ export async function registerRoutes(
     return reply.status(played.status).send(played.body)
   })
 
-  app.post(ApiPath.authLoginCode, async (req, reply) => {
-    const body = req.body as LoginWithCodeRequest
-    const data = await loginWithEmailCode(body, {
-      consumeCode: (email, code) => ctx.emailCodes.consume(email, 'login', code),
-      findUser: async (email) => {
-        const [row] = await ctx.db
-          .select({ id: users.id, accountStatus: users.accountStatus })
-          .from(users)
-          .where(eq(users.email, email))
-          .limit(1)
-        return row ?? null
+  app.post(ApiPath.authPasswordReset, async (req, reply) => {
+    const body = req.body as ResetPasswordRequest
+    const idemKey = requireIdempotencyKey(req)
+    const accountKey = (body?.account ?? '').trim().toLowerCase() || 'invalid'
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      `${body?.channel ?? 'sms'}:${accountKey}`,
+      'POST /auth/password/reset',
+      idemKey,
+      req.requestId,
+      async () => {
+        await resetPassword(body, {
+          resolve: (account, channel) =>
+            resolveRecoveryTarget(account, channel, {
+              findByPhone: async (phoneE164) => {
+                const [row] = await ctx.db
+                  .select({
+                    id: users.id,
+                    accountStatus: users.accountStatus,
+                    phoneE164: users.phoneE164,
+                    email: users.email,
+                  })
+                  .from(users)
+                  .where(eq(users.phoneE164, phoneE164))
+                  .limit(1)
+                return row ?? null
+              },
+              findByEmail: async (email) => {
+                const [row] = await ctx.db
+                  .select({
+                    id: users.id,
+                    accountStatus: users.accountStatus,
+                    phoneE164: users.phoneE164,
+                    email: users.email,
+                  })
+                  .from(users)
+                  .where(sql`lower(${users.email}) = ${email}`)
+                  .limit(1)
+                return row ?? null
+              },
+            }),
+          consumeCode: (subject, channel, code) =>
+            channel === 'sms'
+              ? ctx.smsCodes.consume(subject, 'reset_password', code)
+              : ctx.emailCodes.consume(subject, 'reset_password', code),
+          setPassword: (userId, newPassword) =>
+            ctx.auth.adminResetPassword(userId, newPassword),
+          revokeSessions: (userId) => ctx.auth.revokeUserSessions(userId),
+        })
+        return { ok: true as const }
       },
-      issueSession: (userId) => ctx.auth.issueSession(userId),
-    })
-    return sendSuccess(reply, data, req.requestId)
+    )
+    return reply.status(played.status).send(played.body)
   })
 
   app.post(ApiPath.authLogout, async (req, reply) => {
@@ -237,6 +442,78 @@ export async function registerRoutes(
     return reply.status(200).send(envelope)
   })
 
+  app.post(ApiPath.mePhoneChallenge, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const [user] = await ctx.db
+      .select({ phoneE164: users.phoneE164, phoneBound: users.phoneBound })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    if (!user?.phoneBound || !user.phoneE164) {
+      throw AppError.validation('当前账号未绑定手机号')
+    }
+    await ctx.smsCodes.issue({
+      phoneE164: user.phoneE164,
+      purpose: 'change_current',
+      ip: req.ip || 'unknown',
+      accountExists: true,
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.mePhoneChallengeVerify, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as VerifyCurrentPhoneRequest
+    const [user] = await ctx.db
+      .select({ phoneE164: users.phoneE164 })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    if (!user?.phoneE164) throw AppError.validation('当前账号未绑定手机号')
+    const ok = await ctx.smsCodes.consume(
+      user.phoneE164,
+      'change_current',
+      body?.code ?? '',
+    )
+    if (!ok) throw AppError.validation('验证码错误或已过期')
+    await markPhoneChangeVerified(ctx.redis, auth.userId)
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.mePhoneCode, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as SendNewPhoneCodeRequest
+    const [current] = await ctx.db
+      .select({ phoneE164: users.phoneE164 })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    const firstBind = !current?.phoneE164
+    if (!firstBind) {
+      const ticket = await readPhoneChangeTicket(ctx.redis, auth.userId)
+      if (!ticket) throw AppError.validation('请先验证当前手机号')
+    }
+    const next = requireCnMobile(body?.phone ?? '')
+    const [owner] = await ctx.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phoneE164, next))
+      .limit(1)
+    assertNewPhoneAvailable({
+      currentE164: current?.phoneE164 ?? null,
+      nextE164: next,
+      taken: Boolean(owner) && owner?.id !== auth.userId,
+    })
+    if (!firstBind) await rememberNewPhone(ctx.redis, auth.userId, next)
+    await ctx.smsCodes.issue({
+      phoneE164: next,
+      purpose: 'change_new',
+      ip: req.ip || 'unknown',
+      accountExists: false,
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
   app.post(ApiPath.mePhone, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = requireIdempotencyKey(req)
@@ -245,7 +522,160 @@ export async function registerRoutes(
     if (cached) return reply.status(cached.status).send(cached.body)
 
     const body = req.body as BindPhoneRequest
-    const me = await ctx.auth.bindPhone(auth.userId, body.phone, body.code)
+    const [currentPhone] = await ctx.db
+      .select({ phoneE164: users.phoneE164 })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    let me
+    try {
+      if (!currentPhone?.phoneE164) {
+        me = await confirmFirstPhone(
+          { userId: auth.userId, phone: body?.phone ?? '', code: body?.code ?? '' },
+          {
+            consumeCode: (phoneE164, code) =>
+              ctx.smsCodes.consume(phoneE164, 'change_new', code),
+            setPhone: (userId, phoneE164) => ctx.auth.setPhone(userId, phoneE164),
+            revokeOtherSessions: (userId) =>
+              ctx.auth.revokeUserSessions(userId, auth.tokenHash),
+          },
+        )
+      } else {
+        me = await confirmPhoneChange(
+          { userId: auth.userId, phone: body?.phone ?? '', code: body?.code ?? '' },
+          {
+            readTicket: (userId) => readPhoneChangeTicket(ctx.redis, userId),
+            consumeTicket: async (userId) => {
+              await consumePhoneChangeTicket(ctx.redis, userId)
+            },
+            consumeCode: (phoneE164, code) =>
+              ctx.smsCodes.consume(phoneE164, 'change_new', code),
+            setPhone: (userId, phoneE164) => ctx.auth.setPhone(userId, phoneE164),
+            revokeOtherSessions: (userId) =>
+              ctx.auth.revokeUserSessions(userId, auth.tokenHash),
+          },
+        )
+      }
+    } catch (err) {
+      if (isUniqueViolation(err)) throw AppError.validation('该手机号无法使用')
+      throw err
+    }
+    const envelope = {
+      ok: true as const,
+      data: me,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.meEmailChallenge, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const [user] = await ctx.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    if (!user?.email) throw AppError.validation('当前账号未绑定邮箱')
+    await ctx.emailCodes.issue({
+      email: user.email,
+      purpose: 'change_current',
+      ip: req.ip || 'unknown',
+      accountExists: true,
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.meEmailChallengeVerify, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as VerifyCurrentEmailRequest
+    const [user] = await ctx.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    if (!user?.email) throw AppError.validation('当前账号未绑定邮箱')
+    const ok = await ctx.emailCodes.consume(
+      user.email,
+      'change_current',
+      body?.code ?? '',
+    )
+    if (!ok) throw AppError.validation('验证码错误或已过期')
+    await markEmailChangeVerified(ctx.redis, auth.userId)
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.meEmailCode, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as SendNewEmailCodeRequest
+    const [current] = await ctx.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    const firstBind = !current?.email
+    if (!firstBind) {
+      const ticket = await readEmailChangeTicket(ctx.redis, auth.userId)
+      if (!ticket) throw AppError.validation('请先验证当前邮箱')
+    }
+    const next = requireEmail(body?.email ?? '')
+    const [owner] = await ctx.db
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${next}`)
+      .limit(1)
+    assertNewEmailAvailable({
+      currentEmail: current?.email ?? null,
+      nextEmail: next,
+      taken: Boolean(owner) && owner?.id !== auth.userId,
+    })
+    if (!firstBind) await rememberNewEmail(ctx.redis, auth.userId, next)
+    await ctx.emailCodes.issue({
+      email: next,
+      purpose: 'change_new',
+      ip: req.ip || 'unknown',
+      accountExists: false,
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.meEmail, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /me/email'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as BindEmailRequest
+    const [current] = await ctx.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+    let me
+    try {
+      me = await confirmEmailChange(
+        {
+          userId: auth.userId,
+          email: body?.email ?? '',
+          code: body?.code ?? '',
+          firstBind: !current?.email,
+        },
+        {
+          readTicket: (userId) => readEmailChangeTicket(ctx.redis, userId),
+          consumeTicket: async (userId) => {
+            await consumeEmailChangeTicket(ctx.redis, userId)
+          },
+          consumeCode: (email, code) =>
+            ctx.emailCodes.consume(email, 'change_new', code),
+          setEmail: (userId, email) => ctx.auth.setEmail(userId, email),
+          revokeOtherSessions: (userId) =>
+            ctx.auth.revokeUserSessions(userId, auth.tokenHash),
+        },
+      )
+    } catch (err) {
+      if (isUniqueViolation(err)) throw AppError.validation('该邮箱无法使用')
+      throw err
+    }
     const envelope = {
       ok: true as const,
       data: me,
@@ -1264,7 +1694,9 @@ export async function registerRoutes(
       rows = rows.filter(
         (u) =>
           u.displayName.toLowerCase().includes(search) ||
-          u.email.toLowerCase().includes(search) ||
+          (u.email ?? '').toLowerCase().includes(search) ||
+          (u.phoneMasked ?? '').includes(search) ||
+          (u.phoneE164 ?? '').includes(search) ||
           u.id.toLowerCase().includes(search),
       )
     }
@@ -1319,6 +1751,44 @@ export async function registerRoutes(
     const envelope = {
       ok: true as const,
       data: { ok: true as const },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.adminUserPhone(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const id = (req.params as { id: string }).id
+    const route = `POST /admin/users/${id}/phone`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+
+    const body = req.body as AdminAssignPhoneRequest
+    const phoneE164 = requireCnMobile(body?.phone ?? '')
+    const [owner] = await ctx.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phoneE164, phoneE164))
+      .limit(1)
+    if (owner && owner.id !== id) {
+      throw AppError.conflict('该手机号已绑定其他账号')
+    }
+    let row
+    try {
+      await ctx.auth.setPhone(id, phoneE164)
+      row = await ctx.auth.toAdminUser(id)
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw AppError.conflict('该手机号已绑定其他账号')
+      }
+      throw err
+    }
+    const envelope = {
+      ok: true as const,
+      data: row,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
@@ -1590,15 +2060,8 @@ export async function registerRoutes(
       const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
       if (cached) return reply.status(cached.status).send(cached.body)
 
-      const body = req.body as UpsertModelPriceRequest
-      if (body?.points == null) {
-        throw AppError.validation('points required')
-      }
-      const price = await ctx.pricing.upsertPrice(
-        modelId,
-        body.points,
-        body.note,
-      )
+      const body = (req.body ?? {}) as UpsertModelPriceRequest
+      const price = await ctx.pricing.upsertPrice(modelId, body)
       const envelope = {
         ok: true as const,
         data: price,

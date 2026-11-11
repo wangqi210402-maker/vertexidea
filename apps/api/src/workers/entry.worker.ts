@@ -21,6 +21,7 @@ import {
 } from '../modules/jobs/job-service.js'
 import { eq } from 'drizzle-orm'
 import { jobs } from '@vertexidea/db'
+import { whiteBgDeliverySlots } from '@vertexidea/shared'
 import {
   INFLIGHT_SCAN_MS,
   FAILED_BOOT_SCAN_LIMIT,
@@ -149,9 +150,16 @@ async function main(): Promise<void> {
       inspect: async (jobId) => {
         const prepared = await loadWhiteBgPrepared(redis, jobId)
         if (prepared && prepared.angles.length > 0) {
+          const slots = whiteBgDeliverySlots(
+            prepared.angles,
+            prepared.rounds ?? 1,
+          )
           const states = await Promise.all(
-            prepared.angles.map(async (angle) => {
-              const child = await Job.fromId(queue, whiteBgAngleBullId(jobId, angle))
+            slots.map(async (slot) => {
+              const child = await Job.fromId(
+                queue,
+                whiteBgAngleBullId(jobId, slot.angle, slot.round),
+              )
               if (!child) return 'absent' as const
               return queuePresence(await child.getState())
             }),

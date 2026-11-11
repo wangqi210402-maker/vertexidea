@@ -1,4 +1,8 @@
 import {
+  CREATIVE_OUTPUT_COUNT_MAX,
+  assertCreativeInputImageBudget,
+  collectCreativeRefImageUrls,
+  creativeRefMax,
   parseImageCapabilities,
   parseVideoCapabilities,
   resolveImageWireParams,
@@ -225,9 +229,18 @@ export function createApimartAdapter(
           resolution: input.resolution,
           size: input.size,
         })
-        // Phase A: expectedOutputCount / count already clamped to 1 at create.
+        // Creative allows 1–CREATIVE_OUTPUT_COUNT_MAX; other image paths stay at 1
+        // unless create already stamped a higher clamped count.
         const nRaw = asFiniteInt(input.count)
-        const n = nRaw != null && nRaw >= 1 ? Math.min(nRaw, 1) : 1
+        const n =
+          nRaw != null && nRaw >= 1
+            ? Math.min(nRaw, CREATIVE_OUTPUT_COUNT_MAX)
+            : 1
+        const refUrls = collectCreativeRefImageUrls(
+          input as Record<string, unknown>,
+        )
+        const maxRefs = creativeRefMax(caps)
+        assertCreativeInputImageBudget(refUrls, maxRefs)
         const imageBody: Record<string, unknown> = {
           model: model.modelKey,
           prompt,
@@ -237,6 +250,7 @@ export function createApimartAdapter(
         if (wire.resolution) imageBody.resolution = wire.resolution
         const seed = asFiniteInt(input.seed)
         if (caps.seed && seed != null && seed >= 0) imageBody.seed = seed
+        if (refUrls.length > 0) imageBody.image_urls = refUrls
 
         const created = await imageGenerations(cfg, imageBody)
         await ctx.onEvent({
@@ -253,22 +267,26 @@ export function createApimartAdapter(
           },
         })
 
-        const urls = extractMediaUrls(payload, 'image')
+        const urls = extractMediaUrls(payload, 'image').slice(0, n)
         if (urls.length === 0) {
           throw new Error(`APIMart 图片任务完成但无可用 URL · taskId=${taskId}`)
         }
-        const outId = newId('out')
-        const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
-        const output = await persistMedia({
-          objects: deps.objects,
-          proxyUrl: cfg.proxyUrl ?? null,
-          remoteUrl: urls[0]!,
-          objectKey,
-          kind: 'image',
-        })
-        output.id = outId
-        await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
-        return { outputs: [output], providerRef: `apimart:${taskId}` }
+        const outputs: ProviderOutput[] = []
+        for (let i = 0; i < urls.length; i++) {
+          const outId = newId('out')
+          const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+          const output = await persistMedia({
+            objects: deps.objects,
+            proxyUrl: cfg.proxyUrl ?? null,
+            remoteUrl: urls[i]!,
+            objectKey,
+            kind: 'image',
+          })
+          output.id = outId
+          outputs.push(output)
+        }
+        await ctx.onEvent({ type: 'done', progress: 100, outputs })
+        return { outputs, providerRef: `apimart:${taskId}` }
       }
 
       // video

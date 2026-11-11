@@ -7,11 +7,13 @@ import {
   jobLedgerLabels,
   parseWhiteBgJobInput,
   whiteBgBillableAngleCount,
+  whiteBgDeliverySlots,
   type JobFailedPayload,
   type JobProgressPayload,
   type JobSucceededPayload,
   type RealtimeEventType as RealtimeEventTypeName,
   type WhiteBgAngleId,
+  type WhiteBgDeliverySlot,
 } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
 import type { Db } from '../infra/pg.js'
@@ -129,7 +131,11 @@ function pipelineCtx(deps: Deps, input: unknown): GenerationPipelineContext {
   }
 }
 
-async function failWhiteBg(deps: Deps, err: unknown, angles: readonly string[]): Promise<void> {
+async function failWhiteBg(
+  deps: Deps,
+  err: unknown,
+  slots: readonly WhiteBgDeliverySlot[],
+): Promise<void> {
   const message = err instanceof Error ? err.message : '白底图失败'
   await settleQueueFailedJob({
     db: deps.db,
@@ -141,9 +147,11 @@ async function failWhiteBg(deps: Deps, err: unknown, angles: readonly string[]):
   })
   if (deps.queue) {
     await Promise.all(
-      angles.map(async (angle) => {
+      slots.map(async (slot) => {
         try {
-          await deps.queue!.remove(whiteBgAngleBullId(deps.payload.jobId, angle))
+          await deps.queue!.remove(
+            whiteBgAngleBullId(deps.payload.jobId, slot.angle, slot.round),
+          )
         } catch {
           /* active or already gone */
         }
@@ -163,12 +171,12 @@ async function jobStillActive(deps: Deps): Promise<boolean> {
   return row != null && (ACTIVE as readonly string[]).includes(row.status)
 }
 
-/** Recognition message: one dossier, then one queue message per angle. */
+/** Recognition message: one dossier, then one queue message per angle × round. */
 export async function processWhiteBgRecognize(deps: Deps): Promise<void> {
-  let angles: string[] = []
+  let slots: WhiteBgDeliverySlot[] = []
   try {
     const input = parseWhiteBgJobInput(deps.payload.input)
-    angles = input.angles
+    slots = whiteBgDeliverySlots(input.angles, input.rounds)
     if (!deps.queue) throw new Error('白底图分发需要队列')
     const owned = await advanceProgress(deps, 5)
     if (!owned) return
@@ -179,16 +187,25 @@ export async function processWhiteBgRecognize(deps: Deps): Promise<void> {
     await saveWhiteBgPrepared(deps.redis, deps.payload.jobId, {
       ...prepared,
       angles: input.angles,
+      rounds: input.rounds,
     })
-    for (const angle of input.angles) {
+    for (const slot of slots) {
       await deps.queue.add(
         'execute',
         {
           ...deps.payload,
-          whiteBg: { phase: 'angle', angle },
+          whiteBg: {
+            phase: 'angle',
+            angle: slot.angle,
+            round: slot.round,
+          },
         },
         {
-          jobId: whiteBgAngleBullId(deps.payload.jobId, angle),
+          jobId: whiteBgAngleBullId(
+            deps.payload.jobId,
+            slot.angle,
+            slot.round,
+          ),
           removeOnComplete: 1000,
           removeOnFail: 5000,
           attempts: 1,
@@ -203,28 +220,37 @@ export async function processWhiteBgRecognize(deps: Deps): Promise<void> {
       await forgetHot(deps)
     }
   } catch (err) {
-    await failWhiteBg(deps, err, angles)
+    await failWhiteBg(deps, err, slots)
   }
 }
 
-/** One angle message. The parent succeeds only when every angle has an output. */
+/** One angle×round message. Parent succeeds when every slot has an output. */
 export async function processWhiteBgAngle(deps: Deps): Promise<void> {
   const step = deps.payload.whiteBg
   const angle = step?.phase === 'angle' ? step.angle : ''
-  let angles: string[] = []
+  const round =
+    step?.phase === 'angle' &&
+    typeof step.round === 'number' &&
+    Number.isFinite(step.round)
+      ? Math.trunc(step.round)
+      : 1
+  let slots: WhiteBgDeliverySlot[] = []
   try {
     if (!isWhiteBgAngleId(angle)) throw new Error('角度无效')
+    if (round < 1) throw new Error('次数无效')
     const input = parseWhiteBgJobInput(deps.payload.input)
-    angles = input.angles
+    slots = whiteBgDeliverySlots(input.angles, input.rounds)
     if (!input.angles.includes(angle)) throw new Error('角度不在本次任务里')
+    if (round > input.rounds) throw new Error('次数不在本次任务里')
     if (!(await jobStillActive(deps))) return
 
     const prepared = await loadWhiteBgPrepared(deps.redis, deps.payload.jobId)
     if (!prepared || prepared.refs.length < 1) {
       throw new Error('识图档案已失效，请重新提交')
     }
-    if (await angleAlreadyStored(deps, angle)) {
-      await maybeFinish(deps, input.angles.length)
+    const expected = whiteBgBillableAngleCount(input)
+    if (await angleRoundAlreadyStored(deps, angle, round)) {
+      await maybeFinish(deps, expected)
       return
     }
 
@@ -233,27 +259,37 @@ export async function processWhiteBgAngle(deps: Deps): Promise<void> {
       input,
       prepared,
       angle,
+      round,
     )
     if (!(await jobStillActive(deps))) return
-    if (await angleAlreadyStored(deps, angle)) {
-      await maybeFinish(deps, whiteBgBillableAngleCount(input))
+    if (await angleRoundAlreadyStored(deps, angle, round)) {
+      await maybeFinish(deps, expected)
       return
     }
     await insertOutput(deps, rendered.output)
-    await maybeFinish(deps, whiteBgBillableAngleCount(input))
+    await maybeFinish(deps, expected)
   } catch (err) {
-    await failWhiteBg(deps, err, angles)
+    await failWhiteBg(deps, err, slots)
   }
 }
 
-async function angleAlreadyStored(deps: Deps, angle: WhiteBgAngleId): Promise<boolean> {
+async function angleRoundAlreadyStored(
+  deps: Deps,
+  angle: WhiteBgAngleId,
+  round: number,
+): Promise<boolean> {
   const rows = await deps.db
     .select({ meta: jobOutputs.meta })
     .from(jobOutputs)
     .where(eq(jobOutputs.jobId, deps.payload.jobId))
   return rows.some((row) => {
     const meta = row.meta
-    return Boolean(meta && typeof meta === 'object' && meta.angle === angle)
+    if (!meta || typeof meta !== 'object' || meta.angle !== angle) return false
+    const storedRound =
+      typeof meta.round === 'number' && Number.isFinite(meta.round)
+        ? Math.trunc(meta.round)
+        : 1
+    return storedRound === round
   })
 }
 

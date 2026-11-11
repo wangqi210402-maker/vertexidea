@@ -28,7 +28,7 @@ export type SidebarProps = HTMLAttributes<HTMLElement> & {
 
 export function Sidebar({
   brand,
-  brandMark = 'vertexidea',
+  brandMark = '顶点创想',
   brandTag = '',
   groups,
   footer,

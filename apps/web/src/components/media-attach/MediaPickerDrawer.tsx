@@ -186,6 +186,11 @@ type Props = {
   onClose: () => void
   /** Called for each picked ref (upload / asset / product / template). */
   onPick: (refs: MediaRef[]) => void
+  /**
+   * When set, new picks/uploads are truncated to this many (remaining capacity).
+   * Used by creative 参考图 with model `maxInputImages`.
+   */
+  maxSelect?: number
 }
 
 function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
@@ -235,6 +240,7 @@ export function MediaPickerDrawer({
   onError,
   onClose,
   onPick,
+  maxSelect,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [tab, setTab] = useState<TabId>('upload')
@@ -287,8 +293,10 @@ export function MediaPickerDrawer({
   const showAssetLibrary = imageMode
   const libraryKind: 'assets' | 'products' | 'templates' =
     slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
-  /** Effect / ref / video are single-pick; product (and shoe/apparel/face) allow multi. */
-  const allowMultiple = imageMode && slot !== 'effect' && slot !== 'ref'
+  /** Effect is single-pick; ref / product (and shoe/apparel/face) allow multi. */
+  const allowMultiple = imageMode && slot !== 'effect'
+  const pickCap =
+    typeof maxSelect === 'number' && maxSelect >= 0 ? maxSelect : null
   const accept = imageMode ? 'image/*' : 'video/*'
 
   useEffect(() => {
@@ -662,10 +670,17 @@ export function MediaPickerDrawer({
       list = list.slice(0, 1)
       truncateHint =
         slot === 'effect'
-          ? '图1（效果图）只能上传 1 张，已保留第一张'
+          ? '效果图只能上传 1 张，已保留第一张'
           : !imageMode
             ? '参考视频一次只能上传一个'
             : '该槽位只能上传 1 张，已保留第一张'
+    } else if (pickCap != null && list.length > pickCap) {
+      if (pickCap === 0) {
+        setLocalError('参考图已达当前模型上限，请先移除后再添加')
+        return
+      }
+      list = list.slice(0, pickCap)
+      truncateHint = `当前模型最多再选 ${pickCap} 张，已截取前 ${pickCap} 张`
     }
 
     setUploading(true)
@@ -743,12 +758,20 @@ export function MediaPickerDrawer({
 
   const confirmProductShots = () => {
     if (!activeProduct) return
-    const refs = productDetailToRefs(activeProduct).filter((r) =>
+    let refs = productDetailToRefs(activeProduct).filter((r) =>
       pickedShotIds.has(r.id),
     )
     if (refs.length === 0) {
       setLocalError('请至少选择一张商品图')
       return
+    }
+    if (pickCap != null && refs.length > pickCap) {
+      if (pickCap === 0) {
+        setLocalError('参考图已达当前模型上限，请先移除后再添加')
+        return
+      }
+      refs = refs.slice(0, pickCap)
+      setLocalError(`当前模型最多再选 ${pickCap} 张，已截取前 ${pickCap} 张`)
     }
     onPick(refs)
     onClose()
@@ -796,8 +819,16 @@ export function MediaPickerDrawer({
   }
 
   const confirmWholeProducts = () => {
-    const refs = [...pickedProducts.values()].flat()
+    let refs = [...pickedProducts.values()].flat()
     if (refs.length === 0) return
+    if (pickCap != null && refs.length > pickCap) {
+      if (pickCap === 0) {
+        setLocalError('参考图已达当前模型上限，请先移除后再添加')
+        return
+      }
+      refs = refs.slice(0, pickCap)
+      setLocalError(`当前模型最多再选 ${pickCap} 张，已截取前 ${pickCap} 张`)
+    }
     onPick(refs)
     onClose()
   }

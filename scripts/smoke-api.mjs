@@ -7,7 +7,7 @@
  *   HEALTH_PATH       default /health
  *   READY_PATH        default /ready (set empty to skip)
  *   TOKEN             Bearer token (skips login when set)
- *   EMAIL / PASSWORD  optional login against POST /api/v0/auth/login
+ *   PHONE / PASSWORD  optional login against POST /api/v0/auth/login
  *   SMOKE_LOGIN=1     force login even if TOKEN set (TOKEN wins after login)
  *   SMOKE_CREATE_JOB=1  POST /api/v0/jobs placeholder (requires TOKEN)
  *   TIMEOUT_MS        default 8000
@@ -96,7 +96,7 @@ async function checkProbe(label, path) {
 }
 
 async function maybeLogin() {
-  const email = process.env.EMAIL
+  const phone = process.env.PHONE
   const password = process.env.PASSWORD
   const force = process.env.SMOKE_LOGIN === '1'
   let token = process.env.TOKEN ?? ''
@@ -105,9 +105,9 @@ async function maybeLogin() {
     console.log('→ login skipped (TOKEN set)')
     return token
   }
-  if (!email || !password) {
-    if (force) die('SMOKE_LOGIN=1 requires EMAIL and PASSWORD')
-    console.log('→ login skipped (set EMAIL+PASSWORD or TOKEN)')
+  if (!phone || !password) {
+    if (force) die('SMOKE_LOGIN=1 requires PHONE and PASSWORD')
+    console.log('→ login skipped (set PHONE+PASSWORD or TOKEN)')
     return token
   }
 
@@ -115,7 +115,7 @@ async function maybeLogin() {
   const res = await request(`${API_V0}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ phone, password }),
   })
   if (!res.ok) {
     die(`login failed: HTTP ${res.status} ${summarizeBody(res.body)}`)

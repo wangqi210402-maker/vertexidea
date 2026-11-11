@@ -9,17 +9,24 @@ import {
 } from './job.js'
 
 describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
-  it('clamps imagegen count>1 to Phase A max (1)', () => {
+  it('allows creative imagegen count 1–4 and clamps above', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'imagegen',
         feature: 'creative',
-        input: { count: 4 },
+        input: { count: 3 },
       }),
-    ).toBe(JOB_MAX_OUTPUTS_PHASE_A)
+    ).toBe(3)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'imagegen',
+        feature: 'creative',
+        input: { count: 9 },
+      }),
+    ).toBe(4)
   })
 
-  it('never invents 4 slots for creative / product-set without count', () => {
+  it('never invents slots for creative / product-set without count', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'imagegen',
@@ -31,9 +38,9 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
       resolveExpectedOutputCount({
         module: 'imagegen',
         feature: 'product-set',
-        input: { prompt: 'x' },
+        input: { prompt: 'x', count: 4 },
       }),
-    ).toBe(1)
+    ).toBe(JOB_MAX_OUTPUTS_PHASE_A)
   })
 
   it('stamps count + expectedOutputCount into normalized input', () => {
@@ -42,13 +49,13 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
       feature: 'creative',
       input: { prompt: 'shoe', count: 4 },
     })
-    expect(expectedOutputCount).toBe(1)
-    expect(input.count).toBe(1)
-    expect(input.expectedOutputCount).toBe(1)
+    expect(expectedOutputCount).toBe(4)
+    expect(input.count).toBe(4)
+    expect(input.expectedOutputCount).toBe(4)
     expect(input.prompt).toBe('shoe')
   })
 
-  it('counts white-bg outputs from selected angles', () => {
+  it('counts white-bg outputs from selected angles × rounds', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'effectgen',
@@ -56,16 +63,24 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
         input: { angles: ['sole', 'side45', 'side45'] },
       }),
     ).toBe(2)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'white-bg',
+        input: { angles: ['sole', 'side45'], rounds: 3 },
+      }),
+    ).toBe(6)
     const { input, expectedOutputCount } = normalizeJobCreateInput({
       module: 'effectgen',
       feature: 'white-bg',
       input: {
         imageUrls: ['https://example.com/a.jpg'],
         angles: ['front', 'heel', 'top', 'side45', 'inner', 'sole'],
+        rounds: 2,
       },
     })
-    expect(expectedOutputCount).toBe(6)
-    expect(input.count).toBe(6)
+    expect(expectedOutputCount).toBe(12)
+    expect(input.count).toBe(12)
     expect(input.angles).toEqual([
       'front',
       'heel',
@@ -93,7 +108,7 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     ).toBe(6)
   })
 
-  it('keeps videogen / effectgen at 1', () => {
+  it('keeps videogen at 1 and allows 1–4 effect stills', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'videogen',
@@ -104,7 +119,21 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
       resolveExpectedOutputCount({
         module: 'effectgen',
         feature: 'effect',
-        input: { n: 3 },
+        input: { count: 3 },
+      }),
+    ).toBe(3)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'effect',
+        input: { count: 9 },
+      }),
+    ).toBe(4)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'effect',
+        input: {},
       }),
     ).toBe(1)
   })

@@ -3,6 +3,7 @@ import {
   EFFECT_REAR_SWAP_MODEL_KEY,
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
+  clampEffectgenOutputCount,
   normalizeEffectgenResolution,
   normalizeEffectgenSwapMode,
   type EffectgenJobInput,
@@ -274,6 +275,7 @@ export const effectPipeline: GenerationPipeline = {
   async execute(ctx: GenerationPipelineContext) {
     const input = ctx.input as EffectgenJobInput
     const resolution = normalizeEffectgenResolution(input.resolution)
+    const outputCount = clampEffectgenOutputCount(input.count)
     const swapMode: EffectgenSwapMode = normalizeEffectgenSwapMode(
       typeof input.swapMode === 'string' ? input.swapMode : null,
     )
@@ -287,18 +289,24 @@ export const effectPipeline: GenerationPipeline = {
     let prompt: string
     let view: EffectView | undefined
 
+    const slotCounts = {
+      modelCount: input.modelImageUrls?.length ?? 0,
+      garmentCount: input.garmentImageUrls?.length ?? 0,
+      backgroundCount: input.backgroundImageUrls?.length ?? 0,
+    }
     if (input.skipRecognition) {
       const skipped = buildSkipRecognitionPrompt(
         input.productImageUrls.length,
         swapMode,
+        slotCounts,
       )
       prompt = skipped.prompt
       view = input.forceView ?? skipped.view
       if (view === 'rear') {
-        prompt = effectReplacementPromptFor(swapMode, 'rear').replace(
-          '{{EDIT_PROMPT}}',
-          () => skipped.editPrompt,
-        )
+        prompt = effectReplacementPromptFor(swapMode, 'rear', {
+          productCount: input.productImageUrls.length,
+          ...slotCounts,
+        }).replace('{{EDIT_PROMPT}}', () => skipped.editPrompt)
       }
       console.info(
         JSON.stringify({
@@ -314,6 +322,9 @@ export const effectPipeline: GenerationPipeline = {
         {
           effectImageUrls: input.effectImageUrls,
           productImageUrls: input.productImageUrls,
+          modelImageUrls: input.modelImageUrls,
+          garmentImageUrls: input.garmentImageUrls,
+          backgroundImageUrls: input.backgroundImageUrls,
           swapMode,
           userPrompt: input.userPrompt,
         },
@@ -340,25 +351,34 @@ export const effectPipeline: GenerationPipeline = {
     const refUrls = orderReferenceImageUrls('effect', {
       effectImageUrls: input.effectImageUrls,
       productImageUrls: input.productImageUrls,
+      modelImageUrls: input.modelImageUrls,
+      garmentImageUrls: input.garmentImageUrls,
+      backgroundImageUrls: input.backgroundImageUrls,
       logoImageUrls: input.logoImageUrls,
     })
 
-    // Non-rear (or skipRecognition): single Banana stage
+    // Non-rear: one Banana still per requested count. Recognition stays once.
     if (view !== 'rear') {
       const stillModel =
         modelKeyOverride ?? EFFECT_STILL_SWAP_MODEL_KEY
-      const { output, providerRef } = await generateStill({
-        ctx,
-        cfg: apimartCfg,
-        prompt,
-        imageUrls: refUrls,
-        resolution,
-        modelKey: stillModel,
-        ratio: resolveRatio(input.ratio, false),
-        progressBase: 30,
-      })
-      await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
-      return { outputs: [output], providerRef }
+      const outputs: ProviderOutput[] = []
+      const refs: string[] = []
+      for (let i = 0; i < outputCount; i++) {
+        const generated = await generateStill({
+          ctx,
+          cfg: apimartCfg,
+          prompt,
+          imageUrls: refUrls,
+          resolution,
+          modelKey: stillModel,
+          ratio: resolveRatio(input.ratio, false),
+          progressBase: 25 + Math.round((i / outputCount) * 60),
+        })
+        outputs.push(generated.output)
+        refs.push(generated.providerRef)
+      }
+      await ctx.onEvent({ type: 'done', progress: 100, outputs })
+      return { outputs, providerRef: refs.join('+') }
     }
 
     // Rear branch: GPT 1K → optional Banana 2K/4K upscale
@@ -379,91 +399,98 @@ export const effectPipeline: GenerationPipeline = {
     )
 
     assertImageUrlBudget(refUrls, EFFECT_REAR_MAX_INPUT_IMAGES)
-    const oneK = await runApimartImage({
-      cfg: apimartCfg,
-      modelKey: rearModel,
-      prompt,
-      imageUrls: refUrls,
-      resolution: '1k',
-      size: gptRatio,
-      quality: 'medium',
-      onProgress: async (p) => {
-        await ctx.onEvent({
-          type: 'progress',
-          progress: Math.min(70, 30 + Math.round((p / 100) * 35)),
-        })
-      },
-    })
+    const outputs: ProviderOutput[] = []
+    const refs: string[] = []
+    for (let i = 0; i < outputCount; i++) {
+      const oneK = await runApimartImage({
+        cfg: apimartCfg,
+        modelKey: rearModel,
+        prompt,
+        imageUrls: refUrls,
+        resolution: '1k',
+        size: gptRatio,
+        quality: 'medium',
+        onProgress: async (p) => {
+          const span = 70 / outputCount
+          await ctx.onEvent({
+            type: 'progress',
+            progress: Math.min(
+              95,
+              Math.round(25 + i * span + (p / 100) * span),
+            ),
+          })
+        },
+      })
 
-    if (resolution === '1K') {
+      if (resolution === '1K') {
+        const outId = newId('out')
+        const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+        const output = await persistImage({
+          objects: ctx.objects,
+          proxyUrl: apimartCfg.proxyUrl ?? null,
+          remoteUrl: oneK.imageUrl,
+          objectKey,
+        })
+        output.id = outId
+        output.meta = { ...(output.meta ?? {}), effectStage: 'rear_swap' }
+        outputs.push(output)
+        refs.push(`apimart:${oneK.taskId}`)
+        continue
+      }
+
+      const upscaleTier = resolution as '2K' | '4K'
+      const { body, mimeType } = await downloadMedia(
+        oneK.imageUrl,
+        apimartCfg.proxyUrl ?? null,
+      )
+      const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k-${i}.img`
+      const mid = await putBufferAsUrl({
+        objects: ctx.objects,
+        body,
+        mimeType,
+        objectKey: midKey,
+      })
+
+      await ctx.onEvent({ type: 'progress', progress: 75, message: 'upscale' })
+      const upscaleModel = EFFECT_STILL_SWAP_MODEL_KEY
+      await ctx.channels.assertRoutable({
+        channelId: 'apimart',
+        modelKey: upscaleModel,
+      })
+      const upscaled = await runApimartImage({
+        cfg: apimartCfg,
+        modelKey: upscaleModel,
+        prompt: rearUpscalePrompt(upscaleTier),
+        imageUrls: [mid.url],
+        resolution: upscaleTier,
+        size: 'auto',
+        onProgress: async (p) => {
+          await ctx.onEvent({
+            type: 'progress',
+            progress: Math.min(95, 75 + Math.round((p / 100) * 20)),
+          })
+        },
+      })
+
       const outId = newId('out')
       const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
       const output = await persistImage({
         objects: ctx.objects,
         proxyUrl: apimartCfg.proxyUrl ?? null,
-        remoteUrl: oneK.imageUrl,
+        remoteUrl: upscaled.imageUrl,
         objectKey,
       })
       output.id = outId
-      output.meta = { ...(output.meta ?? {}), effectStage: 'rear_swap' }
-      await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
-      return { outputs: [output], providerRef: `apimart:${oneK.taskId}` }
+      output.meta = {
+        ...(output.meta ?? {}),
+        effectStage: 'rear_upscale',
+        rearOneKKey: mid.objectKey,
+        upscaleResolution: upscaleTier,
+      }
+      outputs.push(output)
+      refs.push(`apimart:${oneK.taskId}+${upscaled.taskId}`)
     }
-
-    // 2K/4K: upscale via Banana with only the 1K intermediate as reference
-    const upscaleTier = resolution as '2K' | '4K'
-    const { body, mimeType } = await downloadMedia(
-      oneK.imageUrl,
-      apimartCfg.proxyUrl ?? null,
-    )
-    const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k.img`
-    const mid = await putBufferAsUrl({
-      objects: ctx.objects,
-      body,
-      mimeType,
-      objectKey: midKey,
-    })
-
-    await ctx.onEvent({ type: 'progress', progress: 75, message: 'upscale' })
-    const upscaleModel = EFFECT_STILL_SWAP_MODEL_KEY
-    await ctx.channels.assertRoutable({
-      channelId: 'apimart',
-      modelKey: upscaleModel,
-    })
-    const upscaled = await runApimartImage({
-      cfg: apimartCfg,
-      modelKey: upscaleModel,
-      prompt: rearUpscalePrompt(upscaleTier),
-      imageUrls: [mid.url],
-      resolution: upscaleTier,
-      size: 'auto',
-      onProgress: async (p) => {
-        await ctx.onEvent({
-          type: 'progress',
-          progress: Math.min(95, 75 + Math.round((p / 100) * 20)),
-        })
-      },
-    })
-
-    const outId = newId('out')
-    const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
-    const output = await persistImage({
-      objects: ctx.objects,
-      proxyUrl: apimartCfg.proxyUrl ?? null,
-      remoteUrl: upscaled.imageUrl,
-      objectKey,
-    })
-    output.id = outId
-    output.meta = {
-      ...(output.meta ?? {}),
-      effectStage: 'rear_upscale',
-      rearOneKKey: mid.objectKey,
-      upscaleResolution: upscaleTier,
-    }
-    await ctx.onEvent({ type: 'done', progress: 100, outputs: [output] })
-    return {
-      outputs: [output],
-      providerRef: `apimart:${oneK.taskId}+${upscaled.taskId}`,
-    }
+    await ctx.onEvent({ type: 'done', progress: 100, outputs })
+    return { outputs, providerRef: refs.join('+') }
   },
 }

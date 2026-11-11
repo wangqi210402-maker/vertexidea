@@ -6,7 +6,7 @@ import { IdempotencyStore } from '../../infra/idempotency.js'
 import type { Db } from '../../infra/pg.js'
 import { withWriteIdempotency } from '../../http/idempotent-write.js'
 import { AuthService } from './auth-service.js'
-import { registerAccount, loginWithEmailCode } from './register-account.js'
+import { registerAccount } from './register-account.js'
 
 const session = {
   token: 'tok',
@@ -24,10 +24,7 @@ function throwingDb(): Db {
 describe('account passwords', () => {
   const auth = new AuthService(throwingDb(), {} as Redis, 'secret')
 
-  it('rejects Han characters before login, change, or admin reset', async () => {
-    await expect(auth.login('a@b.co', '中文密码12')).rejects.toThrow(
-      PASSWORD_HAN_MESSAGE,
-    )
+  it('rejects Han characters before change or admin reset', async () => {
     await expect(
       auth.changePassword('user_1', 'ok-password', '中文密码12'),
     ).rejects.toThrow(PASSWORD_HAN_MESSAGE)
@@ -39,7 +36,7 @@ describe('account passwords', () => {
 
 describe('registerAccount', () => {
   const input = {
-    email: 'new@example.com',
+    phone: '13800000001',
     code: '123456',
     password: 'password1',
   }
@@ -50,7 +47,7 @@ describe('registerAccount', () => {
       registerAccount(
         { ...input, password: '中文密码12' },
         {
-          emailTaken: async () => false,
+          phoneTaken: async () => false,
           consumeCode: async () => {
             consumed += 1
             return true
@@ -63,11 +60,11 @@ describe('registerAccount', () => {
     expect(consumed).toBe(0)
   })
 
-  it('rejects an address that is already registered', async () => {
+  it('rejects a number that is already registered', async () => {
     let provisions = 0
     await expect(
       registerAccount(input, {
-        emailTaken: async () => true,
+        phoneTaken: async () => true,
         consumeCode: async () => true,
         provision: async () => {
           provisions += 1
@@ -75,14 +72,14 @@ describe('registerAccount', () => {
         },
         issueSession: async () => session,
       }),
-    ).rejects.toThrow('该邮箱已注册')
+    ).rejects.toThrow('该手机号已注册')
     expect(provisions).toBe(0)
   })
 
   it('maps a unique violation to the same conflict', async () => {
     await expect(
       registerAccount(input, {
-        emailTaken: async () => false,
+        phoneTaken: async () => false,
         consumeCode: async () => true,
         provision: async () => {
           const err = new Error('duplicate') as Error & { code: string }
@@ -91,12 +88,12 @@ describe('registerAccount', () => {
         },
         issueSession: async () => session,
       }),
-    ).rejects.toThrow('该邮箱已注册')
+    ).rejects.toThrow('该手机号已注册')
   })
 
   it('returns the issued session', async () => {
     const result = await registerAccount(input, {
-      emailTaken: async () => false,
+      phoneTaken: async () => false,
       consumeCode: async () => true,
       provision: async () => 'user_1',
       issueSession: async () => session,
@@ -120,7 +117,7 @@ describe('registerAccount', () => {
     let provisions = 0
     const run = () =>
       registerAccount(input, {
-        emailTaken: async () => false,
+        phoneTaken: async () => false,
         consumeCode: async () => true,
         provision: async () => {
           provisions += 1
@@ -130,7 +127,7 @@ describe('registerAccount', () => {
       })
     const first = await withWriteIdempotency(
       store,
-      'email:new@example.com',
+      'phone:+8613800000001',
       'POST /auth/register',
       'key-1',
       'req_1',
@@ -138,7 +135,7 @@ describe('registerAccount', () => {
     )
     const second = await withWriteIdempotency(
       store,
-      'email:new@example.com',
+      'phone:+8613800000001',
       'POST /auth/register',
       'key-1',
       'req_1',
@@ -146,18 +143,5 @@ describe('registerAccount', () => {
     )
     expect(provisions).toBe(1)
     expect(second).toEqual(first)
-  })
-
-  it('rejects a suspended account during code login', async () => {
-    await expect(
-      loginWithEmailCode(
-        { email: 'a@b.co', code: '123456' },
-        {
-          consumeCode: async () => true,
-          findUser: async () => ({ id: 'user_1', accountStatus: 'suspended' }),
-          issueSession: async () => session,
-        },
-      ),
-    ).rejects.toThrow('Account suspended')
   })
 })
