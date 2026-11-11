@@ -4,7 +4,8 @@ import {
   isTerminalJobStatus,
   isWhiteBgAngleId,
   jobStatusLabelZh,
-  MODEL_WHITE_POSE_IDS,
+  modelWhitePosesForRounds,
+  modelWhiteRounds,
   modelWhiteThumbViews,
   resolveExpectedOutputCount,
   WHITE_BG_ANGLE_IDS,
@@ -211,7 +212,7 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
   const views = modelWhiteThumbViews({
     status: job.status,
     progress: job.progress,
-    poses: [...MODEL_WHITE_POSE_IDS],
+    poses: modelWhitePosesForRounds(modelWhiteRounds(job.input)),
     outputs: job.outputs,
   })
   return views.map((view) => {

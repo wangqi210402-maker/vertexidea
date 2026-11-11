@@ -1,6 +1,6 @@
 {
   "name": "@vertexidea/shared",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Vertexidea API contracts, domain DTOs, and pure algorithms. Web may import client registry only; algo/server is for mock/api.",
   "type": "module",

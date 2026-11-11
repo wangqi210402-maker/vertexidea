@@ -28,6 +28,8 @@ import {
   scanInflight,
 } from '../modules/jobs/inflight.js'
 import { processJob } from './job.processor.js'
+import { drainWorker } from './drain.js'
+import { requeueMissingJob } from './requeue-missing.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import {
   loadModelWhitePrepared,
@@ -139,7 +141,9 @@ async function main(): Promise<void> {
     }
   }
 
+  let shuttingDown = false
   const reconcile = async () => {
+    if (shuttingDown) return
     await scanInflight({
       redis,
       inspect: async (jobId) => {
@@ -199,11 +203,13 @@ async function main(): Promise<void> {
         }
       },
       settle: async (jobId, presence) => {
+        if (presence === 'missing') {
+          await requeueMissingJob({ db: pg.db, queue, jobId })
+          return
+        }
         await settleId(
           jobId,
-          presence === 'failed'
-            ? '队列任务已失败'
-            : '任务执行中断（worker 已退出），请重新提交',
+          presence === 'failed' ? '队列任务已失败' : '任务执行中断（worker 已退出），请重新提交',
         )
       },
     })
@@ -265,10 +271,15 @@ async function main(): Promise<void> {
   }, WORKER_HEARTBEAT_INTERVAL_MS)
 
   const shutdown = async () => {
+    if (shuttingDown) return
+    shuttingDown = true
     clearInterval(reconcileTimer)
     clearInterval(heartbeat)
     await redis.del(WORKER_HEARTBEAT_KEY).catch(() => undefined)
-    await worker.close()
+    await drainWorker({
+      worker,
+      activeCount: () => queue.getActiveCount(),
+    })
     await queue.close()
     await sse.stop()
     await closeSharedProxyAgents()

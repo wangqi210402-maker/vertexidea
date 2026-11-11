@@ -1,11 +1,11 @@
 ---
-description: Vertexidea core — thin client, commercial bar, v0.0.0 no BC, no MVP shortcuts
+description: Vertexidea core — thin client, commercial bar, testing 0.1.0, no MVP shortcuts
 alwaysApply: true
 ---
 
 # Vertexidea core
 
-- Product: **Vertexidea** monorepo. Current runtime: **FE–BE cutover** — SPA → Vite `/api` → `apps/api` (`docs/acceptance/v0.1.1-fe-be-cutover.md`). Dev builds **do not promise backward compatibility**.
+- Product: **Vertexidea** monorepo. Current phase: **testing 0.1.0**. Runtime: SPA → Vite `/api` → `apps/api` (`docs/acceptance/v0.1.1-fe-be-cutover.md`). Dev builds **do not promise backward compatibility**.
 - **Thin client**: `apps/web` renders UX and calls `/api/v0`. Business authority (quota, search, jobs, authz, channel catalog, writes) lives on **`apps/api`** — never invent success locally.
 - **Channel gate**: closed channel ⇒ models absent from product catalog and rejected on create/execute (see `25-channels` / `.agents/standards/CHANNELS.md`).
 - **Hot reads**: Postgres is for cold load and the final save. The same user reading the same query again hits Redis (`.agents/standards/ARCHITECTURE.md`, `docs/architecture/read-cache.md`).

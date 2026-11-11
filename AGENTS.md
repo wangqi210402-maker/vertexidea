@@ -1,6 +1,6 @@
 # Vertexidea — Agent router
 
-**Vertexidea** monorepo · runtime **FE–BE cutover** (`apps/api` is API authority; see `docs/acceptance/v0.1.1-fe-be-cutover.md`).
+**Vertexidea** monorepo · **testing 0.1.0** · `apps/api` is API authority (`docs/acceptance/v0.1.1-fe-be-cutover.md`).
 
 ## Taxonomy
 

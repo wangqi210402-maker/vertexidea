@@ -1,8 +1,11 @@
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
+  MODEL_WHITE_IMAGES_PER_ROUND,
+  MODEL_WHITE_ROUND_MAX,
+  type ModelWhiteResolution,
   type VertexProductDef,
 } from '@vertexidea/shared'
-import { Upload } from '@vertexidea/ui'
+import { Select, Upload } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
   mediaAttachStyles,
@@ -10,6 +13,8 @@ import {
 } from '../../../components/media-attach'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
+
+const RESOLUTION_OPTIONS: ModelWhiteResolution[] = ['1K', '2K', '4K']
 
 type Props = {
   product: VertexProductDef
@@ -19,6 +24,10 @@ type Props = {
   garment: MediaRef | null
   prompt: string
   onPromptChange: (value: string) => void
+  rounds: number
+  onRoundsChange: (value: number) => void
+  resolution: ModelWhiteResolution
+  onResolutionChange: (value: ModelWhiteResolution) => void
   pending: boolean
   costHint: string | null
   onPickProduct: () => void
@@ -38,6 +47,10 @@ export function modelWhiteComposerSlots({
   garment,
   prompt,
   onPromptChange,
+  rounds,
+  onRoundsChange,
+  resolution,
+  onResolutionChange,
   pending,
   costHint,
   onPickProduct,
@@ -102,7 +115,7 @@ export function modelWhiteComposerSlots({
           data-prompt
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
-          placeholder="选填。一次出 6 张 2K 纯白底全身图：站姿 3 张、坐白方块 3 张。多种颜色时写明要哪一个，例如：只要黑色。"
+          placeholder="选填。默认 1 次，每次一张站姿、一张坐姿。不选服装时穿着模特原来的衣服。多种颜色时写明要哪一个，例如：只要黑色。"
           aria-label="白底模特补充说明（选填）"
         />
         {overLimit ? (
@@ -121,12 +134,40 @@ export function modelWhiteComposerSlots({
         <span className={styles.chip} aria-label="画幅">
           2:3
         </span>
-        <span className={styles.chip} aria-label="清晰度">
-          2K
-        </span>
-        <span className={styles.chip} aria-label="张数">
-          6 张
-        </span>
+        <Select
+          id="model-white-resolution"
+          className={styles.footSelect}
+          value={resolution}
+          onChange={(e) =>
+            onResolutionChange(e.target.value as ModelWhiteResolution)
+          }
+          aria-label="清晰度"
+          placement="top"
+        >
+          {RESOLUTION_OPTIONS.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </Select>
+        <Select
+          id="model-white-rounds"
+          className={styles.footSelect}
+          value={String(rounds)}
+          onChange={(e) => onRoundsChange(Number(e.target.value))}
+          aria-label="次数"
+          placement="top"
+        >
+          {Array.from({ length: MODEL_WHITE_ROUND_MAX }, (_, index) => {
+            const n = index + 1
+            const sheets = n * MODEL_WHITE_IMAGES_PER_ROUND
+            return (
+              <option key={n} value={n}>
+                {n} 次 · {sheets} 张
+              </option>
+            )
+          })}
+        </Select>
         <div className={styles.footRight}>
           <span className={styles.cost}>{costHint ?? '按姿势计费'}</span>
           <button type="submit" className={styles.go} disabled={!canSubmit}>

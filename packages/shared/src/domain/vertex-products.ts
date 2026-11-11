@@ -107,7 +107,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: '2:3',
       ratioLocked: true,
       defaultResolution: '2K',
-      count: 6,
+      count: 2,
     },
     uiEntry: { module: 'imagegen', feature: 'bg-replace' },
     defaultPoints: 40,

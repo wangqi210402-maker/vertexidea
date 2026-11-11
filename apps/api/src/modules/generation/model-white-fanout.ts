@@ -12,6 +12,8 @@ export type ModelWhitePrepared = {
   dossier: WhiteBgDossier
   refs: string[]
   poses: ModelWhitePoseId[]
+  /** Shared outfit text when the job has no garment image. */
+  wardrobe?: string
 }
 
 type RedisDossier = Pick<Redis, 'get' | 'set' | 'del'>
@@ -80,12 +82,17 @@ export async function loadModelWhitePrepared(
   ) {
     return null
   }
+  const wardrobe =
+    typeof record.wardrobe === 'string' && record.wardrobe.trim()
+      ? record.wardrobe
+      : undefined
   return {
     dossier,
     refs: record.refs.filter((url): url is string => typeof url === 'string'),
     poses: record.poses.filter((pose): pose is ModelWhitePoseId =>
       typeof pose === 'string' && isModelWhitePoseId(pose),
     ),
+    wardrobe,
   }
 }
 

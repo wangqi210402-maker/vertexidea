@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@vertexidea/shared'
 import { Avatar } from '@vertexidea/ui'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -14,7 +15,7 @@ export function ShellTopbar() {
   return (
     <header className={styles.topbar}>
       <div className={styles.topbarStart}>
-        <span className={styles.version}>v0.0.0</span>
+        <span className={styles.version}>v{APP_VERSION}</span>
       </div>
       <div className={styles.topbarEnd}>
         <JobsQueueButton />

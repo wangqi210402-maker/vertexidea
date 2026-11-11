@@ -61,6 +61,8 @@ export const ApiPath = {
     `${API_BASE}/image-sets/${id}/scenes/${sceneId}`,
   /** SSE stream of user-facing realtime events (product envelope only). */
   events: `${API_BASE}/events`,
+  /** Public publish stamp. The shell compares it with the bundle and asks before reload. */
+  systemRelease: `${API_BASE}/system/release`,
   adminOverview: `${API_BASE}/admin/overview`,
   adminSystemStatus: `${API_BASE}/admin/system/status`,
   adminUsers: `${API_BASE}/admin/users`,

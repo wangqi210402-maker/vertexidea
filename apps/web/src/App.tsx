@@ -15,9 +15,11 @@ import { PricingPage } from './admin/channels/PricingPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { SystemPage } from './admin/SystemPage'
 import { RootLayout } from './shell/RootLayout'
+import { ReleaseProvider } from './shell/release/ReleaseProvider'
 
 export function App() {
   return (
+    <ReleaseProvider>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
@@ -55,5 +57,6 @@ export function App() {
 
       <Route path="*" element={<Navigate to="/workbench" replace />} />
     </Routes>
+    </ReleaseProvider>
   )
 }

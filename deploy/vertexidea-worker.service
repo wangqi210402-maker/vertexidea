@@ -1,0 +1,18 @@
+[Unit]
+Description=Vertexidea worker
+After=network-online.target docker.service vertexidea-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vertexidea/current/apps/api
+Environment=RELEASE_FILE=/opt/vertexidea/current/release.json
+ExecStart=/usr/local/bin/node --env-file=/opt/vertexidea/deploy/.env /opt/vertexidea/current/apps/api/node_modules/tsx/dist/cli.mjs src/workers/entry.worker.ts
+Restart=on-failure
+RestartSec=3
+# Drain waits for the active upstream call. Do not SIGKILL a running task.
+TimeoutStopSec=1800
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

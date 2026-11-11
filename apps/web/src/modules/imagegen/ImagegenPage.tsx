@@ -20,6 +20,7 @@ import {
   defaultImageAspectRatio,
   defaultImageResolution,
   parseImageCapabilities,
+  type ModelWhiteResolution,
   type WhiteBgAngleId,
   type WhiteBgResolution,
 } from '@vertexidea/shared'
@@ -79,7 +80,7 @@ const WORKFLOWS: {
   },
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
-  { id: 'bg-replace', label: '白底模特', hint: '站 3 + 坐 3', icon: Layers },
+  { id: 'bg-replace', label: '白底模特', hint: '一次两张', icon: Layers },
   { id: 'white-bg', label: '白底图', hint: '六角度主图', icon: Image },
 ]
 
@@ -97,8 +98,8 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     sub: '上传效果图与商品鞋图，由顶点替换完成识图与换鞋；比例跟随效果图，默认 2K 出图。',
   },
   'bg-replace': {
-    title: '商品和模特，出六张白底全身',
-    sub: '选择商品图和资产库模特，服装可选。一次生成三张站姿、三张坐白方块的 2K 纯白底全身图，鞋是画面主角。',
+    title: '商品和模特，一次两张白底全身',
+    sub: '选择商品图和资产库模特，服装可选。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
   },
   'white-bg': {
     title: '同一双鞋，出齐白底主图',
@@ -151,6 +152,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [modelIdentity, setModelIdentity] = useState<MediaRef | null>(null)
   const [modelFullbody, setModelFullbody] = useState<MediaRef | null>(null)
   const [modelGarment, setModelGarment] = useState<MediaRef | null>(null)
+  const [modelWhiteRounds, setModelWhiteRounds] = useState(1)
+  const [modelWhiteResolution, setModelWhiteResolution] =
+    useState<ModelWhiteResolution>('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -182,13 +186,16 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       const n = Math.max(1, whiteBgAngles.length)
       return `约 ${points * n} 积分`
     }
-    if (isModelWhite) return `约 ${points * modelWhiteBillablePoseCount()} 积分`
+    if (isModelWhite) {
+      return `约 ${points * modelWhiteBillablePoseCount({ rounds: modelWhiteRounds })} 积分`
+    }
     return `约 ${points} 积分`
   }, [
     vertexProduct,
     catalogProducts,
     isWhiteBg,
     isModelWhite,
+    modelWhiteRounds,
     whiteBgAngles.length,
   ])
 
@@ -311,6 +318,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           garment: modelGarment,
           prompt,
           onPromptChange: setPrompt,
+          rounds: modelWhiteRounds,
+          onRoundsChange: setModelWhiteRounds,
+          resolution: modelWhiteResolution,
+          onResolutionChange: setModelWhiteResolution,
           pending,
           costHint: productCostHint,
           onPickProduct: () => openPicker('product'),
@@ -543,7 +554,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               ...(modelGarment?.hemNote?.trim()
                 ? { hemNote: modelGarment.hemNote.trim() }
                 : {}),
-              resolution: '2K',
+              resolution: modelWhiteResolution,
+              rounds: modelWhiteRounds,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
             },
           },

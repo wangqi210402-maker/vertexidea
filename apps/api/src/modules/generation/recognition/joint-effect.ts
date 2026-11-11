@@ -12,6 +12,38 @@ import {
 
 export type EffectView = 'rear' | 'other' | 'uncertain'
 
+/** Shown when recognition refuses without a known reason code. */
+export const JOINT_EFFECT_REFUSAL_FALLBACK =
+  '这些图片无法完成换鞋，请检查效果图和商品图'
+
+const JOINT_EFFECT_REFUSAL_REASONS: Record<string, string> = {
+  no_shoe: '效果图里看不到可替换的鞋',
+  color_conflict: '商品图颜色不一致，请只保留同一双鞋的照片',
+  style_conflict: '商品图不是同一款鞋',
+  no_product_shoe: '商品图里没有鞋',
+  color_unclear: '看不清商品图的主要颜色',
+  pose_unclear: '看不清效果图里鞋的位置和穿着方式',
+  unmatched: '商品图对不上效果图里的鞋',
+  unclear_slot: '有商品图无法判断是鞋、衣服还是背景',
+}
+
+/**
+ * User-facing Chinese when the model opens with CANNOT_EDIT.
+ * Null when the text is not a refusal header; a later mention still fails closed.
+ */
+export function jointEffectRefusalMessage(text: string): string | null {
+  const lines = text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const first = lines[0] ?? ''
+  if (!/^CANNOT_EDIT\b/i.test(first)) return null
+  const inline = first.replace(/^CANNOT_EDIT\b[:\s]*/i, '').trim()
+  const code = (inline || lines[1] || '').split(/\s+/)[0]?.toLowerCase() ?? ''
+  return JOINT_EFFECT_REFUSAL_REASONS[code] ?? JOINT_EFFECT_REFUSAL_FALLBACK
+}
+
 export type JointEffectRecognitionResult = {
   prompt: string
   view?: EffectView
@@ -63,8 +95,11 @@ export async function prepareJointEffectPrompt(
   })
 
   let body = text.trim()
+  const refusal = jointEffectRefusalMessage(body)
+  if (refusal) throw new Error(refusal)
+
   let view: EffectView | undefined
-  if (deps.detectRearView && body !== 'CANNOT_EDIT') {
+  if (deps.detectRearView) {
     const header = body.match(/^VIEW=(rear|other|uncertain)\r?\n/)
     if (!header) throw new Error('联合识别缺少有效的后跟视角标记')
     view = header[1] as EffectView
@@ -76,7 +111,7 @@ export async function prepareJointEffectPrompt(
 
   const editPrompt = body.replace(/\s+/g, ' ')
   if (!editPrompt || /\bCANNOT_EDIT\b/i.test(editPrompt)) {
-    throw new Error('联合识别未能提供可靠的换鞋指令')
+    throw new Error(JOINT_EFFECT_REFUSAL_FALLBACK)
   }
   if (
     editPrompt.length > EFFECT_EDIT_PROMPT_MAX_CHARS ||

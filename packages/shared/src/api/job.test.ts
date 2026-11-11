@@ -76,12 +76,19 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     ])
   })
 
-  it('counts model-white as six poses', () => {
+  it('counts model-white as two stills per round', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'effectgen',
         feature: 'model-white',
         input: { productImageUrls: ['https://example.com/a.jpg'] },
+      }),
+    ).toBe(2)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'model-white',
+        input: { rounds: 3 },
       }),
     ).toBe(6)
   })

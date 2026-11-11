@@ -64,6 +64,7 @@ import {
 } from './auth-hook.js'
 import { pingPg } from '../infra/pg.js'
 import { pingRedis } from '../infra/redis.js'
+import { readRelease } from '../modules/system/release.js'
 
 export async function registerRoutes(
   app: FastifyInstance,
@@ -83,6 +84,10 @@ export async function registerRoutes(
         err instanceof Error ? err.message : 'dependencies unavailable',
       )
     }
+  })
+
+  app.get(ApiPath.systemRelease, async (req, reply) => {
+    return sendSuccess(reply, await readRelease(), req.requestId)
   })
 
   app.post(ApiPath.authLogin, async (req, reply) => {

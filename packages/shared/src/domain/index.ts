@@ -242,10 +242,18 @@ export type {
 } from './model-white.js'
 export {
   MODEL_WHITE_POSE_IDS,
+  MODEL_WHITE_STAND_IDS,
+  MODEL_WHITE_SIT_IDS,
   MODEL_WHITE_POSE_LABEL,
+  MODEL_WHITE_IMAGES_PER_ROUND,
+  MODEL_WHITE_ROUND_MIN,
+  MODEL_WHITE_ROUND_MAX,
+  MODEL_WHITE_DEFAULT_ROUNDS,
   MODEL_WHITE_GENERATE_PROGRESS,
   isModelWhitePoseId,
   modelWhitePoseLabel,
+  modelWhiteRounds,
+  modelWhitePosesForRounds,
   modelWhiteBillablePoseCount,
   modelWhiteThumbViews,
   parseModelWhiteJobInput,
@@ -271,3 +279,11 @@ export {
   getVertexProductForJob,
 } from './vertex-products.js'
 export type { VertexProductCategory as VertexProductCategoryId } from './vertex-products.js'
+export type { ReleaseInfo } from './release.js'
+export {
+  APP_VERSION,
+  RELEASE_KEEP,
+  devRelease,
+  releaseDiffers,
+  releasesToDelete,
+} from './release.js'

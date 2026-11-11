@@ -35,7 +35,7 @@ export const imagegenManifest = {
       route: 'bg-replace',
       status: 'live',
       order: 4,
-      description: '商品 + 模特，可选服装，站姿 3 张与坐姿 3 张',
+      description: '商品 + 模特，可选服装，每次站姿与坐姿各一张',
     },
     {
       id: 'white-bg',

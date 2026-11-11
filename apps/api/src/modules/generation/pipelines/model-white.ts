@@ -2,8 +2,8 @@ import sharp from 'sharp'
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
-  MODEL_WHITE_POSE_IDS,
   modelWhitePoseLabel,
+  modelWhitePosesForRounds,
   parseModelWhiteJobInput,
   type ModelWhiteJobInput,
   type ModelWhitePoseId,
@@ -164,7 +164,7 @@ export async function recognizeModelWhite(
 export async function renderModelWhitePose(
   ctx: GenerationPipelineContext,
   input: ModelWhiteJobInput,
-  prepared: { dossier: WhiteBgDossier; refs: string[] },
+  prepared: { dossier: WhiteBgDossier; refs: string[]; wardrobe?: string },
   pose: ModelWhitePoseId,
 ): Promise<{ output: ProviderOutput; taskId: string }> {
   const label = modelWhitePoseLabel(pose)
@@ -225,7 +225,7 @@ export const modelWhitePipeline: GenerationPipeline = {
     const prepared = await recognizeModelWhite(ctx, input)
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []
-    const poses = MODEL_WHITE_POSE_IDS
+    const poses = modelWhitePosesForRounds(input.rounds)
     for (let index = 0; index < poses.length; index++) {
       const pose = poses[index]!
       const base = 20 + Math.round((index / poses.length) * 70)

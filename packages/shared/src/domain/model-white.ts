@@ -1,16 +1,21 @@
 import { EFFECT_STILL_MAX_INPUT_IMAGES } from './effectgen.js'
 
-/**
- * motoutu pose library, delivery order P1 then P2.
- * Three standing variants, then three seated-on-a-white-cube variants.
- */
+/** One run is one standing still plus one seated still. */
+export const MODEL_WHITE_IMAGES_PER_ROUND = 2
+export const MODEL_WHITE_ROUND_MIN = 1
+export const MODEL_WHITE_ROUND_MAX = 4
+export const MODEL_WHITE_DEFAULT_ROUNDS = 1
+
+/** Standing variants, in round order. */
+export const MODEL_WHITE_STAND_IDS = ['P1-1', 'P1-2', 'P1-3', 'P1-4'] as const
+
+/** Seated variants, in round order. */
+export const MODEL_WHITE_SIT_IDS = ['P2-1', 'P2-2', 'P2-3', 'P2-4'] as const
+
+/** motoutu pose library. Delivery is the selected rounds: stands, then sits. */
 export const MODEL_WHITE_POSE_IDS = [
-  'P1-1',
-  'P1-2',
-  'P1-3',
-  'P2-1',
-  'P2-2',
-  'P2-3',
+  ...MODEL_WHITE_STAND_IDS,
+  ...MODEL_WHITE_SIT_IDS,
 ] as const
 
 export type ModelWhitePoseId = (typeof MODEL_WHITE_POSE_IDS)[number]
@@ -19,13 +24,14 @@ export const MODEL_WHITE_POSE_LABEL: Record<ModelWhitePoseId, string> = {
   'P1-1': '正面走姿',
   'P1-2': '侧身交叉',
   'P1-3': '正面站定',
+  'P1-4': '前后错步',
   'P2-1': '坐姿交叠',
   'P2-2': '坐姿并腿',
   'P2-3': '坐姿伸腿',
+  'P2-4': '坐姿平放',
 }
 
-/** Skill pack locks delivery to 2K. */
-export type ModelWhiteResolution = '2K'
+export type ModelWhiteResolution = '1K' | '2K' | '4K'
 
 /**
  * Job progress stays below this while the shared shoe recognition runs.
@@ -75,6 +81,8 @@ export type ModelWhiteJobInput = {
   garmentImageUrl?: string
   hemNote?: string
   resolution: ModelWhiteResolution
+  /** 1–4. Each round is one standing still and one seated still. */
+  rounds: number
   userPrompt?: string
 }
 
@@ -88,9 +96,35 @@ export function modelWhitePoseLabel(id: ModelWhitePoseId): string {
   return MODEL_WHITE_POSE_LABEL[id]
 }
 
-/** Always the six motoutu stills. Invalid rows must not quote zero. */
-export function modelWhiteBillablePoseCount(_input?: unknown): number {
-  return MODEL_WHITE_POSE_IDS.length
+/** Missing rounds stay at 1. An explicit value outside 1–4 is rejected. */
+export function modelWhiteRounds(raw?: unknown): number {
+  const source =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as { rounds?: unknown }).rounds
+      : raw
+  if (source == null || source === '') return MODEL_WHITE_DEFAULT_ROUNDS
+  const value = typeof source === 'number' ? source : Number(String(source).trim())
+  if (
+    !Number.isInteger(value) ||
+    value < MODEL_WHITE_ROUND_MIN ||
+    value > MODEL_WHITE_ROUND_MAX
+  ) {
+    throw new Error('白底模特次数仅支持 1–4')
+  }
+  return value
+}
+
+/** Stands for the chosen rounds, then the matching seated stills. */
+export function modelWhitePosesForRounds(rounds: number): ModelWhitePoseId[] {
+  return [
+    ...MODEL_WHITE_STAND_IDS.slice(0, rounds),
+    ...MODEL_WHITE_SIT_IDS.slice(0, rounds),
+  ]
+}
+
+/** Two stills per round. Invalid rows must not quote zero. */
+export function modelWhiteBillablePoseCount(input?: unknown): number {
+  return modelWhitePosesForRounds(modelWhiteRounds(input)).length
 }
 
 function asUrl(raw: unknown, label: string): string {
@@ -112,8 +146,8 @@ function asUrlList(raw: unknown): string[] {
 function normalizeResolution(raw: unknown): ModelWhiteResolution {
   if (raw == null || raw === '') return '2K'
   const value = String(raw).trim().toUpperCase()
-  if (value === '2K') return '2K'
-  throw new Error('白底模特只出 2K')
+  if (value === '1K' || value === '2K' || value === '4K') return value
+  throw new Error('白底模特清晰度仅支持 1K / 2K / 4K')
 }
 
 /**
@@ -162,6 +196,7 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
     garmentImageUrl,
     hemNote: hemNoteRaw || undefined,
     resolution: normalizeResolution(o.resolution),
+    rounds: modelWhiteRounds(o),
     userPrompt: userPromptRaw.trim() || undefined,
   }
 }

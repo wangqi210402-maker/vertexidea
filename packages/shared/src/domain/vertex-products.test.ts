@@ -50,7 +50,7 @@ describe('vertex-products registry', () => {
       '白底模特',
     )
     expect(getVertexProductForJob('effectgen', 'model-white')?.locks).toMatchObject(
-      { ratio: '2:3', count: 6 },
+      { ratio: '2:3', count: 2 },
     )
   })
 })

@@ -26,6 +26,7 @@ import {
 } from './modules/catalog/upload-service.js'
 import { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
 import { ImageSetService } from './modules/catalog/image-set-service.js'
+import { seedBuiltinLibraryModels } from './modules/library/builtin-models.js'
 import { LibraryService } from './modules/library/library-service.js'
 import { TemplateService } from './modules/catalog/template-service.js'
 import { NotificationService } from './modules/notify/notification-service.js'
@@ -203,6 +204,21 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   } catch (err) {
     console.warn(
       '[boot] product_prices seed skipped:',
+      err instanceof Error ? err.message : err,
+    )
+  }
+  try {
+    const builtin = await seedBuiltinLibraryModels({
+      db: pg.db,
+      objects,
+      hot,
+    })
+    if (builtin.created > 0) {
+      console.info(`[library] builtin models created: ${builtin.created}`)
+    }
+  } catch (err) {
+    console.warn(
+      '[boot] builtin library models skipped:',
       err instanceof Error ? err.message : err,
     )
   }

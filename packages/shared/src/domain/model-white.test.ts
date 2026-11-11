@@ -36,13 +36,22 @@ describe('parseModelWhiteJobInput', () => {
     expect(parsed.garmentImageUrl).toBe('https://cdn.example/dress.jpg')
     expect(parsed.hemNote).toBe('及膝')
     expect(parsed.resolution).toBe('2K')
+    expect(parseModelWhiteJobInput({ ...base, resolution: '1k' }).resolution).toBe(
+      '1K',
+    )
+    expect(parseModelWhiteJobInput({ ...base, resolution: '4K' }).resolution).toBe(
+      '4K',
+    )
     expect(() =>
-      parseModelWhiteJobInput({ ...base, resolution: '4K' }),
-    ).toThrow(/2K/)
+      parseModelWhiteJobInput({ ...base, resolution: '8K' }),
+    ).toThrow(/1K/)
   })
 
-  it('bills the six motoutu poses', () => {
-    expect(modelWhiteBillablePoseCount()).toBe(6)
+  it('bills two stills per round, defaulting to one round', () => {
+    expect(modelWhiteBillablePoseCount()).toBe(2)
+    expect(modelWhiteBillablePoseCount({ rounds: 4 })).toBe(8)
+    expect(parseModelWhiteJobInput({ ...base, rounds: 3 }).rounds).toBe(3)
+    expect(() => parseModelWhiteJobInput({ ...base, rounds: 5 })).toThrow(/1–4/)
   })
 })
 

@@ -31,6 +31,17 @@ describe('buildJointEffectRecognitionPrompt', () => {
     expect(prompt.endsWith('按默认替换流程，不臆造用户偏好。')).toBe(true)
   })
 
+  it('asks every mode for a refusal reason code', () => {
+    for (const swapMode of ['shoes', 'smart', 'combo'] as const) {
+      const count = swapMode === 'shoes' ? 1 : 2
+      const prompt = buildJointEffectRecognitionPrompt(count, { swapMode })
+      expect(prompt).toContain('CANNOT_EDIT')
+      expect(prompt).toContain('color_conflict')
+    }
+    const rear = buildJointEffectRecognitionPrompt(1, { detectRearView: true })
+    expect(rear).toContain('不要输出 VIEW= 行')
+  })
+
   it('appends userPrompt block when provided', () => {
     const prompt = buildJointEffectRecognitionPrompt(1, {
       userPrompt: '  强调鞋面光泽  ',

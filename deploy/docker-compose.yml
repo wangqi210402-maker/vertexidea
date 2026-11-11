@@ -14,6 +14,15 @@ services:
       - ../packages/db/migrations/0003_provider_channels.sql:/docker-entrypoint-initdb.d/003_provider_channels.sql:ro
       - ../packages/db/migrations/0004_egress_proxies.sql:/docker-entrypoint-initdb.d/004_egress_proxies.sql:ro
       - ../packages/db/migrations/0005_user_account_status.sql:/docker-entrypoint-initdb.d/005_user_account_status.sql:ro
+      - ../packages/db/migrations/0006_product_prices.sql:/docker-entrypoint-initdb.d/006_product_prices.sql:ro
+      - ../packages/db/migrations/0007_product_assets.sql:/docker-entrypoint-initdb.d/007_product_assets.sql:ro
+      - ../packages/db/migrations/0008_product_categories.sql:/docker-entrypoint-initdb.d/008_product_categories.sql:ro
+      - ../packages/db/migrations/0009_image_sets.sql:/docker-entrypoint-initdb.d/009_image_sets.sql:ro
+      - ../packages/db/migrations/0010_template_preview_video.sql:/docker-entrypoint-initdb.d/010_template_preview_video.sql:ro
+      - ../packages/db/migrations/0011_template_origin.sql:/docker-entrypoint-initdb.d/011_template_origin.sql:ro
+      - ../packages/db/migrations/0012_media_thumbs.sql:/docker-entrypoint-initdb.d/012_media_thumbs.sql:ro
+      - ../packages/db/migrations/0013_job_batch.sql:/docker-entrypoint-initdb.d/013_job_batch.sql:ro
+      - ../packages/db/migrations/0014_library.sql:/docker-entrypoint-initdb.d/014_library.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s

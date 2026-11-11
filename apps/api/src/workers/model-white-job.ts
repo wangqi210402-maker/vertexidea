@@ -7,6 +7,7 @@ import {
   isModelWhitePoseId,
   jobLedgerLabels,
   modelWhiteBillablePoseCount,
+  modelWhitePosesForRounds,
   parseModelWhiteJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
@@ -158,11 +159,12 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
     await forgetHot(deps)
 
     const prepared = await recognizeModelWhite(pipelineCtx(deps, input), input)
+    const poses = modelWhitePosesForRounds(input.rounds)
     await saveModelWhitePrepared(deps.redis, deps.payload.jobId, {
       ...prepared,
-      poses: [...MODEL_WHITE_POSE_IDS],
+      poses,
     })
-    for (const pose of MODEL_WHITE_POSE_IDS) {
+    for (const pose of poses) {
       await deps.queue.add(
         'execute',
         {
@@ -264,7 +266,7 @@ async function insertOutput(
 }
 
 async function maybeFinish(deps: Deps): Promise<void> {
-  const expected = modelWhiteBillablePoseCount()
+  const expected = modelWhiteBillablePoseCount(deps.payload.input)
   const [counted] = await deps.db
     .select({ n: count() })
     .from(jobOutputs)
