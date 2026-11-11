@@ -235,6 +235,46 @@
   margin-bottom: 10px;
 }
 
+.subjectPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.subjectScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 2px;
+}
+
+.subjectBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.subjectLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--vi-muted);
+}
+
+.uploadDialogLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}
+
+.dropzoneCompact {
+  flex: none;
+  min-height: 220px;
+}
+
 .productGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));

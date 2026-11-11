@@ -20,12 +20,17 @@ describe('buildJointEffectRecognitionPrompt', () => {
     expect(prompt).toContain('图4是服装图')
     expect(prompt).toContain('图5是背景图')
     expect(prompt).toContain('不要返回 no_product_shoe')
+    expect(prompt).toContain('色块只针对鞋子')
+    expect(prompt).toContain('不要为服装写色码')
+    expect(prompt).toContain('不要为模特写色码')
+    expect(prompt).toContain('不要为背景写色码')
+    expect(prompt).toContain('不要因此 CANNOT_EDIT')
     expect(prompt).not.toContain('请分类为鞋/衣服/背景')
   })
 
   it('branches smart classification', () => {
     const prompt = buildJointEffectRecognitionPrompt(3, { swapMode: 'smart' })
-    expect(prompt).toContain('鞋/衣服/背景')
+    expect(prompt).toContain('附带素材')
     expect(prompt).toContain('智能替换')
   })
 

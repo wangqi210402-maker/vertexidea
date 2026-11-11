@@ -60,9 +60,8 @@ export function modelWhiteComposerSlots({
   onRemoveModel,
   onClearGarment,
 }: Props): ComposerSlots {
-  const modelAssets = [identity, fullbody].filter((item): item is MediaRef =>
-    Boolean(item?.url),
-  )
+  const modelLead = identity?.url ? identity : fullbody?.url ? fullbody : null
+  const modelAssets = modelLead ? [modelLead] : []
   const reserved = 2 + (garment?.url ? 1 : 0)
   const inputCount = productAssets.length + reserved
   const overLimit = inputCount > EFFECT_STILL_MAX_INPUT_IMAGES
@@ -93,7 +92,7 @@ export function modelWhiteComposerSlots({
           assets={modelAssets}
           onOpen={onPickModel}
           onRemove={onRemoveModel}
-          max={2}
+          single
           indexOffset={productAssets.length + 1}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />

@@ -102,7 +102,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   },
   'bg-replace': {
     title: '商品和模特，一次两张白底全身',
-    sub: '选择商品图和资产库模特，服装可选。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
+    sub: '选择商品图和模特，服装可选。模特和服装都可以直接上传，或从模板快速选择。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
   },
   'white-bg': {
     title: '同一双鞋，出齐白底主图',
@@ -256,8 +256,37 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     setPickerOpen(true)
   }
 
-  const applyPickedRefs = (refs: MediaRef[]) => {
+  const applyPickedRefs = (refs: MediaRef[], page?: 'model' | 'garment') => {
     if (refs.length === 0) return
+    if (page === 'model' || page === 'garment') {
+      if (isReplace) {
+        setSwapMode('smart')
+        const one = refs[0]
+        if (!one) return
+        if (page === 'model') setReplaceModelAssets([one])
+        else setReplaceGarmentAssets([one])
+        return
+      }
+      if (isModelWhite) {
+        if (page === 'garment') {
+          setModelGarment(refs[0] ?? null)
+        } else {
+          const identity =
+            refs.find((item) => item.librarySlotRole === 'identity') ?? null
+          const fullbody =
+            refs.find((item) => item.librarySlotRole === 'fullbody') ?? null
+          if (identity || fullbody) {
+            if (identity) setModelIdentity(identity)
+            if (fullbody) setModelFullbody(fullbody)
+          } else if (refs[0]) {
+            setModelIdentity({ ...refs[0], librarySlotRole: 'identity' })
+            setModelFullbody({ ...refs[0], librarySlotRole: 'fullbody' })
+          }
+        }
+        setPickerOpen(false)
+        return
+      }
+    }
     if (pickSlot === 'effect') {
       setEffectAsset(refs[0] ?? null)
       setPickerOpen(false)
@@ -368,9 +397,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPickGarment: () => openPicker('garment'),
           onRemoveProduct: (id) =>
             setModelProducts((prev) => prev.filter((a) => a.id !== id)),
-          onRemoveModel: (id) => {
-            setModelIdentity((prev) => (prev?.id === id ? null : prev))
-            setModelFullbody((prev) => (prev?.id === id ? null : prev))
+          onRemoveModel: () => {
+            setModelIdentity(null)
+            setModelFullbody(null)
           },
           onClearGarment: () => setModelGarment(null),
         })
@@ -606,7 +635,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         return
       }
       if (!modelIdentity?.url || !modelFullbody?.url) {
-        setError('请选择已齐套的模特（身份图 + 全身图）')
+        setError('请上传一张模特图')
         return
       }
       const refCount =
@@ -834,6 +863,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         onError={onError}
         onClose={() => setPickerOpen(false)}
         onPick={applyPickedRefs}
+        subjectPages={isReplace || isModelWhite}
         maxSelect={
           pickSlot === 'ref'
             ? Math.max(0, refMax - refAssets.length)

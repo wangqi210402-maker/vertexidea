@@ -129,16 +129,18 @@ export function effectSwapComposerSlots({
             <MediaAttachSlot
               label="模特图"
               icon={User}
-              assets={modelAssets}
+              assets={modelAssets.slice(0, 1)}
               onOpen={onPickModel}
               onRemove={onRemoveModel}
+              single
             />
             <MediaAttachSlot
               label="服装图"
               icon={Layers}
-              assets={garmentAssets}
+              assets={garmentAssets.slice(0, 1)}
               onOpen={onPickGarment}
               onRemove={onRemoveGarment}
+              single
             />
             <MediaAttachSlot
               label="背景图"
