@@ -99,6 +99,37 @@
   min-height: 40px;
 }
 
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.codeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.switch {
+  margin: 16px 0 0;
+  text-align: center;
+  color: var(--vi-fg-mute);
+  font-size: var(--vi-font-meta);
+}
+
+.switch a {
+  color: var(--vi-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.switch a:hover {
+  text-decoration: underline;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .panel {
     animation: login-rise 420ms var(--vi-ease-out) both;

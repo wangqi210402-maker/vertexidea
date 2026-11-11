@@ -92,6 +92,13 @@
       "when": 1762780000000,
       "tag": "0013_job_batch",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1762800000000,
+      "tag": "0014_mail_settings",
+      "breakpoints": true
     }
   ]
 }

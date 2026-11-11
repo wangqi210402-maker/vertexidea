@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { isModuleId } from '@vertexidea/shared'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { assertPasswordCharset, isModuleId, stripHan } from '@vertexidea/shared'
 import { Button, Field, Input } from '@vertexidea/ui'
 import { ApiClientError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { moduleIndex } from '../registry'
+import { useEmailCode } from './useEmailCode'
 import styles from './login.module.css'
 
 function safePostLoginPath(candidate: string | undefined): string {
-  if (!candidate || candidate.startsWith('/login')) return '/workbench'
+  if (!candidate || candidate.startsWith('/login') || candidate.startsWith('/register')) {
+    return '/workbench'
+  }
   if (candidate === '/workspace' || candidate.startsWith('/workspace/')) {
     return '/workbench'
   }
@@ -20,16 +23,23 @@ function safePostLoginPath(candidate: string | undefined): string {
   return '/workbench'
 }
 
+function digits(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 6)
+}
+
 export function LoginPage() {
-  const { status, login } = useAuth()
+  const { status, login, loginWithCode } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = safePostLoginPath(
     (location.state as { from?: string } | null)?.from,
   )
+  const codeSender = useEmailCode('login')
 
+  const [mode, setMode] = useState<'password' | 'code'>('password')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -42,14 +52,32 @@ export function LoginPage() {
     setPending(true)
     setError(null)
     try {
-      await login(email.trim(), password)
+      if (mode === 'password') {
+        assertPasswordCharset(password)
+        await login(email.trim(), password)
+      } else {
+        await loginWithCode(email.trim(), code)
+      }
       navigate(from, { replace: true })
     } catch (err) {
       setError(
-        err instanceof ApiClientError ? err.message : '登录失败，请重试',
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : '登录失败，请重试',
       )
     } finally {
       setPending(false)
+    }
+  }
+
+  const onSend = async () => {
+    setError(null)
+    try {
+      await codeSender.send(email)
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : '验证码发送失败')
     }
   }
 
@@ -60,8 +88,30 @@ export function LoginPage() {
         <header className={styles.header}>
           <p className={styles.brand}>vertexidea</p>
           <h1 className={styles.title}>登录</h1>
-          <p className={styles.sub}>使用账号进入工作台</p>
+          <p className={styles.sub}>使用邮箱密码或邮箱验证码进入工作台</p>
         </header>
+        <div className={styles.modes}>
+          <Button
+            type="button"
+            variant={mode === 'password' ? 'primary' : 'ghost'}
+            onClick={() => {
+              setMode('password')
+              setError(null)
+            }}
+          >
+            密码登录
+          </Button>
+          <Button
+            type="button"
+            variant={mode === 'code' ? 'primary' : 'ghost'}
+            onClick={() => {
+              setMode('code')
+              setError(null)
+            }}
+          >
+            验证码登录
+          </Button>
+        </div>
         <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
           <Field label="邮箱" htmlFor="login-email">
             <Input
@@ -74,16 +124,42 @@ export function LoginPage() {
               required
             />
           </Field>
-          <Field label="密码" htmlFor="login-password">
-            <Input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(ev) => setPassword(ev.target.value)}
-              required
-            />
-          </Field>
+          {mode === 'password' ? (
+            <Field label="密码" htmlFor="login-password">
+              <Input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(ev) => setPassword(stripHan(ev.target.value))}
+                required
+              />
+            </Field>
+          ) : (
+            <div className={styles.codeRow}>
+              <Field label="验证码" htmlFor="login-code">
+                <Input
+                  id="login-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(ev) => setCode(digits(ev.target.value))}
+                  required
+                />
+              </Field>
+              <Button
+                type="button"
+                disabled={codeSender.sending || codeSender.cooldown > 0 || !email.trim()}
+                onClick={() => void onSend()}
+              >
+                {codeSender.cooldown > 0
+                  ? `${codeSender.cooldown}s`
+                  : codeSender.sending
+                    ? '发送中…'
+                    : '发送验证码'}
+              </Button>
+            </div>
+          )}
           {error ? (
             <p className={styles.error} role="alert">
               {error}
@@ -95,6 +171,9 @@ export function LoginPage() {
             </Button>
           </div>
         </form>
+        <p className={styles.switch}>
+          还没有账号？ <Link to="/register">注册</Link>
+        </p>
       </main>
     </div>
   )

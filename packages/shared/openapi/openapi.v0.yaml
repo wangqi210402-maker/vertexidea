@@ -10,6 +10,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: auth
+  - name: admin
   - name: me
   - name: notifications
   - name: workbench
@@ -19,6 +21,66 @@ tags:
   - name: jobs
   - name: events
 paths:
+  /auth/email-code:
+    post:
+      tags: [auth]
+      summary: Send an email verification code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, purpose]
+              properties:
+                email: { type: string, format: email }
+                purpose: { type: string, enum: [register, login] }
+      responses:
+        '200':
+          description: ApiSuccess<{ ok: true }>. Same body when the address is not eligible.
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Register with email code and password
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      responses:
+        '200':
+          description: ApiSuccess<LoginResponse>
+  /auth/login/code:
+    post:
+      tags: [auth]
+      summary: Login with email verification code
+      security: []
+      responses:
+        '200':
+          description: ApiSuccess<LoginResponse>
+  /admin/mail:
+    get:
+      tags: [admin]
+      summary: SMTP settings without the secret
+      responses:
+        '200':
+          description: ApiSuccess<AdminMailSettings>
+    put:
+      tags: [admin]
+      summary: Update SMTP settings. Secret is write-only.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      responses:
+        '200':
+          description: ApiSuccess<AdminMailSettings>
+  /admin/mail/test:
+    post:
+      tags: [admin]
+      summary: Send an SMTP test message
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      responses:
+        '200':
+          description: ApiSuccess<{ ok: true }>
   /me:
     get:
       tags: [me]

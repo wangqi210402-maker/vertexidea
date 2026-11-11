@@ -3,6 +3,9 @@ export const API_BASE = '/api/v0' as const
 
 export const ApiPath = {
   authLogin: `${API_BASE}/auth/login`,
+  authLoginCode: `${API_BASE}/auth/login/code`,
+  authEmailCode: `${API_BASE}/auth/email-code`,
+  authRegister: `${API_BASE}/auth/register`,
   authLogout: `${API_BASE}/auth/logout`,
   me: `${API_BASE}/me`,
   mePassword: `${API_BASE}/me/password`,
@@ -54,6 +57,8 @@ export const ApiPath = {
   events: `${API_BASE}/events`,
   adminOverview: `${API_BASE}/admin/overview`,
   adminSystemStatus: `${API_BASE}/admin/system/status`,
+  adminMail: `${API_BASE}/admin/mail`,
+  adminMailTest: `${API_BASE}/admin/mail/test`,
   adminUsers: `${API_BASE}/admin/users`,
   adminUserStatus: (id: string) => `${API_BASE}/admin/users/${id}/status`,
   adminUserPassword: (id: string) => `${API_BASE}/admin/users/${id}/password`,

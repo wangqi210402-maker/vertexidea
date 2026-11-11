@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { RequireAdmin, RequireAuth } from './auth/RequireAuth'
 import { LoginPage } from './routes/LoginPage'
+import { RegisterPage } from './routes/RegisterPage'
 import { ModuleRoute } from './routes/ModuleRoute'
 import { AdminLayout } from './admin/AdminLayout'
 import { AdminHomePage } from './admin/AdminHomePage'
@@ -14,12 +15,14 @@ import { ChannelDebugPage } from './admin/channels/ChannelDebugPage'
 import { PricingPage } from './admin/channels/PricingPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { SystemPage } from './admin/SystemPage'
+import { MailSettingsPage } from './admin/mail/MailSettingsPage'
 import { RootLayout } from './shell/RootLayout'
 
 export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
 
       <Route path="/admin" element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
@@ -34,6 +37,7 @@ export function App() {
           <Route path="debug" element={<ChannelDebugPage />} />
           <Route path="proxies" element={<ProxiesPage />} />
           <Route path="system" element={<SystemPage />} />
+          <Route path="mail" element={<MailSettingsPage />} />
           <Route
             path="channels/:channelId"
             element={<Navigate to="/admin/channels" replace />}

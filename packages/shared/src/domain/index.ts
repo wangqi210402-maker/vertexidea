@@ -15,7 +15,25 @@ export {
   jobLedgerLabels,
   formatPointsLedgerEntry,
 } from './points-ledger-labels.js'
-export type { LoginRequest, LoginResponse, LogoutResponse } from './auth.js'
+export type {
+  LoginRequest,
+  LoginResponse,
+  LogoutResponse,
+  EmailCodePurpose,
+  SendEmailCodeRequest,
+  SendEmailCodeResponse,
+  RegisterRequest,
+  LoginWithCodeRequest,
+  AdminMailSettings,
+  UpdateAdminMailSettings,
+  AdminMailTestRequest,
+  AdminMailTestResult,
+} from './auth.js'
+export {
+  PASSWORD_HAN_MESSAGE,
+  stripHan,
+  assertPasswordCharset,
+} from './auth.js'
 export type {
   AdminUserRow,
   AdminUserStatusRequest,

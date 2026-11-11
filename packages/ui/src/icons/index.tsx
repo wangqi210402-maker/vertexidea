@@ -289,6 +289,14 @@ export const AlertCircle = createIcon(
   'AlertCircle',
 );
 
+export const Mail = createIcon(
+  <>
+    <path d="M4 6h16v12H4z" />
+    <path d="m4 7 8 6 8-6" />
+  </>,
+  'Mail',
+);
+
 export const LogOut = createIcon(
   <>
     <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />

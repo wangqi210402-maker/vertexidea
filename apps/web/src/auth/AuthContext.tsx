@@ -7,8 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { Me } from '@vertexidea/shared'
-import { login as apiLogin, logout as apiLogout } from '../api/auth'
+import type { Me, RegisterRequest } from '@vertexidea/shared'
+import {
+  login as apiLogin,
+  loginWithCode as apiLoginWithCode,
+  logout as apiLogout,
+  registerAccount,
+} from '../api/auth'
 import { ApiClientError } from '../api/client'
 import { fetchMe } from '../api/me'
 import { clearSession, getSessionToken, setSessionToken } from './session'
@@ -20,6 +25,8 @@ type AuthContextValue = {
   token: string | null
   user: Me | null
   login: (email: string, password: string) => Promise<void>
+  loginWithCode: (email: string, code: string) => Promise<void>
+  register: (body: RegisterRequest, idempotencyKey: string) => Promise<void>
   logout: () => Promise<void>
   refreshMe: () => Promise<Me | null>
   setUser: (user: Me | null) => void
@@ -98,13 +105,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshMe])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await apiLogin({ email, password })
+  const applySession = useCallback((result: { token: string; user: Me }) => {
     setSessionToken(result.token)
     setToken(result.token)
     setUser(result.user)
     setStatus('authenticated')
   }, [])
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      applySession(await apiLogin({ email, password }))
+    },
+    [applySession],
+  )
+
+  const loginWithCode = useCallback(
+    async (email: string, code: string) => {
+      applySession(await apiLoginWithCode({ email, code }))
+    },
+    [applySession],
+  )
+
+  const register = useCallback(
+    async (body: RegisterRequest, idempotencyKey: string) => {
+      applySession(await registerAccount(body, idempotencyKey))
+    },
+    [applySession],
+  )
 
   const logout = useCallback(async () => {
     const current = getSessionToken()
@@ -127,12 +154,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       login,
+      loginWithCode,
+      register,
       logout,
       refreshMe,
       setUser,
       handleUnauthorized,
     }),
-    [status, token, user, login, logout, refreshMe, handleUnauthorized],
+    [status, token, user, login, loginWithCode, register, logout, refreshMe, handleUnauthorized],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

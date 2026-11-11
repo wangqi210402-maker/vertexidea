@@ -42,6 +42,8 @@ import {
 } from './modules/channels/index.js'
 import { closeSharedProxyAgents } from './modules/channels/egress/proxy-fetch.js'
 import { ProductPricingService } from './modules/products/index.js'
+import { MailSettingsService } from './modules/mail/mail-settings-service.js'
+import { EmailCodeService } from './modules/mail/email-code-service.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
 import { registerRoutes } from './http/routes.js'
 import { startEventLoopMonitor } from './modules/system/process-sample.js'
@@ -67,6 +69,12 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const wallet = new WalletService(pg.db, redis)
   const pricing = new PricingService(pg.db)
   const productPricing = new ProductPricingService(pg.db)
+  const mail = new MailSettingsService(pg.db, config.SESSION_SECRET)
+  const emailCodes = new EmailCodeService(
+    redis,
+    config.SESSION_SECRET,
+    (to, code) => mail.sendVerification(to, code),
+  )
 
   const proxies = new ProxyService(pg.db)
   const channelHolder: { svc: ChannelService | null } = { svc: null }
@@ -182,6 +190,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     proxies,
     pricing,
     productPricing,
+    mail,
+    emailCodes,
     jobQueue,
   }
 
