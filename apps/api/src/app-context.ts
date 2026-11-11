@@ -23,6 +23,8 @@ import type { ChannelService } from './modules/channels/catalog/channel-service.
 import type { PricingService } from './modules/channels/pricing/pricing-service.js'
 import type { ProxyService } from './modules/channels/egress/proxy-service.js'
 import type { ProductPricingService } from './modules/products/product-pricing-service.js'
+import type { MailSettingsService } from './modules/mail/mail-settings-service.js'
+import type { EmailCodeService } from './modules/mail/email-code-service.js'
 
 export type AppContext = {
   config: AppConfig
@@ -50,5 +52,7 @@ export type AppContext = {
   proxies: ProxyService
   pricing: PricingService
   productPricing: ProductPricingService
+  mail: MailSettingsService
+  emailCodes: EmailCodeService
   jobQueue: Queue<JobQueuePayload>
 }

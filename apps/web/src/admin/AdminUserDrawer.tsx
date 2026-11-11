@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminUserRow } from '@vertexidea/shared'
+import { assertPasswordCharset, stripHan } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -88,6 +89,13 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
     if (!user) return
     setPasswordMsg(null)
     setActionError(null)
+    try {
+      assertPasswordCharset(password)
+      assertPasswordCharset(passwordConfirm)
+    } catch (err) {
+      setPasswordMsg(err instanceof Error ? err.message : '密码不能包含中文')
+      return
+    }
     if (password.length < 8) {
       setPasswordMsg('新密码至少 8 位')
       return
@@ -233,7 +241,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
                     type="password"
                     autoComplete="new-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => setPassword(stripHan(e.target.value))}
                     placeholder="至少 8 位"
                   />
                 </Field>
@@ -243,7 +251,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
                     type="password"
                     autoComplete="new-password"
                     value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    onChange={(e) => setPasswordConfirm(stripHan(e.target.value))}
                   />
                 </Field>
                 {passwordMsg ? (

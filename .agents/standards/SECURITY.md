@@ -27,6 +27,7 @@ Treat `apps/web` as a hostile environment:
 - Database / Redis / object-store credentials
 - Service-account tokens
 - Webhook signing secrets
+- SMTP passwords and email verification codes (ciphertext and Redis hashes stay on the API; web DTOs expose `secretConfigured` only)
 
 **Allowed in web:** public API base URL, feature flags that are not authz, non-secret build IDs, the user’s own session token issued by the auth API (still treat as sensitive — no analytics/log dumps).
 

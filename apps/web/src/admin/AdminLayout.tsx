@@ -9,6 +9,7 @@ import {
   LogOut,
   ExternalLink,
   Filter,
+  Mail,
   Package,
   Settings,
   Sidebar,
@@ -57,7 +58,10 @@ const NAV: SidebarNavGroup[] = [
   {
     id: 'system',
     label: '系统',
-    items: [{ id: 'system', label: '系统管理', icon: Settings }],
+    items: [
+      { id: 'system', label: '系统管理', icon: Settings },
+      { id: 'mail', label: '邮件', icon: Mail },
+    ],
   },
 ]
 
@@ -87,6 +91,10 @@ const TITLES: Record<string, { title: string; description: string }> = {
   system: {
     title: '系统管理',
     description: '进程、依赖与任务队列',
+  },
+  mail: {
+    title: '邮件',
+    description: '注册与登录验证码的 SMTP',
   },
 }
 

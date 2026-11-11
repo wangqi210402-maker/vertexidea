@@ -99,6 +99,13 @@
       "when": 1762800000000,
       "tag": "0014_library",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1762810000000,
+      "tag": "0015_mail_settings",
+      "breakpoints": true
     }
   ]
 }

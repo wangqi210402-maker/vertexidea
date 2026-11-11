@@ -8,6 +8,8 @@ import {
 } from 'react'
 import {
   formatPointsLedgerEntry,
+  assertPasswordCharset,
+  stripHan,
   type PointsLedgerEntry,
   type PointsLedgerKind,
 } from '@vertexidea/shared'
@@ -266,6 +268,14 @@ export default function ProfilePage(_props: ModulePageProps) {
 
   const onChangePassword = (e: FormEvent) => {
     e.preventDefault()
+    try {
+      assertPasswordCharset(currentPassword)
+      assertPasswordCharset(newPassword)
+      assertPasswordCharset(confirmPassword)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '密码不能包含中文')
+      return
+    }
     if (newPassword.length < 8) {
       setError('新密码至少 8 位')
       return
@@ -646,7 +656,7 @@ export default function ProfilePage(_props: ModulePageProps) {
                   id="pf-cur"
                   type="password"
                   value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  onChange={(e) => setCurrentPassword(stripHan(e.target.value))}
                   required
                   autoComplete="current-password"
                 />
@@ -656,7 +666,7 @@ export default function ProfilePage(_props: ModulePageProps) {
                   id="pf-new"
                   type="password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) => setNewPassword(stripHan(e.target.value))}
                   required
                   minLength={8}
                   autoComplete="new-password"
@@ -667,7 +677,7 @@ export default function ProfilePage(_props: ModulePageProps) {
                   id="pf-confirm"
                   type="password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => setConfirmPassword(stripHan(e.target.value))}
                   required
                   minLength={8}
                   autoComplete="new-password"

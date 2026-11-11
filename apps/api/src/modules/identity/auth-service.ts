@@ -8,10 +8,12 @@ import {
   projects,
   wallets,
 } from '@vertexidea/db'
-import type {
-  AdminUserRow,
-  Me,
-  LoginResponse,
+import {
+  PASSWORD_HAN_MESSAGE,
+  assertPasswordCharset,
+  type AdminUserRow,
+  type Me,
+  type LoginResponse,
 } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { hashToken, newAccessToken, newId } from '../../infra/ids.js'
@@ -30,6 +32,16 @@ export type AuthContext = {
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7
 
+export function assertAccountPassword(password: string): void {
+  try {
+    assertPasswordCharset(password)
+  } catch (err) {
+    throw AppError.validation(
+      err instanceof Error ? err.message : PASSWORD_HAN_MESSAGE,
+    )
+  }
+}
+
 export class AuthService {
   constructor(
     private readonly db: Db,
@@ -38,6 +50,7 @@ export class AuthService {
   ) {}
 
   async login(email: string, password: string): Promise<LoginResponse> {
+    assertAccountPassword(password)
     const [user] = await this.db
       .select()
       .from(users)
@@ -51,6 +64,10 @@ export class AuthService {
     const ok = await argon2.verify(user.passwordHash, password)
     if (!ok) throw AppError.unauthorized('邮箱或密码错误')
 
+    return this.issueSession(user.id)
+  }
+
+  async issueSession(userId: string): Promise<LoginResponse> {
     const token = newAccessToken()
     const tokenHash = hashToken(token, this.sessionSecret)
     const sessionId = newId('sess')
@@ -58,19 +75,19 @@ export class AuthService {
 
     await this.db.insert(sessions).values({
       id: sessionId,
-      userId: user.id,
+      userId,
       tokenHash,
       expiresAt,
     })
 
     await this.redis.set(
       `sess:${tokenHash}`,
-      JSON.stringify({ userId: user.id, sessionId }),
+      JSON.stringify({ userId, sessionId }),
       'PX',
       SESSION_TTL_MS,
     )
 
-    const me = await this.toMe(user.id)
+    const me = await this.toMe(userId)
     return { token, user: me }
   }
 
@@ -167,6 +184,8 @@ export class AuthService {
     currentPassword: string,
     newPassword: string,
   ): Promise<void> {
+    assertAccountPassword(currentPassword ?? '')
+    assertAccountPassword(newPassword ?? '')
     if (!newPassword || newPassword.length < 8) {
       throw AppError.validation('new password must be at least 8 characters')
     }
@@ -187,6 +206,7 @@ export class AuthService {
 
   /** Admin reset — no current-password check. */
   async adminResetPassword(userId: string, newPassword: string): Promise<void> {
+    assertAccountPassword(newPassword ?? '')
     if (!newPassword || newPassword.length < 8) {
       throw AppError.validation('new password must be at least 8 characters')
     }

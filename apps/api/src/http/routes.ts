@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { count, desc, sql } from 'drizzle-orm'
+import { count, desc, eq, sql } from 'drizzle-orm'
 import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
 import {
   ApiPath,
@@ -36,6 +36,11 @@ import {
   type UpdateLibraryModelRequest,
   type UpdateProductAssetRequest,
   type LoginRequest,
+  type LoginWithCodeRequest,
+  type RegisterRequest,
+  type SendEmailCodeRequest,
+  type UpdateAdminMailSettings,
+  type AdminMailTestRequest,
   type MarkNotificationsReadRequest,
   type CreateProxyRequest,
   type ModelModality,
@@ -65,6 +70,14 @@ import {
 import { pingPg } from '../infra/pg.js'
 import { pingRedis } from '../infra/redis.js'
 import { readRelease } from '../modules/system/release.js'
+import { withWriteIdempotency } from './idempotent-write.js'
+import { hashPassword } from '../modules/identity/auth-service.js'
+import { provisionPersonalTenant } from '../modules/identity/provision-user.js'
+import {
+  loginWithEmailCode,
+  registerAccount,
+} from '../modules/identity/register-account.js'
+import { normalizeEmail } from '../modules/mail/email.js'
 
 export async function registerRoutes(
   app: FastifyInstance,
@@ -96,6 +109,79 @@ export async function registerRoutes(
       throw AppError.validation('email and password required')
     }
     const data = await ctx.auth.login(body.email, body.password)
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.authEmailCode, async (req, reply) => {
+    const body = req.body as SendEmailCodeRequest
+    if (body?.purpose !== 'register' && body?.purpose !== 'login') {
+      throw AppError.validation('验证码用途不正确')
+    }
+    const email = normalizeEmail(body.email ?? '')
+    const [user] = await ctx.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1)
+    await ctx.emailCodes.issue({
+      email,
+      purpose: body.purpose,
+      ip: req.ip || 'unknown',
+      accountExists: Boolean(user),
+    })
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.authRegister, async (req, reply) => {
+    const body = req.body as RegisterRequest
+    const idemKey = requireIdempotencyKey(req)
+    const email = normalizeEmail(body?.email ?? '')
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      `email:${email}`,
+      'POST /auth/register',
+      idemKey,
+      req.requestId,
+      () =>
+        registerAccount(body, {
+          emailTaken: async (normalized) => {
+            const [row] = await ctx.db
+              .select({ id: users.id })
+              .from(users)
+              .where(eq(users.email, normalized))
+              .limit(1)
+            return Boolean(row)
+          },
+          consumeCode: (normalized, code) =>
+            ctx.emailCodes.consume(normalized, 'register', code),
+          provision: async (input) => {
+            const passwordHash = await hashPassword(input.password)
+            return provisionPersonalTenant(ctx.db, ctx.redis, {
+              email: input.email,
+              passwordHash,
+              displayName: input.displayName,
+            })
+          },
+          issueSession: (userId) => ctx.auth.issueSession(userId),
+        }),
+    )
+    return reply.status(played.status).send(played.body)
+  })
+
+  app.post(ApiPath.authLoginCode, async (req, reply) => {
+    const body = req.body as LoginWithCodeRequest
+    const data = await loginWithEmailCode(body, {
+      consumeCode: (email, code) => ctx.emailCodes.consume(email, 'login', code),
+      findUser: async (email) => {
+        const [row] = await ctx.db
+          .select({ id: users.id, accountStatus: users.accountStatus })
+          .from(users)
+          .where(eq(users.email, email))
+          .limit(1)
+        return row ?? null
+      },
+      issueSession: (userId) => ctx.auth.issueSession(userId),
+    })
     return sendSuccess(reply, data, req.requestId)
   })
 
@@ -1122,6 +1208,48 @@ export async function registerRoutes(
       db: ctx.db,
     })
     return sendSuccess(reply, status, req.requestId)
+  })
+
+  app.get(ApiPath.adminMail, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const settings = await ctx.mail.getPublic()
+    return sendSuccess(reply, settings, req.requestId)
+  })
+
+  app.put(ApiPath.adminMail, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const body = req.body as UpdateAdminMailSettings
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      auth.userId,
+      'PUT /admin/mail',
+      idemKey,
+      req.requestId,
+      () => ctx.mail.update(body),
+    )
+    return reply.status(played.status).send(played.body)
+  })
+
+  app.post(ApiPath.adminMailTest, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const body = req.body as AdminMailTestRequest
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      auth.userId,
+      'POST /admin/mail/test',
+      idemKey,
+      req.requestId,
+      async () => {
+        await ctx.mail.sendTest(body?.to ?? '')
+        return { ok: true as const }
+      },
+    )
+    return reply.status(played.status).send(played.body)
   })
 
   app.get(ApiPath.adminUsers, async (req, reply) => {

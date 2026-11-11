@@ -1,5 +1,6 @@
 import {
   VertexErrorCode,
+  AuthHeader,
   buildAuthHeaders,
   isApiSuccess,
   type ApiResponse,
@@ -29,6 +30,30 @@ export type ApiFetchOptions = Omit<RequestInit, 'headers'> & {
   headers?: HeadersInit
 }
 
+function readApiError(body: unknown): { code: string; message: string } {
+  if (body && typeof body === 'object') {
+    const record = body as {
+      message?: unknown
+      error?: { code?: unknown; message?: unknown } | string
+    }
+    if (record.error && typeof record.error === 'object') {
+      const code =
+        typeof record.error.code === 'string'
+          ? record.error.code
+          : VertexErrorCode.INTERNAL
+      const message =
+        typeof record.error.message === 'string' && record.error.message
+          ? record.error.message
+          : '请求失败'
+      return { code, message }
+    }
+    if (typeof record.message === 'string' && record.message) {
+      return { code: VertexErrorCode.INTERNAL, message: record.message }
+    }
+  }
+  return { code: VertexErrorCode.INTERNAL, message: '请求失败' }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
@@ -47,6 +72,8 @@ export async function apiFetch<T>(
     for (const [key, value] of Object.entries(auth)) {
       if (value) headers.set(key, value)
     }
+  } else if (idempotencyKey) {
+    headers.set(AuthHeader.IdempotencyKey, idempotencyKey)
   }
 
   const response = await fetch(path, { ...init, headers })
@@ -62,15 +89,20 @@ export async function apiFetch<T>(
   }
 
   if (response.status === 401) {
-    const message = isApiSuccess(body) ? '未登录或令牌无效' : body.error.message
-    throw new ApiClientError(401, VertexErrorCode.UNAUTHORIZED, message)
+    const parsed = readApiError(body)
+    throw new ApiClientError(
+      401,
+      VertexErrorCode.UNAUTHORIZED,
+      isApiSuccess(body) ? '未登录或令牌无效' : parsed.message,
+    )
   }
 
   if (!isApiSuccess(body)) {
-    if (body.error.code === VertexErrorCode.UNAUTHORIZED) {
-      throw new ApiClientError(401, VertexErrorCode.UNAUTHORIZED, body.error.message)
+    const parsed = readApiError(body)
+    if (parsed.code === VertexErrorCode.UNAUTHORIZED) {
+      throw new ApiClientError(401, VertexErrorCode.UNAUTHORIZED, parsed.message)
     }
-    throw new ApiClientError(response.status, body.error.code, body.error.message)
+    throw new ApiClientError(response.status, parsed.code, parsed.message)
   }
 
   return body.data
