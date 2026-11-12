@@ -25,6 +25,10 @@ export const users = pgTable(
     accountStatus: varchar('account_status', { length: 32 })
       .notNull()
       .default('active'),
+    /** Preferred image download format for job exports: jpg | png | webp. */
+    exportImageFormat: varchar('export_image_format', { length: 8 })
+      .notNull()
+      .default('jpg'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

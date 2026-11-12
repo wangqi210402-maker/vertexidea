@@ -1,5 +1,6 @@
 export type {
   Me,
+  ExportImageFormat,
   PointsLedgerEntry,
   PointsLedgerKind,
   PointsLedgerQuery,
@@ -15,11 +16,24 @@ export type {
   BindEmailRequest,
   BindEmailResult,
 } from './me.js'
+export {
+  EXPORT_IMAGE_FORMATS,
+  isExportImageFormat,
+} from './me.js'
 export type { JobLedgerLabels } from './points-ledger-labels.js'
 export {
   jobLedgerLabels,
   formatPointsLedgerEntry,
 } from './points-ledger-labels.js'
+export type { JobSourceLabel } from './job-display-name.js'
+export {
+  jobDisplayName,
+  jobCardTitle,
+  parseSourceLabels,
+  collectSourceLabels,
+  mergeSourceLabels,
+  formatSourceLabels,
+} from './job-display-name.js'
 export type {
   LoginRequest,
   LoginResponse,
@@ -42,6 +56,15 @@ export {
   assertPasswordCharset,
   isPublicEmailPurpose,
 } from './auth.js'
+export type {
+  SmsDeliverMode,
+  AdminSmsSettings,
+  UpdateAdminSmsSettings,
+} from './sms-deliver.js'
+export {
+  SMS_DELIVER_MODES,
+  isSmsDeliverMode,
+} from './sms-deliver.js'
 export type {
   SmsCodePurpose,
   PublicSmsPurpose,
@@ -68,6 +91,7 @@ export {
 } from './phone.js'
 export type {
   AdminUserRow,
+  AdminJobRow,
   AdminUserStatusRequest,
   AdminUserStatusResult,
   AdminResetPasswordRequest,

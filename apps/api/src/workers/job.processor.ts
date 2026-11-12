@@ -24,6 +24,7 @@ import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { Redis } from 'ioredis'
 import { clearInflight } from '../modules/jobs/inflight.js'
+import { forgetJobLive, rememberJobLive } from '../modules/jobs/job-live.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
@@ -55,7 +56,7 @@ export async function processJob(deps: {
   objects?: ObjectStorePort
   /** Required for effectgen channel runtime (DeepSeek + APIMart). */
   channels?: ChannelService
-  /** Drops job and workbench hot keys after a status write. */
+  /** Drops job and workbench hot keys after a terminal status write. */
   hot: ReadCache
   /** Required for white-bg fan-out: enqueue and cancel per-angle messages. */
   queue?: WhiteBgJobQueue
@@ -104,17 +105,14 @@ export async function processJob(deps: {
         unitJobId: jobId,
         sse,
         hot: deps.hot,
+        redis,
       })
     } catch (err) {
       console.error(`[jobs] batch rollup ${jobId}`, err)
     }
   }
 
-  await db
-    .update(jobs)
-    .set({ status: 'running', progress: 1, updatedAt: new Date() })
-    .where(eq(jobs.id, jobId))
-  await forgetJobHot(deps)
+  await rememberJobLive(redis, jobId, { status: 'running', progress: 1 })
   await publish(RealtimeEventType.JobProgress, { progress: 1 })
 
   try {
@@ -167,6 +165,7 @@ export async function processJob(deps: {
       })
       .where(eq(jobs.id, jobId))
     await forgetJobHot(deps)
+    await forgetJobLive(redis, jobId)
 
     const ledger = jobLedgerLabels(payload.module, payload.feature)
     await wallet.commitJobDebit({
@@ -187,6 +186,7 @@ export async function processJob(deps: {
       wallet,
       sse,
       redis,
+      hot: deps.hot,
       jobId,
       reason: message,
     })
@@ -197,6 +197,7 @@ export async function processJob(deps: {
         unitJobId: jobId,
         sse,
         hot: deps.hot,
+        redis,
       })
     } catch (err) {
       console.error(`[jobs] batch rollup after fail ${jobId}`, err)
@@ -206,17 +207,16 @@ export async function processJob(deps: {
 
 async function executeViaProvider(
   deps: {
-    db: Db
     providers: ProviderRegistry
     payload: JobQueuePayload
-    hot: ReadCache
+    redis: Parameters<typeof rememberJobLive>[0]
   },
   publish: (
     type: RealtimeEventTypeName,
     data: JobProgressPayload | JobSucceededPayload | JobFailedPayload,
   ) => Promise<void>,
 ): Promise<ProviderExecuteResult> {
-  const { db, providers, payload } = deps
+  const { providers, payload, redis } = deps
   const { jobId, orgId, userId, costPoints } = payload
   const provider = providers.get(payload.providerKey)
 
@@ -232,15 +232,10 @@ async function executeViaProvider(
     providerKey: payload.providerKey,
     onEvent: async (ev) => {
       if (ev.progress != null) {
-        await db
-          .update(jobs)
-          .set({
-            progress: ev.progress,
-            status: 'running',
-            updatedAt: new Date(),
-          })
-          .where(eq(jobs.id, jobId))
-        await forgetJobHot(deps)
+        await rememberJobLive(redis, jobId, {
+          status: 'running',
+          progress: ev.progress,
+        })
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })
@@ -251,18 +246,17 @@ async function executeViaProvider(
 
 async function executeGenerationPipeline(
   deps: {
-    db: Db
     payload: JobQueuePayload
     objects?: ObjectStorePort
     channels?: ChannelService
-    hot: ReadCache
+    redis: Parameters<typeof rememberJobLive>[0]
   },
   publish: (
     type: RealtimeEventTypeName,
     data: JobProgressPayload | JobSucceededPayload | JobFailedPayload,
   ) => Promise<void>,
 ): Promise<ProviderExecuteResult> {
-  const { db, payload, objects, channels } = deps
+  const { payload, objects, channels, redis } = deps
   if (!objects || !channels) {
     throw new Error(
       `${payload.module} pipeline requires objects + channels in worker`,
@@ -309,15 +303,10 @@ async function executeGenerationPipeline(
     channels,
     onEvent: async (ev) => {
       if (ev.progress != null) {
-        await db
-          .update(jobs)
-          .set({
-            progress: ev.progress,
-            status: 'running',
-            updatedAt: new Date(),
-          })
-          .where(eq(jobs.id, payload.jobId))
-        await forgetJobHot(deps)
+        await rememberJobLive(redis, payload.jobId, {
+          status: 'running',
+          progress: ev.progress,
+        })
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })

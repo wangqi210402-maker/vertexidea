@@ -43,6 +43,7 @@ import {
 } from '../../api/me'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { formatDate, formatDateTime, formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import styles from './profile.module.css'
 
@@ -56,32 +57,12 @@ function formatAmt(delta: number): string {
   return delta > 0 ? `+${abs}` : `−${abs}`
 }
 
-function formatDay(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mi = String(d.getMinutes()).padStart(2, '0')
-  return `${mm}-${dd} ${hh}:${mi}`
-}
-
 function exportCsv(rows: PointsLedgerEntry[]): void {
   const header = ['时间', '项目名称', '扣费类目', '变动', '余额']
   const lines = rows.map((r) => {
     const label = formatPointsLedgerEntry(r)
     return [
-      r.createdAt,
+      formatDateTime(r.createdAt),
       label.projectName,
       label.category,
       String(r.delta),
@@ -95,7 +76,7 @@ function exportCsv(rows: PointsLedgerEntry[]): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `points-ledger-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `points-ledger-${formatDate(new Date().toISOString())}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -111,7 +92,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export default function ProfilePage(_props: ModulePageProps) {
   const { user, setUser, logout } = useAuth()
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const avatarInputId = useId()
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -191,8 +172,14 @@ export default function ProfilePage(_props: ModulePageProps) {
   const loadLedger = useCallback(async () => {
     setLedgerLoading(true)
     setError(null)
+    // Guest preview: empty ledger, do not open LoginGate on passive load.
+    if (!token) {
+      setLedger([])
+      setTotal(0)
+      setLedgerLoading(false)
+      return
+    }
     try {
-      const token = requireToken()
       const result = await fetchPointsLedger(token, {
         page,
         pageSize: PAGE_SIZE,
@@ -208,7 +195,7 @@ export default function ProfilePage(_props: ModulePageProps) {
     } finally {
       setLedgerLoading(false)
     }
-  }, [requireToken, onError, page, kind, rangeDays])
+  }, [token, onError, page, kind, rangeDays])
 
   useEffect(() => {
     void loadLedger()
@@ -611,7 +598,7 @@ export default function ProfilePage(_props: ModulePageProps) {
             </div>
             <div className={styles.cell}>
               <dt className={styles.cellLabel}>有效期</dt>
-              <dd className={styles.cellValue}>{formatDay(user?.planExpiresAt)}</dd>
+              <dd className={styles.cellValue}>{formatDate(user?.planExpiresAt)}</dd>
             </div>
             <div className={styles.cell}>
               <dt className={styles.cellLabel}>剩余积分</dt>
@@ -621,7 +608,7 @@ export default function ProfilePage(_props: ModulePageProps) {
             </div>
             <div className={styles.cell}>
               <dt className={styles.cellLabel}>注册时间</dt>
-              <dd className={styles.cellValue}>{formatDay(user?.createdAt)}</dd>
+              <dd className={styles.cellValue}>{formatDate(user?.createdAt)}</dd>
             </div>
           </dl>
         </section>
@@ -687,7 +674,7 @@ export default function ProfilePage(_props: ModulePageProps) {
                         {label.projectName}
                       </strong>
                       <span className={styles.ledgerMeta}>
-                        {formatWhen(row.createdAt)}
+                        {formatDateTimeShort(row.createdAt)}
                       </span>
                     </div>
                     <span className={styles.ledgerCategory}>

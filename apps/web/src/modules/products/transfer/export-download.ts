@@ -1,6 +1,8 @@
 import JSZip from 'jszip'
-import { ApiPath } from '@vertexidea/shared'
+import { ApiPath, type ExportImageFormat } from '@vertexidea/shared'
 import { getSessionToken } from '../../../auth/session'
+import { formatDate } from '../../../lib/datetime'
+import { reencodeImageBlob } from '../../../lib/reencode-image'
 
 export const EXPORT_CLIENT_ZIP_CONCURRENCY = 4
 export const EXPORT_BATCH_MAX_ITEMS = 200
@@ -15,6 +17,8 @@ export type ExportClientItem = {
   url?: string | null
   filename: string
   folder?: string | null
+  /** When set, browser re-encodes image bytes to this format before save. */
+  imageFormat?: ExportImageFormat
 }
 
 export type ExportDownloadProgress = {
@@ -138,16 +142,22 @@ async function fetchItemBlob(
   item: ExportClientItem,
 ): Promise<Blob> {
   const objectKey = String(item.objectKey ?? '').trim()
+  let blob: Blob
   if (objectKey) {
-    return fetchExportBlob(token, {
+    blob = await fetchExportBlob(token, {
       objectKey,
       filename: sanitizeFilename(item.filename),
     })
+  } else {
+    const url = String(item.url ?? '').trim()
+    if (!url) throw new Error('缺少可下载地址')
+    // Signed TOS/CDN URLs — browser → bucket (requires bucket CORS).
+    blob = await fetchUrlBlob(url)
   }
-  const url = String(item.url ?? '').trim()
-  if (!url) throw new Error('缺少可下载地址')
-  // Signed TOS/CDN URLs — browser → bucket (requires bucket CORS).
-  return fetchUrlBlob(url)
+  if (item.imageFormat) {
+    return reencodeImageBlob(blob, item.imageFormat)
+  }
+  return blob
 }
 
 async function mapPool<T, R>(
@@ -267,7 +277,8 @@ export async function buildClientExportZip(input: {
   )
 
   const zipName = sanitizeFilename(
-    input.zipFilename?.trim() || `商品导出-${new Date().toISOString().slice(0, 10)}.zip`,
+    input.zipFilename?.trim() ||
+      `商品导出-${formatDate(new Date().toISOString())}.zip`,
   )
   return {
     blob: body,

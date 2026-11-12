@@ -28,10 +28,6 @@ export type ProductSetPort = {
     sets: SceneSetSummary[]
   }>
   getSet(group: string, id: string): Promise<SceneSetDetail>
-  /** Upload one product image → product library row. */
-  uploadProduct(file: File): Promise<ProductPick>
-  /** Upload one effect image → media library asset. */
-  uploadScene(file: File): Promise<ScenePick>
   deleteProduct(id: string): Promise<void>
   deleteScene(scene: ScenePick): Promise<void>
   /**

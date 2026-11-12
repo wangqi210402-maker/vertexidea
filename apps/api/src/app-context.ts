@@ -25,6 +25,7 @@ import type { ProxyService } from './modules/channels/egress/proxy-service.js'
 import type { ProductPricingService } from './modules/products/product-pricing-service.js'
 import type { MailSettingsService } from './modules/mail/mail-settings-service.js'
 import type { EmailCodeService } from './modules/mail/email-code-service.js'
+import type { SmsSettingsService } from './modules/sms/sms-settings-service.js'
 import type { SmsCodeService } from './modules/sms/sms-code-service.js'
 
 export type AppContext = {
@@ -54,6 +55,7 @@ export type AppContext = {
   pricing: PricingService
   productPricing: ProductPricingService
   mail: MailSettingsService
+  smsSettings: SmsSettingsService
   smsCodes: SmsCodeService
   emailCodes: EmailCodeService
   jobQueue: Queue<JobQueuePayload>

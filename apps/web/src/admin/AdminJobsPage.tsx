@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Job } from '@vertexidea/shared'
+import { accountLabel, type AdminJobRow } from '@vertexidea/shared'
 import { Badge, IconButton, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminJobs } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDateTime } from '../lib/datetime'
 import styles from './admin.module.css'
 
+const PAGE_SIZE = 50
+
 function statusTone(
-  status: Job['status'],
+  status: AdminJobRow['status'],
 ): 'ok' | 'warn' | 'danger' | 'accent' | 'neutral' {
   if (status === 'succeeded') return 'ok'
   if (status === 'failed' || status === 'cancelled') return 'danger'
@@ -17,7 +20,8 @@ function statusTone(
 
 export function AdminJobsPage() {
   const { requireToken, onError } = useApiGuard()
-  const [items, setItems] = useState<Job[]>([])
+  const [items, setItems] = useState<AdminJobRow[]>([])
+  const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -26,15 +30,20 @@ export function AdminJobsPage() {
     setLoading(true)
     try {
       const token = requireToken()
-      const page = await fetchAdminJobs(token, { q, pageSize: 50 })
-      setItems(page.items)
+      const result = await fetchAdminJobs(token, {
+        q,
+        page,
+        pageSize: PAGE_SIZE,
+      })
+      setItems(result.items)
+      setPage(result.page)
       setError(null)
     } catch (err) {
       setError(onError(err))
     } finally {
       setLoading(false)
     }
-  }, [requireToken, onError, q])
+  }, [requireToken, onError, q, page])
 
   useEffect(() => {
     void load()
@@ -46,8 +55,11 @@ export function AdminJobsPage() {
         <div className={styles.toolbarGrow}>
           <SearchField
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索任务 ID / 模块"
+            onChange={(e) => {
+              setQ(e.target.value)
+              setPage(1)
+            }}
+            placeholder="搜索用户 / 模块 / 任务 ID"
             aria-label="搜索任务"
           />
         </div>
@@ -78,7 +90,8 @@ export function AdminJobsPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>任务</th>
+                  <th>序号</th>
+                  <th>用户</th>
                   <th>模块</th>
                   <th>消耗</th>
                   <th>进度</th>
@@ -87,10 +100,23 @@ export function AdminJobsPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((j) => (
+                {items.map((j, index) => (
                   <tr key={j.id}>
+                    <td className={styles.mono}>
+                      {(page - 1) * PAGE_SIZE + index + 1}
+                    </td>
                     <td>
-                      <span className={styles.mono}>{j.id}</span>
+                      <div className={styles.cellMain}>
+                        <span className={styles.cellTitle}>
+                          {j.userDisplayName}
+                        </span>
+                        <span className={styles.cellMeta}>
+                          {accountLabel({
+                            phoneMasked: j.userPhoneMasked,
+                            email: j.userEmail,
+                          })}
+                        </span>
+                      </div>
                     </td>
                     <td>
                       <div className={styles.cellMain}>
@@ -102,7 +128,7 @@ export function AdminJobsPage() {
                     <td className={styles.mono}>{j.costPoints}</td>
                     <td className={styles.mono}>{j.progress}%</td>
                     <td className={styles.cellMeta}>
-                      {j.updatedAt.replace('T', ' ').slice(0, 16)}
+                      {formatDateTime(j.updatedAt)}
                     </td>
                     <td>
                       <Badge tone={statusTone(j.status)}>{j.status}</Badge>

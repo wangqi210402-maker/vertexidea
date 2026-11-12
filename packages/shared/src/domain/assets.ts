@@ -80,6 +80,11 @@ export type PresignUploadRequest = {
    */
   libraryGarmentId?: string
   libraryMediaId?: string
+  /**
+   * When both set, key is
+   * `{org}/{project}/library/scenes/{librarySceneId}/{libraryMediaId}.{ext}`
+   */
+  librarySceneId?: string
 }
 
 export type PresignUploadResponse = {

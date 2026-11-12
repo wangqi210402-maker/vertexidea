@@ -1,6 +1,11 @@
 import { eq, and, desc, isNull } from 'drizzle-orm'
 import { jobs, notifications } from '@vertexidea/db'
-import type { Job, Notification, WorkbenchSummary } from '@vertexidea/shared'
+import {
+  jobCardTitle,
+  type Job,
+  type Notification,
+  type WorkbenchSummary,
+} from '@vertexidea/shared'
 import { buildWorkbenchSummary } from '@vertexidea/shared/algo/server'
 import type { Db } from '../../infra/pg.js'
 import { HotResource, type ReadCache } from '../../infra/read-cache.js'
@@ -19,7 +24,7 @@ export class WorkbenchService {
   ) {}
 
   async summary(auth: AuthContext): Promise<WorkbenchSummary> {
-    return this.hot.read({
+    const summary = await this.hot.read({
       orgId: auth.orgId,
       projectId: auth.projectId,
       userId: auth.userId,
@@ -28,6 +33,11 @@ export class WorkbenchService {
       signedTtlSec: this.signedTtlSec,
       load: () => this.summaryCold(auth),
     })
+    if (summary.activeJobs.length === 0) return summary
+    return {
+      ...summary,
+      activeJobs: await this.jobs.overlayLive(summary.activeJobs),
+    }
   }
 
   private async summaryCold(auth: AuthContext): Promise<WorkbenchSummary> {
@@ -84,7 +94,11 @@ export class WorkbenchService {
       .slice(0, 8)
       .map((j) => ({
         id: `recent_${j.id}`,
-        title: `${j.module}/${j.feature}`,
+        title: jobCardTitle({
+          module: j.module,
+          feature: j.feature,
+          input: j.input,
+        }),
         kind:
           j.module === 'videogen'
             ? ('video' as const)

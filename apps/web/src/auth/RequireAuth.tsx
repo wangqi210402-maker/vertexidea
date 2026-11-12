@@ -1,6 +1,20 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 
+/** Wait for session boot, then render children for both guest and authenticated. */
+export function OptionalSession() {
+  const { status } = useAuth()
+
+  if (status === 'booting') {
+    return (
+      <div style={{ padding: 48, color: 'var(--vi-fg-mute)' }}>会话校验中…</div>
+    )
+  }
+
+  return <Outlet />
+}
+
+/** Hard auth — keep for routes that must not render anonymously. */
 export function RequireAuth() {
   const { status } = useAuth()
   const location = useLocation()
@@ -33,7 +47,7 @@ export function RequireAdmin() {
   }
 
   if (user?.role !== 'admin') {
-    return <Navigate to="/workbench" replace />
+    return <Navigate to="/imagegen" replace />
   }
 
   return <Outlet />

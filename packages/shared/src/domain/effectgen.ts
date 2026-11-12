@@ -8,6 +8,10 @@ import {
   CAPS_NANO_BANANA_21,
 } from './image-capability-presets.js'
 import { maxEffectgenInputImages } from './image-capabilities.js'
+import {
+  parseSourceLabels,
+  type JobSourceLabel,
+} from './job-display-name.js'
 
 export type EffectgenResolution = '1K' | '2K' | '4K'
 
@@ -65,6 +69,11 @@ export type EffectgenJobInput = {
   /** Dev: skip DeepSeek and use a fixed prompt (no live recognition). */
   skipRecognition?: boolean
   /**
+   * Product images that have a SKU. Display only — workers do not read it.
+   * Brand is the product-library brand (`products.category`).
+   */
+  sourceLabels?: JobSourceLabel[]
+  /**
    * Dev/test: force VIEW branch after recognition (or with skipRecognition).
    * Production clients should omit — live joint recognition decides VIEW.
    */
@@ -82,8 +91,8 @@ export const EFFECT_STILL_MAX_INPUT_IMAGES =
 export const EFFECT_REAR_MAX_INPUT_IMAGES =
   maxEffectgenInputImages(CAPS_GPT_IMAGE_25) ?? 16
 
-/** How many stills one 顶点替换 submit may ask for. */
-export const EFFECT_OUTPUT_COUNT_MAX = 4
+/** How many stills one 顶点替换 submit may ask for. Fixed at 1. */
+export const EFFECT_OUTPUT_COUNT_MAX = 1
 
 export function clampEffectgenOutputCount(raw: unknown): number {
   const n =
@@ -163,7 +172,7 @@ function parseEffectgenOutputCount(raw: unknown): number {
   if (raw == null || raw === '') return 1
   const n = typeof raw === 'number' ? raw : Number(raw)
   if (!Number.isInteger(n) || n < 1 || n > EFFECT_OUTPUT_COUNT_MAX) {
-    throw new Error('替换张数仅支持 1 到 4 张')
+    throw new Error('替换张数仅支持 1 张')
   }
   return n
 }
@@ -241,7 +250,7 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
       (garmentImageUrls?.length ?? 0) +
       (backgroundImageUrls?.length ?? 0)
     if (referenceCount < 1) {
-      throw new Error('请至少上传一张商品图、模特图、服装图或背景图')
+      throw new Error('请至少上传一张商品图、模特图、服装图或场景图')
     }
     if (swapMode === 'combo' && productImageUrls.length < 2) {
       throw new Error('组合商品替换至少需要两张商品图')
@@ -264,6 +273,7 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
         ? o.prompt
         : ''
   const userPrompt = userPromptRaw.trim() || undefined
+  const sourceLabels = parseSourceLabels(o.sourceLabels)
 
   const parsed: EffectgenJobInput = {
     feature,
@@ -284,6 +294,7 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     swapMode,
     userPrompt,
     skipRecognition: o.skipRecognition === true,
+    ...(sourceLabels ? { sourceLabels } : {}),
     forceView:
       o.forceView === 'rear' || o.forceView === 'other'
         ? o.forceView

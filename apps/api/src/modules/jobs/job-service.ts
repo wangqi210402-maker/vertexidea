@@ -23,6 +23,8 @@ import {
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   parseVideogenJobInput,
+  mergeSourceLabels,
+  primaryUnitOutput,
   resolveExpectedOutputCount,
   resolveVideogenReferenceDurationSec,
   type ChannelQuoteInput,
@@ -34,6 +36,7 @@ import {
   type JobUnitSummary,
   type Page,
 } from '@vertexidea/shared'
+import { resolvePersistedOutputUrls } from './resolve-persisted-output-urls.js'
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
@@ -44,6 +47,7 @@ import {
   type ReadCache,
 } from '../../infra/read-cache.js'
 import { markInflight } from './inflight.js'
+import { overlayJobLive } from './job-live.js'
 import type { Redis } from 'ioredis'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { WalletService } from '../billing/wallet-service.js'
@@ -200,7 +204,7 @@ export class JobService {
     )
   }
 
-  // resolveOutputUrl: prefer live signed URL from objectKey; fall back to stored url
+  // resolveOutputUrl: sign objectKey for product display (never upstream temps)
 
   async resolveCostPoints(body: CreateJobRequest): Promise<number> {
     const product = getVertexProductForJob(body.module, body.feature)
@@ -400,11 +404,15 @@ export class JobService {
     const now = new Date()
     const parentId = newId('job')
     const unitIds = preparedUnits.map(() => newId('job'))
+    const sourceLabels = mergeSourceLabels(
+      preparedUnits.map((unit) => unit.normalizedInput),
+    )
     const parentInput: Record<string, unknown> = {
       batch: true,
       unitCount: preparedUnits.length,
       expectedOutputCount: preparedUnits.length,
       count: preparedUnits.length,
+      ...(sourceLabels ? { sourceLabels } : {}),
       ...(body.meta && typeof body.meta === 'object' ? { meta: body.meta } : {}),
     }
 
@@ -711,7 +719,21 @@ export class JobService {
       true,
     )
     if (!job) throw AppError.notFound('Job not found')
-    return job
+    const [live] = await this.overlayLive([job])
+    return live ?? job
+  }
+
+  /**
+   * Progress for jobs Postgres still has open. Applied after the hot cache so
+   * a progress tick does not force the next list back onto Postgres.
+   */
+  async overlayLive<T extends Job>(items: readonly T[]): Promise<T[]> {
+    try {
+      return await overlayJobLive(this.redis, items)
+    } catch (err) {
+      console.error('[jobs] live overlay', err)
+      return [...items]
+    }
   }
 
   /** Cold load. Does not read or write the hot cache. */
@@ -750,7 +772,7 @@ export class JobService {
       q?: string
     },
   ): Promise<Page<Job>> {
-    return this.hotRead(
+    const page = await this.hotRead(
       auth,
       {
         op: 'list',
@@ -763,6 +785,10 @@ export class JobService {
       },
       () => this.listCold(auth, query),
     )
+    // The cached page is the Postgres snapshot. Live progress is applied on
+    // the way out, so a progress tick does not drop this cache. In-flight
+    // rows stay `queued` until the terminal write.
+    return { ...page, items: await this.overlayLive(page.items) }
   }
 
   private async listCold(
@@ -844,18 +870,23 @@ export class JobService {
   ): Promise<JobOutput[]> {
     const out: JobOutput[] = []
     for (const o of rows) {
-      let url = o.url ?? undefined
+      let signedOriginal: string | undefined
+      let signedThumb: string | undefined
       if (this.resolveOutputUrl) {
-        url = await this.resolveOutputUrl(o.objectKey, o.url)
-      } else if (o.objectKey && !url) {
-        url = undefined
+        if (o.objectKey) {
+          // Pass null fallback: product display must not revive upstream tmp URLs.
+          signedOriginal = await this.resolveOutputUrl(o.objectKey, null)
+        }
+        if (o.thumbObjectKey) {
+          signedThumb = await this.resolveOutputUrl(o.thumbObjectKey, null)
+        }
       }
-      let thumbUrl: string | undefined
-      if (this.resolveOutputUrl && o.thumbObjectKey) {
-        thumbUrl =
-          (await this.resolveOutputUrl(o.thumbObjectKey, null)) ?? undefined
-      }
-      if (!thumbUrl) thumbUrl = url
+      const { url, thumbUrl } = resolvePersistedOutputUrls({
+        objectKey: o.objectKey,
+        thumbObjectKey: o.thumbObjectKey,
+        signedOriginal,
+        signedThumb,
+      })
       out.push({
         id: o.id,
         kind: o.kind as JobOutput['kind'],
@@ -979,8 +1010,8 @@ function batchExpectedCount(
 function flattenUnitOutputs(units: JobUnitSummary[]): JobOutput[] {
   const out: JobOutput[] = []
   for (const u of units) {
-    const first = u.outputs[0]
-    if (first) out.push(first)
+    const primary = primaryUnitOutput(u.outputs)
+    if (primary) out.push(primary)
   }
   return out
 }

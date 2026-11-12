@@ -37,6 +37,14 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 
 **FAIL:** Any screen that shows OS blue selection, system font menu bars, or an unstyled native select arrow/popup.
 
+## Dialog density
+
+Confirm / alert dialogs (`title` + optional `description` + `footer`, no form body) must be **compact**: omit empty `dialogBody`. Do not leave a padded hollow strip between header and footer (“空腰”).
+
+- Use DS `@vertexidea/ui` `Dialog` — it skips body and applies compact panel when `children` is absent.
+- Content / form dialogs keep a real body with fields; do not fake an empty body for spacing.
+- Prefer `description` on the header for short copy; put actions in `footer`.
+
 ## Bar
 
 1. **One job per view**: clear title, primary action, no competing hero CTAs.
@@ -48,6 +56,7 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 7. **Motion**: purposeful, short (hover ≤150ms); honor reduced motion; ≤2–3 intentional motions per surface.
 8. **Copy**: Chinese product UI matching prototype tone; error codes mapped to human text.
 9. **Comments**: UI/style source has **no redundant comments**.
+10. **Dialog density**: confirm dialogs must not show an empty body waist — see Dialog density above.
 
 ## Prototype vs product
 
@@ -64,3 +73,6 @@ Hero + primary CTA + capability entries + stats + notifications (expand / mark-a
 - Using cards/overlays that obscure the only CTA without escape.
 - Shipping AI-slop visuals or scattered non-DS icons.
 - Visible native/system control chrome (select popup, default file button, unstyled form skins).
+- **Manual recover as primary path for transient read failures** — requiring the user to click「刷新」「重试」or F5 after a blip (network / 5xx / timeout) on catalogs, lists, queue badge, or pickers. Self-heal via re-fetch (backoff + last-good + visibility/online); do not ship a retry button as the recovery design. See ACCEPTANCE **A11**. Business 4xx / auth / form validation are not “transient.”
+- **Login gate UX** — need-login product actions without a dismissible LoginGate, or a gate that cannot be closed to continue preview. See ACCEPTANCE **A12**.
+- **Hollow confirm dialog** — header/footer with an empty padded `dialogBody` between them (“空腰”). Confirm dialogs must omit body / use compact DS Dialog.

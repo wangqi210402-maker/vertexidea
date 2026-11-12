@@ -11,9 +11,11 @@ import {
 import {
   PASSWORD_HAN_MESSAGE,
   assertPasswordCharset,
+  isExportImageFormat,
   maskCnMobile,
   normalizeCnMobile,
   type AdminUserRow,
+  type ExportImageFormat,
   type Me,
   type LoginResponse,
 } from '@vertexidea/shared'
@@ -203,7 +205,11 @@ export class AuthService {
 
   async updateMe(
     userId: string,
-    patch: { displayName?: string; avatarUrl?: string | null },
+    patch: {
+      displayName?: string
+      avatarUrl?: string | null
+      exportImageFormat?: ExportImageFormat
+    },
   ): Promise<Me> {
     const [user] = await this.db
       .select()
@@ -211,6 +217,12 @@ export class AuthService {
       .where(eq(users.id, userId))
       .limit(1)
     if (!user) throw AppError.notFound('User not found')
+    if (
+      patch.exportImageFormat !== undefined &&
+      !isExportImageFormat(patch.exportImageFormat)
+    ) {
+      throw AppError.validation('invalid exportImageFormat')
+    }
     await this.db
       .update(users)
       .set({
@@ -220,6 +232,10 @@ export class AuthService {
             : user.displayName,
         avatarUrl:
           patch.avatarUrl !== undefined ? patch.avatarUrl : user.avatarUrl,
+        exportImageFormat:
+          patch.exportImageFormat !== undefined
+            ? patch.exportImageFormat
+            : user.exportImageFormat,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId))
@@ -321,6 +337,7 @@ export class AuthService {
         planExpiresAt: new Date(0).toISOString(),
         concurrencyImage: 0,
         concurrencyVideo: 0,
+        exportImageFormat: normalizeExportImageFormat(user.exportImageFormat),
         createdAt: user.createdAt.toISOString(),
         status,
       }
@@ -395,6 +412,7 @@ export class AuthService {
         new Date(Date.now() + 365 * 86400000).toISOString(),
       concurrencyImage: org?.concurrencyImage ?? 4,
       concurrencyVideo: org?.concurrencyVideo ?? 2,
+      exportImageFormat: normalizeExportImageFormat(user.exportImageFormat),
       createdAt: user.createdAt.toISOString(),
     }
   }
@@ -423,6 +441,10 @@ export class AuthService {
     if (!proj) throw AppError.forbidden('No default project')
     return { orgId: m.orgId, projectId: proj.id }
   }
+}
+
+function normalizeExportImageFormat(value: string | null | undefined): ExportImageFormat {
+  return isExportImageFormat(value) ? value : 'jpg'
 }
 
 export async function hashPassword(password: string): Promise<string> {

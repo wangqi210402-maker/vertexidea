@@ -20,6 +20,28 @@ API signs GET → browser GETs TOS/CDN
 
 Image bytes must **not** transit `apps/api` for display. No “TOS → server → webpage” proxy for `<img>`.
 
+### Product preview contract
+
+Product UX (jobs, assets, task-center batch cards, workbench results) must preview **only** from stored object keys that `apps/api` has signed. Upstream temp URLs and local draft blobs are not product result previews.
+
+| Path | Behavior |
+|---|---|
+| **Write — user upload** | Browser presign PUT → object lands in store → API persists `objectKey` (assets / attachments). |
+| **Write — upstream result** | Worker downloads media **by API** (channel HTTP), `put`s bytes to object store, writes `job_outputs` (`objectKey` / optional `thumbObjectKey`). |
+| **Read — list/detail** | API signs `objectKey` / `thumbObjectKey` on the DTO; browser renders those signed URLs only (`<img>` / `<video>` → TOS/CDN). |
+| **Batch task-center** | One cell per **unit** (child job). Preview comes only from that unit’s `job_outputs`. Parent flattened `outputs` must **not** invent extra cells. |
+| **Upload-dialog blob** | Local `blob:` / File drafts in upload dialogs are input UX only — not product result previews. |
+| **Admin channel debug** | Debug panels may show raw upstream responses for diagnosis — **debug only**, not product preview. |
+
+#### Batch card verification checklist
+
+For a single batch card, verify end-to-end:
+
+1. **DB:** count child jobs + `job_outputs` rows per child.
+2. **`GET /api/v0/jobs`:** `units.length` equals children; preview fields come from `units[].outputs`; parent-level flattened `outputs` do not grow the cell count.
+3. **UI:** thumb DOM node count equals `units`; `<img>` count equals units that have outputs; image URLs are object-store signed URLs, not upstream temps.
+4. **Degraded:** signing failure or missing `objectKey` ⇒ no image; show queued / running / failed state instead.
+
 ## Keys
 
 Logical (DB):

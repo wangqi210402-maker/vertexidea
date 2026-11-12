@@ -18,7 +18,7 @@ describe('buildJointEffectRecognitionPrompt', () => {
     expect(prompt).toContain('图2是商品图')
     expect(prompt).toContain('图3是模特图')
     expect(prompt).toContain('图4是服装图')
-    expect(prompt).toContain('图5是背景图')
+    expect(prompt).toContain('图5是场景图')
     expect(prompt).toContain('不要返回 no_product_shoe')
     expect(prompt).toContain('色块只针对鞋子')
     expect(prompt).toContain('不要为服装写色码')

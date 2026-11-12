@@ -1,8 +1,11 @@
 import DysmsClient, { SendSmsRequest } from '@alicloud/dysmsapi20170525'
 import { $OpenApiUtil } from '@alicloud/openapi-core'
 import { RuntimeOptions } from '@darabonba/typescript'
+import type { SmsCodePurpose } from '@vertexidea/shared'
+import { VertexErrorCode } from '@vertexidea/shared'
 import { AppError } from '../../http/errors.js'
-import type { SmsSendInput, SmsSendResult, SmsSender } from './sender.js'
+import { SMS_CODE_MINUTES } from './catalog.js'
+import type { SmsGateway, SmsSendInput, SmsSendResult } from './sender.js'
 
 export type AliyunSendSmsBody = {
   phoneNumbers: string
@@ -21,22 +24,40 @@ export type AliyunSendSms = (
   body: AliyunSendSmsBody,
 ) => Promise<AliyunSendSmsResult>
 
+const FREQUENCY = new Set([
+  'FREQUENCY_FAIL',
+  'biz.FREQUENCY',
+  'BUSINESS_LIMIT_CONTROL',
+  'isv.BUSINESS_LIMIT_CONTROL',
+])
+
+export function aliyunSmsFailure(code: string | undefined): AppError {
+  if (code && FREQUENCY.has(code)) {
+    return new AppError(VertexErrorCode.RATE_LIMIT, '请稍后再试')
+  }
+  return AppError.internal('短信服务暂不可用')
+}
+
 /** Maps a verification code onto SendSms. The HTTP client is injected. */
 export function createAliyunSmsSender(opts: {
   signName: string
-  templateCode: string
+  templateCode: (purpose: SmsCodePurpose) => string
   send: AliyunSendSms
-}): SmsSender {
+}): SmsGateway {
   return {
     async sendVerification(input: SmsSendInput): Promise<SmsSendResult> {
+      if (!input.code) throw AppError.internal('短信服务暂不可用')
       const result = await opts.send({
         phoneNumbers: input.phoneNational,
         signName: opts.signName,
-        templateCode: opts.templateCode,
-        templateParam: JSON.stringify({ code: input.code }),
+        templateCode: opts.templateCode(input.purpose),
+        templateParam: JSON.stringify({
+          code: input.code,
+          time: SMS_CODE_MINUTES,
+        }),
       })
       if (result.code !== 'OK' || !result.bizId) {
-        throw AppError.internal('短信服务暂不可用')
+        throw aliyunSmsFailure(result.code)
       }
       return { bizId: result.bizId }
     },
@@ -45,7 +66,7 @@ export function createAliyunSmsSender(opts: {
 
 /**
  * Official Dysmsapi client. Credentials come from the process env, never from a request.
- * SendSms is the same call the operator skill documents: sign, template, `{"code":"..."}`.
+ * SendSms is the same call the operator skill documents: sign, template, `{"code","time"}`.
  */
 export async function createAliyunSdkSend(opts: {
   accessKeyId: string
@@ -57,7 +78,7 @@ export async function createAliyunSdkSend(opts: {
     accessKeySecret: opts.accessKeySecret,
     regionId: opts.regionId,
     endpoint: 'dysmsapi.aliyuncs.com',
-    readTimeout: 3000,
+    readTimeout: 8000,
   })
   const Client = DysmsClient as unknown as new (
     config: $OpenApiUtil.Config,
@@ -75,7 +96,7 @@ export async function createAliyunSdkSend(opts: {
       templateCode: body.templateCode,
       templateParam: body.templateParam,
     })
-    const runtime = new RuntimeOptions({ readTimeout: 3000 })
+    const runtime = new RuntimeOptions({ readTimeout: 8000 })
     const response = await client.sendSmsWithOptions(request, runtime)
     return {
       code: response.body?.code,

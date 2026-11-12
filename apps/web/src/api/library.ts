@@ -3,15 +3,20 @@ import {
   CONTENT_TYPE_JSON,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
+  type CreateLibrarySceneRequest,
   type LibraryGarmentDetail,
   type LibraryGarmentListResponse,
   type LibraryListQuery,
   type LibraryModelDetail,
   type LibraryModelListResponse,
+  type LibrarySceneDetail,
+  type LibrarySceneListResponse,
   type RegisterLibraryGarmentMediaListRequest,
   type RegisterLibraryModelSlotsRequest,
+  type RegisterLibrarySceneMediaListRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
+  type UpdateLibrarySceneRequest,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
 
@@ -170,6 +175,82 @@ export function putLibraryGarmentMedia(
   idempotencyKey: string,
 ): Promise<LibraryGarmentDetail> {
   return apiFetch<LibraryGarmentDetail>(ApiPath.libraryGarmentMedia(id), {
+    method: 'PUT',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchLibraryScenes(
+  token: string,
+  opts: LibraryListQuery = {},
+): Promise<LibrarySceneListResponse> {
+  return apiFetch<LibrarySceneListResponse>(
+    withLibraryQuery(ApiPath.libraryScenes, opts),
+    { method: 'GET', token },
+  )
+}
+
+export function fetchLibraryScene(
+  token: string,
+  id: string,
+): Promise<LibrarySceneDetail> {
+  return apiFetch<LibrarySceneDetail>(ApiPath.libraryScene(id), {
+    method: 'GET',
+    token,
+  })
+}
+
+export function createLibraryScene(
+  token: string,
+  body: CreateLibrarySceneRequest,
+  idempotencyKey: string,
+): Promise<LibrarySceneDetail> {
+  return apiFetch<LibrarySceneDetail>(ApiPath.libraryScenes, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateLibraryScene(
+  token: string,
+  id: string,
+  body: UpdateLibrarySceneRequest,
+  idempotencyKey: string,
+): Promise<LibrarySceneDetail> {
+  return apiFetch<LibrarySceneDetail>(ApiPath.libraryScene(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteLibraryScene(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ deleted: string }> {
+  return apiFetch<{ deleted: string }>(ApiPath.libraryScene(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
+}
+
+export function putLibrarySceneMedia(
+  token: string,
+  id: string,
+  body: RegisterLibrarySceneMediaListRequest,
+  idempotencyKey: string,
+): Promise<LibrarySceneDetail> {
+  return apiFetch<LibrarySceneDetail>(ApiPath.librarySceneMedia(id), {
     method: 'PUT',
     token,
     idempotencyKey,

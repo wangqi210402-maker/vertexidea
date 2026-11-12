@@ -576,6 +576,14 @@
   white-space: nowrap;
 }
 
+.miniTime {
+  font-size: 10.5px;
+  color: var(--vi-fg-mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .noticeList {
   list-style: none;
   margin: 0;

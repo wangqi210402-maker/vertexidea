@@ -3,7 +3,9 @@ import { jobs } from '@vertexidea/db'
 import { RealtimeEventType } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
 import type { Db } from '../infra/pg.js'
+import { HotResource, type ReadCache } from '../infra/read-cache.js'
 import { clearInflight } from '../modules/jobs/inflight.js'
+import { forgetJobLive } from '../modules/jobs/job-live.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 
@@ -74,7 +76,9 @@ export async function settleQueueFailedJob(deps: {
   db: Db
   wallet: Pick<WalletService, 'rollbackJobReserve'>
   sse?: Pick<SseHub, 'publish' | 'channelForJob' | 'channelForUser'>
-  redis?: Pick<Redis, 'srem'>
+  redis?: Pick<Redis, 'srem'> | { srem(key: string, member: string): Promise<unknown>; del?(...keys: string[]): Promise<unknown> }
+  /** Drop list caches once, then clear the live progress key. */
+  hot?: ReadCache
   jobId: string
   reason: string
 }): Promise<SettleQueueFailureResult> {
@@ -95,7 +99,7 @@ export async function settleQueueFailedJob(deps: {
 
   const row = updated[0]
   if (!row) {
-    if (deps.redis) await clearInflight(deps.redis, deps.jobId)
+    await releaseLive(deps.redis, deps.jobId)
     return 'skipped'
   }
 
@@ -112,8 +116,27 @@ export async function settleQueueFailedJob(deps: {
     }
   }
 
-  if (deps.redis) await clearInflight(deps.redis, deps.jobId)
+  if (deps.hot) {
+    try {
+      await deps.hot.invalidateMany(
+        { orgId: row.orgId, projectId: row.projectId },
+        [HotResource.jobs, HotResource.workbench],
+      )
+    } catch {
+      /* hot keys expire on their own */
+    }
+  }
+  await releaseLive(deps.redis, deps.jobId)
   return 'settled'
+}
+
+async function releaseLive(
+  redis: { srem(key: string, member: string): Promise<unknown>; del?(...keys: string[]): Promise<unknown> } | undefined,
+  jobId: string,
+): Promise<void> {
+  if (!redis) return
+  await clearInflight(redis, jobId)
+  await forgetJobLive(redis, jobId)
 }
 
 async function publishQueueJobFailed(

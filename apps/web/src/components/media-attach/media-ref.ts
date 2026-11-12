@@ -9,6 +9,7 @@ export type MediaRefSource =
   | 'template'
   | 'library-model'
   | 'library-garment'
+  | 'library-scene'
 
 export type MediaRef = {
   id: string
@@ -26,10 +27,15 @@ export type MediaRef = {
   /** Asset-library parent id when source is library-*. */
   libraryModelId?: string | null
   libraryGarmentId?: string | null
+  librarySceneId?: string | null
   /** identity | fullbody when the ref came from a model set. */
   librarySlotRole?: string | null
   /** Garment hem note for wardrobe prompts. */
   hemNote?: string | null
+  /** Product-library SKU when the ref is a catalog product or linked asset. */
+  sku?: string | null
+  /** Product-library brand (`products.category`). Assets usually have none. */
+  brand?: string | null
 }
 
 export function appendUniqueMediaRef(
@@ -65,6 +71,7 @@ export function assetToMediaRef(
     kind: asset.kind === 'video' ? 'video' : 'image',
     source,
     durationMs: asset.durationMs ?? null,
+    sku: asset.sku ?? null,
   }
 }
 

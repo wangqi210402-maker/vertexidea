@@ -53,11 +53,11 @@ describe('parseEffectgenJobInput resolution', () => {
     expect(parsed.resolution).toBe('4K')
   })
 
-  it('accepts 1 to 4 output stills', () => {
+  it('accepts only 1 output still', () => {
     expect(parseEffectgenJobInput(base).count).toBe(1)
-    expect(parseEffectgenJobInput({ ...base, count: 4 }).count).toBe(4)
-    expect(() => parseEffectgenJobInput({ ...base, count: 5 })).toThrow(
-      /1 到 4/,
+    expect(parseEffectgenJobInput({ ...base, count: 1 }).count).toBe(1)
+    expect(() => parseEffectgenJobInput({ ...base, count: 2 })).toThrow(
+      /仅支持 1/,
     )
   })
 
@@ -81,7 +81,7 @@ describe('parseEffectgenJobInput resolution', () => {
         effectImageUrls: ['https://example.com/effect.jpg'],
         productImageUrls: [],
       }),
-    ).toThrow(/商品图、模特图、服装图或背景图/)
+    ).toThrow(/商品图、模特图、服装图或场景图/)
   })
 
   it('requires two product images for combo', () => {

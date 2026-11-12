@@ -17,6 +17,7 @@ import {
 } from '../api/admin'
 import { useAuth } from '../auth/AuthContext'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDate } from '../lib/datetime'
 import styles from './admin.module.css'
 
 function roleLabel(role: AdminUserRow['role']): string {
@@ -230,7 +231,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
                   {user.planName}
                   <span className={styles.cellMeta}>
                     {' '}
-                    · 至 {user.planExpiresAt.slice(0, 10)}
+                    · 至 {formatDate(user.planExpiresAt)}
                   </span>
                 </dd>
                 <dt>积分</dt>
@@ -242,7 +243,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
                   图 {user.concurrencyImage} / 视频 {user.concurrencyVideo}
                 </dd>
                 <dt>创建</dt>
-                <dd className={styles.mono}>{user.createdAt.slice(0, 10)}</dd>
+                <dd className={styles.mono}>{formatDate(user.createdAt)}</dd>
               </dl>
             </section>
 

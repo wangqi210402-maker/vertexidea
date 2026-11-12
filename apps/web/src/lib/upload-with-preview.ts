@@ -13,6 +13,7 @@ export type UploadWithPreviewOpts = {
   librarySlotId?: string
   libraryGarmentId?: string
   libraryMediaId?: string
+  librarySceneId?: string
   /** When false, skip preview generation (e.g. video). Default true for images. */
   withPreview?: boolean
 }
@@ -42,6 +43,7 @@ export async function uploadImageWithPreview(
     librarySlotId: opts.librarySlotId,
     libraryGarmentId: opts.libraryGarmentId,
     libraryMediaId: opts.libraryMediaId,
+    librarySceneId: opts.librarySceneId,
   })
 
   const wantPreview =

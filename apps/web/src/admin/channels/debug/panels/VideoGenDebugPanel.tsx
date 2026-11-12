@@ -12,6 +12,7 @@ import {
   videoDurationRange,
 } from '@vertexidea/shared'
 import { Button, Chip, Field, Select, Slider, Textarea } from '@vertexidea/ui'
+import { formatTimeHms } from '../../../../lib/datetime'
 import type { VideoGenDebugPanelProps } from '../types'
 import shell from '../debug.module.css'
 import styles from './videoGen.module.css'
@@ -109,18 +110,6 @@ export function extractVideoUrls(responsePreview: string): string[] {
 function truncatePreview(text: string): string {
   if (text.length <= PREVIEW_UI_MAX) return text
   return `${text.slice(0, PREVIEW_UI_MAX)}\n…(truncated)`
-}
-
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return String(ts)
-  }
 }
 
 function formatDurationLabel(seconds: number): string {
@@ -429,7 +418,7 @@ export function VideoGenDebugPanel({
                       entry.result.ok ? styles.historyOk : styles.historyBad
                     }`}
                   >
-                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTime(entry.at)}
+                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTimeHms(entry.at)}
                   </span>
                 </button>
               )

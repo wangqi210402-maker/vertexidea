@@ -698,6 +698,18 @@
   width: min(720px, 100%);
 }
 
+/* Confirm / alert: title + description + footer only — no hollow empty body. */
+.dialogCompact .dialogHeader {
+  padding-bottom: 12px;
+  border-bottom: 0;
+}
+
+.dialogCompact .dialogFooter {
+  padding-top: 4px;
+  border-top: 0;
+  background: transparent;
+}
+
 .dialogHeader {
   display: flex;
   align-items: flex-start;

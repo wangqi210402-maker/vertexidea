@@ -10,6 +10,7 @@ import {
   type ModelModality,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
 import type {
   ProviderExecuteContext,
@@ -138,14 +139,15 @@ async function persistMedia(params: {
 }): Promise<ProviderOutput> {
   const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
   const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
+  const key = finalizeObjectKey(objectKey, mimeType, kind)
   const put = await objects.put({
-    key: objectKey,
+    key,
     body,
     contentType: mimeType,
   })
   let url = remoteUrl
   try {
-    const signed = await objects.getSignedUrl(objectKey)
+    const signed = await objects.getSignedUrl(key)
     // MemoryObjectStore yields data: URLs that are process-local and can
     // bloat job_outputs for video — keep upstream http(s) for display.
     if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
@@ -274,7 +276,7 @@ export function createApimartAdapter(
         const outputs: ProviderOutput[] = []
         for (let i = 0; i < urls.length; i++) {
           const outId = newId('out')
-          const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+          const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
           const output = await persistMedia({
             objects: deps.objects,
             proxyUrl: cfg.proxyUrl ?? null,

@@ -32,4 +32,21 @@ describe('media-thumb', () => {
     ).toBe('i')
     expect(displayFullUrl({ url: 'f', thumbUrl: 't' })).toBe('f')
   })
+
+  it('returns null when all signed URL fields are missing or blank', () => {
+    const blank = {
+      thumbUrl: '  ',
+      url: '',
+      imageUrl: null,
+      coverUrl: undefined,
+    }
+    expect(displayThumbUrl(blank)).toBeNull()
+    expect(
+      displayFullUrl({
+        thumbUrl: blank.thumbUrl,
+        url: blank.url,
+        imageUrl: blank.imageUrl,
+      }),
+    ).toBeNull()
+  })
 })

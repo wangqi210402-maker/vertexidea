@@ -10,18 +10,18 @@ import styles from './login.module.css'
 
 function safePostLoginPath(candidate: string | undefined): string {
   if (!candidate || candidate.startsWith('/login') || candidate.startsWith('/register')) {
-    return '/workbench'
+    return '/imagegen'
   }
-  if (candidate.startsWith('/reset-password')) return '/workbench'
+  if (candidate.startsWith('/reset-password')) return '/imagegen'
   if (candidate === '/workspace' || candidate.startsWith('/workspace/')) {
-    return '/workbench'
+    return '/imagegen'
   }
   if (candidate === '/admin' || candidate.startsWith('/admin/')) return candidate
   const segment = candidate.split('/').filter(Boolean)[0]
   if (segment && isModuleId(segment) && moduleIndex.byId.has(segment)) {
     return candidate
   }
-  return '/workbench'
+  return '/imagegen'
 }
 
 export function LoginPage() {

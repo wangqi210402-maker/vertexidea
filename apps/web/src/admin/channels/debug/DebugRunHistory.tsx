@@ -1,17 +1,6 @@
+import { formatTimeHms } from '../../../lib/datetime'
 import type { DebugRunHistoryProps } from './types'
 import styles from './debug.module.css'
-
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return String(ts)
-  }
-}
 
 /** Shell-owned session ops log — facts stay visible across modality swaps. */
 export function DebugRunHistory({
@@ -39,7 +28,7 @@ export function DebugRunHistory({
                     {entry.modality} · {entry.modelLabel}
                   </span>
                   <span className={styles.metaLine}>
-                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTime(entry.at)} ·{' '}
+                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTimeHms(entry.at)} ·{' '}
                     {entry.result.latencyMs} ms
                     {entry.result.taskId
                       ? ` · ${entry.result.taskId.slice(0, 8)}…`

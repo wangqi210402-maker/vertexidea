@@ -38,6 +38,6 @@ If Redis is down, the read falls through to Postgres. Each process caps concurre
 
 ## Writes
 
-The service commits Postgres, updates the search index when that resource has one, then increments that resource's hot generation and deletes its hot keys. The worker does the same for `jobs` and `workbench` after a job status change. Quota, session, idempotency, and the search index itself are left alone.
+The service commits Postgres, updates the search index when that resource has one, then increments that resource's hot generation and deletes its hot keys. The worker does the same for `jobs` and `workbench` when a job reaches a final status. Progress ticks stay in Redis and are overlaid on the cached snapshot, so they do not drop those keys. Quota, session, idempotency, and the search index itself are left alone.
 
 Deleting an asset removes that card in the browser. The page does not reload the grid, so the other signed URLs stay as they are. The server still drops the asset hot keys. The next identical list is one cold load, and the one after that hits Redis.

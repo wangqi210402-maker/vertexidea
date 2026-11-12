@@ -24,7 +24,7 @@ export const MEDIA_PICKER_TITLE: Record<MediaPickerSlot, string> = {
   garment: '选择服装图',
   effectModel: '选择模特图',
   effectGarment: '选择服装图',
-  effectBackground: '选择背景图（可多张）',
+  effectBackground: '选择场景图（可多张）',
 }
 
 export function isImagePickerSlot(slot: MediaPickerSlot): boolean {

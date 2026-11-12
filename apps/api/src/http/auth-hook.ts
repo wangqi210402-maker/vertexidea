@@ -24,6 +24,18 @@ export async function requireAuth(
   return auth
 }
 
+/** Guest-friendly: missing/invalid Bearer → null (does not throw). */
+export async function tryAuth(
+  ctx: AppContext,
+  request: FastifyRequest,
+): Promise<AuthContext | null> {
+  try {
+    return await requireAuth(ctx, request)
+  } catch {
+    return null
+  }
+}
+
 export function getIdempotencyKey(request: FastifyRequest): string | null {
   const raw =
     request.headers[AuthHeader.IdempotencyKey.toLowerCase()] ??

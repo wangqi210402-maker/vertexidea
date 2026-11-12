@@ -28,7 +28,7 @@ export type ScenePick = {
   /** Full scene / effect image. */
   imageUrl: string
   /**
-   * 类目 filter key — e.g. 平底鞋 / 短靴（套图 catalog group）.
+   * 类目 filter key — e.g. 平底鞋 / 短靴（aicgy group or private ImageSetGroup.name）.
    * NOT the BrandFolderGrid outer folder (that is `folderKey`).
    * 素材库 assets are intentionally excluded from this picker.
    */
@@ -38,16 +38,16 @@ export type ScenePick = {
    * Falls back to `category` when unset (session-local uploads).
    */
   folderKey?: string | null
-  /** Catalog set id when this scene belongs to a product-set pack. */
+  /** Catalog set id when this scene belongs to a product-set / image-set pack. */
   setId?: string | null
   /**
    * True when this row is a 套图 pack stub (cover only).
-   * Real scenes load on enter / select via getSet — avoids N×detail on page enter.
+   * Real scenes load on enter / select via getSet / fetchImageSet.
    */
   packStub?: boolean
   /** Declared image count for pack stubs (caption); real scenes default to 1. */
   sceneCount?: number
-  /** Present when scene is a media-library asset (deletable). */
+  /** Legacy field — unused after 上传套图 cutover (packs are not deletable here). */
   assetId?: string | null
   objectKey?: string | null
   removable?: boolean

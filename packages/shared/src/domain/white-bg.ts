@@ -1,4 +1,8 @@
 import { EFFECT_STILL_MAX_INPUT_IMAGES } from './effectgen.js'
+import {
+  parseSourceLabels,
+  type JobSourceLabel,
+} from './job-display-name.js'
 
 /** Fixed e-commerce white-background angles. Order is the delivery order. */
 export const WHITE_BG_ANGLE_IDS = [
@@ -25,7 +29,7 @@ export type WhiteBgResolution = '2K' | '4K'
 
 /** One round regenerates the full selected angle set (variants). */
 export const WHITE_BG_ROUND_MIN = 1
-export const WHITE_BG_ROUND_MAX = 4
+export const WHITE_BG_ROUND_MAX = 1
 export const WHITE_BG_DEFAULT_ROUNDS = 1
 
 /**
@@ -143,10 +147,12 @@ export type WhiteBgJobInput = {
   /** Selected angles in canonical order. */
   angles: WhiteBgAngleId[]
   resolution: WhiteBgResolution
-  /** 1–4. Each round regenerates the full selected angle set. */
+  /** Fixed at 1. Each round regenerates the full selected angle set. */
   rounds: number
   /** Optional note: which color, or which image is the texture anchor. */
   userPrompt?: string
+  /** Product images that have a SKU. Display only — workers do not read it. */
+  sourceLabels?: JobSourceLabel[]
 }
 
 const ANGLE_SET = new Set<string>(WHITE_BG_ANGLE_IDS)
@@ -159,7 +165,7 @@ export function whiteBgAngleLabel(id: WhiteBgAngleId): string {
   return WHITE_BG_ANGLE_LABEL[id]
 }
 
-/** Missing rounds stay at 1. An explicit value outside 1–4 is rejected. */
+/** Missing rounds stay at 1. An explicit value outside 1 is rejected. */
 export function whiteBgRounds(raw?: unknown): number {
   const source =
     raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -173,7 +179,7 @@ export function whiteBgRounds(raw?: unknown): number {
     value < WHITE_BG_ROUND_MIN ||
     value > WHITE_BG_ROUND_MAX
   ) {
-    throw new Error('白底图次数仅支持 1–4')
+    throw new Error('白底图次数仅支持 1')
   }
   return value
 }
@@ -268,6 +274,7 @@ export function parseWhiteBgJobInput(raw: unknown): WhiteBgJobInput {
         ? o.prompt
         : ''
   const userPrompt = userPromptRaw.trim() || undefined
+  const sourceLabels = parseSourceLabels(o.sourceLabels)
 
   return {
     feature: 'white-bg',
@@ -276,5 +283,6 @@ export function parseWhiteBgJobInput(raw: unknown): WhiteBgJobInput {
     resolution: normalizeResolution(o.resolution),
     rounds: whiteBgRounds(o),
     userPrompt,
+    ...(sourceLabels ? { sourceLabels } : {}),
   }
 }

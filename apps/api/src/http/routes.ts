@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { count, desc, eq, sql } from 'drizzle-orm'
+import { count, desc, eq, ilike, or, sql } from 'drizzle-orm'
 import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
 import {
   ApiPath,
@@ -20,6 +20,7 @@ import {
   type CreateImageSetRequest,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
+  type CreateLibrarySceneRequest,
   type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
@@ -31,11 +32,14 @@ import {
   type RegisterLibraryGarmentMediaRequest,
   type RegisterLibraryModelSlotRequest,
   type RegisterLibraryModelSlotsRequest,
+  type RegisterLibrarySceneMediaListRequest,
+  type RegisterLibrarySceneMediaRequest,
   type UpdateImageSetGroupRequest,
   type UpdateImageSetRequest,
   type UpdateImageSetSceneRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
+  type UpdateLibrarySceneRequest,
   type UpdateProductAssetRequest,
   type LoginRequest,
   type RegisterRequest,
@@ -53,6 +57,8 @@ import {
   normalizeCnMobile,
   type UpdateAdminMailSettings,
   type AdminMailTestRequest,
+  type AdminSmsSettings,
+  isSmsDeliverMode,
   type MarkNotificationsReadRequest,
   type CreateProxyRequest,
   type ModelModality,
@@ -78,6 +84,7 @@ import {
   getIdempotencyKey,
   requireAuth,
   requireIdempotencyKey,
+  tryAuth,
 } from './auth-hook.js'
 import { pingPg } from '../infra/pg.js'
 import { pingRedis } from '../infra/redis.js'
@@ -768,8 +775,8 @@ export async function registerRoutes(
     return reply.status(200).send(envelope)
   })
 
+  // Guest preview (A12): public read-only catalog — no Bearer required.
   app.get(ApiPath.catalogModels, async (req, reply) => {
-    await requireAuth(ctx, req)
     const q = req.query as { modality?: string }
     const modality = q.modality as ModelModality | undefined
     const items = await ctx.channels.listAvailableModels(modality)
@@ -777,7 +784,6 @@ export async function registerRoutes(
   })
 
   app.get(ApiPath.catalogProducts, async (req, reply) => {
-    await requireAuth(ctx, req)
     const q = req.query as { category?: string }
     if (
       q.category &&
@@ -801,7 +807,6 @@ export async function registerRoutes(
   })
 
   app.get(ApiPath.catalogProductSets, async (req, reply) => {
-    await requireAuth(ctx, req)
     const q = req.query as { group?: string; q?: string }
     const data = await ctx.productSets.list({
       group: q.group,
@@ -811,7 +816,6 @@ export async function registerRoutes(
   })
 
   app.get(ApiPath.catalogProductSet(':group', ':id'), async (req, reply) => {
-    await requireAuth(ctx, req)
     const { group, id } = req.params as { group: string; id: string }
     const data = await ctx.productSets.get(
       decodeURIComponent(group),
@@ -1423,6 +1427,103 @@ export async function registerRoutes(
     return reply.status(200).send(envelope)
   })
 
+  app.get(ApiPath.libraryScenes, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as {
+      q?: string
+      ready?: string
+      page?: string
+      pageSize?: string
+    }
+    const data = await ctx.library.listScenes(auth, {
+      q: q.q,
+      ready:
+        q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      page: q.page ? Number(q.page) : undefined,
+      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.libraryScenes, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /library/scenes'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as CreateLibrarySceneRequest
+    const scene = await ctx.library.createScene(auth, body ?? { name: '' })
+    const envelope = {
+      ok: true as const,
+      data: scene,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 201, envelope)
+    return reply.status(201).send(envelope)
+  })
+
+  app.get(ApiPath.libraryScene(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const scene = await ctx.library.getScene(auth, id)
+    return sendSuccess(reply, scene, req.requestId)
+  })
+
+  app.patch(ApiPath.libraryScene(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PATCH /library/scenes/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as UpdateLibrarySceneRequest
+    const scene = await ctx.library.updateScene(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: scene,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.libraryScene(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `DELETE /library/scenes/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    await ctx.library.deleteScene(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.put(ApiPath.librarySceneMedia(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const idemKey = requireIdempotencyKey(req)
+    const route = `PUT /library/scenes/${id}/media`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as
+      | RegisterLibrarySceneMediaListRequest
+      | RegisterLibrarySceneMediaRequest
+    const scene = await ctx.library.putSceneMedia(auth, id, body)
+    const envelope = {
+      ok: true as const,
+      data: scene,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
   app.delete(ApiPath.products, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
@@ -1560,22 +1661,31 @@ export async function registerRoutes(
   )
 
   app.get(ApiPath.templates, async (req, reply) => {
-    const auth = await requireAuth(ctx, req)
     const q = req.query as Record<string, string | undefined>
-    const page = await ctx.templates.list(auth, {
-      q: q.q,
-      page: q.page ? Number(q.page) : undefined,
-      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
-      kind: q.kind,
-      origin: q.origin,
-    })
+    const auth = await tryAuth(ctx, req)
+    const page = auth
+      ? await ctx.templates.list(auth, {
+          q: q.q,
+          page: q.page ? Number(q.page) : undefined,
+          pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+          kind: q.kind,
+          origin: q.origin,
+        })
+      : await ctx.templates.listPublicSystem({
+          q: q.q,
+          page: q.page ? Number(q.page) : undefined,
+          pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+          kind: q.kind,
+        })
     return sendSuccess(reply, page, req.requestId)
   })
 
   app.get(ApiPath.template(':id'), async (req, reply) => {
-    const auth = await requireAuth(ctx, req)
     const { id } = req.params as { id: string }
-    const tpl = await ctx.templates.get(auth, id)
+    const auth = await tryAuth(ctx, req)
+    const tpl = auth
+      ? await ctx.templates.get(auth, id)
+      : await ctx.templates.getPublicSystem(id)
     return sendSuccess(reply, tpl, req.requestId)
   })
 
@@ -1659,6 +1769,33 @@ export async function registerRoutes(
       idemKey,
       req.requestId,
       () => ctx.mail.update(body),
+    )
+    return reply.status(played.status).send(played.body)
+  })
+
+  app.get(ApiPath.adminSms, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const mode = await ctx.smsSettings.getMode()
+    return sendSuccess(reply, { mode } satisfies AdminSmsSettings, req.requestId)
+  })
+
+  app.put(ApiPath.adminSms, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const body = req.body as { mode?: string }
+    if (!body?.mode || !isSmsDeliverMode(body.mode)) {
+      throw AppError.validation('短信通道不正确')
+    }
+    const mode = body.mode
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      auth.userId,
+      'PUT /admin/sms',
+      idemKey,
+      req.requestId,
+      () => ctx.smsSettings.setMode(mode),
     )
     return reply.status(played.status).send(played.body)
   })
@@ -1825,21 +1962,55 @@ export async function registerRoutes(
   app.get(ApiPath.adminJobs, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
-    const q = req.query as { page?: string; pageSize?: string }
+    const q = req.query as { page?: string; pageSize?: string; q?: string }
     const page = Math.max(1, Number(q.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20))
-    const rows = await ctx.db.select().from(jobs).orderBy(desc(jobs.createdAt))
+    const needle = (q.q ?? '').trim()
+    const pattern = needle.length > 0 ? `%${needle}%` : null
+
+    const baseQuery = ctx.db
+      .select({
+        job: jobs,
+        userDisplayName: users.displayName,
+        userPhoneMasked: users.phoneMasked,
+        userEmail: users.email,
+      })
+      .from(jobs)
+      .innerJoin(users, eq(users.id, jobs.userId))
+
+    const rows = await (
+      pattern
+        ? baseQuery.where(
+            or(
+              ilike(jobs.id, pattern),
+              ilike(jobs.module, pattern),
+              ilike(jobs.feature, pattern),
+              ilike(users.displayName, pattern),
+              ilike(users.phoneMasked, pattern),
+              ilike(users.email, pattern),
+            ),
+          )
+        : baseQuery
+    ).orderBy(desc(jobs.createdAt))
+
     const total = rows.length
     const slice = rows.slice((page - 1) * pageSize, page * pageSize)
     const items = []
     for (const row of slice) {
       const scope = {
         ...auth,
-        orgId: row.orgId,
-        projectId: row.projectId,
-        userId: row.userId,
+        orgId: row.job.orgId,
+        projectId: row.job.projectId,
+        userId: row.job.userId,
       }
-      items.push(await ctx.jobs.get(scope, row.id))
+      const job = await ctx.jobs.get(scope, row.job.id)
+      items.push({
+        ...job,
+        userId: row.job.userId,
+        userDisplayName: row.userDisplayName,
+        userPhoneMasked: row.userPhoneMasked,
+        userEmail: row.userEmail,
+      })
     }
     return sendSuccess(
       reply,

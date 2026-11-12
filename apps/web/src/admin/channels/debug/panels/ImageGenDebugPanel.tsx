@@ -11,6 +11,7 @@ import {
   resolveImageWireParams,
 } from '@vertexidea/shared'
 import { Button, Field, Input, Select, Textarea } from '@vertexidea/ui'
+import { formatTimeHms } from '../../../../lib/datetime'
 import type { ImageGenDebugPanelProps } from '../types'
 import shell from '../debug.module.css'
 import styles from './imageGen.module.css'
@@ -109,18 +110,6 @@ export function extractImageUrls(responsePreview: string): string[] {
 function truncatePreview(text: string): string {
   if (text.length <= PREVIEW_UI_MAX) return text
   return `${text.slice(0, PREVIEW_UI_MAX)}\n…(truncated)`
-}
-
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return String(ts)
-  }
 }
 
 /** Parse optional seed string → number, or null when empty / invalid. */
@@ -416,7 +405,7 @@ export function ImageGenDebugPanel({
                       entry.result.ok ? styles.historyOk : styles.historyBad
                     }`}
                   >
-                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTime(entry.at)}
+                    {entry.result.ok ? 'OK' : 'ERR'} · {formatTimeHms(entry.at)}
                   </span>
                 </button>
               )

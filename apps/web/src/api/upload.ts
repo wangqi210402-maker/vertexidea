@@ -114,6 +114,7 @@ export async function uploadFileWithProgress(
     librarySlotId?: string
     libraryGarmentId?: string
     libraryMediaId?: string
+    librarySceneId?: string
     /** Client-chosen logical key (e.g. sibling `.thumb.webp`). */
     objectKey?: string
   } = {},
@@ -139,6 +140,9 @@ export async function uploadFileWithProgress(
       body.librarySlotId = opts.librarySlotId
     } else if (opts.libraryGarmentId && opts.libraryMediaId) {
       body.libraryGarmentId = opts.libraryGarmentId
+      body.libraryMediaId = opts.libraryMediaId
+    } else if (opts.librarySceneId && opts.libraryMediaId) {
+      body.librarySceneId = opts.librarySceneId
       body.libraryMediaId = opts.libraryMediaId
     }
     const presign = await apiFetch<PresignUploadResponse>(ApiPath.uploadsPresign, {

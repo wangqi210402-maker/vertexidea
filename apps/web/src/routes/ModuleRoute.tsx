@@ -37,7 +37,7 @@ export function ModuleRoute() {
 
   // Unknown moduleIds match `/:moduleId` before App's `*` catch-all — send home.
   if (!LazyPage) {
-    return <Navigate to="/workbench" replace />
+    return <Navigate to="/imagegen" replace />
   }
 
   if (!resolved) {

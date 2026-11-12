@@ -39,7 +39,7 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
 
   if (status === 'authenticated') {
-    return <Navigate to="/workbench" replace />
+    return <Navigate to="/imagegen" replace />
   }
 
   const sending = mode === 'phone' ? sms.sending : emailCode.sending
@@ -105,7 +105,7 @@ export function RegisterPage() {
             },
         idempotencyKey.current,
       )
-      navigate('/workbench', { replace: true })
+      navigate('/imagegen', { replace: true })
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : '注册失败，请重试')
     } finally {

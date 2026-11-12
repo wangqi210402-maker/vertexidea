@@ -3,6 +3,7 @@ import { accountLabel, type AdminUserRow } from '@vertexidea/shared'
 import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDate } from '../lib/datetime'
 import { AdminUserDrawer } from './AdminUserDrawer'
 import styles from './admin.module.css'
 
@@ -110,7 +111,7 @@ export function AdminUsersPage() {
                       <div className={styles.cellMain}>
                         <span className={styles.cellTitle}>{u.planName}</span>
                         <span className={styles.cellMeta}>
-                          至 {u.planExpiresAt.slice(0, 10)}
+                          至 {formatDate(u.planExpiresAt)}
                         </span>
                       </div>
                     </td>

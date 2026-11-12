@@ -1,5 +1,5 @@
 /**
- * Real ProductSetPort — products / assets / product-set catalog / effectgen jobs.
+ * Real ProductSetPort — products / aicgy + private image-set catalog / effectgen jobs.
  * No local success invention: every mutation hits `/api/v0`.
  */
 
@@ -7,6 +7,7 @@ import {
   VERTEX_REPLACE_CODE,
   countProductSetMatrixJobs,
   expandProductSetMatrix,
+  collectSourceLabels,
   getVertexProduct,
   type EffectgenJobInput,
 } from '@vertexidea/shared'
@@ -14,18 +15,22 @@ import { fetchCatalogProducts } from '../../../api/catalog'
 import { ApiClientError } from '../../../api/client'
 import { createJobBatch } from '../../../api/jobs'
 import {
-  createAsset,
-  createProduct,
-  deleteAsset,
   deleteProducts,
+  fetchImageSet,
+  fetchImageSetGroups,
+  fetchImageSets,
   fetchProductCategories,
   fetchProductDetail,
   fetchProductSet,
   fetchProductSets,
   fetchProducts,
 } from '../../../api/resources'
-import { uploadFileWithProgress } from '../../../api/upload'
 import { getSessionToken } from '../../../auth/session'
+import {
+  imageSetDetailToScenes,
+  imageSetToPackStub,
+  productToPick,
+} from './mappers'
 import type { ProductSetPort } from './port'
 import type {
   ProductPick,
@@ -35,62 +40,12 @@ import type {
   SceneSetSummary,
 } from './types'
 
-const ASSET_SCENE_CATEGORY = '素材库'
 const REPLACE = getVertexProduct(VERTEX_REPLACE_CODE)!
 
 function requireToken(): string {
   const token = getSessionToken()
   if (!token) throw new Error('请先登录')
   return token
-}
-
-function productToPick(p: {
-  id: string
-  name: string
-  coverUrl?: string | null
-  sku?: string | null
-  category?: string | null
-  coverObjectKey?: string | null
-  assetCount?: number
-  assets?: readonly unknown[]
-}): ProductPick {
-  const assetCount = Math.max(
-    1,
-    p.assetCount ?? p.assets?.length ?? 1,
-  )
-  return {
-    id: p.id,
-    name: p.name,
-    url: p.coverUrl ?? '',
-    sku: p.sku ?? null,
-    category: p.category ?? null,
-    coverObjectKey: p.coverObjectKey ?? null,
-    assetCount,
-    removable: true,
-  }
-}
-
-function assetToScene(a: {
-  id: string
-  name: string
-  url: string
-  objectKey?: string | null
-  tags?: string[]
-}): ScenePick {
-  const category = a.tags?.[0] || ASSET_SCENE_CATEGORY
-  return {
-    id: `asset:${a.id}`,
-    name: a.name,
-    thumbUrl: a.url,
-    imageUrl: a.url,
-    // Uploaded assets live under 素材库 类目; folder = same bucket (singles).
-    category,
-    folderKey: category,
-    setId: null,
-    assetId: a.id,
-    objectKey: a.objectKey ?? null,
-    removable: true,
-  }
 }
 
 function catalogSetFolderKey(set: { id: string; name: string }): string {
@@ -146,7 +101,7 @@ function filterByQuery<
  * (80+ HTTP round-trips) — that is why 商品套图 felt frozen.
  */
 async function loadCatalogSetStubs(
-  token: string,
+  token: string | null | undefined,
   groupFilter?: string,
 ): Promise<ScenePick[]> {
   const list = await fetchProductSets(token, {
@@ -172,9 +127,9 @@ async function loadCatalogSetStubs(
   })
 }
 
-/** Expand one 套图 pack into real selectable scenes (signed URLs). */
+/** Expand one aicgy 套图 pack into real selectable scenes (signed URLs). */
 export async function loadProductSetScenes(
-  token: string,
+  token: string | null | undefined,
   group: string,
   setId: string,
 ): Promise<ScenePick[]> {
@@ -206,6 +161,28 @@ export async function loadProductSetScenes(
   return scenes
 }
 
+/** Private template-center image sets as pack stubs (cover only). */
+async function loadPrivateImageSetStubs(
+  token: string,
+  groupFilter?: string,
+): Promise<ScenePick[]> {
+  const list = await fetchImageSets(token)
+  let sets = list.sets
+  if (groupFilter && groupFilter !== 'all') {
+    sets = sets.filter((s) => s.group === groupFilter)
+  }
+  return sets.map(imageSetToPackStub)
+}
+
+/** Expand one private image set into selectable scenes (signed URLs). */
+export async function loadImageSetScenes(
+  token: string,
+  setId: string,
+): Promise<ScenePick[]> {
+  const detail = await fetchImageSet(token, setId)
+  return imageSetDetailToScenes(detail)
+}
+
 async function resolveProductUrls(
   token: string,
   product: ProductPick,
@@ -221,7 +198,9 @@ async function resolveProductUrls(
 
 export const apiProductSetPort: ProductSetPort = {
   async listProducts(query) {
-    const token = requireToken()
+    const token = getSessionToken()
+    // Tenant product library — guest sees none (A12).
+    if (!token) return []
     const page = await fetchProducts(token, {
       category: query?.category === 'all' ? undefined : query?.category,
       q: query?.q || undefined,
@@ -231,29 +210,55 @@ export const apiProductSetPort: ProductSetPort = {
   },
 
   async listSceneCatalog(query) {
-    const token = requireToken()
+    const token = getSessionToken()
     const cat = query?.category
-    // Product-set 效果图侧只展示套图包（aicgy catalog），不混入素材库 assets。
-    // 素材库删除/管理请走「素材库」模块；此前合并 assets 会导致「素材库」文件夹与删除 Internal error。
-    if (cat === ASSET_SCENE_CATEGORY) return []
-    const catalogScenes = await loadCatalogSetStubs(
-      token,
-      cat && cat !== 'all' ? cat : undefined,
-    ).catch(() => [] as ScenePick[])
-    return filterByQuery(catalogScenes, query)
+    const groupFilter = cat && cat !== 'all' ? cat : undefined
+    // Guest: aicgy only. Authed: aicgy ∪ private image sets. Never invent empty on aicgy fail.
+    const settled = await Promise.allSettled([
+      loadCatalogSetStubs(token, groupFilter),
+      token
+        ? loadPrivateImageSetStubs(token, groupFilter)
+        : Promise.resolve([] as ScenePick[]),
+    ])
+    const [aicgyR, privateR] = settled
+    const scenes: ScenePick[] = []
+    const errors: unknown[] = []
+    if (aicgyR.status === 'fulfilled') scenes.push(...aicgyR.value)
+    else errors.push(aicgyR.reason)
+    if (privateR.status === 'fulfilled') scenes.push(...privateR.value)
+    else if (token) errors.push(privateR.reason)
+    if (errors.length > 0 && scenes.length === 0) {
+      const msg = errors
+        .map((e) => (e instanceof Error ? e.message : '加载效果图目录失败'))
+        .join('；')
+      throw errors[0] instanceof Error ? errors[0] : new Error(msg)
+    }
+    return filterByQuery(scenes, query)
   },
 
   async listProductCategories() {
-    const token = requireToken()
+    const token = getSessionToken()
+    if (!token) return ['all']
     const { items } = await fetchProductCategories(token)
     return ['all', ...items.map((c) => c.name)]
   },
 
   async listSceneCategories() {
     try {
-      const token = requireToken()
-      const list = await fetchProductSets(token)
-      return ['all', ...list.groups]
+      const token = getSessionToken()
+      const [aicgy, privateGroups] = await Promise.all([
+        fetchProductSets(token).catch(() => ({ groups: [] as string[] })),
+        token
+          ? fetchImageSetGroups(token).catch(() => ({
+              items: [] as { name: string }[],
+            }))
+          : Promise.resolve({ items: [] as { name: string }[] }),
+      ])
+      const names = new Set<string>([
+        ...aicgy.groups,
+        ...privateGroups.items.map((g) => g.name),
+      ])
+      return ['all', ...names]
     } catch {
       // Catalog index may be absent in local/dev — keep workspace usable.
       return ['all']
@@ -261,7 +266,7 @@ export const apiProductSetPort: ProductSetPort = {
   },
 
   async listSets(query) {
-    const token = requireToken()
+    const token = getSessionToken()
     const data = await fetchProductSets(token, query)
     const sets: SceneSetSummary[] = data.sets.map((s) => ({
       id: s.id,
@@ -301,80 +306,14 @@ export const apiProductSetPort: ProductSetPort = {
     return out
   },
 
-  async uploadProduct(file) {
-    if (!file.type.startsWith('image/')) {
-      throw new Error('请选择图片文件')
-    }
-    const token = requireToken()
-    const base = file.name.replace(/\.[^.]+$/, '') || '本地商品'
-    const { key } = await uploadFileWithProgress(token, file, 'image')
-    const created = await createProduct(
-      token,
-      {
-        name: base,
-        sku: base,
-        category: '本地上传',
-        assets: [
-          {
-            objectKey: key,
-            label: base,
-            angle: 'other',
-            isPrimary: true,
-            sortOrder: 0,
-          },
-        ],
-        tags: [],
-      },
-      crypto.randomUUID(),
-    )
-    return productToPick(created)
-  },
-
-  async uploadScene(file) {
-    if (!file.type.startsWith('image/')) {
-      throw new Error('请选择图片文件')
-    }
-    const token = requireToken()
-    const base = file.name.replace(/\.[^.]+$/, '') || '本地效果图'
-    const { key, contentType, sizeBytes } = await uploadFileWithProgress(
-      token,
-      file,
-      'image',
-    )
-    // Persist for job URLs, but do not surface under 素材库 in this picker —
-    // uploaded picks stay on the work group's localScenes only.
-    const asset = await createAsset(
-      token,
-      {
-        name: base,
-        kind: 'image',
-        mimeType: contentType || file.type || 'image/jpeg',
-        sizeBytes,
-        objectKey: key,
-        tags: ['商品套图上传'],
-      },
-      crypto.randomUUID(),
-    )
-    const pick = assetToScene(asset)
-    return {
-      ...pick,
-      category: '本地上传',
-      folderKey: '本地上传',
-      removable: true,
-    }
-  },
-
   async deleteProduct(id) {
     const token = requireToken()
     await deleteProducts(token, { ids: [id] }, crypto.randomUUID())
   },
 
-  async deleteScene(scene) {
-    if (!scene.assetId) {
-      throw new Error('套图包场景不可删除')
-    }
-    const token = requireToken()
-    await deleteAsset(token, scene.assetId, crypto.randomUUID())
+  async deleteScene(_scene) {
+    // Effect catalog is aicgy + private image-set packs — manage deletes in 模板中心.
+    throw new Error('套图包场景不可删除')
   },
 
   async quoteReplacePoints() {
@@ -421,6 +360,9 @@ export const apiProductSetPort: ProductSetPort = {
         throw new Error(`效果图「${scene.name}」缺少可用地址`)
       }
 
+      const sourceLabels = collectSourceLabels([
+        { brand: product.category, sku: product.sku },
+      ])
       items.push({
         input: {
           feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
@@ -428,6 +370,7 @@ export const apiProductSetPort: ProductSetPort = {
           productImageUrls: productUrls,
           resolution: req.resolution,
           ratio: REPLACE.locks.ratio,
+          ...(sourceLabels ? { sourceLabels } : {}),
         },
       })
     }

@@ -23,7 +23,7 @@ function parseSetQuery(
  * Fetches only on mount, category/query change, or explicit refresh().
  */
 export function useProductSetWall() {
-  const { requireToken, onError } = useApiGuard()
+  const { token, onError } = useApiGuard()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeSet = parseSetQuery(searchParams.get('set'))
 
@@ -41,9 +41,9 @@ export function useProductSetWall() {
   )
   const [error, setError] = useState<string | null>(null)
 
-  const requireTokenRef = useRef(requireToken)
+  const tokenRef = useRef(token)
   const onErrorRef = useRef(onError)
-  requireTokenRef.current = requireToken
+  tokenRef.current = token
   onErrorRef.current = onError
 
   const hasDataRef = useRef(false)
@@ -68,8 +68,8 @@ export function useProductSetWall() {
       setLoading(true)
     }
     try {
-      const token = requireTokenRef.current()
-      const data = await fetchProductSets(token, {
+      // Public aicgy catalog — guest-readable (A12).
+      const data = await fetchProductSets(tokenRef.current, {
         group: category === 'all' ? undefined : category,
         q: query || undefined,
       })

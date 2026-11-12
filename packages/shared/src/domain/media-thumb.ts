@@ -1,6 +1,19 @@
 /**
- * Dual-key still-image convention: original object + web preview (.thumb.webp).
- * Grids / chips use thumb; lightbox / download / job input use original.
+ * Product preview URL contract (shared helpers — thin client, no secrets).
+ *
+ * Displayable media requires object-store bytes plus DB `objectKey` /
+ * `thumbObjectKey`. The API signs URLs on read; web only renders signed DTO
+ * fields (`thumbUrl` / `url` / `imageUrl` / `coverUrl`) — never invents paths.
+ *
+ * Pickers (callers must not invent URLs; must not read upstream
+ * `meta.sourceUrl` for product preview):
+ * - `displayThumbUrl` — only grid / chip / list thumbnail picker
+ * - `displayFullUrl` — only lightbox / download / job-input picker
+ *
+ * Local `blob:` drafts are upload-dialog only; never result lists or grids.
+ *
+ * Dual-key still-image convention: original object + web preview
+ * (`.thumb.webp`). Grids use thumb; lightbox / download use original.
  */
 
 export const MEDIA_THUMB_MAX_EDGE = 512 as const
@@ -18,7 +31,7 @@ export function thumbObjectKeyFor(
   return `${withoutExt}.thumb.${ext}`
 }
 
-/** Prefer preview URL for grids; fall back to full. */
+/** Prefer preview URL for grids; fall back to full. Never invents a URL. */
 export function displayThumbUrl(opts: {
   thumbUrl?: string | null
   url?: string | null
@@ -37,7 +50,7 @@ export function displayThumbUrl(opts: {
   return null
 }
 
-/** Prefer original for lightbox / job input. */
+/** Prefer original for lightbox / job input. Never invents a URL. */
 export function displayFullUrl(opts: {
   imageUrl?: string | null
   url?: string | null

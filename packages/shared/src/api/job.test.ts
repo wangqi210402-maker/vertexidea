@@ -63,24 +63,25 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
         input: { angles: ['sole', 'side45', 'side45'] },
       }),
     ).toBe(2)
+    // Invalid rounds fall back to 1 for billing quotes.
     expect(
       resolveExpectedOutputCount({
         module: 'effectgen',
         feature: 'white-bg',
         input: { angles: ['sole', 'side45'], rounds: 3 },
       }),
-    ).toBe(6)
+    ).toBe(2)
     const { input, expectedOutputCount } = normalizeJobCreateInput({
       module: 'effectgen',
       feature: 'white-bg',
       input: {
         imageUrls: ['https://example.com/a.jpg'],
         angles: ['front', 'heel', 'top', 'side45', 'inner', 'sole'],
-        rounds: 2,
+        rounds: 1,
       },
     })
-    expect(expectedOutputCount).toBe(12)
-    expect(input.count).toBe(12)
+    expect(expectedOutputCount).toBe(6)
+    expect(input.count).toBe(6)
     expect(input.angles).toEqual([
       'front',
       'heel',
@@ -108,7 +109,7 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     ).toBe(6)
   })
 
-  it('keeps videogen at 1 and allows 1–4 effect stills', () => {
+  it('keeps videogen at 1 and clamps effect stills to 1', () => {
     expect(
       resolveExpectedOutputCount({
         module: 'videogen',
@@ -121,14 +122,14 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
         feature: 'effect',
         input: { count: 3 },
       }),
-    ).toBe(3)
+    ).toBe(1)
     expect(
       resolveExpectedOutputCount({
         module: 'effectgen',
         feature: 'effect',
         input: { count: 9 },
       }),
-    ).toBe(4)
+    ).toBe(1)
     expect(
       resolveExpectedOutputCount({
         module: 'effectgen',

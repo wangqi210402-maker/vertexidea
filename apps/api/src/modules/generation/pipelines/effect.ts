@@ -11,6 +11,7 @@ import {
   type EffectgenSwapMode,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
 import {
   awaitApimartTaskResult,
@@ -129,10 +130,11 @@ async function persistImage(params: {
 }): Promise<ProviderOutput> {
   const { objects, proxyUrl, remoteUrl, objectKey } = params
   const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl)
-  const put = await objects.put({ key: objectKey, body, contentType: mimeType })
+  const key = finalizeObjectKey(objectKey, mimeType, 'image')
+  const put = await objects.put({ key, body, contentType: mimeType })
   let url = remoteUrl
   try {
-    const signed = await objects.getSignedUrl(objectKey)
+    const signed = await objects.getSignedUrl(key)
     if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
       url = signed
     }
@@ -157,8 +159,9 @@ async function putBufferAsUrl(params: {
   mimeType: string
   objectKey: string
 }): Promise<{ url: string; objectKey: string }> {
+  const key = finalizeObjectKey(params.objectKey, params.mimeType, 'image')
   const put = await params.objects.put({
-    key: params.objectKey,
+    key,
     body: params.body,
     contentType: params.mimeType,
   })
@@ -252,7 +255,7 @@ async function generateStill(params: {
     },
   })
   const outId = newId('out')
-  const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+  const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
   const output = await persistImage({
     objects: ctx.objects,
     proxyUrl: cfg.proxyUrl ?? null,
@@ -424,7 +427,7 @@ export const effectPipeline: GenerationPipeline = {
 
       if (resolution === '1K') {
         const outId = newId('out')
-        const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+        const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
         const output = await persistImage({
           objects: ctx.objects,
           proxyUrl: apimartCfg.proxyUrl ?? null,
@@ -443,7 +446,7 @@ export const effectPipeline: GenerationPipeline = {
         oneK.imageUrl,
         apimartCfg.proxyUrl ?? null,
       )
-      const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k-${i}.img`
+      const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k-${i}`
       const mid = await putBufferAsUrl({
         objects: ctx.objects,
         body,
@@ -473,7 +476,7 @@ export const effectPipeline: GenerationPipeline = {
       })
 
       const outId = newId('out')
-      const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.img`
+      const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
       const output = await persistImage({
         objects: ctx.objects,
         proxyUrl: apimartCfg.proxyUrl ?? null,

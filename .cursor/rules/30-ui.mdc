@@ -12,5 +12,6 @@ alwaysApply: false
 - **Icon-first**: search/delete/download/close/settings/upload → `IconButton` + `aria-label` from `packages/ui` icons only. Text buttons for primary CTAs / ambiguous actions.
 - **No redundant UI comments** in view/style files — comment only non-obvious constraints.
 - Every list/detail: empty / loading / error. Mutations: pending → success/error.
+- **Dialog density**: confirm/alert dialogs must not leave an empty padded body between header and footer (“空腰”); omit body / use DS compact Dialog. See `UI_QUALITY.md`.
 - Prototype folder is IA/layout reference only — no inline DATA mocks in product packages.
 - Detail: `.agents/standards/UI_QUALITY.md`. Skill: `vertexidea-workbench-ui`.

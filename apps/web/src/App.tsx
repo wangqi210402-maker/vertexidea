@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { RequireAdmin, RequireAuth } from './auth/RequireAuth'
+import { OptionalSession, RequireAdmin } from './auth/RequireAuth'
 import { LoginPage } from './routes/LoginPage'
 import { RegisterPage } from './routes/RegisterPage'
 import { ResetPasswordPage } from './routes/ResetPasswordPage'
@@ -18,6 +18,7 @@ import { PricingPage } from './admin/channels/PricingPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { SystemPage } from './admin/SystemPage'
 import { MailSettingsPage } from './admin/mail/MailSettingsPage'
+import { SmsSettingsPage } from './admin/sms/SmsSettingsPage'
 import { RootLayout } from './shell/RootLayout'
 import { ReleaseProvider } from './shell/release/ReleaseProvider'
 
@@ -45,6 +46,7 @@ export function App() {
           <Route path="proxies" element={<ProxiesPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="mail" element={<MailSettingsPage />} />
+          <Route path="sms" element={<SmsSettingsPage />} />
           <Route
             path="channels/:channelId"
             element={<Navigate to="/admin/channels" replace />}
@@ -52,19 +54,19 @@ export function App() {
         </Route>
       </Route>
 
-      <Route element={<RequireAuth />}>
+      <Route element={<OptionalSession />}>
         <Route element={<RootLayout />}>
-          <Route index element={<Navigate to="/workbench" replace />} />
+          <Route index element={<Navigate to="/imagegen" replace />} />
           <Route
             path="workspace"
-            element={<Navigate to="/workbench" replace />}
+            element={<Navigate to="/imagegen" replace />}
           />
           <Route path=":moduleId" element={<ModuleRoute />} />
           <Route path=":moduleId/:featureId" element={<ModuleRoute />} />
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/workbench" replace />} />
+      <Route path="*" element={<Navigate to="/imagegen" replace />} />
     </Routes>
     </ReleaseProvider>
   )

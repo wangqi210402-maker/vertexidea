@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql } from 'drizzle-orm'
+import { and, count, eq, inArray } from 'drizzle-orm'
 import { jobOutputs, jobs } from '@vertexidea/db'
 import {
   MODEL_WHITE_GENERATE_PROGRESS,
@@ -34,6 +34,7 @@ import {
 } from '../modules/generation/pipelines/model-white.js'
 import type { GenerationPipelineContext } from '../modules/generation/types.js'
 import { clearInflight } from '../modules/jobs/inflight.js'
+import { forgetJobLive, rememberJobLive } from '../modules/jobs/job-live.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import { settleQueueFailedJob } from './settle-queue-failure.js'
@@ -82,16 +83,12 @@ async function forgetHot(deps: Deps): Promise<void> {
 }
 
 async function advanceProgress(deps: Deps, progress: number): Promise<boolean> {
-  const updated = await deps.db
-    .update(jobs)
-    .set({
-      status: 'running',
-      progress: sql`GREATEST(${jobs.progress}, ${progress})`,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(jobs.id, deps.payload.jobId), inArray(jobs.status, [...ACTIVE])))
-    .returning({ id: jobs.id })
-  return updated.length > 0
+  if (!(await jobStillActive(deps))) return false
+  await rememberJobLive(deps.redis, deps.payload.jobId, {
+    status: 'running',
+    progress,
+  })
+  return true
 }
 
 function pipelineCtx(deps: Deps, input: unknown): GenerationPipelineContext {
@@ -121,6 +118,7 @@ async function failModelWhite(deps: Deps, err: unknown): Promise<void> {
     wallet: deps.wallet,
     sse: deps.sse,
     redis: deps.redis,
+    hot: deps.hot,
     jobId: deps.payload.jobId,
     reason: message,
   })
@@ -156,7 +154,6 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
     const owned = await advanceProgress(deps, 5)
     if (!owned) return
     await publish(deps, RealtimeEventType.JobProgress, { progress: 5 })
-    await forgetHot(deps)
 
     const prepared = await recognizeModelWhite(pipelineCtx(deps, input), input)
     const poses = modelWhitePosesForRounds(input.rounds)
@@ -184,7 +181,6 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
       await publish(deps, RealtimeEventType.JobProgress, {
         progress: MODEL_WHITE_GENERATE_PROGRESS,
       })
-      await forgetHot(deps)
     }
   } catch (err) {
     await failModelWhite(deps, err)
@@ -280,7 +276,6 @@ async function maybeFinish(deps: Deps): Promise<void> {
   const moved = await advanceProgress(deps, progress)
   if (!moved) return
   await publish(deps, RealtimeEventType.JobProgress, { progress })
-  await forgetHot(deps)
   if (done < expected) return
 
   const claimed = await deps.db
@@ -317,4 +312,5 @@ async function maybeFinish(deps: Deps): Promise<void> {
     () => undefined,
   )
   await forgetHot(deps)
+  await forgetJobLive(deps.redis, deps.payload.jobId)
 }

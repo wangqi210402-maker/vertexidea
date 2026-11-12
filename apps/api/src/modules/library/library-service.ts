@@ -4,12 +4,16 @@ import {
   libraryGarments,
   libraryModelSlots,
   libraryModels,
+  librarySceneMedia,
+  libraryScenes,
 } from '@vertexidea/db'
 import {
   isLibraryGarmentMediaRole,
   isLibraryModelSlotRole,
+  isLibrarySceneMediaRole,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
+  type CreateLibrarySceneRequest,
   type LibraryGarmentDetail,
   type LibraryGarmentListResponse,
   type LibraryGarmentMedia,
@@ -19,12 +23,19 @@ import {
   type LibraryModelListResponse,
   type LibraryModelSlot,
   type LibraryModelSummary,
+  type LibrarySceneDetail,
+  type LibrarySceneListResponse,
+  type LibrarySceneMedia,
+  type LibrarySceneSummary,
   type RegisterLibraryGarmentMediaListRequest,
   type RegisterLibraryGarmentMediaRequest,
   type RegisterLibraryModelSlotRequest,
   type RegisterLibraryModelSlotsRequest,
+  type RegisterLibrarySceneMediaListRequest,
+  type RegisterLibrarySceneMediaRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
+  type UpdateLibrarySceneRequest,
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
@@ -548,6 +559,212 @@ export class LibraryService {
     return this.getGarment(auth, garmentId)
   }
 
+  // --- Scenes ----------------------------------------------------------------
+
+  async listScenes(
+    auth: AuthContext,
+    query: LibraryListQuery = {},
+  ): Promise<LibrarySceneListResponse> {
+    const key = {
+      op: 'scenes',
+      q: query.q ?? null,
+      ready: query.ready ?? null,
+      page: query.page ?? null,
+      pageSize: query.pageSize ?? null,
+    }
+    return this.hotRead(auth, key, () => this.listScenesCold(auth, query))
+  }
+
+  private async listScenesCold(
+    auth: AuthContext,
+    query: LibraryListQuery,
+  ): Promise<LibrarySceneListResponse> {
+    const { page, pageSize } = normalizePage(query)
+    const q = query.q?.trim()
+    const filters = [
+      eq(libraryScenes.orgId, auth.orgId),
+      eq(libraryScenes.projectId, auth.projectId),
+    ]
+    if (q) {
+      filters.push(ilike(libraryScenes.name, `%${q}%`))
+    }
+
+    const rows = await this.db
+      .select()
+      .from(libraryScenes)
+      .where(and(...filters))
+      .orderBy(desc(libraryScenes.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const media = await this.loadSceneMedia(auth, row.id)
+        return this.toSceneSummary(row, media)
+      }),
+    )
+
+    const filtered =
+      query.ready === true
+        ? items.filter((s) => s.ready)
+        : query.ready === false
+          ? items.filter((s) => !s.ready)
+          : items
+
+    return { items: filtered }
+  }
+
+  async getScene(auth: AuthContext, id: string): Promise<LibrarySceneDetail> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    return this.hotRead(
+      auth,
+      { op: 'scene', id },
+      () => this.getSceneCold(auth, id),
+      true,
+    )
+  }
+
+  private async getSceneCold(
+    auth: AuthContext,
+    id: string,
+  ): Promise<LibrarySceneDetail> {
+    const row = await this.requireScene(auth, id)
+    const media = await this.loadSceneMedia(auth, id)
+    return {
+      ...(await this.toSceneSummary(row, media)),
+      media,
+    }
+  }
+
+  async createScene(
+    auth: AuthContext,
+    body: CreateLibrarySceneRequest,
+  ): Promise<LibrarySceneDetail> {
+    const name = String(body?.name ?? '').trim()
+    if (!name) throw AppError.validation('name required')
+    if (name.length > 256) throw AppError.validation('name too long')
+
+    const now = new Date()
+    const id = newId('lsc')
+    await this.db.insert(libraryScenes).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      name,
+      notes: optionalText(body.notes, 2000, 'notes'),
+      coverObjectKey: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await this.dropHot(auth)
+    return this.getScene(auth, id)
+  }
+
+  async updateScene(
+    auth: AuthContext,
+    id: string,
+    body: UpdateLibrarySceneRequest,
+  ): Promise<LibrarySceneDetail> {
+    await this.requireScene(auth, id)
+    const patch: Partial<typeof libraryScenes.$inferInsert> = {
+      updatedAt: new Date(),
+    }
+    if (body.name !== undefined) {
+      const name = String(body.name).trim()
+      if (!name) throw AppError.validation('name required')
+      if (name.length > 256) throw AppError.validation('name too long')
+      patch.name = name
+    }
+    if (body.notes !== undefined) {
+      patch.notes = optionalText(body.notes, 2000, 'notes')
+    }
+    await this.db
+      .update(libraryScenes)
+      .set(patch)
+      .where(eq(libraryScenes.id, id))
+    await this.dropHot(auth)
+    return this.getScene(auth, id)
+  }
+
+  async deleteScene(auth: AuthContext, id: string): Promise<void> {
+    await this.requireScene(auth, id)
+    await this.db.delete(libraryScenes).where(eq(libraryScenes.id, id))
+    await this.dropHot(auth)
+  }
+
+  async putSceneMedia(
+    auth: AuthContext,
+    sceneId: string,
+    body:
+      | RegisterLibrarySceneMediaListRequest
+      | RegisterLibrarySceneMediaRequest,
+  ): Promise<LibrarySceneDetail> {
+    await this.requireScene(auth, sceneId)
+    const items: RegisterLibrarySceneMediaRequest[] = Array.isArray(
+      (body as RegisterLibrarySceneMediaListRequest).media,
+    )
+      ? (body as RegisterLibrarySceneMediaListRequest).media
+      : [body as RegisterLibrarySceneMediaRequest]
+    if (items.length < 1) throw AppError.validation('media required')
+
+    const prefix = `${auth.orgId}/${auth.projectId}/library/scenes/${sceneId}/`
+
+    for (const raw of items) {
+      const role = String(raw.role ?? '').trim()
+      if (!isLibrarySceneMediaRole(role)) {
+        throw AppError.validation('invalid scene media role')
+      }
+      const objectKey = String(raw.objectKey ?? '').trim()
+      if (!objectKey) throw AppError.validation('objectKey required')
+      assertTenantObjectKey(auth, objectKey)
+      if (!objectKey.startsWith(prefix)) {
+        throw AppError.forbidden('object key outside library scene scope')
+      }
+      const thumbObjectKey =
+        raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
+          ? String(raw.thumbObjectKey).trim()
+          : objectKey
+      if (thumbObjectKey !== objectKey) {
+        assertTenantObjectKey(auth, thumbObjectKey)
+      }
+      const mediaId = String(raw.id ?? '').trim() || newId('lsm')
+      const sortOrder =
+        raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
+          ? Number(raw.sortOrder)
+          : role === 'primary'
+            ? 0
+            : 10
+
+      if (role === 'primary') {
+        await this.db
+          .delete(librarySceneMedia)
+          .where(
+            and(
+              eq(librarySceneMedia.sceneId, sceneId),
+              eq(librarySceneMedia.role, 'primary'),
+            ),
+          )
+      }
+
+      await this.db.insert(librarySceneMedia).values({
+        id: mediaId,
+        sceneId,
+        orgId: auth.orgId,
+        projectId: auth.projectId,
+        role,
+        objectKey,
+        thumbObjectKey,
+        sortOrder,
+        createdAt: new Date(),
+      })
+    }
+
+    await this.refreshSceneCover(sceneId)
+    await this.dropHot(auth)
+    return this.getScene(auth, sceneId)
+  }
+
   // --- helpers ---------------------------------------------------------------
 
   private async assertModelCodeFree(
@@ -603,6 +820,25 @@ export class LibraryService {
       )
       .limit(1)
     if (!row) throw AppError.notFound('Garment not found')
+    return row
+  }
+
+  private async requireScene(
+    auth: AuthContext,
+    id: string,
+  ): Promise<typeof libraryScenes.$inferSelect> {
+    const [row] = await this.db
+      .select()
+      .from(libraryScenes)
+      .where(
+        and(
+          eq(libraryScenes.id, id),
+          eq(libraryScenes.orgId, auth.orgId),
+          eq(libraryScenes.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Scene not found')
     return row
   }
 
@@ -701,6 +937,55 @@ export class LibraryService {
     )
   }
 
+  private async loadSceneMedia(
+    auth: AuthContext,
+    sceneId: string,
+  ): Promise<LibrarySceneMedia[]> {
+    const rows = await this.db
+      .select()
+      .from(librarySceneMedia)
+      .where(
+        and(
+          eq(librarySceneMedia.sceneId, sceneId),
+          eq(librarySceneMedia.orgId, auth.orgId),
+          eq(librarySceneMedia.projectId, auth.projectId),
+        ),
+      )
+      .orderBy(
+        asc(librarySceneMedia.sortOrder),
+        asc(librarySceneMedia.createdAt),
+      )
+
+    return Promise.all(
+      rows.map(async (sc) => {
+        const imageUrl = await this.objects.getSignedUrl(
+          sc.objectKey,
+          this.signedTtlSec,
+        )
+        const thumbKey = sc.thumbObjectKey?.trim() || ''
+        let thumbUrl = imageUrl
+        if (thumbKey && thumbKey !== sc.objectKey) {
+          try {
+            thumbUrl = await this.objects.getSignedUrl(
+              thumbKey,
+              this.signedTtlSec,
+            )
+          } catch {
+            thumbUrl = imageUrl
+          }
+        }
+        return {
+          id: sc.id,
+          role: sc.role as LibrarySceneMedia['role'],
+          objectKey: sc.objectKey,
+          thumbUrl,
+          imageUrl,
+          sortOrder: sc.sortOrder,
+        }
+      }),
+    )
+  }
+
   private async toModelSummary(
     row: typeof libraryModels.$inferSelect,
     slots: LibraryModelSlot[],
@@ -756,6 +1041,29 @@ export class LibraryService {
     }
   }
 
+  private async toSceneSummary(
+    row: typeof libraryScenes.$inferSelect,
+    media: LibrarySceneMedia[],
+  ): Promise<LibrarySceneSummary> {
+    const primary = media.find((m) => m.role === 'primary')
+    const ready = Boolean(primary)
+    const coverUrl =
+      primary?.thumbUrl ||
+      primary?.imageUrl ||
+      (row.coverObjectKey
+        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
+        : null)
+    return {
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      coverUrl,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
   private async refreshModelCover(modelId: string): Promise<void> {
     const [identity] = await this.db
       .select()
@@ -792,5 +1100,24 @@ export class LibraryService {
       .update(libraryGarments)
       .set({ coverObjectKey: cover, updatedAt: new Date() })
       .where(eq(libraryGarments.id, garmentId))
+  }
+
+  private async refreshSceneCover(sceneId: string): Promise<void> {
+    const [primary] = await this.db
+      .select()
+      .from(librarySceneMedia)
+      .where(
+        and(
+          eq(librarySceneMedia.sceneId, sceneId),
+          eq(librarySceneMedia.role, 'primary'),
+        ),
+      )
+      .limit(1)
+    const cover =
+      primary?.thumbObjectKey?.trim() || primary?.objectKey || null
+    await this.db
+      .update(libraryScenes)
+      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .where(eq(libraryScenes.id, sceneId))
   }
 }

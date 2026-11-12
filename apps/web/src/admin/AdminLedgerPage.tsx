@@ -6,6 +6,7 @@ import {
 import { IconButton, Refresh } from '@vertexidea/ui'
 import { fetchAdminLedger } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDateTime } from '../lib/datetime'
 import styles from './admin.module.css'
 
 export function AdminLedgerPage() {
@@ -99,7 +100,7 @@ export function AdminLedgerPage() {
                       </td>
                       <td className={styles.mono}>{row.jobId ?? '—'}</td>
                       <td className={styles.cellMeta}>
-                        {row.createdAt.replace('T', ' ').slice(0, 16)}
+                        {formatDateTime(row.createdAt)}
                       </td>
                     </tr>
                   )

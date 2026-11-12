@@ -38,6 +38,7 @@ export type RunUploadJobInput = {
   libraryGarmentId?: string
   libraryMediaId?: string
   libraryMediaIds?: string[]
+  librarySceneId?: string
   onUploaded?: (result: TransferUploadItemResult) => void | Promise<void>
 }
 
@@ -132,6 +133,7 @@ async function runJob(
           librarySlotId,
           libraryGarmentId: input.libraryGarmentId,
           libraryMediaId,
+          librarySceneId: input.librarySceneId,
           onProgress: (p: UploadProgress) => {
             setFileProgress(id, i, p.percent / 100)
           },

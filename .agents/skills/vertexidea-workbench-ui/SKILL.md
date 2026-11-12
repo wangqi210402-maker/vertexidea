@@ -20,6 +20,8 @@ Workbench QA:
 - [ ] Empty / loading / error for each data region
 - [ ] Mutations show pending → success/error
 - [ ] Readable at 1280×720; primary CTA not clipped
+- [ ] Transient read blips self-heal (backoff / last-good / visibility) — no stuck empty + “click retry/refresh” as primary recovery (A11)
+- [ ] Confirm dialogs have no hollow empty body between header and footer (compact / omit body)
 - [ ] No redundant comments in UI/style files
 - [ ] Prototype used as IA reference only
 ```

@@ -432,6 +432,62 @@ export const libraryGarmentMedia = pgTable(
   ],
 )
 
+export const libraryScenes = pgTable(
+  'library_scenes',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 256 }).notNull(),
+    notes: text('notes'),
+    coverObjectKey: text('cover_object_key'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('library_scenes_org_project_idx').on(t.orgId, t.projectId)],
+)
+
+export const librarySceneMedia = pgTable(
+  'library_scene_media',
+  {
+    id: text('id').primaryKey(),
+    sceneId: text('scene_id')
+      .notNull()
+      .references(() => libraryScenes.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 16 }).notNull(),
+    objectKey: text('object_key').notNull(),
+    thumbObjectKey: text('thumb_object_key'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('library_scene_media_primary_uidx')
+      .on(t.sceneId)
+      .where(sql`${t.role} = 'primary'`),
+    index('library_scene_media_scene_idx').on(t.sceneId, t.sortOrder),
+    index('library_scene_media_org_project_idx').on(t.orgId, t.projectId),
+  ],
+)
+
 export type ProductRow = typeof products.$inferSelect
 export type ProductAssetRow = typeof productAssets.$inferSelect
 export type ProductCategoryRow = typeof productCategories.$inferSelect
@@ -445,3 +501,5 @@ export type LibraryModelRow = typeof libraryModels.$inferSelect
 export type LibraryModelSlotRow = typeof libraryModelSlots.$inferSelect
 export type LibraryGarmentRow = typeof libraryGarments.$inferSelect
 export type LibraryGarmentMediaRow = typeof libraryGarmentMedia.$inferSelect
+export type LibrarySceneRow = typeof libraryScenes.$inferSelect
+export type LibrarySceneMediaRow = typeof librarySceneMedia.$inferSelect

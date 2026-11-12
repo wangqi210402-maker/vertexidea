@@ -69,7 +69,7 @@ worker processJob → providers.get(providerKey)
         │
         ▼
 [Worker processJob]
-  status=running + SSE progress
+  Redis live status/progress + SSE
   providers.get(providerKey).execute
     → ChannelService 再 assertRoutable
     → channels/{channel}/adapter.execute

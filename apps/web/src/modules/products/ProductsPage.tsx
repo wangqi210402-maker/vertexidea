@@ -24,13 +24,13 @@ import {
   fetchProductDetail,
   fetchProducts,
 } from '../../api/resources'
-import { getSessionToken } from '../../auth/session'
 import { SignedMediaImg } from '../../components/SignedMediaImg'
 import {
   productPageColumnsForDensity,
   VirtualThumbGrid,
 } from '../../components/virtual-thumb-grid'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import { ProductAssetsDialog } from './ProductAssetsDialog'
 import { UploadProductDialog } from './UploadProductDialog'
@@ -39,19 +39,8 @@ import styles from './products.module.css'
 
 type ViewMode = 'detail' | 'grid'
 
-function formatWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function ProductsPage(_props: ModulePageProps) {
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const { runZipDownload } = useExportDownload()
   const [items, setItems] = useState<Product[]>([])
   const [q, setQ] = useState('')
@@ -66,24 +55,31 @@ export default function ProductsPage(_props: ModulePageProps) {
   const [viewProductId, setViewProductId] = useState<string | null>(null)
   const [brands, setBrands] = useState<string[]>([])
 
-  const token = getSessionToken() ?? ''
-
   const loadCategories = useCallback(async () => {
+    if (!token) {
+      setBrands([])
+      return
+    }
     try {
-      const authToken = requireToken()
-      const data = await fetchProductCategories(authToken)
+      const data = await fetchProductCategories(token)
       setBrands(data.items.map((c) => c.name).sort((a, b) => a.localeCompare(b, 'zh-CN')))
     } catch (err) {
       // Filter can still work from product rows if categories API fails.
       onError(err)
     }
-  }, [requireToken, onError])
+  }, [token, onError])
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const authToken = requireToken()
-      const page = await fetchProducts(authToken, {
+      // Tenant product library — guest empty (A12); no LoginGate on passive load.
+      if (!token) {
+        setItems([])
+        setSelectedIds(new Set())
+        setError(null)
+        return
+      }
+      const page = await fetchProducts(token, {
         q: q || undefined,
         category: category === 'all' ? undefined : category,
         pageSize: 100,
@@ -103,7 +99,7 @@ export default function ProductsPage(_props: ModulePageProps) {
     } finally {
       setLoading(false)
     }
-  }, [requireToken, onError, q, category])
+  }, [token, onError, q, category])
 
   useEffect(() => {
     void load()
@@ -430,7 +426,9 @@ export default function ProductsPage(_props: ModulePageProps) {
                       <td className={styles.mono}>{p.sku || '—'}</td>
                       <td>{p.category || '—'}</td>
                       <td className={styles.mono}>{p.assetCount ?? 0}</td>
-                      <td className={styles.metaCell}>{formatWhen(p.updatedAt)}</td>
+                      <td className={styles.metaCell}>
+                        {formatDateTimeShort(p.updatedAt)}
+                      </td>
                       <td>
                         <div className={styles.rowActs}>
                           <IconButton
@@ -563,7 +561,7 @@ export default function ProductsPage(_props: ModulePageProps) {
 
       <UploadProductDialog
         open={uploadOpen}
-        token={token}
+        token={token ?? ''}
         onOpenChange={setUploadOpen}
         onCreated={handleCreated}
         onBrandAdded={(brand) => {
@@ -578,7 +576,7 @@ export default function ProductsPage(_props: ModulePageProps) {
 
       <ProductAssetsDialog
         open={viewProductId != null}
-        token={token}
+        token={token ?? ''}
         productId={viewProductId}
         preview={viewPreview}
         onOpenChange={handleAssetsOpenChange}

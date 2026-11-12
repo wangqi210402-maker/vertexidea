@@ -1,8 +1,11 @@
 import {
   JobRole,
+  batchCardCells,
+  batchCardCount,
   isAbnormalJobStatus,
   isTerminalJobStatus,
   isWhiteBgAngleId,
+  jobCardTitle,
   jobStatusLabelZh,
   modelWhitePosesForRounds,
   modelWhiteRounds,
@@ -12,11 +15,12 @@ import {
   whiteBgDeliverySlots,
   whiteBgRounds,
   whiteBgThumbViews,
+  type BatchCardCell,
   type Job,
   type JobOutput,
-  type JobUnitSummary,
   type WhiteBgAngleId,
 } from '@vertexidea/shared'
+import { formatDateTimeShort } from '../../lib/datetime'
 
 export type JobKindFilter = 'all' | 'image' | 'video'
 
@@ -126,17 +130,14 @@ function slotFailLabel(job: Job): string {
 
 /**
  * Map a job + index into a single slot phase.
- * Batch parents use per-unit status/progress (never divide one scalar across N).
+ * Batch parents: one cell per unit via shared `batchCardCells` / `batchCardCount`
+ * (never pad from parent `job.outputs`).
  * White-bg slots follow the angle, not progress fill: recognition, then each still.
  * Unit / legacy jobs keep progress-derived fill while non-terminal.
  */
 export function buildThumbSlots(job: Job): ThumbSlot[] {
-  if (
-    job.role === JobRole.Batch &&
-    Array.isArray(job.units) &&
-    job.units.length > 0
-  ) {
-    return buildThumbSlotsFromUnits(job, job.units)
+  if (job.role === JobRole.Batch) {
+    return buildBatchThumbSlots(job)
   }
   if (job.module === 'effectgen' && job.feature === 'white-bg') {
     return buildWhiteBgThumbSlots(job)
@@ -352,111 +353,99 @@ function buildProgressThumbSlots(job: Job): ThumbSlot[] {
   })
 }
 
-function buildThumbSlotsFromUnits(
-  job: Job,
-  units: JobUnitSummary[],
-): ThumbSlot[] {
+/**
+ * Batch task-center cards: product preview is one cell per unit.
+ * Image only from that unit's persisted outputs — never `job.outputs[i]`.
+ */
+function buildBatchThumbSlots(job: Job): ThumbSlot[] {
   const videoJob = jobKind(job) === 'video'
-  const byIndex = new Map<number, JobUnitSummary>()
-  for (const u of units) byIndex.set(u.index, u)
-  const total = Math.max(expectedSlotCount(job), units.length, 1)
-
-  return Array.from({ length: total }, (_, i) => {
-    const unit = byIndex.get(i) ?? units[i] ?? null
-    const output = unit?.outputs[0] ?? job.outputs[i] ?? null
-    const hasUrl = Boolean(output?.url)
-    const key = output?.id ?? unit?.id ?? `${job.id}:slot:${i}`
-    const isVideo = output?.kind === 'video' || (!output && videoJob)
-
-    if (hasUrl) {
-      return {
-        key,
-        phase: 'ready' as const,
-        fillPct: 100,
-        output,
-        isVideo,
-        failBadge: null,
-        failLabel: null,
-      }
-    }
-
-    if (!unit) {
-      return {
-        key,
-        phase: 'pending' as const,
-        fillPct: 0,
-        output: null,
-        isVideo,
-        failBadge: null,
-        failLabel: null,
-      }
-    }
-
-    if (isAbnormalJobStatus(unit.status) || isTerminalJobStatus(unit.status)) {
-      return {
-        key,
-        phase: 'failed' as const,
-        fillPct: 0,
-        output: null,
-        isVideo,
-        failBadge: isAbnormalJobStatus(unit.status)
-          ? jobStatusLabelZh(unit.status)
-          : '无产出',
-        failLabel: unit.errorMessage?.trim() || jobStatusLabelZh(unit.status),
-      }
-    }
-
-    if (unit.status === 'running') {
-      const fill = Math.max(clampProgress(unit.progress), 6)
-      return {
-        key,
-        phase: 'running' as const,
-        fillPct: fill,
-        output: null,
-        isVideo,
-        failBadge: null,
-        failLabel: null,
-      }
-    }
-
-    // queued (or unexpected non-terminal)
-    return {
-      key,
+  const units = job.units
+  if (!units || units.length === 0) {
+    const total = batchCardCount(job)
+    return Array.from({ length: total }, (_, i) => ({
+      key: `${job.id}:slot:${i}`,
       phase: 'pending' as const,
       fillPct: 0,
+      output: null,
+      isVideo: videoJob,
+      failBadge: null,
+      failLabel: null,
+    }))
+  }
+
+  return batchCardCells(units).map((cell) =>
+    batchCellToThumbSlot(cell, videoJob),
+  )
+}
+
+function batchCellToThumbSlot(
+  cell: BatchCardCell,
+  videoJob: boolean,
+): ThumbSlot {
+  const output = cell.output
+  const hasUrl = Boolean(output?.url)
+  const key = output?.id ?? cell.unitId
+  const isVideo = output?.kind === 'video' || (!output && videoJob)
+
+  if (hasUrl) {
+    return {
+      key,
+      phase: 'ready' as const,
+      fillPct: 100,
+      output,
+      isVideo,
+      failBadge: null,
+      failLabel: null,
+    }
+  }
+
+  if (isAbnormalJobStatus(cell.status) || isTerminalJobStatus(cell.status)) {
+    return {
+      key,
+      phase: 'failed' as const,
+      fillPct: 0,
+      output: null,
+      isVideo,
+      failBadge: isAbnormalJobStatus(cell.status)
+        ? jobStatusLabelZh(cell.status)
+        : '无产出',
+      failLabel: cell.errorMessage?.trim() || jobStatusLabelZh(cell.status),
+    }
+  }
+
+  if (cell.status === 'running') {
+    return {
+      key,
+      phase: 'running' as const,
+      fillPct: Math.max(clampProgress(cell.progress), 6),
       output: null,
       isVideo,
       failBadge: null,
       failLabel: null,
     }
-  })
+  }
+
+  return {
+    key,
+    phase: 'pending' as const,
+    fillPct: 0,
+    output: null,
+    isVideo,
+    failBadge: null,
+    failLabel: null,
+  }
 }
 
 export function jobTitle(job: Job): string {
+  const name = jobCardTitle({
+    module: job.module,
+    feature: job.feature,
+    input: job.input,
+  })
   if (job.role === JobRole.Batch) {
-    const n = Math.max(job.expectedOutputCount, job.units?.length ?? 0, 1)
-    if (job.module === 'effectgen') return `商品套图 · ${n} 张`
-    return `批次任务 · ${n} 张`
+    return `${name} · ${batchCardCount(job)} 张`
   }
-  if (job.module === 'videogen' && job.feature === 'generate') return '视频生成'
-  if (job.module === 'replicate' && job.feature === 'generate') return '复刻生成'
-  if (job.module === 'effectgen' && job.feature === 'white-bg') return '白底图'
-  if (job.module === 'effectgen' && job.feature === 'model-white') return '白底模特'
-  if (job.module === 'effectgen') return '效果生成'
-  const featureLabels: Record<string, string> = {
-    creative: '创意生图',
-    'bg-replace': '背景替换',
-    'product-set': '商品套图',
-    selling: '卖点合图',
-    'white-bg': '白底图',
-    generate: '生成',
-    pack: '数据包',
-    product: '新产品',
-    template: '模板',
-    export: '打包导出',
-    effect: '效果图',
-  }
-  return featureLabels[job.feature] ?? `${job.module}/${job.feature}`
+  return name
 }
 
 export function statusLabel(status: Job['status']): string {
@@ -482,10 +471,7 @@ export function statusTone(
 }
 
 export function formatUpdatedAt(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return formatDateTimeShort(iso)
 }
 
 export function downloadUrl(url: string, filename: string): void {

@@ -187,7 +187,7 @@ export function deleteProductCategory(
 }
 
 export function fetchTemplates(
-  token: string,
+  token: string | null | undefined,
   opts: {
     q?: string
     page?: number
@@ -198,7 +198,7 @@ export function fetchTemplates(
 ): Promise<Page<Template>> {
   return apiFetch<Page<Template>>(withQuery(ApiPath.templates, opts), {
     method: 'GET',
-    token,
+    token: token ?? undefined,
   })
 }
 
@@ -259,7 +259,7 @@ export function deleteAsset(
 }
 
 export function fetchProductSets(
-  token: string,
+  token?: string | null,
   opts: { group?: string; q?: string } = {},
 ): Promise<ProductSetListResponse> {
   const search = new URLSearchParams()
@@ -268,12 +268,12 @@ export function fetchProductSets(
   const qs = search.toString()
   return apiFetch<ProductSetListResponse>(
     `${ApiPath.catalogProductSets}${qs ? `?${qs}` : ''}`,
-    { method: 'GET', token },
+    { method: 'GET', token: token ?? undefined },
   )
 }
 
 export function fetchProductSet(
-  token: string,
+  token: string | null | undefined,
   group: string,
   id: string,
 ): Promise<ProductSetDetail> {
@@ -282,7 +282,7 @@ export function fetchProductSet(
       encodeURIComponent(group),
       encodeURIComponent(id),
     ),
-    { method: 'GET', token },
+    { method: 'GET', token: token ?? undefined },
   )
 }
 

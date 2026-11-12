@@ -50,6 +50,11 @@
   pointer-events: none;
 }
 
+.badgeAttention {
+  background: var(--vi-danger);
+  color: #fff;
+}
+
 .badgePulse {
   animation: jobsQueueBadge 0.55s var(--vi-ease);
 }

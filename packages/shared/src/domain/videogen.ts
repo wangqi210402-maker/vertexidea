@@ -3,6 +3,11 @@
  * Create validates shape only; worker runs understand + generate.
  */
 
+import {
+  parseSourceLabels,
+  type JobSourceLabel,
+} from './job-display-name.js'
+
 export const VIDEOGEN_MODES = [
   'shoe',
   'shoe_face',
@@ -45,6 +50,8 @@ export type VideogenJobInput = {
   apparelAssetIds?: string[]
   faceAssetIds?: string[]
   videoAssetId?: string
+  /** Shoe images that have a SKU. Display only — workers do not read it. */
+  sourceLabels?: JobSourceLabel[]
 }
 
 export type VideogenReverseResult = {
@@ -182,6 +189,8 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
     duration = resolveVideogenReferenceDurationSec(legacySec)
   }
 
+  const sourceLabels = parseSourceLabels(o.sourceLabels)
+
   return {
     mode,
     modelId,
@@ -209,5 +218,6 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
       typeof o.videoAssetId === 'string' && o.videoAssetId.trim()
         ? o.videoAssetId.trim()
         : undefined,
+    ...(sourceLabels ? { sourceLabels } : {}),
   }
 }

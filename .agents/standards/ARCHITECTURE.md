@@ -21,6 +21,8 @@ Vertexidea is a **thin web client** over a versioned HTTP API (`/api/v0`). Busin
 3. `apps/web` **must not** store or ship API provider keys, signing secrets, DB credentials, or long-lived service tokens.
 4. Domain DTOs in `@vertexidea/shared` are **public shapes** — no secret fields.
 5. Feature modules are declared in `packages/shared` manifests; web wires UI to API routes, not to hidden side channels.
+6. **Read-path self-healing** — after a transient read failure, recover by **re-requesting** `/api/v0` (backoff, keep last-good, visibility/online). Do **not** invent success locally, and do **not** treat user click「刷新」/「重试」/F5 as a legitimate recovery strategy (ACCEPTANCE **A11** / `UI_QUALITY`).
+7. **Guest preview + LoginGate** — product default entry is `/imagegen`; guests may switch **sidebar** routes and **scroll** public content. Any content-area click/input/upload is locked via **GuestBrowseLock** → **LoginGate**. Admin stays hard-auth. Hiding UI ≠ authz (ACCEPTANCE **A12**).
 
 ## Request path (current)
 
@@ -65,6 +67,8 @@ Upstream channel enablement gates **catalog visibility** and **job routing**. Di
 ## Postgres and Redis
 
 Postgres is the durable authority. A user-facing read connects to it only to cold-load a missing hot entry. A write connects to it to commit the change. The same user reading the same query again hits Redis.
+
+In-flight job status and progress live in Redis (`jobs:live:{jobId}`). Postgres is written when the job is created and again when it reaches a final status (`succeeded`, `failed`, `partial`, `cancelled`). List and detail reads overlay the live hash onto the cached row, so a progress tick does not invalidate that cache.
 
 Redis holds the hot-read cache, the search index, quota reservation, idempotency replays, the job queue, and SSE fanout. Hot-read keys and TTLs live in `docs/architecture/read-cache.md`. Notification hot keys are per user in the org, because notification rows are not project-scoped.
 

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Redis } from 'ioredis'
 import { VertexErrorCode } from '@vertexidea/shared'
+import type { Redis } from 'ioredis'
 import { AppError } from '../../http/errors.js'
 import { OtpStore } from './otp-store.js'
 import { SmsCodeService } from './sms-code-service.js'
+import type { SmsGateway } from './sender.js'
 import { StubSmsSender } from './stub-sender.js'
 
 class MemoryRedis {
@@ -82,7 +83,8 @@ function harness() {
   const sender = new StubSmsSender()
   const service = new SmsCodeService(
     new OtpStore(redis as unknown as Redis, 'session-secret'),
-    sender,
+    async () => 'stub',
+    { stub: sender, aliyun: sender, pnvs: sender },
   )
   return { redis, sender, service }
 }
@@ -98,6 +100,7 @@ describe('SmsCodeService', () => {
     })
     const code = sender.sent[0]?.code ?? ''
     expect(sender.sent[0]?.phoneNational).toBe('13800000001')
+    expect(sender.sent[0]?.purpose).toBe('register')
     expect(await service.consume(PHONE, 'reset_password', code)).toBe(false)
     expect(await service.consume(PHONE, 'register', code)).toBe(true)
     expect(await service.consume(PHONE, 'register', code)).toBe(false)
@@ -170,7 +173,8 @@ describe('SmsCodeService', () => {
     }
     const service = new SmsCodeService(
       new OtpStore(redis as unknown as Redis, 'session-secret'),
-      sender,
+      async () => 'stub',
+      { stub: sender, aliyun: sender, pnvs: sender },
     )
     await expect(
       service.issue({
@@ -181,5 +185,38 @@ describe('SmsCodeService', () => {
       }),
     ).rejects.toBeInstanceOf(AppError)
     expect(await service.consume(PHONE, 'register', '123456')).toBe(false)
+  })
+
+  it('asks SMS authentication to check the code and does not store one', async () => {
+    const redis = new MemoryRedis()
+    const sent: Array<string | undefined> = []
+    const checked: string[] = []
+    const pnvs: SmsGateway = {
+      async sendVerification(input) {
+        sent.push(input.code)
+        return { bizId: 'pnvs-1' }
+      },
+      async checkVerification(input) {
+        checked.push(input.code)
+        return input.code === '665402' && input.purpose === 'register'
+      },
+    }
+    const idle = new StubSmsSender()
+    const service = new SmsCodeService(
+      new OtpStore(redis as unknown as Redis, 'session-secret'),
+      async () => 'pnvs',
+      { stub: idle, aliyun: idle, pnvs },
+    )
+    await service.issue({
+      phoneE164: PHONE,
+      purpose: 'register',
+      ip: '1.1.1.1',
+      accountExists: false,
+    })
+    expect(sent).toEqual([undefined])
+    expect(await service.consume(PHONE, 'register', '000000')).toBe(false)
+    expect(await service.consume(PHONE, 'register', '665402')).toBe(true)
+    expect(checked).toEqual(['000000', '665402'])
+    expect(idle.sent).toEqual([])
   })
 })

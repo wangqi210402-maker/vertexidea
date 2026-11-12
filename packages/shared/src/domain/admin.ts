@@ -7,6 +7,14 @@ export type AdminUserRow = Me & {
   status: 'active' | 'suspended'
 }
 
+/** Site-wide admin job queue row — product Job plus owner display fields. */
+export type AdminJobRow = Job & {
+  userId: string
+  userDisplayName: string
+  userPhoneMasked?: string | null
+  userEmail?: string | null
+}
+
 export type AdminUserStatusRequest = {
   status: 'active' | 'suspended'
 }

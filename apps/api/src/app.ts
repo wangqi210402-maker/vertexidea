@@ -47,7 +47,8 @@ import { ProductPricingService } from './modules/products/index.js'
 import { selectMailDeliver } from './modules/mail/mail-deliver.js'
 import { EmailCodeService } from './modules/mail/email-code-service.js'
 import { MailSettingsService } from './modules/mail/mail-settings-service.js'
-import { createSmsSender } from './modules/sms/create-sender.js'
+import { createSmsGateways } from './modules/sms/create-sender.js'
+import { createSmsSettingsService } from './modules/sms/sms-settings-store.js'
 import { OtpStore } from './modules/sms/otp-store.js'
 import { SmsCodeService } from './modules/sms/sms-code-service.js'
 import { seedDemoTenant } from './modules/tenancy/seed.js'
@@ -80,9 +81,11 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     config.SESSION_SECRET,
     selectMailDeliver(config),
   )
+  const smsSettings = createSmsSettingsService(pg.db, redis)
   const smsCodes = new SmsCodeService(
     new OtpStore(redis, config.SESSION_SECRET),
-    await createSmsSender(config),
+    () => smsSettings.getMode(),
+    createSmsGateways(config),
   )
   const emailCodes = new EmailCodeService(
     redis,
@@ -211,6 +214,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     pricing,
     productPricing,
     mail,
+    smsSettings,
     smsCodes,
     emailCodes,
     jobQueue,

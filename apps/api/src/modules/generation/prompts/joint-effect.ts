@@ -78,7 +78,7 @@ function slotRecognitionPrompt(
   }
   if (counts.backgroundCount > 0) {
     lines.push(
-      '背景图把图1的背景换成背景图，人物和鞋的位置保持不变。这是附带替换，不套用鞋子的方向、接触和色码要求，不要为背景写色码。',
+      '场景图把图1的背景换成场景图，人物和鞋的位置保持不变。这是附带替换，不套用鞋子的方向、接触和色码要求，不要为背景写色码。',
     )
   }
   lines.push('', SLOT_OUTPUT_RULES)

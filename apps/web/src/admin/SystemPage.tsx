@@ -8,6 +8,7 @@ import { Badge, IconButton, Refresh, Stat } from '@vertexidea/ui'
 import { useNavigate } from 'react-router-dom'
 import { fetchAdminSystemStatus } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDateTime } from '../lib/datetime'
 import styles from './admin.module.css'
 
 const POLL_MS = 2_000
@@ -266,10 +267,7 @@ export function SystemPage() {
     return () => window.clearInterval(timer)
   }, [load])
 
-  const checked =
-    data == null
-      ? null
-      : new Date(data.checkedAt).toLocaleString('zh-CN', { hour12: false })
+  const checked = data == null ? null : formatDateTime(data.checkedAt)
 
   return (
     <div>

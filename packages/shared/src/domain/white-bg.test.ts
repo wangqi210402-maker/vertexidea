@@ -24,19 +24,19 @@ describe('parseWhiteBgJobInput', () => {
     expect(parsed.imageUrls).toEqual([url])
   })
 
-  it('accepts rounds 1–4 and rejects out of range', () => {
+  it('accepts only rounds 1 and rejects higher', () => {
     expect(
       parseWhiteBgJobInput({
         imageUrls: [url],
         angles: ['front'],
-        rounds: 3,
+        rounds: 1,
       }).rounds,
-    ).toBe(3)
+    ).toBe(1)
     expect(() =>
       parseWhiteBgJobInput({
         imageUrls: [url],
         angles: ['front'],
-        rounds: 5,
+        rounds: 2,
       }),
     ).toThrow(/次数/)
   })
@@ -81,15 +81,15 @@ describe('parseWhiteBgJobInput', () => {
 })
 
 describe('whiteBgDeliverySlots / whiteBgRounds', () => {
-  it('expands round-major then angles', () => {
+  it('expands angles for the single allowed round', () => {
     expect(whiteBgRounds({})).toBe(1)
-    expect(
-      whiteBgDeliverySlots(['side45', 'front'], 2),
-    ).toEqual([
+    expect(whiteBgDeliverySlots(['side45', 'front'], 1)).toEqual([
       { angle: 'side45', round: 1 },
       { angle: 'front', round: 1 },
-      { angle: 'side45', round: 2 },
-      { angle: 'front', round: 2 },
+    ])
+    expect(whiteBgDeliverySlots(['side45', 'front'], 2)).toEqual([
+      { angle: 'side45', round: 1 },
+      { angle: 'front', round: 1 },
     ])
   })
 })
@@ -156,9 +156,15 @@ describe('whiteBgBillableAngleCount', () => {
     expect(
       whiteBgBillableAngleCount({
         angles: ['sole', 'side45'],
+        rounds: 1,
+      }),
+    ).toBe(2)
+    expect(
+      whiteBgBillableAngleCount({
+        angles: ['sole', 'side45'],
         rounds: 3,
       }),
-    ).toBe(6)
+    ).toBe(2)
     expect(whiteBgBillableAngleCount({})).toBe(1)
   })
 })

@@ -86,7 +86,7 @@ function warmSetsFromCache(): {
 }
 
 export function useModelsCatalog(kind: ModelsKind) {
-  const { requireToken, onError } = useApiGuard()
+  const { token, onError } = useApiGuard()
 
   const warm = warmSetsFromCache()
   const [privateCards, setPrivateCards] = useState<CatalogSetCard[]>(
@@ -122,9 +122,9 @@ export function useModelsCatalog(kind: ModelsKind) {
   })
   const [error, setError] = useState<string | null>(null)
 
-  const requireTokenRef = useRef(requireToken)
+  const tokenRef = useRef(token)
   const onErrorRef = useRef(onError)
-  requireTokenRef.current = requireToken
+  tokenRef.current = token
   onErrorRef.current = onError
 
   const inFlightRef = useRef<{ sets?: Promise<void>; videos?: Promise<void> }>(
@@ -158,22 +158,33 @@ export function useModelsCatalog(kind: ModelsKind) {
       const pubHit = readCatalogCache<ProductSetsCache>('product-sets')
       const privFresh = Boolean(privHit && !privHit.stale)
       const pubFresh = Boolean(pubHit && !pubHit.stale)
+      const token = tokenRef.current
 
-      if (!force && privFresh && pubFresh) {
-        if (privHit) applyPrivate(privHit.data)
+      if (!force && (pubFresh || (token && privFresh && pubFresh))) {
+        if (token && privHit) applyPrivate(privHit.data)
+        if (!token) {
+          setPrivateCards([])
+          setPrivateGroups([])
+        }
         if (pubHit) applyPublic(pubHit.data)
         const needBg =
-          (privHit?.halfStale || pubHit?.halfStale) &&
+          (pubHit?.halfStale || (token && privHit?.halfStale)) &&
           !inFlightRef.current.sets
         if (needBg) {
           const p = (async () => {
             try {
-              const token = requireTokenRef.current()
+              const t = tokenRef.current
               const [priv, pub] = await Promise.all([
-                fetchImageSets(token),
-                fetchProductSets(token).catch(() => null),
+                t
+                  ? fetchImageSets(t).catch(() => null)
+                  : Promise.resolve(null),
+                fetchProductSets(t).catch(() => null),
               ])
-              applyPrivate(priv)
+              if (priv) applyPrivate(priv)
+              else if (!t) {
+                setPrivateCards([])
+                setPrivateGroups([])
+              }
               if (pub) applyPublic(pub)
             } catch {
               /* keep warm cache */
@@ -195,20 +206,24 @@ export function useModelsCatalog(kind: ModelsKind) {
       if (showSpinner) setLoading(true)
       const p = (async () => {
         try {
-          const token = requireTokenRef.current()
+          const t = tokenRef.current
           const [privResult, pubResult] = await Promise.allSettled([
-            fetchImageSets(token),
-            fetchProductSets(token),
+            t ? fetchImageSets(t) : Promise.resolve(null),
+            fetchProductSets(t),
           ])
-          if (privResult.status === 'fulfilled') {
+          if (privResult.status === 'fulfilled' && privResult.value) {
             applyPrivate(privResult.value)
-          } else if (!privFresh) {
+          } else if (!t) {
+            setPrivateCards([])
+            setPrivateGroups([])
+          } else if (!privFresh && privResult.status === 'rejected') {
             throw privResult.reason
           }
           if (pubResult.status === 'fulfilled') {
             applyPublic(pubResult.value)
+          } else if (!pubFresh) {
+            throw pubResult.reason
           }
-          // Public catalog missing is non-fatal when private loads.
           setError(null)
         } catch (err) {
           setError(onErrorRef.current(err))
@@ -232,8 +247,7 @@ export function useModelsCatalog(kind: ModelsKind) {
       if (hit.halfStale && !inFlightRef.current.videos) {
         const p = (async () => {
           try {
-            const token = requireTokenRef.current()
-            const page = await fetchTemplates(token, {
+            const page = await fetchTemplates(tokenRef.current, {
               kind: 'video',
               pageSize: 80,
             })
@@ -260,8 +274,7 @@ export function useModelsCatalog(kind: ModelsKind) {
     if (showSpinner) setLoading(true)
     const p = (async () => {
       try {
-        const token = requireTokenRef.current()
-        const page = await fetchTemplates(token, {
+        const page = await fetchTemplates(tokenRef.current, {
           kind: 'video',
           pageSize: 80,
         })

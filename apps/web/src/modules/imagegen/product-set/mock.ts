@@ -241,7 +241,7 @@ export const mockProductSetPort: ProductSetPort = {
   async listSceneCatalog(query) {
     await delay(160)
     return filterScenes(
-      SCENE_CATALOG.map((s) => ({ ...s, removable: true, assetId: s.id })),
+      SCENE_CATALOG.map((s) => ({ ...s, removable: false, assetId: null })),
       query,
     )
   },
@@ -281,37 +281,6 @@ export const mockProductSetPort: ProductSetPort = {
     return {
       ...hit,
       scenes: hit.scenes.map((s) => ({ ...s })),
-    }
-  },
-
-  async uploadProduct(file) {
-    await delay(120)
-    const id = `local-prod-${crypto.randomUUID()}`
-    const url = URL.createObjectURL(file)
-    return {
-      id,
-      name: file.name.replace(/\.[^.]+$/, '') || '本地商品图',
-      url,
-      sku: null,
-      category: '本地上传',
-      assetCount: 1,
-      removable: true,
-    }
-  },
-
-  async uploadScene(file) {
-    await delay(120)
-    const id = `local-fx-${crypto.randomUUID()}`
-    const url = URL.createObjectURL(file)
-    return {
-      id,
-      name: file.name.replace(/\.[^.]+$/, '') || '本地效果图',
-      thumbUrl: url,
-      imageUrl: url,
-      category: '本地上传',
-      folderKey: '本地上传',
-      assetId: id,
-      removable: true,
     }
   },
 

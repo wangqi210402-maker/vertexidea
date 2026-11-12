@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import type { Asset, AssetKind, AssetSort } from '@vertexidea/shared'
 import {
   Button,
@@ -8,15 +8,12 @@ import {
   Download,
   Drawer,
   Eye,
-  Field,
   Folder,
   Grid,
   IconButton,
-  Input,
   Layers,
   ModalConfirm,
   Page,
-  Plus,
   Refresh,
   SearchField,
   Select,
@@ -27,12 +24,14 @@ import {
   Video,
   cx,
 } from '@vertexidea/ui'
-import { createAsset, deleteAsset, fetchAssets } from '../../api/resources'
+import { deleteAsset, fetchAssets } from '../../api/resources'
 import { VideoLightbox } from '../../components/VideoLightbox'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
-import { useMediaDownload, useMediaUpload } from '../../shell/media-transfer'
+import { useMediaDownload } from '../../shell/media-transfer'
 import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
+import { RegisterAssetDrawer } from './RegisterAssetDrawer'
 import styles from './assets.module.css'
 
 type ViewMode = 'grid' | 'group'
@@ -64,17 +63,6 @@ const UNGROUPED = '未关联货号'
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   return `${(bytes / 1024).toFixed(1)} KB`
-}
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 function formatDuration(ms: number | null | undefined): string | null {
@@ -239,9 +227,8 @@ function AssetCard({
 }
 
 export default function AssetsPage(_props: ModulePageProps) {
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const { download } = useMediaDownload()
-  const { runUpload } = useMediaUpload()
   const [items, setItems] = useState<Asset[]>([])
   const [total, setTotal] = useState(0)
   const [q, setQ] = useState('')
@@ -250,21 +237,23 @@ export default function AssetsPage(_props: ModulePageProps) {
   const [view, setView] = useState<ViewMode>('grid')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [sku, setSku] = useState('')
-  const [kind, setKind] = useState<'image' | 'video' | 'file'>('image')
-  const [file, setFile] = useState<File | null>(null)
-  const [pending, setPending] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [filePreviewId, setFilePreviewId] = useState<string | null>(null)
   const [mediaPreview, setMediaPreview] = useState<MediaPreview | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Asset | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
-
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const token = requireToken()
+      // Personal assets — guest empty (A12); no LoginGate on passive load.
+      if (!token) {
+        setItems([])
+        setTotal(0)
+        setError(null)
+        setFilePreviewId(null)
+        setMediaPreview(null)
+        return
+      }
       const page = await fetchAssets(token, {
         q,
         kind: kindFilter || undefined,
@@ -287,7 +276,7 @@ export default function AssetsPage(_props: ModulePageProps) {
     } finally {
       setLoading(false)
     }
-  }, [requireToken, onError, q, kindFilter, sort])
+  }, [token, onError, q, kindFilter, sort])
 
   useEffect(() => {
     void load()
@@ -384,55 +373,6 @@ export default function AssetsPage(_props: ModulePageProps) {
     },
     [download, onError, requireToken],
   )
-
-  const onCreate = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!file) {
-      setError('请选择要上传的文件')
-      return
-    }
-    setPending(true)
-    try {
-      const token = requireToken()
-      const displayName = name.trim() || file.name
-      const { keys, failures } = await runUpload({
-        token,
-        label: displayName,
-        files: [file],
-        kind,
-        withPreview: kind === 'image',
-        onUploaded: async (result) => {
-          const asset = await createAsset(
-            token,
-            {
-              name: displayName,
-              kind,
-              mimeType: file.type || 'application/octet-stream',
-              sizeBytes: file.size,
-              objectKey: result.objectKey,
-              thumbObjectKey: result.thumbObjectKey,
-              sku: sku.trim() || null,
-              tags: ['upload'],
-            },
-            crypto.randomUUID(),
-          )
-          openAsset(asset)
-        },
-      })
-      if (!keys[0] || failures.length > 0) {
-        throw new Error(failures[0] || '上传失败')
-      }
-      setName('')
-      setSku('')
-      setFile(null)
-      setCreateOpen(false)
-      await load()
-    } catch (err) {
-      setError(onError(err))
-    } finally {
-      setPending(false)
-    }
-  }
 
   return (
     <Page
@@ -548,7 +488,7 @@ export default function AssetsPage(_props: ModulePageProps) {
                     {group.videos} · {formatBytes(group.bytes)}
                   </span>
                   <span className={styles.groupLatest}>
-                    最新 {formatWhen(group.items[0]?.createdAt ?? '')}
+                    最新 {formatDateTimeShort(group.items[0]?.createdAt ?? '')}
                   </span>
                 </header>
                 <div className={styles.cardGrid}>
@@ -584,80 +524,15 @@ export default function AssetsPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <Drawer
+      <RegisterAssetDrawer
         open={createOpen}
-        title="登记素材"
-        description="文件直传对象存储（TOS），API 只签发上传地址"
-        onClose={() => setCreateOpen(false)}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
-              取消
-            </Button>
-            <Button
-              variant="primary"
-              leadingIcon={<Plus size={14} />}
-              disabled={pending || !file}
-              onClick={() => {
-                const form = document.getElementById('ast-create-form') as HTMLFormElement | null
-                form?.requestSubmit()
-              }}
-            >
-              {pending ? '上传中…' : '上传'}
-            </Button>
-          </>
-        }
-      >
-        <form id="ast-create-form" className={styles.formGrid} onSubmit={(e) => void onCreate(e)}>
-          <Field label="文件" htmlFor="ast-file">
-            <Input
-              id="ast-file"
-              type="file"
-              accept={
-                kind === 'video'
-                  ? 'video/mp4,video/webm,video/quicktime'
-                  : kind === 'image'
-                    ? 'image/jpeg,image/png,image/webp,image/gif'
-                    : undefined
-              }
-              required
-              onChange={(e) => {
-                const next = e.target.files?.[0] ?? null
-                setFile(next)
-                if (next && !name.trim()) setName(next.name.replace(/\.[^.]+$/, ''))
-              }}
-            />
-          </Field>
-          <Field label="名称" htmlFor="ast-name">
-            <Input
-              id="ast-name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="货号" htmlFor="ast-sku">
-            <Input
-              id="ast-sku"
-              value={sku}
-              onChange={(e) => setSku(e.target.value)}
-              placeholder="可选，用于分组"
-            />
-          </Field>
-          <Field label="类型" htmlFor="ast-kind">
-            <Select
-              id="ast-kind"
-              value={kind}
-              onChange={(e) => setKind(e.target.value as 'image' | 'video' | 'file')}
-            >
-              <option value="image">图片</option>
-              <option value="video">视频</option>
-              <option value="file">文件</option>
-            </Select>
-          </Field>
-        </form>
-      </Drawer>
+        token={token ?? ''}
+        onOpenChange={setCreateOpen}
+        onCreated={(asset) => {
+          openAsset(asset)
+          void load()
+        }}
+      />
 
       <Drawer
         open={fileSelected != null}
@@ -718,7 +593,9 @@ export default function AssetsPage(_props: ModulePageProps) {
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>时间</span>
-                <span className={styles.detailValue}>{formatWhen(fileSelected.createdAt)}</span>
+                <span className={styles.detailValue}>
+                  {formatDateTimeShort(fileSelected.createdAt)}
+                </span>
               </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>标签</span>

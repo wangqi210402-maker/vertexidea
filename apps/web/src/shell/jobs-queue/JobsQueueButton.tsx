@@ -9,7 +9,7 @@ const HINT_MS = 8000
 
 export function JobsQueueButton() {
   const navigate = useNavigate()
-  const { activeCount, registerIcon, submittedTick } = useJobsQueue()
+  const { acknowledge, badge, registerIcon, submittedTick } = useJobsQueue()
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const hintRef = useRef<HTMLDivElement | null>(null)
   const [badgePulse, setBadgePulse] = useState(false)
@@ -17,7 +17,7 @@ export function JobsQueueButton() {
   const [hintPos, setHintPos] = useState<{ top: number; right: number } | null>(
     null,
   )
-  const prevCount = useRef(activeCount)
+  const prevCount = useRef(badge.count)
   const shownAt = useRef(0)
 
   useEffect(() => {
@@ -26,14 +26,14 @@ export function JobsQueueButton() {
   }, [registerIcon])
 
   useEffect(() => {
-    if (activeCount > prevCount.current) {
+    if (badge.count > prevCount.current) {
       setBadgePulse(true)
       const t = window.setTimeout(() => setBadgePulse(false), 560)
-      prevCount.current = activeCount
+      prevCount.current = badge.count
       return () => window.clearTimeout(t)
     }
-    prevCount.current = activeCount
-  }, [activeCount])
+    prevCount.current = badge.count
+  }, [badge.count])
 
   useEffect(() => {
     if (!submittedTick) return
@@ -77,12 +77,15 @@ export function JobsQueueButton() {
   }, [hint])
 
   const label =
-    activeCount > 0
-      ? `任务队列，进行中 ${activeCount} 个，打开任务中心`
-      : '任务队列空闲，打开任务中心'
+    badge.tone === 'executing'
+      ? `任务队列，进行中 ${badge.count} 个，打开任务中心`
+      : badge.tone === 'attention'
+        ? `任务队列，${badge.count} 个待查看，打开任务中心`
+        : '任务队列空闲，打开任务中心'
 
   const openJobs = () => {
     setHint(false)
+    acknowledge()
     void navigate('/jobs')
   }
 
@@ -91,18 +94,28 @@ export function JobsQueueButton() {
       <button
         ref={btnRef}
         type="button"
-        className={cx(styles.btn, activeCount === 0 && styles.btnIdle)}
+        className={cx(styles.btn, badge.tone === 'idle' && styles.btnIdle)}
         aria-label={label}
-        title={activeCount > 0 ? `进行中 ${activeCount}` : '任务中心'}
+        title={
+          badge.tone === 'executing'
+            ? `进行中 ${badge.count}`
+            : badge.tone === 'attention'
+              ? `待查看 ${badge.count}`
+              : '任务中心'
+        }
         onClick={openJobs}
       >
         <Clock size={16} strokeWidth={1.75} aria-hidden />
-        {activeCount > 0 ? (
+        {badge.tone !== 'idle' ? (
           <span
-            className={cx(styles.badge, badgePulse && styles.badgePulse)}
+            className={cx(
+              styles.badge,
+              badge.tone === 'attention' && styles.badgeAttention,
+              badgePulse && styles.badgePulse,
+            )}
             aria-hidden
           >
-            {activeCount > 99 ? '99+' : activeCount}
+            {badge.count > 99 ? '99+' : badge.count}
           </span>
         ) : null}
       </button>

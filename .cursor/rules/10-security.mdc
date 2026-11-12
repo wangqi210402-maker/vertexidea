@@ -6,7 +6,7 @@ alwaysApply: true
 # Security (always)
 
 - Treat `apps/web` / `packages/ui` as **hostile**. UI visibility is not access control.
-- Authenticated calls: `Authorization: Bearer <token>` via `@vertexidea/shared` helpers. On `401` / `VERTEX_UNAUTHORIZED`, clear session → login.
+- Authenticated calls: `Authorization: Bearer <token>` via `@vertexidea/shared` helpers. On `401` / `VERTEX_UNAUTHORIZED`, clear session → product **LoginGate** (dismissible; Admin may hard-route `/login`). See ACCEPTANCE **A12**.
 - **No secrets in web**: provider keys, signing secrets, DB/Redis credentials, service tokens — never in client bundles, `VITE_*`, or public env.
 - Covered mutating writes **must** send `Idempotency-Key`; reuse the same key on retry of the same logical op.
 - No `dangerouslySetInnerHTML` / `innerHTML` with untrusted content; prefer escaped JSX; CSP-minded hosts.

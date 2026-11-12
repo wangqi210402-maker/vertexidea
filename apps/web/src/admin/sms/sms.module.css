@@ -1,0 +1,54 @@
+.form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.options {
+  display: grid;
+  gap: 8px;
+}
+
+.option {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--vi-line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option[aria-checked='true'] {
+  border-color: var(--vi-fg);
+}
+
+.option strong {
+  font-weight: 600;
+}
+
+.option p {
+  margin: 0;
+  color: var(--vi-fg-mute);
+  font-size: var(--vi-font-meta);
+}
+
+.note,
+.ok,
+.err {
+  margin: 0;
+}
+
+.ok {
+  color: var(--vi-fg);
+}
+
+.err {
+  color: var(--vi-danger, #b42318);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}

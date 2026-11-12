@@ -1,0 +1,7 @@
+/* Scroll freely; clicks are captured in JS. Soft cue that content is view-only. */
+.lock {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

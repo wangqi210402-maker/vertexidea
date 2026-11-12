@@ -19,7 +19,7 @@ const SLOT_ORDER: { kind: EffectSlotKind; label: string; key: keyof EffectSlotCo
     { kind: 'product', label: '商品图', key: 'productCount' },
     { kind: 'model', label: '模特图', key: 'modelCount' },
     { kind: 'garment', label: '服装图', key: 'garmentCount' },
-    { kind: 'background', label: '背景图', key: 'backgroundCount' },
+    { kind: 'background', label: '场景图', key: 'backgroundCount' },
   ]
 
 export function effectSlotCounts(input: {

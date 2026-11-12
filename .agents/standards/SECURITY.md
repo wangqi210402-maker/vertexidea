@@ -15,7 +15,9 @@ Treat `apps/web` as a hostile environment:
 
 - Authenticated requests use `Authorization: Bearer <token>` exactly.
 - Use `@vertexidea/shared` helpers (`bearerAuthorization`, `parseBearerToken`, `buildAuthHeaders`) — do not invent alternate schemes in the SPA.
-- On `401` / `VERTEX_UNAUTHORIZED`, clear local session and route to login; do not retry forever with a dead token.
+- On `401` / `VERTEX_UNAUTHORIZED`, clear local session. **Product shell:** open **LoginGate** (dismissible dialog → `/login` with `from`, or stay and continue preview) — do **not** hard-kick the guest out of the shell. **Admin** and dedicated auth pages may still hard-navigate to `/login`. Do not retry forever with a dead token. UI visibility is never authorization (A2 / A12).
+- **Public read whitelist (guest):** anonymous GET allowed only for system catalog (`/catalog/models`, `/catalog/products`, `/catalog/product-sets`, system-origin templates). Tenant resources (`/products`, `/image-sets`, `/library`, `/assets`, `/jobs`, `/me`, …) and all writes stay Bearer-gated.
+- **GuestBrowseLock:** product shell lets guests switch sidebar and scroll content only; content-area click/input/upload opens LoginGate (UI gate ≠ authz).
 - Prefer httpOnly cookie strategies only when the API explicitly adopts them; until then, Bearer is the contract. Never log raw tokens.
 
 ## No secrets in web

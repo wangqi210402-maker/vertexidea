@@ -35,7 +35,7 @@ export function ProductSetDetail({
   onConfirm,
   aspectRatio,
 }: Props) {
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const detailKey = productSetDetailCacheKey(group, setId)
   const cachedDetail = readCatalogDetail<ProductSetDetailDto>(detailKey)
   const [detail, setDetail] = useState<ProductSetDetailDto | null>(
@@ -68,7 +68,7 @@ export function ProductSetDetail({
     setLoading(!hit)
     void (async () => {
       try {
-        const token = requireToken()
+        // Public aicgy detail — guest-readable (A12).
         const data = await fetchProductSet(token, group, setId)
         if (cancelled) return
         writeCatalogDetail(detailKey, data)
@@ -82,7 +82,7 @@ export function ProductSetDetail({
     return () => {
       cancelled = true
     }
-  }, [detailKey, group, setId, requireToken, onError])
+  }, [detailKey, group, setId, token, onError])
 
   const wallItems = useMemo(() => {
     if (!detail) return []
@@ -130,6 +130,12 @@ export function ProductSetDetail({
 
   const confirm = () => {
     if (!detail || selectedScenes.length === 0) return
+    // Action gate (A12): select/lightbox free; 确认选用 requires login.
+    try {
+      requireToken()
+    } catch {
+      return
+    }
     onConfirm?.({ set: detail, scenes: selectedScenes })
   }
 

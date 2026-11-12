@@ -1,4 +1,8 @@
 import { EFFECT_STILL_MAX_INPUT_IMAGES } from './effectgen.js'
+import {
+  parseSourceLabels,
+  type JobSourceLabel,
+} from './job-display-name.js'
 
 /** One run is one standing still plus one seated still. */
 export const MODEL_WHITE_IMAGES_PER_ROUND = 2
@@ -84,6 +88,8 @@ export type ModelWhiteJobInput = {
   /** 1–4. Each round is one standing still and one seated still. */
   rounds: number
   userPrompt?: string
+  /** Product images that have a SKU. Display only — workers do not read it. */
+  sourceLabels?: JobSourceLabel[]
 }
 
 const POSE_SET = new Set<string>(MODEL_WHITE_POSE_IDS)
@@ -188,6 +194,8 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
         ? o.prompt
         : ''
 
+  const sourceLabels = parseSourceLabels(o.sourceLabels)
+
   return {
     feature: 'model-white',
     productImageUrls,
@@ -198,5 +206,6 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
     resolution: normalizeResolution(o.resolution),
     rounds: modelWhiteRounds(o),
     userPrompt: userPromptRaw.trim() || undefined,
+    ...(sourceLabels ? { sourceLabels } : {}),
   }
 }

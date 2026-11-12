@@ -24,6 +24,13 @@ const SIZE_CLASS: Record<DialogSize, string | undefined> = {
   lg: styles.dialogLg,
 };
 
+function hasDialogBody(children: ReactNode): boolean {
+  if (children == null || children === false || children === true) return false;
+  if (typeof children === 'string') return children.trim().length > 0;
+  if (Array.isArray(children)) return children.some(hasDialogBody);
+  return true;
+}
+
 export function Dialog({
   open,
   title,
@@ -49,6 +56,8 @@ export function Dialog({
 
   if (!open) return null;
 
+  const showBody = hasDialogBody(children);
+
   return (
     <div className={styles.dialogRoot} role="presentation">
       <button
@@ -58,7 +67,12 @@ export function Dialog({
         onClick={onClose}
       />
       <div
-        className={cx(styles.dialogPanel, SIZE_CLASS[size], className)}
+        className={cx(
+          styles.dialogPanel,
+          SIZE_CLASS[size],
+          !showBody && styles.dialogCompact,
+          className,
+        )}
         role="dialog"
         aria-modal="true"
         aria-labelledby="vi-dialog-title"
@@ -74,7 +88,9 @@ export function Dialog({
           </div>
           <IconButton icon={X} aria-label="关闭" onClick={onClose} />
         </header>
-        <div className={styles.dialogBody}>{children}</div>
+        {showBody ? (
+          <div className={styles.dialogBody}>{children}</div>
+        ) : null}
         {footer != null ? (
           <footer className={styles.dialogFooter}>{footer}</footer>
         ) : null}

@@ -38,6 +38,8 @@ Enforced in rules; detail in standards:
 6. **Rule sync** — when runtime/authority changes, update `.cursor/rules` + this file (`05-rule-sync`)
 7. **Worktree removal** — delete the directory shell too, including pnpm junction leftovers (`15-worktrees`)
 8. **Hot reads** — Postgres for cold load and final save; a repeated identical read hits Redis (`.agents/standards/ARCHITECTURE.md`)
+9. **Self-healing reads (A11)** — transient read failures must auto-recover via re-fetch; user click refresh/retry/F5 as sole recovery is FAIL (`.agents/standards/ACCEPTANCE.md`)
+10. **Guest preview (A12)** — default `/imagegen`; anonymous may preview product shell; need-login via LoginGate (dismissible); Admin hard-auth; UI visible ≠ authz
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

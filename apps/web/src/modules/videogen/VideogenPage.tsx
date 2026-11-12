@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { CatalogModel, Template } from '@vertexidea/shared'
 import {
+  collectSourceLabels,
   defaultVideoAspectRatio,
   defaultVideoResolution,
   parseVideoCapabilities,
@@ -32,9 +33,14 @@ import {
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels } from '../../api/catalog'
+import { ApiClientError } from '../../api/client'
 import { createJob } from '../../api/jobs'
 import { fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  RECOVERING_MESSAGE,
+  createAutoRecoverLoad,
+} from '../../lib/auto-recover-load'
 import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
 import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
 import {
@@ -211,7 +217,7 @@ function matchesCategory(
 }
 
 export default function VideogenPage(_props: ModulePageProps) {
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
 
@@ -255,24 +261,42 @@ export default function VideogenPage(_props: ModulePageProps) {
   const resolutionOptions = videoCaps.resolutions ?? []
   const audioCapable = videoCaps.generateAudio === true
 
-  const loadCatalog = useCallback(async () => {
-    try {
-      const token = requireToken()
-      const page = await fetchCatalogModels(token, 'video')
-      setCatalogModels(page.items)
-      setModelId((prev) => {
-        if (prev && page.items.some((m) => m.id === prev)) return prev
-        return page.items[0]?.id ?? ''
-      })
-    } catch (err) {
+  const loadCatalogBody = useCallback(async () => {
+    const page = await fetchCatalogModels(token, 'video')
+    setCatalogModels(page.items)
+    setModelId((prev) => {
+      if (prev && page.items.some((m) => m.id === prev)) return prev
+      return page.items[0]?.id ?? ''
+    })
+  }, [token])
+
+  const loadCatalogBodyRef = useRef(loadCatalogBody)
+  loadCatalogBodyRef.current = loadCatalogBody
+
+  useEffect(() => {
+    const controller = createAutoRecoverLoad({
+      load: () => loadCatalogBodyRef.current(),
+      onDegradedChange: (degraded) => {
+        if (degraded) setError(RECOVERING_MESSAGE)
+        else
+          setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+      },
+    })
+    void controller.run().catch((err) => {
+      if (err instanceof ApiClientError && err.isUnauthorized) {
+        setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+        setCatalogModels([])
+        return
+      }
       setError(onError(err))
-    }
-  }, [requireToken, onError])
+    })
+    return () => controller.dispose()
+  }, [onError, token])
 
   const loadTemplates = useCallback(async () => {
     setLoadingTpl(true)
     try {
-      const token = requireToken()
+      // Guest gets system templates only; authed gets project list (A12).
       const page = await fetchTemplates(token, {
         q: tplQuery || undefined,
         pageSize: 50,
@@ -280,21 +304,21 @@ export default function VideogenPage(_props: ModulePageProps) {
       setTemplates(
         page.items.filter((t) => t.kind === 'video' || t.moduleId === 'videogen'),
       )
-      setError(null)
+      setError((prev) => (prev === RECOVERING_MESSAGE ? prev : null))
     } catch (err) {
+      if (err instanceof ApiClientError && err.isUnauthorized) {
+        setTemplates([])
+        return
+      }
       setError(onError(err))
     } finally {
       setLoadingTpl(false)
     }
-  }, [requireToken, onError, tplQuery])
+  }, [token, onError, tplQuery])
 
   useEffect(() => {
     void loadTemplates()
   }, [loadTemplates])
-
-  useEffect(() => {
-    void loadCatalog()
-  }, [loadCatalog])
 
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
@@ -319,6 +343,12 @@ export default function VideogenPage(_props: ModulePageProps) {
   }, [templates, tab, category, favorites])
 
   const openPicker = (slot: MediaPickerSlot) => {
+    // Action gate (A12): browse free; opening picker requires login.
+    try {
+      requireToken()
+    } catch {
+      return
+    }
     setPickSlot(slot)
     setPickerOpen(true)
   }
@@ -431,6 +461,7 @@ export default function VideogenPage(_props: ModulePageProps) {
     try {
       const token = requireToken()
       const userPrompt = prompt.trim() || undefined
+      const sourceLabels = collectSourceLabels(shoeAssets)
       const job = await createJob(
         token,
         {
@@ -457,6 +488,7 @@ export default function VideogenPage(_props: ModulePageProps) {
             faceAssetIds:
               faceAssetIds.length > 0 ? faceAssetIds : undefined,
             videoAssetId,
+            ...(sourceLabels ? { sourceLabels } : {}),
             templateId: selectedTpl?.id ?? null,
             quickAction: quickId,
           },

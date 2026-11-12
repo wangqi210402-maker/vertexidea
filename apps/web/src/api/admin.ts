@@ -5,6 +5,7 @@ import {
   type AdminAssignPhoneRequest,
   type AdminAssignPhoneResult,
   type AdminAdjustPointsResult,
+  type AdminJobRow,
   type AdminOverview,
   type AdminSystemStatus,
   type AdminResetPasswordRequest,
@@ -13,7 +14,6 @@ import {
   type AdminUserRow,
   type AdminUserStatusRequest,
   type AdminUserStatusResult,
-  type Job,
   type ModerateTemplateRequest,
   type ModerateTemplateResult,
   type Page,
@@ -119,8 +119,8 @@ export function adjustAdminUserPoints(
 export function fetchAdminJobs(
   token: string,
   opts: { q?: string; page?: number; pageSize?: number } = {},
-): Promise<Page<Job>> {
-  return apiFetch<Page<Job>>(
+): Promise<Page<AdminJobRow>> {
+  return apiFetch<Page<AdminJobRow>>(
     withQuery(ApiPath.adminJobs, opts.q, opts.page, opts.pageSize),
     { method: 'GET', token },
   )

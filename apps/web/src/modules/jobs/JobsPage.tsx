@@ -1,39 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Job } from '@vertexidea/shared'
+import {
+  EXPORT_IMAGE_FORMATS,
+  displayThumbUrl,
+  isExportImageFormat,
+  type ExportImageFormat,
+  type Job,
+} from '@vertexidea/shared'
 import {
   Badge,
   Button,
   Check,
   Chip,
+  Dialog,
   Download,
+  Field,
   IconButton,
   Image,
   Page,
   Refresh,
   SearchField,
+  Select,
+  Settings,
   Toolbar,
   ToolbarRule,
   Video,
 } from '@vertexidea/ui'
 import { fetchJobs } from '../../api/jobs'
+import { updateMe } from '../../api/me'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { getSessionToken } from '../../auth/session'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { exportImageExt } from '../../lib/reencode-image'
 import type { ModulePageProps } from '../../registry'
+import { useJobsQueue } from '../../shell/jobs-queue/JobsQueueContext'
 import { useMediaDownload } from '../../shell/media-transfer'
-
-function guessExt(url: string, isVideo?: boolean): string {
-  try {
-    const path = new URL(url, window.location.origin).pathname
-    const m = /\.([a-zA-Z0-9]{2,5})$/.exec(path)
-    if (m) return `.${m[1]!.toLowerCase()}`
-  } catch {
-    /* ignore */
-  }
-  return isVideo ? '.mp4' : '.jpg'
-}
 import {
   JobOutputLightbox,
   type JobOutputPreview,
@@ -102,7 +104,11 @@ function JobThumb({
   onPreview: () => void
 }) {
   const fullUrl = slot.output?.url
-  const thumbSrc = slot.output?.thumbUrl || fullUrl
+  const thumbSrc =
+    displayThumbUrl({
+      thumbUrl: slot.output?.thumbUrl,
+      url: slot.output?.url,
+    }) ?? undefined
   const previewable = canPreviewSlot(slot)
   return (
     <div
@@ -301,10 +307,17 @@ function JobCard({
   )
 }
 
+const FORMAT_LABEL: Record<ExportImageFormat, string> = {
+  jpg: 'JPG',
+  png: 'PNG',
+  webp: 'WebP',
+}
+
 export default function JobsPage(_props: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError, token } = useApiGuard()
-  const { refreshMe } = useAuth()
+  const { refreshMe, user } = useAuth()
+  const { acknowledge } = useJobsQueue()
   const { download } = useMediaDownload()
   const [items, setItems] = useState<Job[]>([])
   const [q, setQ] = useState('')
@@ -314,13 +327,26 @@ export default function JobsPage(_props: ModulePageProps) {
   const [error, setError] = useState<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
   const [preview, setPreview] = useState<JobOutputPreview | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportSaving, setExportSaving] = useState(false)
+  const exportFormatId = useId()
+  const imageFormat: ExportImageFormat = isExportImageFormat(
+    user?.exportImageFormat,
+  )
+    ? user.exportImageFormat
+    : 'jpg'
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
       if (!opts?.silent) setLoading(true)
       try {
-        const t = requireToken()
-        const page = await fetchJobs(t, { q, pageSize: 50 })
+        // Personal jobs — guest empty (A12); no LoginGate on passive load.
+        if (!token) {
+          setItems([])
+          setError(null)
+          return
+        }
+        const page = await fetchJobs(token, { q, pageSize: 50 })
         // Replace by server page — never merge/invent client rows.
         setItems(page.items)
         setError(null)
@@ -330,8 +356,12 @@ export default function JobsPage(_props: ModulePageProps) {
         if (!opts?.silent) setLoading(false)
       }
     },
-    [requireToken, onError, q],
+    [token, onError, q],
   )
+
+  useEffect(() => {
+    acknowledge()
+  }, [acknowledge])
 
   useEffect(() => {
     void load()
@@ -402,7 +432,8 @@ export default function JobsPage(_props: ModulePageProps) {
 
   const downloadSlots = useCallback(
     (slots: ThumbSlot[]) => {
-      const items = slots.flatMap((slot) => {
+      const imgExt = exportImageExt(imageFormat)
+      const downloadItems = slots.flatMap((slot) => {
         const url = slot.output?.url?.trim()
         if (!url || !slot.output) return []
         const meta = slot.output.meta
@@ -411,33 +442,64 @@ export default function JobsPage(_props: ModulePageProps) {
         const angleLabel =
           meta && typeof meta.angleLabel === 'string' ? meta.angleLabel.trim() : ''
         const base = angleLabel || slot.output.id
+        if (slot.isVideo) {
+          return [{ url, filename: `${slot.output.id}.mp4` }]
+        }
         if (!studioUrl) {
           return [
             {
               url,
-              filename: `${slot.output.id}${guessExt(url, slot.isVideo)}`,
+              filename: `${slot.output.id}${imgExt}`,
+              imageFormat,
             },
           ]
         }
         return [
-          { url, filename: `${base}-800.jpg` },
-          { url: studioUrl, filename: `${base}-2048.jpg` },
+          { url, filename: `${base}-800${imgExt}`, imageFormat },
+          { url: studioUrl, filename: `${base}-2048${imgExt}`, imageFormat },
         ]
       })
-      if (items.length === 0) return
+      if (downloadItems.length === 0) return
       const session = getSessionToken() || requireToken()
       void download({
         token: session,
-        items,
-        forceZip: items.length > 1,
+        items: downloadItems,
+        forceZip: downloadItems.length > 1,
         zipFilename:
-          items.length > 1 ? `任务产出-${items.length}.zip` : undefined,
-        label: items.length > 1 ? `任务产出 ${items.length}` : items[0]!.filename,
+          downloadItems.length > 1
+            ? `任务产出-${downloadItems.length}.zip`
+            : undefined,
+        label:
+          downloadItems.length > 1
+            ? `任务产出 ${downloadItems.length}`
+            : downloadItems[0]!.filename,
       }).catch((err) => {
         setError(onError(err))
       })
     },
-    [download, onError, requireToken],
+    [download, imageFormat, onError, requireToken],
+  )
+
+  const saveExportFormat = useCallback(
+    async (next: ExportImageFormat) => {
+      if (next === imageFormat) {
+        setExportOpen(false)
+        return
+      }
+      setExportSaving(true)
+      try {
+        const t = requireToken()
+        await updateMe(t, { exportImageFormat: next }, crypto.randomUUID())
+        await refreshMe()
+        setExportOpen(false)
+        setError(null)
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setExportSaving(false)
+      }
+    },
+    [imageFormat, onError, refreshMe, requireToken],
   )
 
   const closePreview = useCallback(() => setPreview(null), [])
@@ -448,7 +510,18 @@ export default function JobsPage(_props: ModulePageProps) {
       data-nav-enter="fade"
       data-nav-exit="fade"
       actions={
-        <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
+        <div className={styles.pageActions}>
+          <IconButton
+            icon={Settings}
+            aria-label="导出设置"
+            onClick={() => setExportOpen(true)}
+          />
+          <IconButton
+            icon={Refresh}
+            aria-label="刷新"
+            onClick={() => void load()}
+          />
+        </div>
       }
     >
       <div className={styles.scope}>
@@ -546,6 +619,44 @@ export default function JobsPage(_props: ModulePageProps) {
       {preview ? (
         <JobOutputLightbox preview={preview} onClose={closePreview} />
       ) : null}
+
+      <Dialog
+        open={exportOpen}
+        title="导出设置"
+        description="图片下载时在本地转成所选格式。视频仍为 MP4。"
+        onClose={() => {
+          if (!exportSaving) setExportOpen(false)
+        }}
+        size="sm"
+        footer={
+          <Button
+            variant="ghost"
+            disabled={exportSaving}
+            onClick={() => setExportOpen(false)}
+          >
+            关闭
+          </Button>
+        }
+      >
+        <Field label="图片导出格式" htmlFor={exportFormatId}>
+          <Select
+            id={exportFormatId}
+            aria-label="图片导出格式"
+            value={imageFormat}
+            disabled={exportSaving}
+            onChange={(e) => {
+              const next = e.target.value
+              if (isExportImageFormat(next)) void saveExportFormat(next)
+            }}
+          >
+            {EXPORT_IMAGE_FORMATS.map((fmt) => (
+              <option key={fmt} value={fmt}>
+                {FORMAT_LABEL[fmt]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </Dialog>
     </Page>
   )
 }

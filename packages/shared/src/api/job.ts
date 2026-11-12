@@ -34,8 +34,9 @@ export type JobOutput = {
 
 /**
  * Default unit-job output ceiling when a feature has no dedicated max.
- * Creative imagegen allows 1–`CREATIVE_OUTPUT_COUNT_MAX`; effect stills use
- * `EFFECT_OUTPUT_COUNT_MAX`. UI must never invent slots beyond server authority.
+ * Creative imagegen allows 1–`CREATIVE_OUTPUT_COUNT_MAX`; effect stills are
+ * capped at `EFFECT_OUTPUT_COUNT_MAX` (currently 1). UI must never invent slots
+ * beyond server authority.
  * Batch parents carry N via `expectedOutputCount` / `units` — not via unit `count`.
  */
 export const JOB_MAX_OUTPUTS_PHASE_A = 1 as const

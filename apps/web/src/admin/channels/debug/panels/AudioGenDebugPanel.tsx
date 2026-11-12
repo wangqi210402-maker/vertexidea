@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AdminModelDebugResult } from '@vertexidea/shared'
 import { Button, Field, Textarea } from '@vertexidea/ui'
+import { formatTimeHms } from '../../../../lib/datetime'
 import type { AudioGenDebugPanelProps } from '../types'
 import shell from '../debug.module.css'
 import styles from './audioGen.module.css'
@@ -96,18 +97,6 @@ export function extractAudioUrls(responsePreview: string): string[] {
 function truncatePreview(text: string): string {
   if (text.length <= PREVIEW_UI_MAX) return text
   return `${text.slice(0, PREVIEW_UI_MAX)}\n…(truncated)`
-}
-
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return String(ts)
-  }
 }
 
 function honestStatusLabel(
@@ -268,7 +257,7 @@ export function AudioGenDebugPanel({
                       : hasUrl
                         ? 'OK'
                         : '未完'}{' '}
-                    · {formatTime(entry.at)}
+                    · {formatTimeHms(entry.at)}
                     {hasUrl ? ' · 音频' : ''}
                   </span>
                 </button>

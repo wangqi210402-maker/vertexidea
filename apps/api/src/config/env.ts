@@ -65,13 +65,10 @@ const envSchema = z.object({
   MAIL_DELIVER: z.enum(['direct', 'relay']).default('direct'),
   MAIL_RELAY_URL: z.string().optional(),
   MAIL_RELAY_TOKEN: z.string().optional(),
-  /** stub: no outbound SMS. aliyun: Dysmsapi SendSms. */
-  SMS_DELIVER: z.enum(['stub', 'aliyun']).default('stub'),
+  /** Shared by 重庆顶点 Dysms and the temporary SMS-auth channel. */
   ALIBABA_CLOUD_ACCESS_KEY_ID: z.string().optional(),
   ALIBABA_CLOUD_ACCESS_KEY_SECRET: z.string().optional(),
   ALIBABA_CLOUD_REGION_ID: z.string().default('cn-hangzhou'),
-  ALIYUN_SMS_SIGN_NAME: z.string().optional(),
-  ALIYUN_SMS_TEMPLATE_CODE: z.string().optional(),
 }).superRefine((val, ctx) => {
   if (val.MAIL_DELIVER === 'relay') {
     if (!val.MAIL_RELAY_URL?.trim()) {
@@ -93,19 +90,6 @@ const envSchema = z.object({
         path: ['MAIL_RELAY_TOKEN'],
         message: 'required and at least 16 characters when MAIL_DELIVER=relay',
       })
-    }
-  }
-  if (val.SMS_DELIVER !== 'aliyun') return
-  const required: Array<[keyof typeof val, string]> = [
-    ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'required when SMS_DELIVER=aliyun'],
-    ['ALIBABA_CLOUD_ACCESS_KEY_SECRET', 'required when SMS_DELIVER=aliyun'],
-    ['ALIYUN_SMS_SIGN_NAME', 'required when SMS_DELIVER=aliyun'],
-    ['ALIYUN_SMS_TEMPLATE_CODE', 'required when SMS_DELIVER=aliyun'],
-  ]
-  for (const [path, message] of required) {
-    const value = val[path]
-    if (typeof value !== 'string' || !value.trim()) {
-      ctx.addIssue({ code: 'custom', path: [path], message })
     }
   }
 })

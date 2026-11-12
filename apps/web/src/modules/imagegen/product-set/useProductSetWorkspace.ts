@@ -1,15 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   VERTEX_REPLACE_CODE,
   countProductSetMatrixJobs,
   getVertexProduct,
+  type ImageSetDetail,
+  type ProductDetail,
 } from '@vertexidea/shared'
 import { fetchProductDetail } from '../../../api/resources'
 import { getSessionToken } from '../../../auth/session'
+import {
+  RECOVERING_MESSAGE,
+  createAutoRecoverLoad,
+  isTransientError,
+} from '../../../lib/auto-recover-load'
 import { useJobsQueueOptional } from '../../../shell/jobs-queue/JobsQueueContext'
 import { useMediaDownload } from '../../../shell/media-transfer'
-import { apiProductSetPort, loadProductSetScenes } from './api-port'
+import {
+  apiProductSetPort,
+  loadImageSetScenes,
+  loadProductSetScenes,
+} from './api-port'
 import { applyFolderSelection } from './folder-grid'
+import {
+  imageSetDetailToScenes,
+  parseImageSetPackStubId,
+  productDetailToPick,
+} from './mappers'
 import type { ProductSetPort } from './port'
 import type {
   ProductPick,
@@ -67,8 +83,8 @@ export type ProductSetWorkspaceState = {
   ensureSceneFolderLoaded: (folderKey: string) => Promise<void>
   clearGroupProducts: (groupId: string) => void
   clearGroupScenes: (groupId: string) => void
-  addLocalProduct: (groupId: string, file: File) => void
-  addLocalScene: (groupId: string, file: File) => void
+  ingestCreatedProduct: (groupId: string, product: ProductDetail) => void
+  ingestCreatedImageSet: (groupId: string, set: ImageSetDetail) => void
   removeGroupProduct: (groupId: string, id: string) => void
   removeGroupScene: (groupId: string, id: string) => void
   removeGroupProducts: (groupId: string, ids: string[]) => void
@@ -145,55 +161,104 @@ export function useProductSetWorkspace(
   const [pointsPerJob, setPointsPerJob] = useState(REPLACE.defaultPoints)
   const [catalogTick, setCatalogTick] = useState(0)
 
-  const refreshCatalog = useCallback(async () => {
+  const catalogRecoverRef = useRef<ReturnType<
+    typeof createAutoRecoverLoad
+  > | null>(null)
+
+  const refreshCatalogCore = useCallback(async () => {
     setCatalogLoading(true)
-    const settled = await Promise.allSettled([
-      port.listProducts(),
-      port.listSceneCatalog(),
-      port.listProductCategories(),
-      port.listSceneCategories(),
-      port.quoteReplacePoints(),
-    ])
-    const [productsR, scenesR, productCatsR, sceneCatsR, pointsR] = settled
-    const errors: string[] = []
+    try {
+      // Guest: public aicgy scenes + empty personal products (A12). Authed: full port.
+      const settled = await Promise.allSettled([
+        port.listProducts(),
+        port.listSceneCatalog(),
+        port.listProductCategories(),
+        port.listSceneCategories(),
+        getSessionToken()
+          ? port.quoteReplacePoints()
+          : Promise.resolve(REPLACE.defaultPoints),
+      ])
+      const [productsR, scenesR, productCatsR, sceneCatsR, pointsR] = settled
+      const hardErrors: unknown[] = []
 
-    if (productsR.status === 'fulfilled') setCatalogProducts(productsR.value)
-    else errors.push(productsR.reason instanceof Error ? productsR.reason.message : '加载商品失败')
+      if (productsR.status === 'fulfilled') setCatalogProducts(productsR.value)
+      else hardErrors.push(productsR.reason)
 
-    if (scenesR.status === 'fulfilled') setCatalogScenes(scenesR.value)
-    else errors.push(scenesR.reason instanceof Error ? scenesR.reason.message : '加载效果图失败')
+      if (scenesR.status === 'fulfilled') setCatalogScenes(scenesR.value)
+      else hardErrors.push(scenesR.reason)
 
-    if (productCatsR.status === 'fulfilled') setProductCategories(productCatsR.value)
-    else setProductCategories(['all'])
+      if (productCatsR.status === 'fulfilled')
+        setProductCategories(productCatsR.value)
+      else setProductCategories(['all'])
 
-    if (sceneCatsR.status === 'fulfilled') setSceneCategories(sceneCatsR.value)
-    else setSceneCategories(['all'])
+      if (sceneCatsR.status === 'fulfilled')
+        setSceneCategories(sceneCatsR.value)
+      else setSceneCategories(['all'])
 
-    if (pointsR.status === 'fulfilled') setPointsPerJob(pointsR.value)
+      if (pointsR.status === 'fulfilled') setPointsPerJob(pointsR.value)
 
-    setCatalogTick((n) => n + 1)
-    setError(errors.length > 0 ? errors.join('；') : null)
-    setCatalogLoading(false)
+      setCatalogTick((n) => n + 1)
+
+      if (hardErrors.length > 0) {
+        const first = hardErrors[0]
+        throw first instanceof Error
+          ? first
+          : new Error(
+              hardErrors
+                .map((e) => (e instanceof Error ? e.message : '加载失败'))
+                .join('；'),
+            )
+      }
+      setError(null)
+    } finally {
+      setCatalogLoading(false)
+    }
   }, [port])
 
+  const refreshCatalogCoreRef = useRef(refreshCatalogCore)
+  refreshCatalogCoreRef.current = refreshCatalogCore
+
+  const refreshCatalog = useCallback(async () => {
+    const controller = catalogRecoverRef.current
+    if (controller) {
+      try {
+        await controller.run()
+      } catch (err) {
+        if (!isTransientError(err)) {
+          setError(err instanceof Error ? err.message : '加载目录失败')
+        }
+      }
+      return
+    }
+    try {
+      await refreshCatalogCore()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载目录失败')
+    }
+  }, [refreshCatalogCore])
+
   useEffect(() => {
-    void refreshCatalog()
-  }, [refreshCatalog])
+    const controller = createAutoRecoverLoad({
+      load: () => refreshCatalogCoreRef.current(),
+      onDegradedChange: (degraded) => {
+        if (degraded) setError(RECOVERING_MESSAGE)
+        else
+          setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+      },
+    })
+    catalogRecoverRef.current = controller
+    void controller.run().catch((err) => {
+      setError(err instanceof Error ? err.message : '加载目录失败')
+    })
+    return () => {
+      controller.dispose()
+      catalogRecoverRef.current = null
+    }
+  }, [])
 
   const expandPackStub = useCallback(
     async (stub: ScenePick): Promise<ScenePick[]> => {
       if (!stub.packStub) return [stub]
-      // Recover group/setId from stub id when fields were stripped.
-      let group = (stub.category ?? '').trim()
-      let setId = (stub.setId ?? '').trim()
-      if (!group || !setId) {
-        const m = /^setpack:([^/]+)\/(.+)$/.exec(stub.id)
-        if (m) {
-          group = group || m[1]!
-          setId = setId || m[2]!
-        }
-      }
-      if (!group || !setId) return [stub]
 
       const folder = sceneFolderKey(stub)
       const existing = catalogScenes.filter(
@@ -202,8 +267,30 @@ export function useProductSetWorkspace(
       if (existing.length > 0) return existing
 
       const token = getSessionToken()
-      if (!token) throw new Error('请先登录')
-      const scenes = await loadProductSetScenes(token, group, setId)
+      const privateSetId =
+        parseImageSetPackStubId(stub.id) ??
+        (stub.id.startsWith('imgset:') ? (stub.setId ?? '').trim() : '')
+
+      let scenes: ScenePick[]
+      if (privateSetId) {
+        // Private image sets — action requires login (A12).
+        if (!token) throw new Error('请先登录')
+        scenes = await loadImageSetScenes(token, privateSetId)
+      } else {
+        // aicgy public pack — guest-readable.
+        let group = (stub.category ?? '').trim()
+        let setId = (stub.setId ?? '').trim()
+        if (!group || !setId) {
+          const m = /^setpack:([^/]+)\/(.+)$/.exec(stub.id)
+          if (m) {
+            group = group || m[1]!
+            setId = setId || m[2]!
+          }
+        }
+        if (!group || !setId) return [stub]
+        scenes = await loadProductSetScenes(token, group, setId)
+      }
+
       if (scenes.length === 0) {
         throw new Error(`套图「${stub.name}」没有可用图片`)
       }
@@ -503,58 +590,52 @@ export function useProductSetWorkspace(
     patchGroup(groupId, { selectedSceneIds: [] })
   }
 
-  const addLocalProduct = (groupId: string, file: File) => {
-    void (async () => {
-      setPending(true)
-      setError(null)
-      try {
-        const pick = await port.uploadProduct(file)
-        setWorkGroups((prev) =>
-          prev.map((g) =>
-            g.id === groupId
-              ? {
-                  ...g,
-                  localProducts: [pick, ...g.localProducts],
-                  selectedProductIds: [...g.selectedProductIds, pick.id],
-                }
-              : g,
-          ),
-        )
-        await refreshCatalog()
-        setOk(`已上传商品「${pick.name}」`)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '上传商品失败')
-      } finally {
-        setPending(false)
-      }
-    })()
+  const ingestCreatedProduct = (groupId: string, product: ProductDetail) => {
+    const pick = productDetailToPick(product)
+    setWorkGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              localProducts: [
+                pick,
+                ...g.localProducts.filter((p) => p.id !== pick.id),
+              ],
+              selectedProductIds: g.selectedProductIds.includes(pick.id)
+                ? g.selectedProductIds
+                : [...g.selectedProductIds, pick.id],
+            }
+          : g,
+      ),
+    )
+    void refreshCatalog()
+    setOk(`已上传商品「${pick.name}」`)
   }
 
-  const addLocalScene = (groupId: string, file: File) => {
-    void (async () => {
-      setPending(true)
-      setError(null)
-      try {
-        const pick = await port.uploadScene(file)
-        setWorkGroups((prev) =>
-          prev.map((g) =>
-            g.id === groupId
-              ? {
-                  ...g,
-                  localScenes: [pick, ...g.localScenes],
-                  selectedSceneIds: [...g.selectedSceneIds, pick.id],
-                }
-              : g,
-          ),
+  const ingestCreatedImageSet = (groupId: string, set: ImageSetDetail) => {
+    const leaves = imageSetDetailToScenes(set)
+    const leafIds = leaves.map((s) => s.id)
+    setWorkGroups((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g
+        const withoutDup = g.localScenes.filter(
+          (s) => !leafIds.includes(s.id) && s.setId !== set.id,
         )
-        await refreshCatalog()
-        setOk(`已上传效果图「${pick.name}」`)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '上传效果图失败')
-      } finally {
-        setPending(false)
-      }
-    })()
+        return {
+          ...g,
+          localScenes: [...leaves, ...withoutDup],
+          selectedSceneIds: [
+            ...new Set([...g.selectedSceneIds, ...leafIds]),
+          ],
+        }
+      }),
+    )
+    void refreshCatalog()
+    setOk(
+      leaves.length > 0
+        ? `已上传套图「${set.name}」· ${leaves.length} 张`
+        : `已上传套图「${set.name}」`,
+    )
   }
 
   const removeGroupProduct = (groupId: string, id: string) => {
@@ -1004,8 +1085,8 @@ export function useProductSetWorkspace(
     ensureSceneFolderLoaded,
     clearGroupProducts,
     clearGroupScenes,
-    addLocalProduct,
-    addLocalScene,
+    ingestCreatedProduct,
+    ingestCreatedImageSet,
     removeGroupProduct,
     removeGroupScene,
     removeGroupProducts,

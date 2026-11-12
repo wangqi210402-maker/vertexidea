@@ -46,6 +46,11 @@ export const ApiPath = {
   libraryGarment: (id: string) => `${API_BASE}/library/garments/${id}`,
   libraryGarmentMedia: (id: string) =>
     `${API_BASE}/library/garments/${id}/media`,
+  /** Project-private library scenes (场景参考). */
+  libraryScenes: `${API_BASE}/library/scenes`,
+  libraryScene: (id: string) => `${API_BASE}/library/scenes/${id}`,
+  librarySceneMedia: (id: string) =>
+    `${API_BASE}/library/scenes/${id}/media`,
   /** Mint browser→TOS presigned PUT (auth). */
   uploadsPresign: `${API_BASE}/uploads/presign`,
   /** Fallback server PUT when browser→TOS CORS fails (auth + key ACL). */
@@ -78,6 +83,7 @@ export const ApiPath = {
   adminOverview: `${API_BASE}/admin/overview`,
   adminSystemStatus: `${API_BASE}/admin/system/status`,
   adminMail: `${API_BASE}/admin/mail`,
+  adminSms: `${API_BASE}/admin/sms`,
   adminMailTest: `${API_BASE}/admin/mail/test`,
   adminUsers: `${API_BASE}/admin/users`,
   adminUserStatus: (id: string) => `${API_BASE}/admin/users/${id}/status`,

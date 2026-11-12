@@ -13,6 +13,13 @@ import {
 import type { Db } from '../../infra/pg.js'
 import type { SseHub } from '../realtime/sse-hub.js'
 import { HotResource, type ReadCache } from '../../infra/read-cache.js'
+import {
+  applyLiveProgress,
+  clearJobLive,
+  readJobLives,
+  setJobLive,
+  type JobLiveRedis,
+} from './job-live.js'
 
 /**
  * Recompute batch parent status/progress from children and emit SSE on the parent.
@@ -23,6 +30,8 @@ export async function rollupBatchAfterUnit(deps: {
   unitJobId: string
   sse?: Pick<SseHub, 'publish' | 'channelForJob' | 'channelForUser'>
   hot?: ReadCache
+  /** Present in the worker. Parent progress stays here until the batch finishes. */
+  redis?: Pick<JobLiveRedis, 'eval' | 'hgetall' | 'del'>
 }): Promise<{ parentId: string; status: JobStatus; progress: number } | null> {
   const [unit] = await deps.db
     .select({
@@ -40,6 +49,7 @@ export async function rollupBatchAfterUnit(deps: {
 
   const children = await deps.db
     .select({
+      id: jobs.id,
       status: jobs.status,
       progress: jobs.progress,
     })
@@ -49,38 +59,73 @@ export async function rollupBatchAfterUnit(deps: {
 
   if (children.length < 1) return null
 
+  const openChildIds = children
+    .filter((child) => child.status === 'queued' || child.status === 'running')
+    .map((child) => child.id)
+  const live = deps.redis
+    ? await readJobLives(deps.redis, openChildIds)
+    : new Map()
   const rolled = rollupBatchFromUnits(
-    children.map((c) => ({
-      status: c.status as JobStatus,
-      progress: c.progress,
-    })),
+    children.map((child) => {
+      const overlaid = applyLiveProgress(
+        { status: child.status, progress: child.progress },
+        live.get(child.id),
+      )
+      return {
+        status: overlaid.status as JobStatus,
+        progress: overlaid.progress,
+      }
+    }),
   )
 
-  const now = new Date()
-  await deps.db
-    .update(jobs)
-    .set({
-      status: rolled.status,
-      progress: rolled.progress,
-      updatedAt: now,
-      ...(rolled.status === 'failed'
-        ? { errorMessage: '批次内全部单元失败' }
-        : rolled.status === 'partial'
-          ? { errorMessage: '批次部分单元失败' }
-          : rolled.status === 'succeeded'
-            ? { errorMessage: null }
-            : {}),
-    })
-    .where(eq(jobs.id, unit.parentId))
+  const terminal =
+    rolled.status === 'succeeded' ||
+    rolled.status === 'failed' ||
+    rolled.status === 'partial'
 
-  if (deps.hot) {
+  if (!terminal && deps.redis) {
     try {
-      await deps.hot.invalidateMany(
-        { orgId: unit.orgId, projectId: unit.projectId },
-        [HotResource.jobs, HotResource.workbench],
-      )
-    } catch {
-      /* hot keys expire on their own */
+      await setJobLive(deps.redis, unit.parentId, {
+        status: rolled.status === 'running' ? 'running' : 'queued',
+        progress: rolled.progress,
+      })
+    } catch (err) {
+      console.error(`[jobs] batch live ${unit.parentId}`, err)
+    }
+  } else {
+    const now = new Date()
+    await deps.db
+      .update(jobs)
+      .set({
+        status: rolled.status,
+        progress: rolled.progress,
+        updatedAt: now,
+        ...(rolled.status === 'failed'
+          ? { errorMessage: '批次内全部单元失败' }
+          : rolled.status === 'partial'
+            ? { errorMessage: '批次部分单元失败' }
+            : rolled.status === 'succeeded'
+              ? { errorMessage: null }
+              : {}),
+      })
+      .where(eq(jobs.id, unit.parentId))
+
+    if (deps.hot) {
+      try {
+        await deps.hot.invalidateMany(
+          { orgId: unit.orgId, projectId: unit.projectId },
+          [HotResource.jobs, HotResource.workbench],
+        )
+      } catch {
+        /* hot keys expire on their own */
+      }
+    }
+    if (deps.redis) {
+      try {
+        await clearJobLive(deps.redis, unit.parentId)
+      } catch {
+        /* key expires on its own */
+      }
     }
   }
 

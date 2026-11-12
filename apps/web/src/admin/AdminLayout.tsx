@@ -1,6 +1,7 @@
 import {
   AppShell,
   ArrowLeft,
+  Bell,
   Clipboard,
   Clock,
   Home,
@@ -62,6 +63,7 @@ const NAV: SidebarNavGroup[] = [
     items: [
       { id: 'system', label: '系统管理', icon: Settings },
       { id: 'mail', label: '邮件', icon: Mail },
+      { id: 'sms', label: '短信', icon: Bell },
     ],
   },
 ]
@@ -96,6 +98,10 @@ const TITLES: Record<string, { title: string; description: string }> = {
   mail: {
     title: '邮件',
     description: '注册与登录验证码的 SMTP',
+  },
+  sms: {
+    title: '短信',
+    description: '正式通道是重庆顶点创想科技，报备完成前可改用短信认证',
   },
 }
 
@@ -143,7 +149,7 @@ export function AdminLayout() {
                   type="button"
                   className={styles.backBtn}
                   onClick={() => {
-                    void navigate('/workbench')
+                    void navigate('/imagegen')
                   }}
                 >
                   <ArrowLeft size={14} aria-hidden />

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { NotificationKind, WorkbenchSummary } from '@vertexidea/shared'
+import {
+  jobCardTitle,
+  type NotificationKind,
+  type WorkbenchSummary,
+} from '@vertexidea/shared'
 import {
   ArrowRight,
   Badge,
@@ -22,6 +26,7 @@ import {
 } from '@vertexidea/ui'
 import { markAllNotificationsRead, fetchWorkbenchSummary } from '../../api/workbench'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import styles from './workbench.module.css'
 
@@ -42,6 +47,19 @@ const JOB_STATUS_LABEL: Record<string, string> = {
   queued: '排队中',
   running: '进行中',
   partial: '部分完成',
+}
+
+function formatRecentWhen(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const start = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
+  const day = start(date)
+  const today = start(new Date())
+  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  if (day === today) return `今天 ${clock}`
+  if (day === today - 86_400_000) return `昨天 ${clock}`
+  return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
 function capIcon(moduleId: string): ShoreIcon {
@@ -69,17 +87,6 @@ function statIcon(id: string): ShoreIcon {
 
 function jobIcon(module: string): ShoreIcon {
   return module === 'videogen' ? Video : Image
-}
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 export default function WorkbenchPage(_props: ModulePageProps) {
@@ -285,7 +292,11 @@ export default function WorkbenchPage(_props: ModulePageProps) {
                           </span>
                           <div className={styles.jobMain}>
                             <strong>
-                              {job.module}/{job.feature}
+                              {jobCardTitle({
+                                module: job.module,
+                                feature: job.feature,
+                                input: job.input,
+                              })}
                             </strong>
                             <span>
                               {JOB_STATUS_LABEL[job.status] ?? job.status} · {job.costPoints} 积分
@@ -318,6 +329,8 @@ export default function WorkbenchPage(_props: ModulePageProps) {
               ) : (
                 <div className={styles.miniGrid}>
                   {data.recentGenerations.map((item) => {
+                    const when = formatRecentWhen(item.createdAt)
+                    const tip = when ? `${item.title} · ${when}` : item.title
                     const inner = (
                       <>
                         <div className={styles.miniThumb}>
@@ -333,6 +346,9 @@ export default function WorkbenchPage(_props: ModulePageProps) {
                           ) : null}
                         </div>
                         <span className={styles.miniTitle}>{item.title}</span>
+                        {when ? (
+                          <span className={styles.miniTime}>{when}</span>
+                        ) : null}
                       </>
                     )
                     return item.href ? (
@@ -340,12 +356,12 @@ export default function WorkbenchPage(_props: ModulePageProps) {
                         key={item.id}
                         className={styles.mini}
                         to={item.href}
-                        title={item.title}
+                        title={tip}
                       >
                         {inner}
                       </Link>
                     ) : (
-                      <div key={item.id} className={styles.mini} title={item.title}>
+                      <div key={item.id} className={styles.mini} title={tip}>
                         {inner}
                       </div>
                     )
@@ -402,7 +418,7 @@ export default function WorkbenchPage(_props: ModulePageProps) {
                           </span>
                           <strong>{n.title}</strong>
                           <em>
-                            {formatWhen(n.createdAt)}
+                            {formatDateTimeShort(n.createdAt)}
                             {!n.read ? ' · 未读' : ''}
                           </em>
                           {open ? <p>{n.body}</p> : null}

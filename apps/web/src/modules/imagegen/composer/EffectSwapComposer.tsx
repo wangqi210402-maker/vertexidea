@@ -1,8 +1,5 @@
 import type { EffectgenSwapMode, VertexProductDef } from '@vertexidea/shared'
-import {
-  EFFECT_OUTPUT_COUNT_MAX,
-  EFFECT_STILL_MAX_INPUT_IMAGES,
-} from '@vertexidea/shared'
+import { EFFECT_STILL_MAX_INPUT_IMAGES } from '@vertexidea/shared'
 import { Grid, Image, Layers, Package, Select, User, cx } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
@@ -13,7 +10,6 @@ import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
 const RESOLUTION_OPTIONS = ['1K', '2K', '4K'] as const
-const OUTPUT_COUNT_OPTIONS = [1, 2, 3, 4].slice(0, EFFECT_OUTPUT_COUNT_MAX)
 
 const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
   { value: 'shoes', label: '换鞋' },
@@ -23,7 +19,7 @@ const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
 
 function swapModePlaceholder(mode: EffectgenSwapMode): string {
   if (mode === 'smart') {
-    return '选填补充需求。商品图、模特图、服装图、背景图都可选，上传哪一类就替换哪一类。'
+    return '选填补充需求。商品图、模特图、服装图、场景图都可选，上传哪一类就替换哪一类。'
   }
   if (mode === 'combo') {
     return '选填补充需求；不填则自动按位置绑定多款鞋。商品图至少两张不同款。'
@@ -41,7 +37,6 @@ type Props = {
   prompt: string
   onPromptChange: (value: string) => void
   resolution: string
-  outputCount: number
   swapMode: EffectgenSwapMode
   pending: boolean
   costHint: string | null
@@ -56,7 +51,6 @@ type Props = {
   onRemoveGarment: (id: string) => void
   onRemoveBackground: (id: string) => void
   onResolutionChange: (value: string) => void
-  onOutputCountChange: (value: number) => void
   onSwapModeChange: (value: EffectgenSwapMode) => void
 }
 
@@ -71,7 +65,6 @@ export function effectSwapComposerSlots({
   prompt,
   onPromptChange,
   resolution,
-  outputCount,
   swapMode,
   pending,
   costHint,
@@ -86,7 +79,6 @@ export function effectSwapComposerSlots({
   onRemoveGarment,
   onRemoveBackground,
   onResolutionChange,
-  onOutputCountChange,
   onSwapModeChange,
 }: Props): ComposerSlots {
   const { locks } = product
@@ -143,7 +135,7 @@ export function effectSwapComposerSlots({
               single
             />
             <MediaAttachSlot
-              label="背景图"
+              label="场景图"
               icon={Grid}
               assets={backgroundAssets}
               onOpen={onPickBackground}
@@ -194,20 +186,6 @@ export function effectSwapComposerSlots({
           {RESOLUTION_OPTIONS.map((r) => (
             <option key={r} value={r}>
               {r}
-            </option>
-          ))}
-        </Select>
-        <Select
-          id="effect-swap-count"
-          className={styles.footSelect}
-          value={String(outputCount)}
-          onChange={(e) => onOutputCountChange(Number(e.target.value))}
-          aria-label="张数"
-          placement="top"
-        >
-          {OUTPUT_COUNT_OPTIONS.map((n) => (
-            <option key={n} value={String(n)}>
-              {n} 张
             </option>
           ))}
         </Select>

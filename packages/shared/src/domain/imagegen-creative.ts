@@ -4,6 +4,10 @@
  */
 
 import type { ImageModelCapabilities } from './image-capabilities.js'
+import {
+  parseSourceLabels,
+  type JobSourceLabel,
+} from './job-display-name.js'
 
 /** How many stills one 创意生图 submit may ask for. */
 export const CREATIVE_OUTPUT_COUNT_MAX = 4 as const
@@ -18,6 +22,8 @@ export type CreativeImagegenJobInput = {
   count?: number
   /** Reference image URLs sent upstream as `image_urls`. */
   refImageUrls: string[]
+  /** Reference images that have a SKU. Display only — workers do not read it. */
+  sourceLabels?: JobSourceLabel[]
 }
 
 export function clampCreativeOutputCount(raw: unknown): number {
@@ -115,6 +121,8 @@ export function parseCreativeImagegenJobInput(
     count = Math.trunc(o.count)
   }
 
+  const sourceLabels = parseSourceLabels(o.sourceLabels)
+
   return {
     prompt,
     modelId,
@@ -124,6 +132,7 @@ export function parseCreativeImagegenJobInput(
     seed,
     count,
     refImageUrls,
+    ...(sourceLabels ? { sourceLabels } : {}),
   }
 }
 

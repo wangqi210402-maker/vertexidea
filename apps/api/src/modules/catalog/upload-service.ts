@@ -104,6 +104,7 @@ export class UploadService {
     const libraryModelId = body.libraryModelId?.trim()
     const librarySlotId = body.librarySlotId?.trim()
     const libraryGarmentId = body.libraryGarmentId?.trim()
+    const librarySceneId = body.librarySceneId?.trim()
     const libraryMediaId = body.libraryMediaId?.trim()
     let key: string
     if (claimedKey) {
@@ -138,6 +139,22 @@ export class UploadService {
         throw AppError.validation('invalid library model key segment')
       }
       key = `${auth.orgId}/${auth.projectId}/library/models/${libraryModelId}/${librarySlotId}.${extFor(contentType)}`
+      assertTenantObjectKey(auth, key)
+    } else if (librarySceneId) {
+      if (!libraryMediaId) {
+        throw AppError.validation(
+          'librarySceneId and libraryMediaId required together',
+        )
+      }
+      if (
+        librarySceneId.includes('/') ||
+        librarySceneId.includes('..') ||
+        libraryMediaId.includes('/') ||
+        libraryMediaId.includes('..')
+      ) {
+        throw AppError.validation('invalid library scene key segment')
+      }
+      key = `${auth.orgId}/${auth.projectId}/library/scenes/${librarySceneId}/${libraryMediaId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
     } else if (libraryGarmentId || libraryMediaId) {
       if (!libraryGarmentId || !libraryMediaId) {

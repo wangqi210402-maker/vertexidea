@@ -3,6 +3,7 @@ import { accountLabel, type AdminOverview, type AdminUserRow } from '@vertexidea
 import { IconButton, Refresh, Stat } from '@vertexidea/ui'
 import { fetchAdminOverview, fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { formatDate } from '../lib/datetime'
 import styles from './admin.module.css'
 
 export function AdminQuotaPage() {
@@ -133,7 +134,7 @@ export function AdminQuotaPage() {
                         <td className={styles.mono}>{u.concurrencyImage}</td>
                         <td className={styles.mono}>{u.concurrencyVideo}</td>
                         <td className={styles.cellMeta}>
-                          {u.planExpiresAt.slice(0, 10)}
+                          {formatDate(u.planExpiresAt)}
                         </td>
                       </tr>
                     ))}

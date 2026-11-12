@@ -33,9 +33,9 @@ describe('resolveCostPoints', () => {
     const points = await jobs.resolveCostPoints({
       module: 'effectgen',
       feature: 'effect',
-      input: { count: 2, modelId: 'mdl_image', resolution: '4K' },
+      input: { count: 1, modelId: 'mdl_image', resolution: '4K' },
     })
-    expect(points).toBe(20)
+    expect(points).toBe(10)
     expect(channelQuotes).toBe(0)
   })
 

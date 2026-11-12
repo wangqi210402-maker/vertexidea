@@ -59,6 +59,13 @@ export {
 export type { JobRole as JobRoleName } from './job.js'
 
 export {
+  type BatchCardCell,
+  primaryUnitOutput,
+  batchCardCells,
+  batchCardCount,
+} from './job-batch-card.js'
+
+export {
   RealtimeEventType,
   REALTIME_EVENT_TYPES,
   isRealtimeEventType,
@@ -118,10 +125,14 @@ export {
   LibraryGarmentMediaRole,
   LIBRARY_GARMENT_MEDIA_ROLES,
   isLibraryGarmentMediaRole,
+  LibrarySceneMediaRole,
+  LIBRARY_SCENE_MEDIA_ROLES,
+  isLibrarySceneMediaRole,
 } from './library.js'
 export type {
   LibraryModelSlotRole as LibraryModelSlotRoleName,
   LibraryGarmentMediaRole as LibraryGarmentMediaRoleName,
+  LibrarySceneMediaRole as LibrarySceneMediaRoleName,
   LibraryModelSlot,
   LibraryModelSummary,
   LibraryModelDetail,
@@ -138,5 +149,13 @@ export type {
   UpdateLibraryGarmentRequest,
   RegisterLibraryGarmentMediaRequest,
   RegisterLibraryGarmentMediaListRequest,
+  LibrarySceneMedia,
+  LibrarySceneSummary,
+  LibrarySceneDetail,
+  LibrarySceneListResponse,
+  CreateLibrarySceneRequest,
+  UpdateLibrarySceneRequest,
+  RegisterLibrarySceneMediaRequest,
+  RegisterLibrarySceneMediaListRequest,
   LibraryListQuery,
 } from './library.js'

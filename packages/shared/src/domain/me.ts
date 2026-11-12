@@ -1,3 +1,14 @@
+/** Preferred image download format for job exports. */
+export const EXPORT_IMAGE_FORMATS = ['jpg', 'png', 'webp'] as const
+export type ExportImageFormat = (typeof EXPORT_IMAGE_FORMATS)[number]
+
+export function isExportImageFormat(value: unknown): value is ExportImageFormat {
+  return (
+    typeof value === 'string' &&
+    (EXPORT_IMAGE_FORMATS as readonly string[]).includes(value)
+  )
+}
+
 /** Public user profile — no password hashes, API keys, or secrets. */
 export type Me = {
   id: string
@@ -19,6 +30,8 @@ export type Me = {
   concurrencyImage: number
   /** Max concurrent video jobs. */
   concurrencyVideo: number
+  /** Preferred image export format for downloads (default jpg). */
+  exportImageFormat: ExportImageFormat
   createdAt: string
 }
 
@@ -50,6 +63,7 @@ export type PointsLedgerQuery = {
 export type UpdateMeRequest = {
   displayName?: string
   avatarUrl?: string | null
+  exportImageFormat?: ExportImageFormat
 }
 
 export type ChangePasswordRequest = {

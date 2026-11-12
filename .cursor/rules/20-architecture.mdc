@@ -20,5 +20,7 @@ alwaysApply: true
 4. Domain DTOs are public shapes — no secret fields.
 5. Features: declare in shared manifests; wire UI → `/api/v0` only.
 6. Channel models in product UX / jobs: only **routable** rows (channel on + secret + model on); see `25-channels` / `.agents/standards/CHANNELS.md`.
+7. Transient read failures must **self-heal** (re-fetch API) — user click refresh/retry/F5 as the only recovery is ACCEPTANCE **A11** FAIL; see `.agents/standards/ARCHITECTURE.md` / `ACCEPTANCE.md`.
+8. Guest preview: default `/imagegen`; guest may switch sidebar + scroll only (`GuestBrowseLock`); any content click → **LoginGate**; Admin hard-auth — ACCEPTANCE **A12**.
 
 Detail: `.agents/standards/ARCHITECTURE.md`.

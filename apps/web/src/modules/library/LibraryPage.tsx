@@ -4,6 +4,8 @@ import type {
   LibraryGarmentSummary,
   LibraryModelDetail,
   LibraryModelSummary,
+  LibrarySceneDetail,
+  LibrarySceneSummary,
 } from '@vertexidea/shared'
 import {
   Button,
@@ -23,13 +25,16 @@ import {
 import {
   deleteLibraryGarment,
   deleteLibraryModel,
+  deleteLibraryScene,
   fetchLibraryGarment,
   fetchLibraryModel,
+  fetchLibraryScene,
 } from '../../api/library'
 import { SignedMediaImg } from '../../components/SignedMediaImg'
 import type { ModulePageProps } from '../../registry'
 import { GarmentEditorDialog } from './GarmentEditorDialog'
 import { ModelEditorDialog } from './ModelEditorDialog'
+import { SceneEditorDialog } from './SceneEditorDialog'
 import styles from './library.module.css'
 import {
   useLibraryCatalog,
@@ -39,6 +44,7 @@ import {
 const TABS: { id: LibraryTab; label: string }[] = [
   { id: 'models', label: '模特' },
   { id: 'garments', label: '服装' },
+  { id: 'scenes', label: '场景' },
 ]
 
 export default function LibraryPage(_props: ModulePageProps) {
@@ -48,6 +54,7 @@ export default function LibraryPage(_props: ModulePageProps) {
   const {
     models,
     garments,
+    scenes,
     loading,
     error,
     setError,
@@ -63,18 +70,31 @@ export default function LibraryPage(_props: ModulePageProps) {
   )
   const [editingGarment, setEditingGarment] =
     useState<LibraryGarmentDetail | null>(null)
+  const [editingScene, setEditingScene] = useState<LibrarySceneDetail | null>(
+    null,
+  )
   const [detailModel, setDetailModel] = useState<LibraryModelDetail | null>(
     null,
   )
   const [detailGarment, setDetailGarment] =
     useState<LibraryGarmentDetail | null>(null)
+  const [detailScene, setDetailScene] = useState<LibrarySceneDetail | null>(
+    null,
+  )
   const [slotPreview, setSlotPreview] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'model'; id: string; name: string }
     | { kind: 'garment'; id: string; name: string }
+    | { kind: 'scene'; id: string; name: string }
     | null
   >(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+
+  function clearDetails() {
+    setDetailModel(null)
+    setDetailGarment(null)
+    setDetailScene(null)
+  }
 
   async function openModel(item: LibraryModelSummary) {
     try {
@@ -86,6 +106,7 @@ export default function LibraryPage(_props: ModulePageProps) {
           detail.coverUrl,
       )
       setDetailGarment(null)
+      setDetailScene(null)
     } catch (err) {
       setError(onError(err))
     }
@@ -101,6 +122,23 @@ export default function LibraryPage(_props: ModulePageProps) {
           detail.coverUrl,
       )
       setDetailModel(null)
+      setDetailScene(null)
+    } catch (err) {
+      setError(onError(err))
+    }
+  }
+
+  async function openScene(item: LibrarySceneSummary) {
+    try {
+      const token = requireToken()
+      const detail = await fetchLibraryScene(token, item.id)
+      setDetailScene(detail)
+      setSlotPreview(
+        detail.media.find((m) => m.role === 'primary')?.imageUrl ||
+          detail.coverUrl,
+      )
+      setDetailModel(null)
+      setDetailGarment(null)
     } catch (err) {
       setError(onError(err))
     }
@@ -114,13 +152,16 @@ export default function LibraryPage(_props: ModulePageProps) {
       if (pendingDelete.kind === 'model') {
         await deleteLibraryModel(token, pendingDelete.id, crypto.randomUUID())
         if (detailModel?.id === pendingDelete.id) setDetailModel(null)
-      } else {
+      } else if (pendingDelete.kind === 'garment') {
         await deleteLibraryGarment(
           token,
           pendingDelete.id,
           crypto.randomUUID(),
         )
         if (detailGarment?.id === pendingDelete.id) setDetailGarment(null)
+      } else {
+        await deleteLibraryScene(token, pendingDelete.id, crypto.randomUUID())
+        if (detailScene?.id === pendingDelete.id) setDetailScene(null)
       }
       setPendingDelete(null)
       await reload()
@@ -131,12 +172,28 @@ export default function LibraryPage(_props: ModulePageProps) {
     }
   }
 
-  const items = tab === 'models' ? models : garments
-  const emptyTitle = tab === 'models' ? '暂无模特成套' : '暂无服装参考'
+  const items =
+    tab === 'models' ? models : tab === 'garments' ? garments : scenes
+  const emptyTitle =
+    tab === 'models'
+      ? '暂无模特成套'
+      : tab === 'garments'
+        ? '暂无服装参考'
+        : '暂无场景参考'
   const emptyHint =
     tab === 'models'
       ? '创建身份图 + 全身图成套，供生图引用'
-      : '登记主图与可选细节图，裙摆说明可写进提示词'
+      : tab === 'garments'
+        ? '登记主图与可选细节图，裙摆说明可写进提示词'
+        : '登记主图与可选补充图，供生图场景引用'
+  const createLabel =
+    tab === 'models' ? '新建模特' : tab === 'garments' ? '登记服装' : '登记场景'
+  const searchPlaceholder =
+    tab === 'models'
+      ? '搜索名称 / 编号'
+      : tab === 'garments'
+        ? '搜索服装名称'
+        : '搜索场景名称'
 
   return (
     <Page>
@@ -144,7 +201,9 @@ export default function LibraryPage(_props: ModulePageProps) {
         <header className={styles.head}>
           <div className={styles.headMain}>
             <h1 className={styles.headTitle}>资产库</h1>
-            <p className={styles.headSub}>模特成套与服装参考 · 供生图引用</p>
+            <p className={styles.headSub}>
+              模特成套、服装与场景参考 · 供生图引用
+            </p>
             <div className={styles.kindTabs} role="tablist">
               {TABS.map((t) => (
                 <button
@@ -158,8 +217,7 @@ export default function LibraryPage(_props: ModulePageProps) {
                   )}
                   onClick={() => {
                     setTab(t.id)
-                    setDetailModel(null)
-                    setDetailGarment(null)
+                    clearDetails()
                   }}
                 >
                   {t.label}
@@ -172,11 +230,12 @@ export default function LibraryPage(_props: ModulePageProps) {
               onClick={() => {
                 setEditingModel(null)
                 setEditingGarment(null)
+                setEditingScene(null)
                 setEditorOpen(true)
               }}
             >
               <Plus size={16} />
-              {tab === 'models' ? '新建模特' : '登记服装'}
+              {createLabel}
             </Button>
           </div>
         </header>
@@ -189,9 +248,7 @@ export default function LibraryPage(_props: ModulePageProps) {
                 <SearchField
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder={
-                    tab === 'models' ? '搜索名称 / 编号' : '搜索服装名称'
-                  }
+                  placeholder={searchPlaceholder}
                   aria-label="搜索"
                   onClear={() => setQ('')}
                 />
@@ -263,7 +320,7 @@ export default function LibraryPage(_props: ModulePageProps) {
               </button>
             ))}
           </div>
-        ) : (
+        ) : tab === 'garments' ? (
           <div className={styles.wall} aria-label="服装墙">
             {garments.map((g) => (
               <button
@@ -295,6 +352,37 @@ export default function LibraryPage(_props: ModulePageProps) {
               </button>
             ))}
           </div>
+        ) : (
+          <div className={styles.wall} aria-label="场景墙">
+            {scenes.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={styles.card}
+                onClick={() => void openScene(s)}
+              >
+                <SignedMediaImg
+                  src={s.coverUrl}
+                  alt={s.name}
+                  className={styles.media}
+                  fallback={
+                    <div className={styles.mediaFallback}>无封面</div>
+                  }
+                />
+                <span
+                  className={cx(styles.badge, !s.ready && styles.badgeWarn)}
+                >
+                  {s.ready ? '场景' : '缺主图'}
+                </span>
+                <span className={styles.scrim}>
+                  <span className={styles.scrimTitle}>{s.name}</span>
+                  <span className={styles.scrimMeta}>
+                    {s.notes?.trim() || (s.ready ? '可引用' : '需主图')}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -318,6 +406,19 @@ export default function LibraryPage(_props: ModulePageProps) {
         onOpenChange={(open) => {
           setEditorOpen(open)
           if (!open) setEditingGarment(null)
+        }}
+        onSaved={() => {
+          void reload()
+        }}
+      />
+
+      <SceneEditorDialog
+        open={editorOpen && tab === 'scenes'}
+        token={token}
+        editing={editingScene}
+        onOpenChange={(open) => {
+          setEditorOpen(open)
+          if (!open) setEditingScene(null)
         }}
         onSaved={() => {
           void reload()
@@ -447,6 +548,67 @@ export default function LibraryPage(_props: ModulePageProps) {
                     kind: 'garment',
                     id: detailGarment.id,
                     name: detailGarment.name,
+                  })
+                }
+              >
+                <Trash size={16} />
+                删除
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        open={!!detailScene}
+        onClose={() => setDetailScene(null)}
+        title={detailScene?.name ?? '场景'}
+      >
+        {detailScene ? (
+          <div className={styles.detail}>
+            {slotPreview ? (
+              <img
+                src={slotPreview}
+                alt={detailScene.name}
+                className={styles.detailHero}
+              />
+            ) : null}
+            <div className={styles.detailMeta}>
+              <strong>{detailScene.name}</strong>
+              <span>{detailScene.ready ? '可引用' : '缺主图'}</span>
+              {detailScene.notes?.trim() || null}
+            </div>
+            <div className={styles.slotChips}>
+              {detailScene.media.map((m) => (
+                <Chip
+                  key={m.id}
+                  active={
+                    (m.imageUrl || m.thumbUrl || '') === (slotPreview || '')
+                  }
+                  onClick={() =>
+                    setSlotPreview(m.imageUrl || m.thumbUrl || null)
+                  }
+                >
+                  {m.role}
+                </Chip>
+              ))}
+            </div>
+            <div className={styles.detailActions}>
+              <Button
+                onClick={() => {
+                  setEditingScene(detailScene)
+                  setEditorOpen(true)
+                }}
+              >
+                编辑
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  setPendingDelete({
+                    kind: 'scene',
+                    id: detailScene.id,
+                    name: detailScene.name,
                   })
                 }
               >

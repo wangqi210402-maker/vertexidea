@@ -45,7 +45,7 @@ export function ResetPasswordPage() {
   }, [cooldown])
 
   if (status === 'authenticated') {
-    return <Navigate to="/workbench" replace />
+    return <Navigate to="/imagegen" replace />
   }
 
   const onSend = async () => {

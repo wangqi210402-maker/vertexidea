@@ -3,6 +3,12 @@
   gap: 14px;
 }
 
+.pageActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .kindFilters {
   display: inline-flex;
   flex-wrap: wrap;

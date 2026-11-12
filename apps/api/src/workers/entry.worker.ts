@@ -127,6 +127,7 @@ async function main(): Promise<void> {
       wallet,
       sse,
       redis,
+      hot,
       jobId,
       reason,
     })
@@ -136,6 +137,7 @@ async function main(): Promise<void> {
         unitJobId: jobId,
         sse,
         hot,
+        redis,
       })
     } catch (err) {
       console.error(`[worker] batch rollup after settle ${jobId}`, err)

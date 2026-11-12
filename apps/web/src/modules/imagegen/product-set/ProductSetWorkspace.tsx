@@ -7,7 +7,11 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { getVertexProduct, VERTEX_REPLACE_CODE } from '@vertexidea/shared'
+import {
+  getVertexProduct,
+  VERTEX_REPLACE_CODE,
+  type ImageSetGroup,
+} from '@vertexidea/shared'
 import {
   Button,
   Check,
@@ -19,9 +23,15 @@ import {
   SearchField,
   Select,
   Trash,
+  Upload,
   X,
   cx,
 } from '@vertexidea/ui'
+import { fetchImageSetGroups } from '../../../api/resources'
+import { getSessionToken } from '../../../auth/session'
+import { useApiGuard } from '../../../hooks/useApiGuard'
+import { UploadProductDialog } from '../../products/UploadProductDialog'
+import { CreateImageSetDialog } from '../../models/CreateImageSetDialog'
 import styles from '../imagegen.module.css'
 import { BrandFolderGrid } from './BrandFolderGrid'
 import { folderCategoryLabel } from './folder-grid'
@@ -63,8 +73,8 @@ type GroupProps = {
   onSelectScenes: (ids: string[], selected: boolean) => void
   onClearProducts: () => void
   onClearScenes: () => void
-  onUploadProduct: (file: File) => void
-  onUploadScene: (file: File) => void
+  onOpenUploadProduct: () => void
+  onOpenUploadImageSet: () => void
   onRemoveProduct: (id: string) => void
   onRemoveScene: (id: string) => void
   onRemoveProducts: (ids: string[]) => void
@@ -223,8 +233,8 @@ function ProductSetGroupBlock({
   onSelectScenes,
   onClearProducts,
   onClearScenes,
-  onUploadProduct,
-  onUploadScene,
+  onOpenUploadProduct,
+  onOpenUploadImageSet,
   onRemoveProduct,
   onRemoveScene,
   onRemoveProducts,
@@ -234,8 +244,6 @@ function ProductSetGroupBlock({
   onEnsureSceneFolder,
   sceneFolderLoading,
 }: GroupProps) {
-  const productFileRef = useRef<HTMLInputElement>(null)
-  const sceneFileRef = useRef<HTMLInputElement>(null)
   const [productFolderKey, setProductFolderKey] = useState<string | null>(null)
   const [sceneFolderKey, setSceneFolderKey] = useState<string | null>(null)
 
@@ -344,21 +352,10 @@ function ProductSetGroupBlock({
               variant="primary"
               className={styles.psPaneUpload}
               leadingIcon={<Plus size={14} />}
-              onClick={() => productFileRef.current?.click()}
+              onClick={onOpenUploadProduct}
             >
               上传商品
             </Button>
-            <input
-              ref={productFileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={styles.psHiddenFile}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) onUploadProduct(file)
-                e.target.value = ''
-              }}
-            />
           </div>
           <div className={styles.psFolderStatus}>
             {productFolderMeta ? (
@@ -467,22 +464,11 @@ function ProductSetGroupBlock({
               size="sm"
               variant="primary"
               className={styles.psPaneUpload}
-              leadingIcon={<Plus size={14} />}
-              onClick={() => sceneFileRef.current?.click()}
+              leadingIcon={<Upload size={14} />}
+              onClick={onOpenUploadImageSet}
             >
-              上传效果图
+              上传套图
             </Button>
-            <input
-              ref={sceneFileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={styles.psHiddenFile}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) onUploadScene(file)
-                e.target.value = ''
-              }}
-            />
           </div>
           <div className={styles.psFolderStatus}>
             {sceneFolderMeta ? (
@@ -783,6 +769,51 @@ function ProductSetGroupSwitcher({
 export function ProductSetWorkspace({ onBack }: Props) {
   const ws = useProductSetWorkspace()
   const { locks } = VERTEX_REPLACE
+  const { requireToken } = useApiGuard()
+  const token = getSessionToken() ?? ''
+  const [productUploadOpen, setProductUploadOpen] = useState(false)
+  const [imageSetUploadOpen, setImageSetUploadOpen] = useState(false)
+  const [imageSetGroups, setImageSetGroups] = useState<ImageSetGroup[]>([])
+
+  const openUploadProduct = () => {
+    try {
+      requireToken()
+    } catch {
+      return
+    }
+    setProductUploadOpen(true)
+  }
+  const openUploadImageSet = () => {
+    try {
+      requireToken()
+    } catch {
+      return
+    }
+    setImageSetUploadOpen(true)
+  }
+  const onGenerateClick = () => {
+    try {
+      requireToken()
+    } catch {
+      return
+    }
+    void ws.generate()
+  }
+
+  useEffect(() => {
+    if (!imageSetUploadOpen || !token) return
+    let cancelled = false
+    void fetchImageSetGroups(token)
+      .then((res) => {
+        if (!cancelled) setImageSetGroups(res.items)
+      })
+      .catch(() => {
+        if (!cancelled) setImageSetGroups([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [imageSetUploadOpen, token])
 
   const activeIndex = useMemo(
     () => ws.workGroups.findIndex((g) => g.id === ws.activeGroupId),
@@ -994,12 +1025,8 @@ export function ProductSetWorkspace({ onBack }: Props) {
                 }
                 onClearProducts={() => ws.clearGroupProducts(activeGroup.id)}
                 onClearScenes={() => ws.clearGroupScenes(activeGroup.id)}
-                onUploadProduct={(file) =>
-                  ws.addLocalProduct(activeGroup.id, file)
-                }
-                onUploadScene={(file) =>
-                  ws.addLocalScene(activeGroup.id, file)
-                }
+                onOpenUploadProduct={openUploadProduct}
+                onOpenUploadImageSet={openUploadImageSet}
                 onRemoveProduct={(id) =>
                   ws.removeGroupProduct(activeGroup.id, id)
                 }
@@ -1012,12 +1039,22 @@ export function ProductSetWorkspace({ onBack }: Props) {
                 onRemoveScenes={(ids) =>
                   ws.removeGroupScenes(activeGroup.id, ids)
                 }
-                onDownloadProductsByIds={(ids) =>
+                onDownloadProductsByIds={(ids) => {
+                  try {
+                    requireToken()
+                  } catch {
+                    return
+                  }
                   void ws.downloadProductsByIds(activeGroup.id, ids)
-                }
-                onDownloadScenesByIds={(ids) =>
+                }}
+                onDownloadScenesByIds={(ids) => {
+                  try {
+                    requireToken()
+                  } catch {
+                    return
+                  }
                   void ws.downloadScenesByIds(activeGroup.id, ids)
-                }
+                }}
               />
             </>
           ) : null}
@@ -1038,13 +1075,39 @@ export function ProductSetWorkspace({ onBack }: Props) {
             <Button
               variant="primary"
               disabled={!ws.canGenerate}
-              onClick={() => void ws.generate()}
+              onClick={onGenerateClick}
             >
               {ws.pending ? '提交中…' : '确定'}
             </Button>
           </div>
         </div>
       </footer>
+
+      <UploadProductDialog
+        open={productUploadOpen}
+        token={token}
+        onOpenChange={setProductUploadOpen}
+        onCreated={(product) => {
+          if (!activeGroup) return
+          ws.ingestCreatedProduct(activeGroup.id, product)
+        }}
+      />
+      <CreateImageSetDialog
+        open={imageSetUploadOpen}
+        token={token}
+        groups={imageSetGroups}
+        onOpenChange={setImageSetUploadOpen}
+        onCreated={(set) => {
+          if (!activeGroup) return
+          ws.ingestCreatedImageSet(activeGroup.id, set)
+        }}
+        onGroupsChanged={() => {
+          if (!token) return
+          void fetchImageSetGroups(token)
+            .then((res) => setImageSetGroups(res.items))
+            .catch(() => setImageSetGroups([]))
+        }}
+      />
     </div>
   )
 }

@@ -49,6 +49,65 @@ export class TemplateService {
     })
   }
 
+  /**
+   * Guest preview: system-origin templates only (no tenant private rows).
+   * Dedupes by title+kind across orgs so seed copies do not flood the wall.
+   */
+  async listPublicSystem(query: {
+    q?: string
+    page?: number
+    pageSize?: number
+    kind?: string
+  }): Promise<Page<Template>> {
+    const page = Math.max(1, query.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20))
+    let rows = await this.db
+      .select()
+      .from(templates)
+      .where(eq(templates.origin, 'system'))
+      .orderBy(desc(templates.updatedAt))
+
+    if (query.kind) rows = rows.filter((r) => r.kind === query.kind)
+    if (query.q?.trim()) {
+      const q = query.q.trim().toLowerCase()
+      rows = rows.filter(
+        (r) =>
+          r.title.toLowerCase().includes(q) ||
+          r.moduleId.toLowerCase().includes(q),
+      )
+    }
+
+    const seen = new Set<string>()
+    const deduped: typeof rows = []
+    for (const row of rows) {
+      const key = `${row.kind}:${row.title}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      deduped.push(row)
+    }
+
+    const total = deduped.length
+    const slice = deduped.slice((page - 1) * pageSize, page * pageSize)
+    return {
+      items: slice.map(toDto),
+      page,
+      pageSize,
+      total,
+      nextCursor: null,
+    }
+  }
+
+  async getPublicSystem(id: string): Promise<Template> {
+    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    const [row] = await this.db
+      .select()
+      .from(templates)
+      .where(and(eq(templates.id, id), eq(templates.origin, 'system')))
+      .limit(1)
+    if (!row) throw AppError.notFound('Template not found')
+    return toDto(row)
+  }
+
   async list(
     auth: AuthContext,
     query: {

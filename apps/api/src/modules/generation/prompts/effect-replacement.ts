@@ -59,7 +59,7 @@ function effectSlotReplacementPrompt(
   }
   if (slots.backgroundCount > 0) {
     lines.push(
-      '背景图：把图1背景换成背景图。人物和鞋的位置保持不变。这是附带替换，不套用鞋子的方向、接触和色码要求。',
+      '场景图：把图1背景换成场景图。人物和鞋的位置保持不变。这是附带替换，不套用鞋子的方向、接触和色码要求。',
     )
   }
   lines.push(

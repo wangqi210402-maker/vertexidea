@@ -17,6 +17,7 @@ import {
   JOB_MAX_OUTPUTS_PHASE_A,
   WHITE_BG_ANGLE_IDS,
   WHITE_BG_DEFAULT_ROUNDS,
+  collectSourceLabels,
   creativeRefMax,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
@@ -40,8 +41,13 @@ import {
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
+import { ApiClientError } from '../../api/client'
 import { createJob } from '../../api/jobs'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  RECOVERING_MESSAGE,
+  createAutoRecoverLoad,
+} from '../../lib/auto-recover-load'
 import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
 import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
 import {
@@ -98,7 +104,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   },
   'one-to-one-replace': {
     title: '效果图在，款式随心换',
-    sub: '上传效果图与商品图完成换鞋。智能替换可再选模特图、服装图和背景图，上传哪一类就替换哪一类。比例跟随效果图，默认 2K 出图。',
+    sub: '上传效果图与商品图完成换鞋。智能替换可再选模特图、服装图和场景图，上传哪一类就替换哪一类。比例跟随效果图，默认 2K 出图。',
   },
   'bg-replace': {
     title: '商品和模特，一次两张白底全身',
@@ -118,7 +124,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
 export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
   const features = useMemo(
@@ -167,7 +173,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [modelWhiteResolution, setModelWhiteResolution] =
     useState<ModelWhiteResolution>('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
-  const [replaceCount, setReplaceCount] = useState(1)
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -201,7 +206,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (isModelWhite) {
       return `约 ${points * modelWhiteBillablePoseCount({ rounds: modelWhiteRounds })} 积分`
     }
-    if (isReplace) return `约 ${points * replaceCount} 积分`
+    if (isReplace) return `约 ${points} 积分`
     return `约 ${points} 积分`
   }, [
     vertexProduct,
@@ -209,33 +214,51 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     isWhiteBg,
     isModelWhite,
     isReplace,
-    replaceCount,
     modelWhiteRounds,
     whiteBgAngles,
     whiteBgRounds,
   ])
 
-  const loadCatalog = useCallback(async () => {
-    try {
-      const token = requireToken()
-      const [modelsPage, productsPage] = await Promise.all([
-        fetchCatalogModels(token, 'image'),
-        fetchCatalogProducts(token),
-      ])
-      setCatalogModels(modelsPage.items)
-      setCatalogProducts(productsPage.items)
-      setModelId((prev) => {
-        if (prev && modelsPage.items.some((m) => m.id === prev)) return prev
-        return modelsPage.items[0]?.id ?? ''
-      })
-    } catch (err) {
-      setError(onError(err))
-    }
-  }, [requireToken, onError])
+  const loadCatalogBody = useCallback(async () => {
+    // Public catalog — guest-readable (A12); writes still requireToken.
+    const [modelsPage, productsPage] = await Promise.all([
+      fetchCatalogModels(token, 'image'),
+      fetchCatalogProducts(token),
+    ])
+    setCatalogModels(modelsPage.items)
+    setCatalogProducts(productsPage.items)
+    setModelId((prev) => {
+      if (prev && modelsPage.items.some((m) => m.id === prev)) return prev
+      return modelsPage.items[0]?.id ?? ''
+    })
+  }, [token])
+
+  const loadCatalogBodyRef = useRef(loadCatalogBody)
+  loadCatalogBodyRef.current = loadCatalogBody
 
   useEffect(() => {
-    void loadCatalog()
-  }, [loadCatalog])
+    const controller = createAutoRecoverLoad({
+      load: () => loadCatalogBodyRef.current(),
+      onDegradedChange: (degraded) => {
+        if (degraded) setError(RECOVERING_MESSAGE)
+        else
+          setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+      },
+    })
+    void controller.run().catch((err) => {
+      // 401 on passive catalog — stay in preview; do not open LoginGate.
+      if (
+        err instanceof ApiClientError && err.isUnauthorized
+      ) {
+        setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+        setCatalogModels([])
+        setCatalogProducts([])
+        return
+      }
+      setError(onError(err))
+    })
+    return () => controller.dispose()
+  }, [onError, token])
 
   useEffect(() => {
     setAspect(defaultImageAspectRatio(imageCaps))
@@ -252,11 +275,20 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }, [vertexProduct])
 
   const openPicker = (slot: MediaPickerSlot) => {
+    // Action gate (A12): browse free; opening picker requires login.
+    try {
+      requireToken()
+    } catch {
+      return
+    }
     setPickSlot(slot)
     setPickerOpen(true)
   }
 
-  const applyPickedRefs = (refs: MediaRef[], page?: 'model' | 'garment') => {
+  const applyPickedRefs = (
+    refs: MediaRef[],
+    page?: 'model' | 'garment' | 'scene',
+  ) => {
     if (refs.length === 0) return
     if (page === 'model' || page === 'garment') {
       if (isReplace) {
@@ -411,8 +443,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPromptChange: setPrompt,
           angles: whiteBgAngles,
           onToggleAngle: toggleWhiteBgAngle,
-          rounds: whiteBgRounds,
-          onRoundsChange: setWhiteBgRounds,
           resolution: whiteBgResolution,
           onResolutionChange: setWhiteBgResolution,
           pending,
@@ -432,7 +462,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           prompt,
           onPromptChange: setPrompt,
           resolution: replaceResolution,
-          outputCount: replaceCount,
           swapMode,
           pending,
           costHint: productCostHint,
@@ -453,7 +482,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               prev.filter((a) => a.id !== id),
             ),
           onResolutionChange: setReplaceResolution,
-          onOutputCountChange: setReplaceCount,
           onSwapModeChange: setSwapMode,
         })
       : promptComposerSlots({
@@ -503,7 +531,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             backgroundUrls.length ===
           0
         ) {
-          setError('请至少上传一张商品图、模特图、服装图或背景图')
+          setError('请至少上传一张商品图、模特图、服装图或场景图')
           return
         }
       } else if (swapMode === 'combo' && productUrls.length < 2) {
@@ -533,6 +561,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       submitIdempotencyKey.current = idemKey
       try {
         const token = requireToken()
+        const sourceLabels = collectSourceLabels(productAssets)
         await createJob(
           token,
           {
@@ -552,8 +581,9 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               resolution: replaceResolution,
               ratio: vertexProduct.locks.ratio,
               swapMode,
-              count: replaceCount,
+              count: 1,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+              ...(sourceLabels ? { sourceLabels } : {}),
             },
           },
           idemKey,
@@ -596,6 +626,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       submitIdempotencyKey.current = idemKey
       try {
         const token = requireToken()
+        const sourceLabels = collectSourceLabels(whiteBgAssets)
         const job = await createJob(
           token,
           {
@@ -608,6 +639,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               rounds: whiteBgRounds,
               resolution: whiteBgResolution,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+              ...(sourceLabels ? { sourceLabels } : {}),
             },
           },
           idemKey,
@@ -654,6 +686,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       submitIdempotencyKey.current = idemKey
       try {
         const token = requireToken()
+        const sourceLabels = collectSourceLabels(modelProducts)
         const job = await createJob(
           token,
           {
@@ -673,6 +706,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               resolution: modelWhiteResolution,
               rounds: modelWhiteRounds,
               ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+              ...(sourceLabels ? { sourceLabels } : {}),
             },
           },
           idemKey,
@@ -707,6 +741,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     submitIdempotencyKey.current = idemKey
     try {
       const token = requireToken()
+      const sourceLabels = collectSourceLabels(refAssets)
       const job = await createJob(
         token,
         {
@@ -721,6 +756,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             refImageUrls: refAssets
               .map((a) => a.url)
               .filter((u): u is string => Boolean(u?.trim())),
+            ...(sourceLabels ? { sourceLabels } : {}),
             templateId: null,
             productRef: null,
             bgStyle:
@@ -841,6 +877,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
 
         <ProductSetWall
           onConfirmScenes={({ set, scenes }) => {
+            try {
+              requireToken()
+            } catch {
+              return
+            }
             const names = scenes.map((s) => s.name).join('、')
             setPrompt((prev) => {
               const base = prev.trim()

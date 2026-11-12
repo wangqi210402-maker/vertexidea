@@ -25,6 +25,8 @@ Procedural checklist: skill `vertexidea-acceptance`. Records: `docs/acceptance/`
 | A8 | Quality gates | `lint` / `typecheck` / `test` / required `build` failing for touched packages |
 | A9 | Docs sync | Version claims features not reflected in acceptance record |
 | A10 | Ownership | Cross-owned packages changed without assignment |
+| A11 | Self-healing reads | Product **read** surfaces (catalogs, lists, queue badge, media pickers, etc.) recover from **transient** network / 5xx / timeout **only** via user click of「刷新」「重试」or full-page F5; or swallow errors into an empty shell with no automatic re-fetch. PASS: background backoff + keep last-good data + visibility/online (or equivalent) revalidation. **Excludes:** login/register input errors; form validation copy; `RouteErrorBoundary` for JS crashes; user-initiated list refresh after changing filters. Treating “add a retry button” as the fix for transient failure is still FAIL. |
+| A12 | Guest preview / LoginGate | Product default entry is not `/imagegen`; anonymous hard-kicked from product shell to `/login`; guest cannot **scroll-view** public pages or switch **sidebar** routes; content-area click/input/upload works without LoginGate; guest sees tenant private data; LoginGate missing on content clicks or cannot dismiss to keep scrolling; “go login” does not restore `from`; invent write success; Admin anonymous. PASS: default `/imagegen`; sidebar + scroll only for guests; **any content click** → LoginGate; dismiss keeps scroll preview; login returns to `from`; API authz (A2). |
 
 ## v0.0.0 foundation extras (historical)
 
@@ -40,6 +42,17 @@ Procedural checklist: skill `vertexidea-acceptance`. Records: `docs/acceptance/`
 |---|---|---|
 | F1c | API authority | SPA still boots MSW / depends on `@vertexidea/mock` for happy path |
 | F1d | Object media | Job/asset image/video cannot load via signed object-store URL |
+
+## Media-preview extras
+
+Apply when claiming product media preview / batch task-center cells (e.g. `v0.1.0-media-preview`). Universal **A\*** and cutover **F1d** still apply; these extras do not change their meaning.
+
+| ID | Criterion | FAIL if |
+|---|---|---|
+| F1e | Preview signing | Product preview URL is not derived from a stored object key signature |
+| F1f | Batch unit cells | Batch card cell count ≠ unit count, or a cell shows an image not belonging to that unit’s output rows |
+
+Design ref: `docs/architecture/object-storage.md` (Product preview contract).
 
 ## Backend commercial gates (B1–B12)
 

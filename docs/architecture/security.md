@@ -28,6 +28,7 @@ Policy summary: `.agents/standards/SECURITY.md` (short rule: `.cursor/rules/10-s
 - UI never grants capability by itself.
 - Hiding controls ≠ authorization.
 - All mutating and sensitive reads go through `/api/v0` and are checked by mock/api.
+- **Guest preview (A12):** product shell may render anonymously (default entry `/imagegen`). Guests may **read** the public catalog whitelist (aicgy product-sets, routable models, pricing, system templates). Tenant-private data stays empty/gated. Need-login actions open **LoginGate**. Admin stays hard-authenticated. Visibility of UI is not authorization.
 
 ## Bearer
 
@@ -43,6 +44,7 @@ Rules:
 - Scheme is **Bearer** only for SPA↔API.
 - Do not put tokens in query strings or fragment for API calls.
 - Do not log Authorization headers.
+- On `401` / `VERTEX_UNAUTHORIZED`: clear local session. Product shell → **LoginGate** (dismissible). Admin / auth pages may hard-navigate to `/login`. Do not spin forever on a dead token.
 
 ## No secrets in web
 
@@ -80,4 +82,4 @@ DTOs in shared must not define secret fields “for convenience.”
 
 ## Acceptance mapping
 
-Security FAILs map to acceptance IDs **A2–A5, A7** in `.agents/standards/ACCEPTANCE.md`. Any FAIL forces rework.
+Security FAILs map to acceptance IDs **A2–A5, A7, A12** in `.agents/standards/ACCEPTANCE.md`. Any FAIL forces rework.

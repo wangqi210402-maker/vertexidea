@@ -1,4 +1,4 @@
-/** Project-private generation refs: models (person sets) + garments. */
+/** Project-private generation refs: models (person sets) + garments + scenes. */
 
 export const LibraryModelSlotRole = {
   Identity: 'identity',
@@ -156,6 +156,73 @@ export type RegisterLibraryGarmentMediaRequest = {
 
 export type RegisterLibraryGarmentMediaListRequest = {
   media: RegisterLibraryGarmentMediaRequest[]
+}
+
+export const LibrarySceneMediaRole = {
+  Primary: 'primary',
+  Other: 'other',
+} as const
+
+export type LibrarySceneMediaRole =
+  (typeof LibrarySceneMediaRole)[keyof typeof LibrarySceneMediaRole]
+
+export const LIBRARY_SCENE_MEDIA_ROLES: readonly LibrarySceneMediaRole[] =
+  Object.values(LibrarySceneMediaRole)
+
+export function isLibrarySceneMediaRole(
+  value: string,
+): value is LibrarySceneMediaRole {
+  return (LIBRARY_SCENE_MEDIA_ROLES as readonly string[]).includes(value)
+}
+
+export type LibrarySceneMedia = {
+  id: string
+  role: LibrarySceneMediaRole
+  objectKey: string
+  thumbUrl?: string
+  imageUrl?: string | null
+  sortOrder: number
+}
+
+export type LibrarySceneSummary = {
+  id: string
+  name: string
+  notes?: string | null
+  coverUrl: string | null
+  /** True when at least one primary media exists. */
+  ready: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type LibrarySceneDetail = LibrarySceneSummary & {
+  media: LibrarySceneMedia[]
+}
+
+export type LibrarySceneListResponse = {
+  items: LibrarySceneSummary[]
+}
+
+export type CreateLibrarySceneRequest = {
+  name: string
+  notes?: string | null
+}
+
+export type UpdateLibrarySceneRequest = {
+  name?: string
+  notes?: string | null
+}
+
+export type RegisterLibrarySceneMediaRequest = {
+  id?: string
+  role: LibrarySceneMediaRole
+  objectKey: string
+  thumbObjectKey?: string | null
+  sortOrder?: number
+}
+
+export type RegisterLibrarySceneMediaListRequest = {
+  media: RegisterLibrarySceneMediaRequest[]
 }
 
 export type LibraryListQuery = {

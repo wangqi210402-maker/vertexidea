@@ -13,6 +13,8 @@ import type {
   LibraryGarmentSummary,
   LibraryModelDetail,
   LibraryModelSummary,
+  LibrarySceneDetail,
+  LibrarySceneSummary,
   Product,
   ProductDetail,
   ProductSetDetail,
@@ -38,6 +40,8 @@ import {
   fetchLibraryGarments,
   fetchLibraryModel,
   fetchLibraryModels,
+  fetchLibraryScene,
+  fetchLibraryScenes,
 } from '../../api/library'
 import {
   createAsset,
@@ -59,6 +63,7 @@ import {
   type ProductSetsCache,
   type VideoTemplatesCache,
 } from '../../modules/models/catalogCache'
+import { getSessionToken } from '../../auth/session'
 import { SignedMediaImg } from '../SignedMediaImg'
 import { uploadImageWithPreview } from '../../lib/upload-with-preview'
 import {
@@ -74,10 +79,16 @@ import {
 } from './media-ref'
 import styles from './media-picker.module.css'
 
-type TabId = 'upload' | 'library' | 'assetLibrary' | 'model' | 'garment'
+type TabId =
+  | 'upload'
+  | 'library'
+  | 'assetLibrary'
+  | 'model'
+  | 'garment'
+  | 'scene'
 type AssetLibraryKind = 'models' | 'garments'
-type PickPage = 'model' | 'garment'
-type UploadTarget = 'slot' | PickPage
+type PickPage = 'model' | 'garment' | 'scene'
+type UploadTarget = 'slot' | PickPage | 'scene'
 
 type TemplateSetCard = {
   source: 'private' | 'public'
@@ -226,6 +237,8 @@ function productDetailToRefs(detail: ProductDetail): MediaRef[] {
       name: a.label || detail.name,
       kind: 'image' as const,
       source: 'product' as const,
+      sku: detail.sku ?? null,
+      brand: detail.category ?? null,
     }))
 }
 
@@ -301,6 +314,7 @@ export function MediaPickerDrawer({
   const [assetGarments, setAssetGarments] = useState<LibraryGarmentSummary[]>(
     [],
   )
+  const [assetScenes, setAssetScenes] = useState<LibrarySceneSummary[]>([])
   const [loadingAssets, setLoadingAssets] = useState(false)
   const [subjectUpload, setSubjectUpload] = useState<PickPage | null>(null)
 
@@ -314,6 +328,8 @@ export function MediaPickerDrawer({
       slot === 'garment' ||
       slot === 'effectModel' ||
       slot === 'effectGarment')
+  /** Scene subject keeps the local-upload tab; hides product library + model/garment. */
+  const sceneSubject = showSubjectPages && slot === 'effectBackground'
   const libraryKind: 'assets' | 'products' | 'templates' =
     slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
   /** Effect is single-pick; ref / product (and shoe/apparel/face) allow multi. */
@@ -322,6 +338,18 @@ export function MediaPickerDrawer({
     typeof maxSelect === 'number' && maxSelect >= 0 ? maxSelect : null
   const accept = imageMode ? 'image/*' : 'video/*'
 
+  // Defense (A12): guest must not enter picker — gate then close (no load* spam).
+  useEffect(() => {
+    if (!open) return
+    if (getSessionToken()) return
+    try {
+      requireToken()
+    } catch {
+      /* LoginGate opened */
+    }
+    onClose()
+  }, [open, requireToken, onClose])
+
   useEffect(() => {
     if (!open) return
     const startTab: TabId =
@@ -329,9 +357,11 @@ export function MediaPickerDrawer({
         ? 'model'
         : subjectPages && (slot === 'garment' || slot === 'effectGarment')
           ? 'garment'
-          : slot === 'model' || slot === 'garment'
-            ? 'assetLibrary'
-            : 'upload'
+          : subjectPages && slot === 'effectBackground'
+            ? 'scene'
+            : slot === 'model' || slot === 'garment'
+              ? 'assetLibrary'
+              : 'upload'
     setTab(startTab)
     uploadTargetRef.current = 'slot'
     setSubjectUpload(null)
@@ -519,6 +549,28 @@ export function MediaPickerDrawer({
     [requireToken, onError],
   )
 
+  const loadLibraryScenes = useCallback(
+    async (q: string) => {
+      setLoadingAssets(true)
+      setLocalError(null)
+      try {
+        const token = requireToken()
+        const data = await fetchLibraryScenes(token, {
+          q: q.trim() || undefined,
+          ready: true,
+          pageSize: 50,
+        })
+        setAssetScenes(data.items)
+      } catch (err) {
+        setLocalError(onError(err))
+        setAssetScenes([])
+      } finally {
+        setLoadingAssets(false)
+      }
+    },
+    [requireToken, onError],
+  )
+
   const pickLibraryModel = useCallback(
     async (
       summary: LibraryModelSummary,
@@ -614,9 +666,52 @@ export function MediaPickerDrawer({
     [requireToken, onError, onPick, onClose],
   )
 
+  const pickLibraryScene = useCallback(
+    async (summary: LibrarySceneSummary) => {
+      setLocalError(null)
+      try {
+        if (pickCap === 0) {
+          setLocalError('参考图已达当前模型上限，请先移除后再添加')
+          return
+        }
+        const token = requireToken()
+        const detail: LibrarySceneDetail = await fetchLibraryScene(
+          token,
+          summary.id,
+        )
+        const primary = detail.media.find((m) => m.role === 'primary')
+        const chosen = primary ? [primary] : detail.media.slice(0, 1)
+        const refs: MediaRef[] = chosen
+          .map((m) => {
+            const url = (m.imageUrl || m.thumbUrl || '').trim()
+            return {
+              id: m.id,
+              url,
+              thumbUrl: (m.thumbUrl || m.imageUrl || '').trim(),
+              objectKey: m.objectKey,
+              name: `${detail.name} · ${m.role}`,
+              kind: 'image' as const,
+              source: 'library-scene' as const,
+              librarySceneId: detail.id,
+            }
+          })
+          .filter((r) => r.url)
+        if (refs.length === 0) {
+          setLocalError('该场景暂无可用主图')
+          return
+        }
+        onPick(refs)
+        if (!allowMultiple) onClose()
+      } catch (err) {
+        setLocalError(onError(err))
+      }
+    },
+    [requireToken, onError, onPick, onClose, allowMultiple, pickCap],
+  )
+
   useEffect(() => {
-    if (!open) return
-    if (tab === 'model' || tab === 'garment') return
+    if (!open || !getSessionToken()) return
+    if (tab === 'model' || tab === 'garment' || tab === 'scene') return
     if (tab !== 'library') return
     if (libraryKind === 'products') void loadProducts('')
     else if (libraryKind === 'templates') void loadTemplateSets('')
@@ -632,7 +727,11 @@ export function MediaPickerDrawer({
   ])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !getSessionToken()) return
+    if (sceneSubject && tab === 'scene') {
+      void loadLibraryScenes(subjectQ)
+      return
+    }
     if (showSubjectPages && (tab === 'model' || tab === 'garment')) {
       void loadAssetLibrary(tab === 'model' ? 'models' : 'garments', subjectQ)
       return
@@ -642,12 +741,14 @@ export function MediaPickerDrawer({
   }, [
     open,
     tab,
+    sceneSubject,
     showSubjectPages,
     showAssetLibrary,
     assetKind,
     assetQ,
     subjectQ,
     loadAssetLibrary,
+    loadLibraryScenes,
   ])
 
   const openProduct = async (productId: string) => {
@@ -740,7 +841,7 @@ export function MediaPickerDrawer({
     if (!multi && list.length > 1) {
       list = list.slice(0, 1)
       truncateHint =
-        target === 'model' || target === 'garment'
+        target === 'model' || target === 'garment' || target === 'scene'
           ? '一次一张，已保留第一张'
           : slot === 'effect'
             ? '效果图只能上传 1 张，已保留第一张'
@@ -793,7 +894,10 @@ export function MediaPickerDrawer({
         created.push(assetToMediaRef(asset, 'upload'))
       }
       if (created.length > 0) {
-        onPick(created, target === 'slot' ? undefined : target)
+        onPick(
+          created,
+          target === 'slot' || target === 'scene' ? undefined : target,
+        )
         if (target !== 'slot') setSubjectUpload(null)
         if (!multi) onClose()
       }
@@ -979,13 +1083,15 @@ export function MediaPickerDrawer({
       ? '选一位模特，或上传一张图片'
       : tab === 'garment'
         ? '选一件服装，或上传一张图片'
-        : tab === 'assetLibrary'
-          ? '从资产库选择模特成套或服装参考'
-          : libraryKind === 'assets'
-            ? '本地上传或从素材库选择参考视频'
-            : libraryKind === 'templates'
-              ? '本地上传或从模板库选择'
-              : '本地上传或从商品库选择'
+        : tab === 'scene'
+          ? '选一张场景图，可多选；也可本地上传'
+          : tab === 'assetLibrary'
+            ? '从资产库选择模特成套或服装参考'
+            : libraryKind === 'assets'
+              ? '本地上传或从素材库选择参考视频'
+              : libraryKind === 'templates'
+                ? '本地上传或从模板库选择'
+                : '本地上传或从商品库选择'
 
   const templateBrowser = (page?: PickPage) =>
     activeTemplate ? (
@@ -1101,7 +1207,9 @@ export function MediaPickerDrawer({
         description={
           subjectUpload === 'model'
             ? '作为模特图，一次一张'
-            : '作为服装图，一次一张'
+            : subjectUpload === 'scene'
+              ? '作为场景图，一次一张'
+              : '作为服装图，一次一张'
         }
         onClose={() => {
           setSubjectUpload(null)
@@ -1193,7 +1301,10 @@ export function MediaPickerDrawer({
                 本地上传
               </button>
             ) : null}
-            {!subjectOnly && slot !== 'model' && slot !== 'garment' ? (
+            {!subjectOnly &&
+            !sceneSubject &&
+            slot !== 'model' &&
+            slot !== 'garment' ? (
               <button
                 type="button"
                 role="tab"
@@ -1204,7 +1315,18 @@ export function MediaPickerDrawer({
                 {libraryTabLabel}
               </button>
             ) : null}
-            {showSubjectPages ? (
+            {sceneSubject ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'scene'}
+                className={cx(styles.tab, tab === 'scene' && styles.tabOn)}
+                onClick={() => setTab('scene')}
+              >
+                场景库
+              </button>
+            ) : null}
+            {showSubjectPages && !sceneSubject ? (
               <>
                 <button
                   type="button"
@@ -1493,6 +1615,72 @@ export function MediaPickerDrawer({
                   )}
                 </>
               )}
+            </div>
+          ) : null}
+
+          {tab === 'scene' && sceneSubject ? (
+            <div role="tabpanel" className={styles.subjectPanel}>
+              <div className={styles.subjectBar}>
+                <p className={styles.subjectLabel}>快速选择场景</p>
+                <Button
+                  size="sm"
+                  leadingIcon={<Upload size={14} />}
+                  aria-label="上传场景图"
+                  onClick={() => {
+                    setLocalError(null)
+                    setUploadProgress(null)
+                    setDragOver(false)
+                    setSubjectUpload('scene')
+                  }}
+                >
+                  上传
+                </Button>
+              </div>
+              <div className={styles.subjectScroll}>
+                <div className={styles.searchRow}>
+                  <SearchField
+                    value={subjectQ}
+                    onChange={(e) => setSubjectQ(e.target.value)}
+                    onClear={() => setSubjectQ('')}
+                    placeholder="搜索场景"
+                    aria-label="搜索场景"
+                  />
+                </div>
+                {loadingAssets && assetScenes.length === 0 ? (
+                  <p className={styles.empty}>加载场景…</p>
+                ) : assetScenes.length === 0 ? (
+                  <p className={styles.empty}>
+                    暂无可引用场景 — 请先在资产库「场景」登记主图
+                  </p>
+                ) : (
+                  <div className={styles.productGrid} aria-label="场景参考">
+                    {assetScenes.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={styles.productCard}
+                        onClick={() => void pickLibraryScene(s)}
+                      >
+                        {s.coverUrl ? (
+                          <SignedMediaImg
+                            className={styles.productThumb}
+                            src={s.coverUrl}
+                            alt=""
+                          />
+                        ) : (
+                          <span className={styles.productThumbEmpty}>
+                            <ImageIcon size={18} aria-hidden />
+                          </span>
+                        )}
+                        <span className={styles.productMeta}>
+                          <strong>{s.name}</strong>
+                          <span>场景</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           ) : null}
 
