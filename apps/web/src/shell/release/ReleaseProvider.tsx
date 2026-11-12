@@ -29,8 +29,8 @@ export function ReleaseProvider({ children }: { children: ReactNode }) {
     }
     void tick()
     const id = window.setInterval(() => void tick(), POLL_MS)
+    // Re-check on focus, but keep snooze for the same remote stamp.
     const onFocus = () => {
-      setSnoozed(null)
       void tick()
     }
     window.addEventListener('focus', onFocus)
@@ -53,7 +53,10 @@ export function ReleaseProvider({ children }: { children: ReactNode }) {
           if (remote) setSnoozed(remote)
         }}
         onUpdate={() => {
-          window.location.reload()
+          // Bust CDN/browser cache so the new SPA bundle (matching remote) loads.
+          const url = new URL(window.location.href)
+          url.searchParams.set('_vi', Date.now().toString(36))
+          window.location.replace(url.toString())
         }}
       />
     </>
