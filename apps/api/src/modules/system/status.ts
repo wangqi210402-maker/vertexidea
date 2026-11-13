@@ -41,7 +41,8 @@ export { WORKER_HEARTBEAT_KEY }
 export const WORKER_HEARTBEAT_INTERVAL_MS = 10_000
 
 const WORKER_OK_MS = 15_000
-const WORKER_DEGRADED_MS = 30_000
+/** Aligned with `lifecycle` WORKER_DOWN_HEARTBEAT_MS. */
+export const WORKER_DEGRADED_MS = 30_000
 const OBJECT_STORE_TIMEOUT_MS = 3_000
 
 export type SystemStatusDeps = {

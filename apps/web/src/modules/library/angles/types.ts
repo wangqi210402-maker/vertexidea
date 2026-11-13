@@ -1,0 +1,28 @@
+/** Ordered multi-angle draft for library model / garment / scene editors. */
+
+export const MAX_ANGLE_IMAGES = 3
+
+export type AngleImageDraft = {
+  localId: string
+  file: File | null
+  previewUrl: string | null
+  existingUrl?: string | null
+  existingObjectKey?: string | null
+  existingThumbKey?: string | null
+  existingId?: string
+}
+
+export type AngleImageExisting = {
+  id: string
+  objectKey: string
+  thumbObjectKey?: string | null
+  previewUrl: string | null
+}
+
+/** One resolved object key per angle index (after upload or reuse). */
+export type ResolvedAngleKey = {
+  localId: string
+  objectKey: string
+  thumbObjectKey: string | null
+  existingId?: string
+}

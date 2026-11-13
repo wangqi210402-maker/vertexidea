@@ -91,6 +91,7 @@ export const ApiPath = {
   adminUserPhone: (id: string) => `${API_BASE}/admin/users/${id}/phone`,
   adminUserPoints: (id: string) => `${API_BASE}/admin/users/${id}/points`,
   adminJobs: `${API_BASE}/admin/jobs`,
+  adminJobDetail: (id: string) => `${API_BASE}/admin/jobs/${id}`,
   adminLedger: `${API_BASE}/admin/points-ledger`,
   adminTemplates: `${API_BASE}/admin/templates`,
   adminTemplateModerate: (id: string) =>

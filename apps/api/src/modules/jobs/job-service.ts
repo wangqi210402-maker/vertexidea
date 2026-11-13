@@ -35,6 +35,8 @@ import {
   type JobStatus,
   type JobUnitSummary,
   type Page,
+  JobTimelinePhase,
+  JobTimelineStep,
 } from '@vertexidea/shared'
 import { resolvePersistedOutputUrls } from './resolve-persisted-output-urls.js'
 import type { Db } from '../../infra/pg.js'
@@ -46,8 +48,11 @@ import {
   isCacheableId,
   type ReadCache,
 } from '../../infra/read-cache.js'
-import { markInflight } from './inflight.js'
-import { overlayJobLive } from './job-live.js'
+import {
+  markQueued,
+  overlayJobLive,
+  rememberTimeline,
+} from './lifecycle/index.js'
 import type { Redis } from 'ioredis'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { WalletService } from '../billing/wallet-service.js'
@@ -321,7 +326,13 @@ export class JobService {
 
     await this.dropHot(auth)
     try {
-      await markInflight(this.redis, id)
+      await markQueued(this.redis, id)
+      await rememberTimeline(this.db, {
+        jobId: id,
+        step: JobTimelineStep.Queued,
+        phase: JobTimelinePhase.Succeeded,
+        message: '任务进入队列',
+      })
     } catch (err) {
       console.error(`[jobs] inflight add ${id}`, err)
     }
@@ -485,7 +496,13 @@ export class JobService {
           },
         )
         try {
-          await markInflight(this.redis, id)
+          await markQueued(this.redis, id)
+          await rememberTimeline(this.db, {
+            jobId: id,
+            step: JobTimelineStep.Queued,
+            phase: JobTimelinePhase.Succeeded,
+            message: '任务进入队列',
+          })
         } catch (err) {
           console.error(`[jobs] inflight add ${id}`, err)
         }

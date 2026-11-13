@@ -1,4 +1,4 @@
-import { Job, Queue, Worker } from 'bullmq'
+import { Queue, Worker } from 'bullmq'
 import { loadConfig } from '../config/env.js'
 import { createPg, closePg } from '../infra/pg.js'
 import { createRedis, closeRedis } from '../infra/redis.js'
@@ -19,34 +19,16 @@ import {
   JOB_QUEUE_NAME,
   type JobQueuePayload,
 } from '../modules/jobs/job-service.js'
-import { eq } from 'drizzle-orm'
-import { jobs } from '@vertexidea/db'
-import { whiteBgDeliverySlots } from '@vertexidea/shared'
-import {
-  INFLIGHT_SCAN_MS,
-  FAILED_BOOT_SCAN_LIMIT,
-  queuePresence,
-  scanInflight,
-} from '../modules/jobs/inflight.js'
-import { processJob } from './job.processor.js'
-import { drainWorker } from './drain.js'
-import { requeueMissingJob } from './requeue-missing.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import {
-  loadModelWhitePrepared,
-  modelWhiteFanoutPresence,
-  modelWhitePoseBullId,
-} from '../modules/generation/model-white-fanout.js'
-import {
-  loadWhiteBgPrepared,
-  whiteBgAngleBullId,
-  whiteBgFanoutPresence,
-} from '../modules/generation/white-bg-fanout.js'
-import {
+  FAILED_BOOT_SCAN_LIMIT,
+  INFLIGHT_SCAN_MS,
   QUEUE_STALL_LIMIT_REASON,
   isTerminalBullFailure,
+  onStalled,
+  reconcileTick,
   settleQueueFailedJob,
-} from './settle-queue-failure.js'
+} from '../modules/jobs/lifecycle/index.js'
 import {
   WORKER_HEARTBEAT_INTERVAL_MS,
   WORKER_HEARTBEAT_KEY,
@@ -54,6 +36,8 @@ import {
 import { encodeWorkerHeartbeat } from '../modules/system/process-sample.js'
 import { seedDemoTenant } from '../modules/tenancy/seed.js'
 import { createObjectStoreReady } from '../infra/object-store.js'
+import { processJob } from './job.processor.js'
+import { drainWorker } from './drain.js'
 
 async function main(): Promise<void> {
   const config = loadConfig()
@@ -102,17 +86,17 @@ async function main(): Promise<void> {
     JOB_QUEUE_NAME,
     async (bullJob) => {
       await processJob({
-          db: pg.db,
-          wallet,
-          providers,
-          sse,
-          redis,
-          payload: bullJob.data,
-          objects,
-          channels,
-          hot,
-          queue,
-        })
+        db: pg.db,
+        wallet,
+        providers,
+        sse,
+        redis,
+        payload: bullJob.data,
+        objects,
+        channels,
+        hot,
+        queue,
+      })
     },
     {
       connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
@@ -120,6 +104,16 @@ async function main(): Promise<void> {
       maxStalledCount: 1,
     },
   )
+
+  const afterSettle = async (jobId: string) => {
+    await rollupBatchAfterUnit({
+      db: pg.db,
+      unitJobId: jobId,
+      sse,
+      hot,
+      redis,
+    })
+  }
 
   const settleId = async (jobId: string, reason: string) => {
     await settleQueueFailedJob({
@@ -132,13 +126,7 @@ async function main(): Promise<void> {
       reason,
     })
     try {
-      await rollupBatchAfterUnit({
-        db: pg.db,
-        unitJobId: jobId,
-        sse,
-        hot,
-        redis,
-      })
+      await afterSettle(jobId)
     } catch (err) {
       console.error(`[worker] batch rollup after settle ${jobId}`, err)
     }
@@ -147,81 +135,14 @@ async function main(): Promise<void> {
   let shuttingDown = false
   const reconcile = async () => {
     if (shuttingDown) return
-    await scanInflight({
+    await reconcileTick({
+      db: pg.db,
       redis,
-      inspect: async (jobId) => {
-        const prepared = await loadWhiteBgPrepared(redis, jobId)
-        if (prepared && prepared.angles.length > 0) {
-          const slots = whiteBgDeliverySlots(
-            prepared.angles,
-            prepared.rounds ?? 1,
-          )
-          const states = await Promise.all(
-            slots.map(async (slot) => {
-              const child = await Job.fromId(
-                queue,
-                whiteBgAngleBullId(jobId, slot.angle, slot.round),
-              )
-              if (!child) return 'absent' as const
-              return queuePresence(await child.getState())
-            }),
-          )
-          const childPresence = whiteBgFanoutPresence(states)
-          if (childPresence) {
-            return { presence: childPresence, ageMs: null }
-          }
-        }
-        const modelPrepared = await loadModelWhitePrepared(redis, jobId)
-        if (modelPrepared && modelPrepared.poses.length > 0) {
-          const states = await Promise.all(
-            modelPrepared.poses.map(async (pose) => {
-              const child = await Job.fromId(
-                queue,
-                modelWhitePoseBullId(jobId, pose),
-              )
-              if (!child) return 'absent' as const
-              return queuePresence(await child.getState())
-            }),
-          )
-          const childPresence = modelWhiteFanoutPresence(states)
-          if (childPresence) {
-            return { presence: childPresence, ageMs: null }
-          }
-        }
-        const bull = await Job.fromId(queue, jobId)
-        if (!bull) {
-          const [row] = await pg.db
-            .select({ updatedAt: jobs.updatedAt, status: jobs.status })
-            .from(jobs)
-            .where(eq(jobs.id, jobId))
-            .limit(1)
-          if (
-            !row ||
-            row.status === 'failed' ||
-            row.status === 'succeeded'
-          ) {
-            return { presence: 'missing' as const, ageMs: null }
-          }
-          return {
-            presence: 'missing' as const,
-            ageMs: Date.now() - row.updatedAt.getTime(),
-          }
-        }
-        return {
-          presence: queuePresence(await bull.getState()),
-          ageMs: null,
-        }
-      },
-      settle: async (jobId, presence) => {
-        if (presence === 'missing') {
-          await requeueMissingJob({ db: pg.db, queue, jobId })
-          return
-        }
-        await settleId(
-          jobId,
-          presence === 'failed' ? '队列任务已失败' : '任务执行中断（worker 已退出），请重新提交',
-        )
-      },
+      queue,
+      wallet,
+      sse,
+      hot,
+      afterSettle,
     })
   }
 
@@ -249,13 +170,16 @@ async function main(): Promise<void> {
   worker.on('failed', (job, err) => {
     const reason = err?.message ?? 'Job failed'
     console.error(`[worker] failed ${job?.id}`, reason)
-    // Stall-limit and other terminal queue failures skip processJob's catch
-    // (the processor is not invoked, or the process already died). Retries
-    // have no finishedOn and are left for the next attempt.
     if (!job?.id || !isTerminalBullFailure(job, err)) return
     const jobId = job.data?.jobId || job.id
     void settleId(jobId, reason).catch((settleErr) => {
       console.error(`[worker] settle failed ${jobId}`, settleErr)
+    })
+  })
+  worker.on('stalled', (jobId) => {
+    console.warn(`[worker] stalled ${jobId}`)
+    void onStalled(redis, jobId).catch((err) => {
+      console.error(`[worker] stalled demote ${jobId}`, err)
     })
   })
 

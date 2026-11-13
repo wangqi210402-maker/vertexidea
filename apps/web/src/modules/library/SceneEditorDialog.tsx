@@ -1,15 +1,19 @@
 import { useId, useState, type FormEvent } from 'react'
-import type {
-  LibrarySceneDetail,
-  LibrarySceneMediaRole,
-} from '@vertexidea/shared'
-import { Button, Dialog, Field, Input, Trash, Upload, cx } from '@vertexidea/ui'
+import type { LibrarySceneDetail } from '@vertexidea/shared'
+import { Button, Dialog, Field, Input } from '@vertexidea/ui'
 import {
   createLibraryScene,
   putLibrarySceneMedia,
   updateLibraryScene,
 } from '../../api/library'
 import { useMediaUpload } from '../../shell/media-transfer'
+import {
+  MultiAngleImageField,
+  draftsFromSceneMedia,
+  mapSceneMedia,
+  resolveAngleKeys,
+  useAngleImages,
+} from './angles'
 import styles from './library.module.css'
 
 type Props = {
@@ -18,83 +22,6 @@ type Props = {
   editing?: LibrarySceneDetail | null
   onOpenChange: (open: boolean) => void
   onSaved?: (scene: LibrarySceneDetail) => void
-}
-
-type MediaDraft = {
-  localId: string
-  role: LibrarySceneMediaRole
-  file: File | null
-  previewUrl: string | null
-  existingUrl?: string | null
-  existingObjectKey?: string | null
-  existingId?: string
-}
-
-type FormState = {
-  name: string
-  notes: string
-  primary: MediaDraft
-  extras: MediaDraft[]
-}
-
-const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
-
-function mediaLocalId(role: LibrarySceneMediaRole): string {
-  return `lsm_${role}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
-}
-
-function emptyMedia(role: LibrarySceneMediaRole): MediaDraft {
-  return {
-    localId: mediaLocalId(role),
-    role,
-    file: null,
-    previewUrl: null,
-  }
-}
-
-function emptyForm(): FormState {
-  return {
-    name: '',
-    notes: '',
-    primary: emptyMedia('primary'),
-    extras: [],
-  }
-}
-
-function formFromDetail(detail: LibrarySceneDetail): FormState {
-  const primary = detail.media.find((m) => m.role === 'primary')
-  const extras = detail.media
-    .filter((m) => m.role !== 'primary')
-    .map((m) => ({
-      localId: m.id,
-      role: m.role,
-      file: null,
-      previewUrl: null,
-      existingUrl: m.thumbUrl || m.imageUrl,
-      existingObjectKey: m.objectKey,
-      existingId: m.id,
-    }))
-  return {
-    name: detail.name,
-    notes: detail.notes ?? '',
-    primary: {
-      localId: primary?.id ?? mediaLocalId('primary'),
-      role: 'primary',
-      file: null,
-      previewUrl: null,
-      existingUrl: primary?.thumbUrl || primary?.imageUrl,
-      existingObjectKey: primary?.objectKey ?? null,
-      existingId: primary?.id,
-    },
-    extras,
-  }
-}
-
-function revokeForm(form: FormState) {
-  if (form.primary.previewUrl) URL.revokeObjectURL(form.primary.previewUrl)
-  form.extras.forEach((e) => {
-    if (e.previewUrl) URL.revokeObjectURL(e.previewUrl)
-  })
 }
 
 export function SceneEditorDialog({
@@ -106,7 +33,9 @@ export function SceneEditorDialog({
 }: Props) {
   const formId = useId()
   const { runUpload } = useMediaUpload()
-  const [form, setForm] = useState<FormState>(() => emptyForm())
+  const angles = useAngleImages()
+  const [name, setName] = useState('')
+  const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [alertMessage, setAlertMessage] = useState<string | null>(null)
   const [seenOpen, setSeenOpen] = useState(open)
@@ -114,69 +43,28 @@ export function SceneEditorDialog({
   if (open !== seenOpen) {
     setSeenOpen(open)
     if (open) {
-      setForm((prev) => {
-        revokeForm(prev)
-        return editing ? formFromDetail(editing) : emptyForm()
-      })
+      setName(editing?.name ?? '')
+      setNotes(editing?.notes ?? '')
+      if (editing) angles.setFromExisting(draftsFromSceneMedia(editing.media))
+      else angles.clear()
       setBusy(false)
       setAlertMessage(null)
     } else {
-      setForm((prev) => {
-        revokeForm(prev)
-        return emptyForm()
-      })
+      angles.clear()
+      setName('')
+      setNotes('')
     }
-  }
-
-  function setPrimaryFile(file: File | null) {
-    setForm((prev) => {
-      if (prev.primary.previewUrl) URL.revokeObjectURL(prev.primary.previewUrl)
-      return {
-        ...prev,
-        primary: {
-          ...prev.primary,
-          file,
-          previewUrl: file ? URL.createObjectURL(file) : null,
-        },
-      }
-    })
-  }
-
-  function addExtra(file: File) {
-    setForm((prev) => ({
-      ...prev,
-      extras: [
-        ...prev.extras,
-        {
-          localId: mediaLocalId('other'),
-          role: 'other',
-          file,
-          previewUrl: URL.createObjectURL(file),
-        },
-      ],
-    }))
-  }
-
-  function removeExtra(localId: string) {
-    setForm((prev) => {
-      const hit = prev.extras.find((e) => e.localId === localId)
-      if (hit?.previewUrl) URL.revokeObjectURL(hit.previewUrl)
-      return {
-        ...prev,
-        extras: prev.extras.filter((e) => e.localId !== localId),
-      }
-    })
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    const name = form.name.trim()
-    if (!name) {
+    const trimmed = name.trim()
+    if (!trimmed) {
       setAlertMessage('请填写场景名称')
       return
     }
-    if (!form.primary.existingObjectKey && !form.primary.file) {
-      setAlertMessage('至少需要一张主图')
+    if (!angles.hasImage) {
+      setAlertMessage('至少需要一张参考图')
       return
     }
 
@@ -188,95 +76,35 @@ export function SceneEditorDialog({
         scene = await updateLibraryScene(
           token,
           editing.id,
-          {
-            name,
-            notes: form.notes.trim() || null,
-          },
+          { name: trimmed, notes: notes.trim() || null },
           crypto.randomUUID(),
         )
       } else {
         scene = await createLibraryScene(
           token,
-          {
-            name,
-            notes: form.notes.trim() || null,
-          },
+          { name: trimmed, notes: notes.trim() || null },
           crypto.randomUUID(),
         )
       }
 
-      const uploadMedia: Array<{
-        id: string
-        role: LibrarySceneMediaRole
-        file: File
-        sortOrder: number
-      }> = []
-      if (form.primary.file) {
-        uploadMedia.push({
-          id: form.primary.localId,
-          role: 'primary',
-          file: form.primary.file,
-          sortOrder: 0,
-        })
-      }
-      form.extras.forEach((ex, i) => {
-        if (ex.file) {
-          uploadMedia.push({
-            id: ex.localId,
-            role: ex.role,
-            file: ex.file,
-            sortOrder: 10 + i,
-          })
-        }
+      const resolved = await resolveAngleKeys({
+        token,
+        label: `上传场景「${trimmed}」`,
+        images: angles.images,
+        dirty: angles.dirty || !editing,
+        scope: { kind: 'scene', entityId: scene.id },
+        runUpload,
       })
-
-      const uploaded = new Map<
-        string,
-        { objectKey: string; thumbObjectKey: string | null }
-      >()
-      if (uploadMedia.length > 0) {
-        const { failures } = await runUpload({
-          token,
-          label: `上传场景「${name}」`,
-          files: uploadMedia.map((m) => m.file),
-          kind: 'image',
-          librarySceneId: scene.id,
-          libraryMediaIds: uploadMedia.map((m) => m.id),
-          onUploaded: async (result) => {
-            const media = uploadMedia[result.index]
-            if (!media) return
-            uploaded.set(media.id, {
-              objectKey: result.objectKey,
-              thumbObjectKey: result.thumbObjectKey,
-            })
-          },
-        })
-        if (failures.length > 0) {
-          setAlertMessage(failures[0] ?? '上传失败')
-          setBusy(false)
-          return
-        }
+      if (!resolved.ok) {
+        setAlertMessage(resolved.error)
+        setBusy(false)
+        return
       }
-
-      const mediaBody = []
-      for (const draft of [form.primary, ...form.extras]) {
-        const up = uploaded.get(draft.localId)
-        if (up) {
-          mediaBody.push({
-            id: draft.localId,
-            role: draft.role,
-            objectKey: up.objectKey,
-            thumbObjectKey: up.thumbObjectKey,
-            sortOrder: draft.role === 'primary' ? 0 : 10,
-          })
-        }
-      }
-
-      if (mediaBody.length > 0) {
+      if (!resolved.skipped) {
         scene = await putLibrarySceneMedia(
           token,
           scene.id,
-          { media: mediaBody },
+          { media: mapSceneMedia(resolved.resolved) },
           crypto.randomUUID(),
         )
       }
@@ -290,22 +118,20 @@ export function SceneEditorDialog({
     }
   }
 
-  const primaryPreview = form.primary.previewUrl || form.primary.existingUrl
-
   return (
     <Dialog
       open={open}
       onClose={() => onOpenChange(false)}
       title={editing ? '编辑场景' : '登记场景'}
-      description="主图必填；可追加补充图，供生图场景参考"
-      size="lg"
+      description="上传 1–3 张多角度参考图，填写名称即可"
+      size="md"
     >
       <form id={formId} className={styles.editorForm} onSubmit={onSubmit}>
         <Field label="名称" htmlFor={`${formId}-name`}>
           <Input
             id={`${formId}-name`}
-            value={form.name}
-            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
             placeholder="如：白墙棚拍 / 街景夜景"
             disabled={busy}
             required
@@ -314,98 +140,22 @@ export function SceneEditorDialog({
         <Field label="备注" htmlFor={`${formId}-notes`}>
           <Input
             id={`${formId}-notes`}
-            value={form.notes}
-            onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="可选"
             disabled={busy}
           />
         </Field>
 
-        <div className={styles.slotCard}>
-          <div className={styles.slotHead}>
-            <span>
-              主图<em className={styles.req}>*</em>
-            </span>
-            {form.primary.file || form.primary.existingUrl ? (
-              <button
-                type="button"
-                className={styles.slotClear}
-                onClick={() => setPrimaryFile(null)}
-                disabled={busy}
-              >
-                <Trash size={14} />
-              </button>
-            ) : null}
-          </div>
-          <label
-            className={cx(
-              styles.slotDrop,
-              primaryPreview && styles.slotDropFilled,
-            )}
-          >
-            {primaryPreview ? (
-              <img src={primaryPreview} alt="" className={styles.slotPreview} />
-            ) : (
-              <span className={styles.slotHint}>
-                <Upload size={16} />
-                选择主图
-              </span>
-            )}
-            <input
-              type="file"
-              accept={ACCEPT}
-              hidden
-              disabled={busy}
-              onChange={(e) => {
-                setPrimaryFile(e.target.files?.[0] ?? null)
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
-
-        <div className={styles.extraBlock}>
-          <div className={styles.extraHead}>
-            <span>补充图</span>
-            <div className={styles.extraAddGroup}>
-              <label className={styles.extraAdd}>
-                添加
-                <input
-                  type="file"
-                  accept={ACCEPT}
-                  hidden
-                  disabled={busy}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) addExtra(file)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-          {form.extras.length > 0 ? (
-            <div className={styles.extraGrid}>
-              {form.extras.map((ex) => (
-                <div key={ex.localId} className={styles.extraTile}>
-                  <img
-                    src={ex.previewUrl || ex.existingUrl || ''}
-                    alt=""
-                    className={styles.slotPreview}
-                  />
-                  <span className={styles.extraRole}>{ex.role}</span>
-                  <button
-                    type="button"
-                    className={styles.slotClear}
-                    onClick={() => removeExtra(ex.localId)}
-                    disabled={busy}
-                  >
-                    <Trash size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <MultiAngleImageField
+          images={angles.images}
+          canAdd={angles.canAdd}
+          max={angles.max}
+          disabled={busy}
+          onAddFiles={angles.addFiles}
+          onReplaceAt={angles.replaceAt}
+          onRemoveAt={angles.removeAt}
+        />
 
         {alertMessage ? <p className={styles.flash}>{alertMessage}</p> : null}
 

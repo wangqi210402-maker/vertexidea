@@ -5,6 +5,7 @@ import {
   type AdminAssignPhoneRequest,
   type AdminAssignPhoneResult,
   type AdminAdjustPointsResult,
+  type AdminJobDetail,
   type AdminJobRow,
   type AdminOverview,
   type AdminSystemStatus,
@@ -124,6 +125,16 @@ export function fetchAdminJobs(
     withQuery(ApiPath.adminJobs, opts.q, opts.page, opts.pageSize),
     { method: 'GET', token },
   )
+}
+
+export function fetchAdminJobDetail(
+  token: string,
+  jobId: string,
+): Promise<AdminJobDetail> {
+  return apiFetch<AdminJobDetail>(ApiPath.adminJobDetail(jobId), {
+    method: 'GET',
+    token,
+  })
 }
 
 export function fetchAdminLedger(

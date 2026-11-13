@@ -344,6 +344,30 @@
   gap: 8px;
 }
 
+.angleHint {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+  font-weight: 400;
+}
+
+.angleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .angleGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.angleEmptyDrop {
+  aspect-ratio: 16 / 9;
+  min-height: 120px;
+}
+
 .extraTile {
   position: relative;
   aspect-ratio: 3 / 4;

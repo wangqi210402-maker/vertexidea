@@ -55,7 +55,7 @@ export type LibraryModelSummary = {
   vibe?: string | null
   suitable?: string | null
   coverUrl: string | null
-  /** True when identity + fullbody slots are both present. */
+  /** True when identity + fullbody slots are both present (single-angle create dual-writes both). */
   ready: boolean
   createdAt: string
   updatedAt: string

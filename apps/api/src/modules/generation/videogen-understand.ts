@@ -12,11 +12,15 @@ import {
   geminiGenerateContent,
   type QixingHttpConfig,
 } from '../channels/qixing/http.js'
+import {
+  executionSignal,
+  phaseTimeoutMs,
+} from '../jobs/lifecycle/timeouts.js'
 import type { VideogenMediaRef } from './videogen-ref-binding.js'
 import { parseVideogenReverseResult } from './videogen-reverse-parse.js'
 
 export const VIDEOGEN_REVERSE_MODEL = 'gemini-4-argon' as const
-export const VIDEOGEN_REVERSE_TIMEOUT_MS = 10 * 60 * 1000
+export const VIDEOGEN_REVERSE_TIMEOUT_MS = phaseTimeoutMs('reverse')
 
 type Attempt =
   | { provider: 'apimart'; modelId: string }
@@ -99,26 +103,35 @@ async function understandViaApimart(
   input: VideogenUnderstandInput,
   labels: string[],
 ): Promise<string> {
-  const payload = await apimartChat(cfg, {
-    model: modelId,
-    stream: false,
-    messages: [
-      { role: 'system', content: input.systemPrompt },
+  const { signal, clear } = executionSignal('reverse', VIDEOGEN_REVERSE_TIMEOUT_MS)
+  try {
+    const payload = await apimartChat(
+      cfg,
       {
-        role: 'user',
-        content: buildChatUserContent(
-          input.userText,
-          input.images,
-          input.videos,
-          labels,
-        ),
+        model: modelId,
+        stream: false,
+        messages: [
+          { role: 'system', content: input.systemPrompt },
+          {
+            role: 'user',
+            content: buildChatUserContent(
+              input.userText,
+              input.images,
+              input.videos,
+              labels,
+            ),
+          },
+        ],
+        max_tokens: 8192,
       },
-    ],
-    max_tokens: 8192,
-  })
-  const text = extractAssistantText(payload)
-  if (!text) throw new Error('APIMart Gemini 反推返回空内容')
-  return text
+      { signal },
+    )
+    const text = extractAssistantText(payload)
+    if (!text) throw new Error('APIMart Gemini 反推返回空内容')
+    return text
+  } finally {
+    clear()
+  }
 }
 
 async function understandViaQixing(
@@ -128,25 +141,35 @@ async function understandViaQixing(
   labels: string[],
 ): Promise<string> {
   const instruction = { parts: [{ text: input.systemPrompt }] }
-  const payload = await geminiGenerateContent(cfg, modelId, {
-    systemInstruction: instruction,
-    system_instruction: instruction,
-    contents: [
+  const { signal, clear } = executionSignal('reverse', VIDEOGEN_REVERSE_TIMEOUT_MS)
+  try {
+    const payload = await geminiGenerateContent(
+      cfg,
+      modelId,
       {
-        role: 'user',
-        parts: buildGeminiParts(
-          input.userText,
-          input.images,
-          input.videos,
-          labels,
-        ),
+        systemInstruction: instruction,
+        system_instruction: instruction,
+        contents: [
+          {
+            role: 'user',
+            parts: buildGeminiParts(
+              input.userText,
+              input.images,
+              input.videos,
+              labels,
+            ),
+          },
+        ],
+        generationConfig: { responseModalities: ['TEXT'] },
       },
-    ],
-    generationConfig: { responseModalities: ['TEXT'] },
-  })
-  const text = extractAssistantText(payload)
-  if (!text) throw new Error('奇星 Gemini 反推返回空内容')
-  return text
+      { signal },
+    )
+    const text = extractAssistantText(payload)
+    if (!text) throw new Error('奇星 Gemini 反推返回空内容')
+    return text
+  } finally {
+    clear()
+  }
 }
 
 export async function understandVideogenWithFallback(

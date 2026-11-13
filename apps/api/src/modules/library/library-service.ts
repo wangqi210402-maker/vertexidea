@@ -280,6 +280,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('slots required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/models/${modelId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -308,27 +315,24 @@ export class LibraryService {
             : role === 'fullbody'
               ? 1
               : 10
+      prepared.push({ id: slotId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'identity' || role === 'fullbody') {
-        await this.db
-          .delete(libraryModelSlots)
-          .where(
-            and(
-              eq(libraryModelSlots.modelId, modelId),
-              eq(libraryModelSlots.role, role),
-            ),
-          )
-      }
+    // Whole-set replace so angle edits do not leave orphan extras.
+    await this.db
+      .delete(libraryModelSlots)
+      .where(eq(libraryModelSlots.modelId, modelId))
 
+    for (const row of prepared) {
       await this.db.insert(libraryModelSlots).values({
-        id: slotId,
+        id: row.id,
         modelId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }
@@ -503,6 +507,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('media required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/garments/${garmentId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -529,27 +540,23 @@ export class LibraryService {
           : role === 'primary'
             ? 0
             : 10
+      prepared.push({ id: mediaId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'primary') {
-        await this.db
-          .delete(libraryGarmentMedia)
-          .where(
-            and(
-              eq(libraryGarmentMedia.garmentId, garmentId),
-              eq(libraryGarmentMedia.role, 'primary'),
-            ),
-          )
-      }
+    await this.db
+      .delete(libraryGarmentMedia)
+      .where(eq(libraryGarmentMedia.garmentId, garmentId))
 
+    for (const row of prepared) {
       await this.db.insert(libraryGarmentMedia).values({
-        id: mediaId,
+        id: row.id,
         garmentId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }
@@ -709,6 +716,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('media required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/scenes/${sceneId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -735,27 +749,23 @@ export class LibraryService {
           : role === 'primary'
             ? 0
             : 10
+      prepared.push({ id: mediaId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'primary') {
-        await this.db
-          .delete(librarySceneMedia)
-          .where(
-            and(
-              eq(librarySceneMedia.sceneId, sceneId),
-              eq(librarySceneMedia.role, 'primary'),
-            ),
-          )
-      }
+    await this.db
+      .delete(librarySceneMedia)
+      .where(eq(librarySceneMedia.sceneId, sceneId))
 
+    for (const row of prepared) {
       await this.db.insert(librarySceneMedia).values({
-        id: mediaId,
+        id: row.id,
         sceneId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }

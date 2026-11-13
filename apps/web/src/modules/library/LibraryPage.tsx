@@ -176,21 +176,16 @@ export default function LibraryPage(_props: ModulePageProps) {
     tab === 'models' ? models : tab === 'garments' ? garments : scenes
   const emptyTitle =
     tab === 'models'
-      ? '暂无模特成套'
+      ? '暂无模特'
       : tab === 'garments'
-        ? '暂无服装参考'
-        : '暂无场景参考'
-  const emptyHint =
-    tab === 'models'
-      ? '创建身份图 + 全身图成套，供生图引用'
-      : tab === 'garments'
-        ? '登记主图与可选细节图，裙摆说明可写进提示词'
-        : '登记主图与可选补充图，供生图场景引用'
+        ? '暂无服装'
+        : '暂无场景'
+  const emptyHint = '上传 1–3 张多角度参考图，填写名称即可供生图引用'
   const createLabel =
     tab === 'models' ? '新建模特' : tab === 'garments' ? '登记服装' : '登记场景'
   const searchPlaceholder =
     tab === 'models'
-      ? '搜索名称 / 编号'
+      ? '搜索模特名称'
       : tab === 'garments'
         ? '搜索服装名称'
         : '搜索场景名称'
@@ -202,7 +197,7 @@ export default function LibraryPage(_props: ModulePageProps) {
           <div className={styles.headMain}>
             <h1 className={styles.headTitle}>资产库</h1>
             <p className={styles.headSub}>
-              模特成套、服装与场景参考 · 供生图引用
+              模特、服装与场景多角度参考 · 供生图引用
             </p>
             <div className={styles.kindTabs} role="tablist">
               {TABS.map((t) => (
@@ -308,13 +303,12 @@ export default function LibraryPage(_props: ModulePageProps) {
                 <span
                   className={cx(styles.badge, !m.ready && styles.badgeWarn)}
                 >
-                  {m.code || (m.ready ? '成套' : '未齐套')}
+                  {m.ready ? '可引用' : '缺图'}
                 </span>
                 <span className={styles.scrim}>
                   <span className={styles.scrimTitle}>{m.name}</span>
                   <span className={styles.scrimMeta}>
-                    {[m.vibe, m.hair].filter(Boolean).join(' · ') ||
-                      (m.ready ? '可引用' : '缺身份/全身')}
+                    {m.notes?.trim() || (m.ready ? '可引用' : '缺图')}
                   </span>
                 </span>
               </button>
@@ -340,13 +334,12 @@ export default function LibraryPage(_props: ModulePageProps) {
                 <span
                   className={cx(styles.badge, !g.ready && styles.badgeWarn)}
                 >
-                  {g.ready ? g.color || '服装' : '缺主图'}
+                  {g.ready ? '可引用' : '缺图'}
                 </span>
                 <span className={styles.scrim}>
                   <span className={styles.scrimTitle}>{g.name}</span>
                   <span className={styles.scrimMeta}>
-                    {[g.style, g.hemNote].filter(Boolean).join(' · ') ||
-                      (g.ready ? '可引用' : '需主图')}
+                    {g.notes?.trim() || (g.ready ? '可引用' : '缺图')}
                   </span>
                 </span>
               </button>
@@ -372,12 +365,12 @@ export default function LibraryPage(_props: ModulePageProps) {
                 <span
                   className={cx(styles.badge, !s.ready && styles.badgeWarn)}
                 >
-                  {s.ready ? '场景' : '缺主图'}
+                  {s.ready ? '可引用' : '缺图'}
                 </span>
                 <span className={styles.scrim}>
                   <span className={styles.scrimTitle}>{s.name}</span>
                   <span className={styles.scrimMeta}>
-                    {s.notes?.trim() || (s.ready ? '可引用' : '需主图')}
+                    {s.notes?.trim() || (s.ready ? '可引用' : '缺图')}
                   </span>
                 </span>
               </button>
@@ -440,31 +433,29 @@ export default function LibraryPage(_props: ModulePageProps) {
               />
             ) : null}
             <div className={styles.detailMeta}>
-              <strong>
-                {detailModel.code ? `${detailModel.code} · ` : ''}
-                {detailModel.name}
-              </strong>
-              <span>
-                {detailModel.ready ? '可引用（身份+全身）' : '未齐套'}
-              </span>
-              {[detailModel.vibe, detailModel.hair, detailModel.suitable]
-                .filter(Boolean)
-                .join(' · ')}
+              <strong>{detailModel.name}</strong>
+              <span>{detailModel.ready ? '可引用' : '缺图'}</span>
+              {detailModel.notes?.trim() || null}
             </div>
             <div className={styles.slotChips}>
-              {detailModel.slots.map((s) => (
-                <Chip
-                  key={s.id}
-                  active={
-                    (s.imageUrl || s.thumbUrl || '') === (slotPreview || '')
-                  }
-                  onClick={() =>
-                    setSlotPreview(s.imageUrl || s.thumbUrl || null)
-                  }
-                >
-                  {s.role}
-                </Chip>
-              ))}
+              {detailModel.slots
+                .filter(
+                  (s, i, all) =>
+                    all.findIndex((x) => x.objectKey === s.objectKey) === i,
+                )
+                .map((s, i) => (
+                  <Chip
+                    key={s.id}
+                    active={
+                      (s.imageUrl || s.thumbUrl || '') === (slotPreview || '')
+                    }
+                    onClick={() =>
+                      setSlotPreview(s.imageUrl || s.thumbUrl || null)
+                    }
+                  >
+                    图 {i + 1}
+                  </Chip>
+                ))}
             </div>
             <div className={styles.detailActions}>
               <Button
@@ -509,16 +500,11 @@ export default function LibraryPage(_props: ModulePageProps) {
             ) : null}
             <div className={styles.detailMeta}>
               <strong>{detailGarment.name}</strong>
-              <span>
-                {detailGarment.ready ? '可引用' : '缺主图'}
-                {detailGarment.color ? ` · ${detailGarment.color}` : ''}
-              </span>
-              {[detailGarment.style, detailGarment.hemNote]
-                .filter(Boolean)
-                .join(' · ')}
+              <span>{detailGarment.ready ? '可引用' : '缺图'}</span>
+              {detailGarment.notes?.trim() || null}
             </div>
             <div className={styles.slotChips}>
-              {detailGarment.media.map((m) => (
+              {detailGarment.media.map((m, i) => (
                 <Chip
                   key={m.id}
                   active={
@@ -528,7 +514,7 @@ export default function LibraryPage(_props: ModulePageProps) {
                     setSlotPreview(m.imageUrl || m.thumbUrl || null)
                   }
                 >
-                  {m.role}
+                  图 {i + 1}
                 </Chip>
               ))}
             </div>
@@ -575,11 +561,11 @@ export default function LibraryPage(_props: ModulePageProps) {
             ) : null}
             <div className={styles.detailMeta}>
               <strong>{detailScene.name}</strong>
-              <span>{detailScene.ready ? '可引用' : '缺主图'}</span>
+              <span>{detailScene.ready ? '可引用' : '缺图'}</span>
               {detailScene.notes?.trim() || null}
             </div>
             <div className={styles.slotChips}>
-              {detailScene.media.map((m) => (
+              {detailScene.media.map((m, i) => (
                 <Chip
                   key={m.id}
                   active={
@@ -589,7 +575,7 @@ export default function LibraryPage(_props: ModulePageProps) {
                     setSlotPreview(m.imageUrl || m.thumbUrl || null)
                   }
                 >
-                  {m.role}
+                  图 {i + 1}
                 </Chip>
               ))}
             </div>

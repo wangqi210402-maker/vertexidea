@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
+  JobTimelinePhase,
+  JobTimelineStep,
   RealtimeEventType,
   jobLedgerLabels,
   parseEffectgenJobInput,
@@ -23,12 +25,17 @@ import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { Redis } from 'ioredis'
-import { clearInflight } from '../modules/jobs/inflight.js'
-import { forgetJobLive, rememberJobLive } from '../modules/jobs/job-live.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
+import {
+  clearOpenRuntime,
+  markExecuting,
+  rememberPipelineMessage,
+  rememberTimeline,
+  reportProgress,
+  settleQueueFailedJob,
+} from '../modules/jobs/lifecycle/index.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
-import { settleQueueFailedJob } from './settle-queue-failure.js'
 import {
   processModelWhitePose,
   processModelWhiteRecognize,
@@ -112,7 +119,13 @@ export async function processJob(deps: {
     }
   }
 
-  await rememberJobLive(redis, jobId, { status: 'running', progress: 1 })
+  await markExecuting(redis, jobId, 1)
+  await rememberTimeline(db, {
+    jobId,
+    step: JobTimelineStep.WorkerClaimed,
+    phase: JobTimelinePhase.Started,
+    message: 'Worker 领取任务',
+  })
   await publish(RealtimeEventType.JobProgress, { progress: 1 })
 
   try {
@@ -122,6 +135,7 @@ export async function processJob(deps: {
         : await executeViaProvider(deps, publish)
 
     const outputIds: string[] = []
+    let persisted = false
     for (const out of result.outputs) {
       const id = out.id || newId('out')
       outputIds.push(id)
@@ -149,6 +163,15 @@ export async function processJob(deps: {
         durationMs: out.durationMs ?? null,
         meta: out.meta ?? null,
       })
+      if (out.objectKey) persisted = true
+    }
+    if (persisted) {
+      await rememberTimeline(db, {
+        jobId,
+        step: JobTimelineStep.PersistTos,
+        phase: JobTimelinePhase.Succeeded,
+        message: '写入对象存储',
+      })
     }
 
     await db
@@ -165,7 +188,7 @@ export async function processJob(deps: {
       })
       .where(eq(jobs.id, jobId))
     await forgetJobHot(deps)
-    await forgetJobLive(redis, jobId)
+    await clearOpenRuntime(redis, jobId)
 
     const ledger = jobLedgerLabels(payload.module, payload.feature)
     await wallet.commitJobDebit({
@@ -178,7 +201,18 @@ export async function processJob(deps: {
     })
 
     await publish(RealtimeEventType.JobSucceeded, { outputIds })
-    await clearInflight(redis, jobId)
+    await rememberTimeline(db, {
+      jobId,
+      step: JobTimelineStep.NotifiedUi,
+      phase: JobTimelinePhase.Succeeded,
+      message: '已推送用户界面',
+    })
+    await rememberTimeline(db, {
+      jobId,
+      step: JobTimelineStep.Finished,
+      phase: JobTimelinePhase.Succeeded,
+      message: '结束',
+    })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Job failed'
     await settleQueueFailedJob({
@@ -207,16 +241,17 @@ export async function processJob(deps: {
 
 async function executeViaProvider(
   deps: {
+    db: Db
     providers: ProviderRegistry
     payload: JobQueuePayload
-    redis: Parameters<typeof rememberJobLive>[0]
+    redis: Redis
   },
   publish: (
     type: RealtimeEventTypeName,
     data: JobProgressPayload | JobSucceededPayload | JobFailedPayload,
   ) => Promise<void>,
 ): Promise<ProviderExecuteResult> {
-  const { providers, payload, redis } = deps
+  const { db, providers, payload, redis } = deps
   const { jobId, orgId, userId, costPoints } = payload
   const provider = providers.get(payload.providerKey)
 
@@ -231,11 +266,13 @@ async function executeViaProvider(
     costPoints,
     providerKey: payload.providerKey,
     onEvent: async (ev) => {
-      if (ev.progress != null) {
-        await rememberJobLive(redis, jobId, {
-          status: 'running',
-          progress: ev.progress,
+      if (ev.message) {
+        await rememberPipelineMessage(db, jobId, ev.message, {
+          progress: ev.progress ?? undefined,
         })
+      }
+      if (ev.progress != null) {
+        await reportProgress(redis, jobId, ev.progress)
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })
@@ -246,17 +283,18 @@ async function executeViaProvider(
 
 async function executeGenerationPipeline(
   deps: {
+    db: Db
     payload: JobQueuePayload
     objects?: ObjectStorePort
     channels?: ChannelService
-    redis: Parameters<typeof rememberJobLive>[0]
+    redis: Redis
   },
   publish: (
     type: RealtimeEventTypeName,
     data: JobProgressPayload | JobSucceededPayload | JobFailedPayload,
   ) => Promise<void>,
 ): Promise<ProviderExecuteResult> {
-  const { payload, objects, channels, redis } = deps
+  const { db, payload, objects, channels, redis } = deps
   if (!objects || !channels) {
     throw new Error(
       `${payload.module} pipeline requires objects + channels in worker`,
@@ -302,11 +340,13 @@ async function executeGenerationPipeline(
     objects,
     channels,
     onEvent: async (ev) => {
-      if (ev.progress != null) {
-        await rememberJobLive(redis, payload.jobId, {
-          status: 'running',
-          progress: ev.progress,
+      if (ev.message) {
+        await rememberPipelineMessage(db, payload.jobId, ev.message, {
+          progress: ev.progress ?? undefined,
         })
+      }
+      if (ev.progress != null) {
+        await reportProgress(redis, payload.jobId, ev.progress)
         await publish(RealtimeEventType.JobProgress, {
           progress: ev.progress,
         })

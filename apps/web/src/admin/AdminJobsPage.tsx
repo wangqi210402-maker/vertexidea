@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { accountLabel, type AdminJobRow } from '@vertexidea/shared'
-import { Badge, IconButton, Refresh, SearchField } from '@vertexidea/ui'
+import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminJobs } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDateTime } from '../lib/datetime'
+import { AdminJobDrawer } from './AdminJobDrawer'
 import styles from './admin.module.css'
 
 const PAGE_SIZE = 50
@@ -25,6 +26,7 @@ export function AdminJobsPage() {
   const [q, setQ] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -97,11 +99,16 @@ export function AdminJobsPage() {
                   <th>进度</th>
                   <th>更新</th>
                   <th>状态</th>
+                  <th className={styles.colActions} />
                 </tr>
               </thead>
               <tbody>
                 {items.map((j, index) => (
-                  <tr key={j.id}>
+                  <tr
+                    key={j.id}
+                    className={styles.rowClickable}
+                    onClick={() => setSelectedId(j.id)}
+                  >
                     <td className={styles.mono}>
                       {(page - 1) * PAGE_SIZE + index + 1}
                     </td>
@@ -133,6 +140,17 @@ export function AdminJobsPage() {
                     <td>
                       <Badge tone={statusTone(j.status)}>{j.status}</Badge>
                     </td>
+                    <td className={styles.colActions}>
+                      <IconButton
+                        icon={MoreHorizontal}
+                        aria-label={`查看任务 ${j.id}`}
+                        iconSize={16}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedId(j.id)
+                        }}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -140,6 +158,11 @@ export function AdminJobsPage() {
           </div>
         )}
       </div>
+
+      <AdminJobDrawer
+        jobId={selectedId}
+        onClose={() => setSelectedId(null)}
+      />
     </div>
   )
 }
