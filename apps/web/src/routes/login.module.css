@@ -41,6 +41,8 @@
 .dock {
   position: relative;
   z-index: 2;
+  /* Pass clicks through empty dock chrome so the wall stays interactive */
+  pointer-events: none;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -105,6 +107,7 @@
 }
 
 .panel {
+  pointer-events: auto;
   width: min(400px, 100%);
   padding: 40px 36px 32px;
   border: 1px solid var(--vi-line);

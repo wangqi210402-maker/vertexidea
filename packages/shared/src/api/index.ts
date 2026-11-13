@@ -119,6 +119,9 @@ export type {
 } from './image-sets.js'
 
 export {
+  LibraryCategoryKind,
+  LIBRARY_CATEGORY_KINDS,
+  isLibraryCategoryKind,
   LibraryModelSlotRole,
   LIBRARY_MODEL_SLOT_ROLES,
   isLibraryModelSlotRole,
@@ -130,6 +133,11 @@ export {
   isLibrarySceneMediaRole,
 } from './library.js'
 export type {
+  LibraryCategoryKind as LibraryCategoryKindName,
+  LibraryCategory,
+  LibraryCategoryListResponse,
+  CreateLibraryCategoryRequest,
+  UpdateLibraryCategoryRequest,
   LibraryModelSlotRole as LibraryModelSlotRoleName,
   LibraryGarmentMediaRole as LibraryGarmentMediaRoleName,
   LibrarySceneMediaRole as LibrarySceneMediaRoleName,

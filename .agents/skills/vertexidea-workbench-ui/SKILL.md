@@ -14,7 +14,8 @@ description: >-
 Workbench QA:
 - [ ] Data from workbench summary (and related) APIs only — no local authority
 - [ ] Light monochrome + single accent; no AI-slop visuals
-- [ ] No native/system control chrome (custom Select/Menu only)
+- [ ] No native/system control chrome (custom Select/Menu/file trigger only; DS skins)
+- [ ] Cross-platform (macOS/Windows/Linux): scoped onPaste/onDrop, not OS-only or window globals
 - [ ] Icon-only for simple toolbar/nav actions; DS icons only
 - [ ] Hero + CTA + capabilities + stats + notifications + active jobs + recent + guides (foundation scope)
 - [ ] Empty / loading / error for each data region

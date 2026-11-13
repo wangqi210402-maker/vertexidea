@@ -1,5 +1,49 @@
 /** Project-private generation refs: models (person sets) + garments + scenes. */
 
+export const LibraryCategoryKind = {
+  Model: 'model',
+  Garment: 'garment',
+  Scene: 'scene',
+} as const
+
+export type LibraryCategoryKind =
+  (typeof LibraryCategoryKind)[keyof typeof LibraryCategoryKind]
+
+export const LIBRARY_CATEGORY_KINDS: readonly LibraryCategoryKind[] =
+  Object.values(LibraryCategoryKind)
+
+export function isLibraryCategoryKind(
+  value: string,
+): value is LibraryCategoryKind {
+  return (LIBRARY_CATEGORY_KINDS as readonly string[]).includes(value)
+}
+
+export type LibraryCategory = {
+  id: string
+  kind: LibraryCategoryKind
+  name: string
+  sortOrder: number
+  /** Assets currently linked (for delete confirm copy). */
+  assetCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type LibraryCategoryListResponse = {
+  items: LibraryCategory[]
+}
+
+export type CreateLibraryCategoryRequest = {
+  kind: LibraryCategoryKind
+  name: string
+  sortOrder?: number
+}
+
+export type UpdateLibraryCategoryRequest = {
+  name?: string
+  sortOrder?: number
+}
+
 export const LibraryModelSlotRole = {
   Identity: 'identity',
   Fullbody: 'fullbody',
@@ -54,8 +98,10 @@ export type LibraryModelSummary = {
   hair?: string | null
   vibe?: string | null
   suitable?: string | null
+  categoryId: string | null
+  categoryName: string | null
   coverUrl: string | null
-  /** True when identity + fullbody slots are both present. */
+  /** True when identity + fullbody slots are both present (single-angle create dual-writes both). */
   ready: boolean
   createdAt: string
   updatedAt: string
@@ -76,6 +122,7 @@ export type CreateLibraryModelRequest = {
   hair?: string | null
   vibe?: string | null
   suitable?: string | null
+  categoryId?: string | null
 }
 
 export type UpdateLibraryModelRequest = {
@@ -85,6 +132,7 @@ export type UpdateLibraryModelRequest = {
   hair?: string | null
   vibe?: string | null
   suitable?: string | null
+  categoryId?: string | null
 }
 
 export type RegisterLibraryModelSlotRequest = {
@@ -115,6 +163,8 @@ export type LibraryGarmentSummary = {
   color?: string | null
   style?: string | null
   hemNote?: string | null
+  categoryId: string | null
+  categoryName: string | null
   coverUrl: string | null
   /** True when at least one primary media exists. */
   ready: boolean
@@ -136,6 +186,7 @@ export type CreateLibraryGarmentRequest = {
   color?: string | null
   style?: string | null
   hemNote?: string | null
+  categoryId?: string | null
 }
 
 export type UpdateLibraryGarmentRequest = {
@@ -144,6 +195,7 @@ export type UpdateLibraryGarmentRequest = {
   color?: string | null
   style?: string | null
   hemNote?: string | null
+  categoryId?: string | null
 }
 
 export type RegisterLibraryGarmentMediaRequest = {
@@ -188,6 +240,8 @@ export type LibrarySceneSummary = {
   id: string
   name: string
   notes?: string | null
+  categoryId: string | null
+  categoryName: string | null
   coverUrl: string | null
   /** True when at least one primary media exists. */
   ready: boolean
@@ -206,11 +260,13 @@ export type LibrarySceneListResponse = {
 export type CreateLibrarySceneRequest = {
   name: string
   notes?: string | null
+  categoryId?: string | null
 }
 
 export type UpdateLibrarySceneRequest = {
   name?: string
   notes?: string | null
+  categoryId?: string | null
 }
 
 export type RegisterLibrarySceneMediaRequest = {
@@ -228,6 +284,10 @@ export type RegisterLibrarySceneMediaListRequest = {
 export type LibraryListQuery = {
   q?: string
   ready?: boolean
+  /** Filter by category id. */
+  categoryId?: string
+  /** When true, only assets with no category. */
+  uncategorized?: boolean
   page?: number
   pageSize?: number
 }

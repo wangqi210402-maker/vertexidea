@@ -13,5 +13,6 @@ alwaysApply: true
 - **Commercial bar**: deliver workbench-quality UX and gates; **ACCEPTANCE FAIL ⇒ rework** — never claim done with FAIL.
 - **Rules drift**: when reality changes, update `.cursor/rules` / `AGENTS.md` in the same change — see `05-rule-sync`.
 - **Live deploy**: Hong Kong `/opt/vertexidea` updates must use `deploy/push-shoes.ps1` / `deploy/remote-publish.sh` so `release.json` and `VITE_APP_RELEASE` share one stamp — see `16-deploy`.
+- **No native chrome + cross-platform**: DS-only visible controls; design for macOS/Windows/Linux — never OS-default skins or Windows-only paste/drop hacks — see `30-ui`.
 - Router: `AGENTS.md`. Deep refs: `.agents/standards/`. Procedures: `.agents/workflows/` + `.agents/skills/`.
 

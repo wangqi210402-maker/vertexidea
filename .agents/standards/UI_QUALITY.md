@@ -18,7 +18,7 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 
 ## Native / system chrome ban
 
-**Rule:** Product UI must never show operating-system or browser built-in control chrome. Interactive controls use `@vertexidea/ui` (or equivalently project-styled DS surfaces).
+**Rule:** Product UI must never show operating-system or browser built-in control chrome. Interactive controls use `@vertexidea/ui` (or equivalently project-styled DS surfaces). This is **whole-product**, not Windows-only — every surface must work for macOS / Windows / Linux users with the same DS chrome.
 
 **Forbidden (visible):**
 
@@ -26,16 +26,18 @@ Vertexidea client targets a **desktop-first creative workbench** (prototype refe
 - Unstyled / default-skinned `button`, `input`, `textarea`, `checkbox`, `radio`, `date` / `datetime-local`, and `input[type=file]` trigger buttons.
 - Browser default focus rings replacing the DS `var(--vi-focus-ring)` on product controls.
 - Unstyled browser scrollbars on primary workbench surfaces when they dominate the UI chrome (prefer DS-aligned styling where the surface is product-owned).
+- Product flows that assume a single OS (e.g. Windows-only shortcuts, Windows-only APIs, or `window`/`document` global paste/drop listeners when a form/field surface can own the event).
 
 **Allowed:**
 
 - ARIA patterns (`listbox`, `combobox`, `menu`) and keyboard behavior modeled on native semantics.
 - The OS file-picker **dialog** itself when the user must choose a file — the **trigger** must still be a DS button / custom control.
 - Hidden native inputs used only as non-visible bridges (must never paint).
+- Standard cross-browser web APIs (`ClipboardEvent`, `DragEvent`, `DataTransfer`) attached to **scoped** React handlers (`onPaste` / `onDrop` on the dialog form or upload field) — not OS-specific native widgets.
 
 **Baseline:** `appearance: none` (or equivalent) plus an explicit DS visual layer is mandatory for every visible form control. Native chrome as the only skin is not a shortcut.
 
-**FAIL:** Any screen that shows OS blue selection, system font menu bars, or an unstyled native select arrow/popup.
+**FAIL:** Any screen that shows OS blue selection, system font menu bars, or an unstyled native select arrow/popup. Any upload/paste UX that only works on one OS or that paints default file-button chrome.
 
 ## Dialog density
 

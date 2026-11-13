@@ -38,6 +38,8 @@ bash deploy/remote-publish.sh
 2. Builds with `VITE_APP_RELEASE=<that stamp>`
 3. Restarts api/worker and asserts API release + dist stamp match
 
+Confirm live `deploy/.env` has `SEED_ON_BOOT=false` (gitignored; `push-shoes` does not overwrite it). Channel/proxy Admin settings live in Postgres — boot seed must not re-run on every publish.
+
 **FAIL if** you only run `vite build` on the host, or refresh `dist` without rewriting a matching `release.json`. That recreates the update-dialog loop.
 
 Multi-release rollback layout: `deploy/update.sh publish|rollback` (keeps `releases/`).

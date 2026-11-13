@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, ilike, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, isNull, or } from 'drizzle-orm'
 import {
+  libraryCategories,
   libraryGarmentMedia,
   libraryGarments,
   libraryModelSlots,
@@ -8,12 +9,17 @@ import {
   libraryScenes,
 } from '@vertexidea/db'
 import {
+  isLibraryCategoryKind,
   isLibraryGarmentMediaRole,
   isLibraryModelSlotRole,
   isLibrarySceneMediaRole,
+  type CreateLibraryCategoryRequest,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
   type CreateLibrarySceneRequest,
+  type LibraryCategory,
+  type LibraryCategoryKind,
+  type LibraryCategoryListResponse,
   type LibraryGarmentDetail,
   type LibraryGarmentListResponse,
   type LibraryGarmentMedia,
@@ -33,6 +39,7 @@ import {
   type RegisterLibraryModelSlotsRequest,
   type RegisterLibrarySceneMediaListRequest,
   type RegisterLibrarySceneMediaRequest,
+  type UpdateLibraryCategoryRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
   type UpdateLibrarySceneRequest,
@@ -106,6 +113,121 @@ export class LibraryService {
     })
   }
 
+  // --- Categories ------------------------------------------------------------
+
+  async listCategories(
+    auth: AuthContext,
+    kind: LibraryCategoryKind,
+  ): Promise<LibraryCategoryListResponse> {
+    return this.hotRead(auth, { op: 'categories', kind }, () =>
+      this.listCategoriesCold(auth, kind),
+    )
+  }
+
+  private async listCategoriesCold(
+    auth: AuthContext,
+    kind: LibraryCategoryKind,
+  ): Promise<LibraryCategoryListResponse> {
+    const rows = await this.db
+      .select()
+      .from(libraryCategories)
+      .where(
+        and(
+          eq(libraryCategories.orgId, auth.orgId),
+          eq(libraryCategories.projectId, auth.projectId),
+          eq(libraryCategories.kind, kind),
+        ),
+      )
+      .orderBy(asc(libraryCategories.sortOrder), asc(libraryCategories.name))
+
+    const items = await Promise.all(
+      rows.map(async (row) => this.toCategoryDto(auth, row)),
+    )
+    return { items }
+  }
+
+  async createCategory(
+    auth: AuthContext,
+    body: CreateLibraryCategoryRequest,
+  ): Promise<LibraryCategory> {
+    const kind = String(body?.kind ?? '').trim()
+    if (!isLibraryCategoryKind(kind)) {
+      throw AppError.validation('invalid category kind')
+    }
+    const name = String(body?.name ?? '').trim()
+    if (!name) throw AppError.validation('name required')
+    if (name.length > 128) throw AppError.validation('name too long')
+    await this.assertCategoryNameFree(auth, kind, name)
+
+    const now = new Date()
+    const id = newId('lbc')
+    const sortOrder =
+      body.sortOrder != null && Number.isFinite(Number(body.sortOrder))
+        ? Number(body.sortOrder)
+        : 0
+    await this.db.insert(libraryCategories).values({
+      id,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      userId: auth.userId,
+      kind,
+      name,
+      sortOrder,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await this.dropHot(auth)
+    return this.getCategory(auth, id)
+  }
+
+  async updateCategory(
+    auth: AuthContext,
+    id: string,
+    body: UpdateLibraryCategoryRequest,
+  ): Promise<LibraryCategory> {
+    const row = await this.requireCategory(auth, id)
+    const patch: Partial<typeof libraryCategories.$inferInsert> = {
+      updatedAt: new Date(),
+    }
+    if (body.name !== undefined) {
+      const name = String(body.name).trim()
+      if (!name) throw AppError.validation('name required')
+      if (name.length > 128) throw AppError.validation('name too long')
+      if (name !== row.name) {
+        await this.assertCategoryNameFree(
+          auth,
+          row.kind as LibraryCategoryKind,
+          name,
+        )
+      }
+      patch.name = name
+    }
+    if (body.sortOrder !== undefined) {
+      if (!Number.isFinite(Number(body.sortOrder))) {
+        throw AppError.validation('invalid sortOrder')
+      }
+      patch.sortOrder = Number(body.sortOrder)
+    }
+    await this.db
+      .update(libraryCategories)
+      .set(patch)
+      .where(eq(libraryCategories.id, id))
+    await this.dropHot(auth)
+    return this.getCategory(auth, id)
+  }
+
+  async deleteCategory(auth: AuthContext, id: string): Promise<void> {
+    await this.requireCategory(auth, id)
+    // FK ON DELETE SET NULL clears asset.category_id
+    await this.db.delete(libraryCategories).where(eq(libraryCategories.id, id))
+    await this.dropHot(auth)
+  }
+
+  async getCategory(auth: AuthContext, id: string): Promise<LibraryCategory> {
+    const row = await this.requireCategory(auth, id)
+    return this.toCategoryDto(auth, row)
+  }
+
   // --- Models ----------------------------------------------------------------
 
   async listModels(
@@ -116,6 +238,8 @@ export class LibraryService {
       op: 'models',
       q: query.q ?? null,
       ready: query.ready ?? null,
+      categoryId: query.categoryId ?? null,
+      uncategorized: query.uncategorized ?? null,
       page: query.page ?? null,
       pageSize: query.pageSize ?? null,
     }
@@ -132,6 +256,11 @@ export class LibraryService {
       eq(libraryModels.orgId, auth.orgId),
       eq(libraryModels.projectId, auth.projectId),
     ]
+    if (query.uncategorized) {
+      filters.push(isNull(libraryModels.categoryId))
+    } else if (query.categoryId?.trim()) {
+      filters.push(eq(libraryModels.categoryId, query.categoryId.trim()))
+    }
     if (q) {
       const like = `%${q}%`
       filters.push(
@@ -150,10 +279,11 @@ export class LibraryService {
       .limit(pageSize)
       .offset((page - 1) * pageSize)
 
+    const names = await this.categoryNameMap(auth)
     const items = await Promise.all(
       rows.map(async (row) => {
         const slots = await this.loadModelSlots(auth, row.id)
-        return this.toModelSummary(row, slots)
+        return this.toModelSummary(row, slots, names)
       }),
     )
 
@@ -183,8 +313,9 @@ export class LibraryService {
   ): Promise<LibraryModelDetail> {
     const row = await this.requireModel(auth, id)
     const slots = await this.loadModelSlots(auth, id)
+    const names = await this.categoryNameMap(auth)
     return {
-      ...(await this.toModelSummary(row, slots)),
+      ...(await this.toModelSummary(row, slots, names)),
       slots,
     }
   }
@@ -198,6 +329,11 @@ export class LibraryService {
     if (name.length > 256) throw AppError.validation('name too long')
     const code = optionalText(body.code, 32, 'code')
     if (code) await this.assertModelCodeFree(auth, code)
+    const categoryId = await this.resolveCategoryId(
+      auth,
+      'model',
+      body.categoryId,
+    )
 
     const now = new Date()
     const id = newId('lbm')
@@ -206,6 +342,7 @@ export class LibraryService {
       orgId: auth.orgId,
       projectId: auth.projectId,
       userId: auth.userId,
+      categoryId,
       code,
       name,
       notes: optionalText(body.notes, 2000, 'notes'),
@@ -252,6 +389,13 @@ export class LibraryService {
     if (body.suitable !== undefined) {
       patch.suitable = optionalText(body.suitable, 256, 'suitable')
     }
+    if (body.categoryId !== undefined) {
+      patch.categoryId = await this.resolveCategoryId(
+        auth,
+        'model',
+        body.categoryId,
+      )
+    }
     await this.db
       .update(libraryModels)
       .set(patch)
@@ -280,6 +424,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('slots required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/models/${modelId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -308,27 +459,24 @@ export class LibraryService {
             : role === 'fullbody'
               ? 1
               : 10
+      prepared.push({ id: slotId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'identity' || role === 'fullbody') {
-        await this.db
-          .delete(libraryModelSlots)
-          .where(
-            and(
-              eq(libraryModelSlots.modelId, modelId),
-              eq(libraryModelSlots.role, role),
-            ),
-          )
-      }
+    // Whole-set replace so angle edits do not leave orphan extras.
+    await this.db
+      .delete(libraryModelSlots)
+      .where(eq(libraryModelSlots.modelId, modelId))
 
+    for (const row of prepared) {
       await this.db.insert(libraryModelSlots).values({
-        id: slotId,
+        id: row.id,
         modelId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }
@@ -348,6 +496,8 @@ export class LibraryService {
       op: 'garments',
       q: query.q ?? null,
       ready: query.ready ?? null,
+      categoryId: query.categoryId ?? null,
+      uncategorized: query.uncategorized ?? null,
       page: query.page ?? null,
       pageSize: query.pageSize ?? null,
     }
@@ -364,6 +514,11 @@ export class LibraryService {
       eq(libraryGarments.orgId, auth.orgId),
       eq(libraryGarments.projectId, auth.projectId),
     ]
+    if (query.uncategorized) {
+      filters.push(isNull(libraryGarments.categoryId))
+    } else if (query.categoryId?.trim()) {
+      filters.push(eq(libraryGarments.categoryId, query.categoryId.trim()))
+    }
     if (q) {
       filters.push(ilike(libraryGarments.name, `%${q}%`))
     }
@@ -376,10 +531,11 @@ export class LibraryService {
       .limit(pageSize)
       .offset((page - 1) * pageSize)
 
+    const names = await this.categoryNameMap(auth)
     const items = await Promise.all(
       rows.map(async (row) => {
         const media = await this.loadGarmentMedia(auth, row.id)
-        return this.toGarmentSummary(row, media)
+        return this.toGarmentSummary(row, media, names)
       }),
     )
 
@@ -412,8 +568,9 @@ export class LibraryService {
   ): Promise<LibraryGarmentDetail> {
     const row = await this.requireGarment(auth, id)
     const media = await this.loadGarmentMedia(auth, id)
+    const names = await this.categoryNameMap(auth)
     return {
-      ...(await this.toGarmentSummary(row, media)),
+      ...(await this.toGarmentSummary(row, media, names)),
       media,
     }
   }
@@ -425,6 +582,11 @@ export class LibraryService {
     const name = String(body?.name ?? '').trim()
     if (!name) throw AppError.validation('name required')
     if (name.length > 256) throw AppError.validation('name too long')
+    const categoryId = await this.resolveCategoryId(
+      auth,
+      'garment',
+      body.categoryId,
+    )
 
     const now = new Date()
     const id = newId('lbg')
@@ -433,6 +595,7 @@ export class LibraryService {
       orgId: auth.orgId,
       projectId: auth.projectId,
       userId: auth.userId,
+      categoryId,
       name,
       notes: optionalText(body.notes, 2000, 'notes'),
       color: optionalText(body.color, 64, 'color'),
@@ -473,6 +636,13 @@ export class LibraryService {
     if (body.hemNote !== undefined) {
       patch.hemNote = optionalText(body.hemNote, 256, 'hemNote')
     }
+    if (body.categoryId !== undefined) {
+      patch.categoryId = await this.resolveCategoryId(
+        auth,
+        'garment',
+        body.categoryId,
+      )
+    }
     await this.db
       .update(libraryGarments)
       .set(patch)
@@ -503,6 +673,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('media required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/garments/${garmentId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -529,27 +706,23 @@ export class LibraryService {
           : role === 'primary'
             ? 0
             : 10
+      prepared.push({ id: mediaId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'primary') {
-        await this.db
-          .delete(libraryGarmentMedia)
-          .where(
-            and(
-              eq(libraryGarmentMedia.garmentId, garmentId),
-              eq(libraryGarmentMedia.role, 'primary'),
-            ),
-          )
-      }
+    await this.db
+      .delete(libraryGarmentMedia)
+      .where(eq(libraryGarmentMedia.garmentId, garmentId))
 
+    for (const row of prepared) {
       await this.db.insert(libraryGarmentMedia).values({
-        id: mediaId,
+        id: row.id,
         garmentId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }
@@ -569,6 +742,8 @@ export class LibraryService {
       op: 'scenes',
       q: query.q ?? null,
       ready: query.ready ?? null,
+      categoryId: query.categoryId ?? null,
+      uncategorized: query.uncategorized ?? null,
       page: query.page ?? null,
       pageSize: query.pageSize ?? null,
     }
@@ -585,6 +760,11 @@ export class LibraryService {
       eq(libraryScenes.orgId, auth.orgId),
       eq(libraryScenes.projectId, auth.projectId),
     ]
+    if (query.uncategorized) {
+      filters.push(isNull(libraryScenes.categoryId))
+    } else if (query.categoryId?.trim()) {
+      filters.push(eq(libraryScenes.categoryId, query.categoryId.trim()))
+    }
     if (q) {
       filters.push(ilike(libraryScenes.name, `%${q}%`))
     }
@@ -597,10 +777,11 @@ export class LibraryService {
       .limit(pageSize)
       .offset((page - 1) * pageSize)
 
+    const names = await this.categoryNameMap(auth)
     const items = await Promise.all(
       rows.map(async (row) => {
         const media = await this.loadSceneMedia(auth, row.id)
-        return this.toSceneSummary(row, media)
+        return this.toSceneSummary(row, media, names)
       }),
     )
 
@@ -630,8 +811,9 @@ export class LibraryService {
   ): Promise<LibrarySceneDetail> {
     const row = await this.requireScene(auth, id)
     const media = await this.loadSceneMedia(auth, id)
+    const names = await this.categoryNameMap(auth)
     return {
-      ...(await this.toSceneSummary(row, media)),
+      ...(await this.toSceneSummary(row, media, names)),
       media,
     }
   }
@@ -643,6 +825,11 @@ export class LibraryService {
     const name = String(body?.name ?? '').trim()
     if (!name) throw AppError.validation('name required')
     if (name.length > 256) throw AppError.validation('name too long')
+    const categoryId = await this.resolveCategoryId(
+      auth,
+      'scene',
+      body.categoryId,
+    )
 
     const now = new Date()
     const id = newId('lsc')
@@ -651,6 +838,7 @@ export class LibraryService {
       orgId: auth.orgId,
       projectId: auth.projectId,
       userId: auth.userId,
+      categoryId,
       name,
       notes: optionalText(body.notes, 2000, 'notes'),
       coverObjectKey: null,
@@ -678,6 +866,13 @@ export class LibraryService {
     }
     if (body.notes !== undefined) {
       patch.notes = optionalText(body.notes, 2000, 'notes')
+    }
+    if (body.categoryId !== undefined) {
+      patch.categoryId = await this.resolveCategoryId(
+        auth,
+        'scene',
+        body.categoryId,
+      )
     }
     await this.db
       .update(libraryScenes)
@@ -709,6 +904,13 @@ export class LibraryService {
     if (items.length < 1) throw AppError.validation('media required')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/scenes/${sceneId}/`
+    const prepared: Array<{
+      id: string
+      role: string
+      objectKey: string
+      thumbObjectKey: string
+      sortOrder: number
+    }> = []
 
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
@@ -735,27 +937,23 @@ export class LibraryService {
           : role === 'primary'
             ? 0
             : 10
+      prepared.push({ id: mediaId, role, objectKey, thumbObjectKey, sortOrder })
+    }
 
-      if (role === 'primary') {
-        await this.db
-          .delete(librarySceneMedia)
-          .where(
-            and(
-              eq(librarySceneMedia.sceneId, sceneId),
-              eq(librarySceneMedia.role, 'primary'),
-            ),
-          )
-      }
+    await this.db
+      .delete(librarySceneMedia)
+      .where(eq(librarySceneMedia.sceneId, sceneId))
 
+    for (const row of prepared) {
       await this.db.insert(librarySceneMedia).values({
-        id: mediaId,
+        id: row.id,
         sceneId,
         orgId: auth.orgId,
         projectId: auth.projectId,
-        role,
-        objectKey,
-        thumbObjectKey,
-        sortOrder,
+        role: row.role,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        sortOrder: row.sortOrder,
         createdAt: new Date(),
       })
     }
@@ -783,6 +981,140 @@ export class LibraryService {
       )
       .limit(1)
     if (hit) throw AppError.conflict(`模特编号 ${code} 已存在`)
+  }
+
+  private async assertCategoryNameFree(
+    auth: AuthContext,
+    kind: LibraryCategoryKind,
+    name: string,
+  ): Promise<void> {
+    const [hit] = await this.db
+      .select({ id: libraryCategories.id })
+      .from(libraryCategories)
+      .where(
+        and(
+          eq(libraryCategories.orgId, auth.orgId),
+          eq(libraryCategories.projectId, auth.projectId),
+          eq(libraryCategories.kind, kind),
+          eq(libraryCategories.name, name),
+        ),
+      )
+      .limit(1)
+    if (hit) throw AppError.conflict(`分类「${name}」已存在`)
+  }
+
+  private async requireCategory(
+    auth: AuthContext,
+    id: string,
+  ): Promise<typeof libraryCategories.$inferSelect> {
+    const [row] = await this.db
+      .select()
+      .from(libraryCategories)
+      .where(
+        and(
+          eq(libraryCategories.id, id),
+          eq(libraryCategories.orgId, auth.orgId),
+          eq(libraryCategories.projectId, auth.projectId),
+        ),
+      )
+      .limit(1)
+    if (!row) throw AppError.notFound('Category not found')
+    return row
+  }
+
+  /** null/empty clears; otherwise must exist, same tenant, matching kind. */
+  private async resolveCategoryId(
+    auth: AuthContext,
+    kind: LibraryCategoryKind,
+    raw: string | null | undefined,
+  ): Promise<string | null> {
+    if (raw == null) return null
+    const id = String(raw).trim()
+    if (!id) return null
+    const row = await this.requireCategory(auth, id)
+    if (row.kind !== kind) {
+      throw AppError.validation('category kind mismatch')
+    }
+    return row.id
+  }
+
+  private async categoryNameMap(
+    auth: AuthContext,
+  ): Promise<Map<string, string>> {
+    const rows = await this.db
+      .select({
+        id: libraryCategories.id,
+        name: libraryCategories.name,
+      })
+      .from(libraryCategories)
+      .where(
+        and(
+          eq(libraryCategories.orgId, auth.orgId),
+          eq(libraryCategories.projectId, auth.projectId),
+        ),
+      )
+    return new Map(rows.map((r) => [r.id, r.name]))
+  }
+
+  private async countCategoryAssets(
+    auth: AuthContext,
+    kind: LibraryCategoryKind,
+    categoryId: string,
+  ): Promise<number> {
+    if (kind === 'model') {
+      const [row] = await this.db
+        .select({ n: count() })
+        .from(libraryModels)
+        .where(
+          and(
+            eq(libraryModels.orgId, auth.orgId),
+            eq(libraryModels.projectId, auth.projectId),
+            eq(libraryModels.categoryId, categoryId),
+          ),
+        )
+      return Number(row?.n ?? 0)
+    }
+    if (kind === 'garment') {
+      const [row] = await this.db
+        .select({ n: count() })
+        .from(libraryGarments)
+        .where(
+          and(
+            eq(libraryGarments.orgId, auth.orgId),
+            eq(libraryGarments.projectId, auth.projectId),
+            eq(libraryGarments.categoryId, categoryId),
+          ),
+        )
+      return Number(row?.n ?? 0)
+    }
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(libraryScenes)
+      .where(
+        and(
+          eq(libraryScenes.orgId, auth.orgId),
+          eq(libraryScenes.projectId, auth.projectId),
+          eq(libraryScenes.categoryId, categoryId),
+        ),
+      )
+    return Number(row?.n ?? 0)
+  }
+
+  private async toCategoryDto(
+    auth: AuthContext,
+    row: typeof libraryCategories.$inferSelect,
+  ): Promise<LibraryCategory> {
+    const kind = row.kind as LibraryCategoryKind
+    const assetCount = await this.countCategoryAssets(auth, kind, row.id)
+    return {
+      id: row.id,
+      kind,
+      name: row.name,
+      sortOrder: row.sortOrder,
+      assetCount,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
   }
 
   private async requireModel(
@@ -989,6 +1321,7 @@ export class LibraryService {
   private async toModelSummary(
     row: typeof libraryModels.$inferSelect,
     slots: LibraryModelSlot[],
+    names: Map<string, string>,
   ): Promise<LibraryModelSummary> {
     const ready =
       slots.some((s) => s.role === 'identity') &&
@@ -1000,6 +1333,7 @@ export class LibraryService {
       (row.coverObjectKey
         ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
         : null)
+    const categoryId = row.categoryId ?? null
     return {
       id: row.id,
       code: row.code,
@@ -1008,6 +1342,8 @@ export class LibraryService {
       hair: row.hair,
       vibe: row.vibe,
       suitable: row.suitable,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
       coverUrl,
       ready,
       createdAt: row.createdAt.toISOString(),
@@ -1018,6 +1354,7 @@ export class LibraryService {
   private async toGarmentSummary(
     row: typeof libraryGarments.$inferSelect,
     media: LibraryGarmentMedia[],
+    names: Map<string, string>,
   ): Promise<LibraryGarmentSummary> {
     const primary = media.find((m) => m.role === 'primary')
     const ready = Boolean(primary)
@@ -1027,6 +1364,7 @@ export class LibraryService {
       (row.coverObjectKey
         ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
         : null)
+    const categoryId = row.categoryId ?? null
     return {
       id: row.id,
       name: row.name,
@@ -1034,6 +1372,8 @@ export class LibraryService {
       color: row.color,
       style: row.style,
       hemNote: row.hemNote,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
       coverUrl,
       ready,
       createdAt: row.createdAt.toISOString(),
@@ -1044,6 +1384,7 @@ export class LibraryService {
   private async toSceneSummary(
     row: typeof libraryScenes.$inferSelect,
     media: LibrarySceneMedia[],
+    names: Map<string, string>,
   ): Promise<LibrarySceneSummary> {
     const primary = media.find((m) => m.role === 'primary')
     const ready = Boolean(primary)
@@ -1053,10 +1394,13 @@ export class LibraryService {
       (row.coverObjectKey
         ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
         : null)
+    const categoryId = row.categoryId ?? null
     return {
       id: row.id,
       name: row.name,
       notes: row.notes,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
       coverUrl,
       ready,
       createdAt: row.createdAt.toISOString(),

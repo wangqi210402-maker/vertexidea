@@ -1,9 +1,13 @@
 import {
   ApiPath,
   CONTENT_TYPE_JSON,
+  type CreateLibraryCategoryRequest,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
   type CreateLibrarySceneRequest,
+  type LibraryCategory,
+  type LibraryCategoryKind,
+  type LibraryCategoryListResponse,
   type LibraryGarmentDetail,
   type LibraryGarmentListResponse,
   type LibraryListQuery,
@@ -14,6 +18,7 @@ import {
   type RegisterLibraryGarmentMediaListRequest,
   type RegisterLibraryModelSlotsRequest,
   type RegisterLibrarySceneMediaListRequest,
+  type UpdateLibraryCategoryRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
   type UpdateLibrarySceneRequest,
@@ -25,10 +30,64 @@ function withLibraryQuery(path: string, opts: LibraryListQuery = {}) {
   if (opts.q) search.set('q', opts.q)
   if (opts.ready === true) search.set('ready', 'true')
   if (opts.ready === false) search.set('ready', 'false')
+  if (opts.categoryId) search.set('categoryId', opts.categoryId)
+  if (opts.uncategorized) search.set('uncategorized', 'true')
   if (opts.page) search.set('page', String(opts.page))
   if (opts.pageSize) search.set('pageSize', String(opts.pageSize))
   const qs = search.toString()
   return `${path}${qs ? `?${qs}` : ''}`
+}
+
+export function fetchLibraryCategories(
+  token: string,
+  kind: LibraryCategoryKind,
+): Promise<LibraryCategoryListResponse> {
+  const search = new URLSearchParams({ kind })
+  return apiFetch<LibraryCategoryListResponse>(
+    `${ApiPath.libraryCategories}?${search.toString()}`,
+    { method: 'GET', token },
+  )
+}
+
+export function createLibraryCategory(
+  token: string,
+  body: CreateLibraryCategoryRequest,
+  idempotencyKey: string,
+): Promise<LibraryCategory> {
+  return apiFetch<LibraryCategory>(ApiPath.libraryCategories, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateLibraryCategory(
+  token: string,
+  id: string,
+  body: UpdateLibraryCategoryRequest,
+  idempotencyKey: string,
+): Promise<LibraryCategory> {
+  return apiFetch<LibraryCategory>(ApiPath.libraryCategory(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteLibraryCategory(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ deleted: string }> {
+  return apiFetch<{ deleted: string }>(ApiPath.libraryCategory(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
 }
 
 export function fetchLibraryModels(

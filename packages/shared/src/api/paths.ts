@@ -37,6 +37,9 @@ export const ApiPath = {
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,
   asset: (id: string) => `${API_BASE}/assets/${id}`,
+  /** Project-private library categories (per kind). */
+  libraryCategories: `${API_BASE}/library/categories`,
+  libraryCategory: (id: string) => `${API_BASE}/library/categories/${id}`,
   /** Project-private library models (模特成套). */
   libraryModels: `${API_BASE}/library/models`,
   libraryModel: (id: string) => `${API_BASE}/library/models/${id}`,

@@ -31,7 +31,11 @@ function modelIdFor(channelId: string, modelKey: string): string {
   return `mdl_${channelId}_${modelKey}`.replace(/[^a-zA-Z0-9_.-]/g, '_')
 }
 
-/** Idempotent channel + model seed. Prices are inserted only for new models. */
+/**
+ * Idempotent channel + model seed — insert-only for existing rows.
+ * Admin-owned fields (settings, proxy, enabled, model caps/label/sort, prices)
+ * are never overwritten on restart; Postgres remains the config authority.
+ */
 export async function seedChannels(db: Db): Promise<void> {
   const now = new Date()
 
@@ -64,16 +68,6 @@ export async function seedChannels(db: Db): Promise<void> {
         createdAt: now,
         updatedAt: now,
       })
-    } else if (Object.keys(seedSettings).length > 0) {
-      // Merge seed ops hints (e.g. overseas network) without wiping admin keys.
-      const prev = (existing.settingsJson as Record<string, unknown>) ?? {}
-      await db
-        .update(providerChannels)
-        .set({
-          settingsJson: { ...prev, ...seedSettings },
-          updatedAt: now,
-        })
-        .where(eq(providerChannels.id, seed.id))
     }
 
     for (const [i, m] of seed.models.entries()) {
@@ -83,46 +77,34 @@ export async function seedChannels(db: Db): Promise<void> {
         .from(providerModels)
         .where(eq(providerModels.id, modelId))
         .limit(1)
-      if (!have) {
-        await db.insert(providerModels).values({
-          id: modelId,
-          channelId: seed.id,
-          modality: m.modality,
-          modelKey: m.modelKey,
-          label: m.label,
-          enabled: true,
-          capabilitiesJson: m.capabilities ?? {},
-          sort: m.sort ?? (i + 1) * 10,
-          createdAt: now,
-          updatedAt: now,
-        })
-        const card = initialPriceCard({
-          modality: m.modality,
-          capabilities: m.capabilities ?? {},
-          defaultPoints: m.defaultPoints,
-          defaultTiers: m.defaultTiers,
-        })
-        await db.insert(modelPrices).values({
-          modelId,
-          billUnit: card.billUnit,
-          points: card.points,
-          tiersJson: card.tiers,
-          note: 'seed default',
-          updatedAt: now,
-        })
-      } else {
-        // Keep admin price/enabled; refresh seed label/modality/capabilities/sort.
-        await db
-          .update(providerModels)
-          .set({
-            label: m.label,
-            modality: m.modality,
-            capabilitiesJson: m.capabilities ?? {},
-            sort: m.sort ?? have.sort,
-            updatedAt: now,
-          })
-          .where(eq(providerModels.id, modelId))
-      }
+      if (have) continue
+
+      await db.insert(providerModels).values({
+        id: modelId,
+        channelId: seed.id,
+        modality: m.modality,
+        modelKey: m.modelKey,
+        label: m.label,
+        enabled: true,
+        capabilitiesJson: m.capabilities ?? {},
+        sort: m.sort ?? (i + 1) * 10,
+        createdAt: now,
+        updatedAt: now,
+      })
+      const card = initialPriceCard({
+        modality: m.modality,
+        capabilities: m.capabilities ?? {},
+        defaultPoints: m.defaultPoints,
+        defaultTiers: m.defaultTiers,
+      })
+      await db.insert(modelPrices).values({
+        modelId,
+        billUnit: card.billUnit,
+        points: card.points,
+        tiersJson: card.tiers,
+        note: 'seed default',
+        updatedAt: now,
+      })
     }
   }
 

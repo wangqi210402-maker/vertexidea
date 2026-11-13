@@ -37,8 +37,6 @@ export async function seedDemoTenant(
   const adminId = 'user_admin'
 
   const now = new Date()
-  const demoHash = await hashPassword(DEMO_USER_PASSWORD)
-  const adminHash = await hashPassword('admin1234')
 
   const [existing] = await db
     .select()
@@ -46,50 +44,14 @@ export async function seedDemoTenant(
     .where(eq(organizations.id, orgId))
     .limit(1)
   if (existing) {
-    // Sole super-admin: DEMO_USER only. Demote any other global admins on boot.
-    const staff = demoPhone(DEMO_STAFF_PHONE)
-    await db
-      .update(users)
-      .set({
-        email: DEMO_USER_EMAIL,
-        passwordHash: demoHash,
-        roleGlobal: 'admin',
-        phoneE164: null,
-        phoneMasked: null,
-        phoneBound: false,
-        updatedAt: now,
-      })
-      .where(eq(users.id, userId))
-    await db
-      .update(users)
-      .set({
-        roleGlobal: 'user',
-        passwordHash: adminHash,
-        phoneE164: staff.phoneE164,
-        phoneMasked: staff.phoneMasked,
-        phoneBound: true,
-        updatedAt: now,
-      })
-      .where(eq(users.id, adminId))
-
+    // Org already bootstrapped — do not reset user credentials/roles/phones.
+    // Only ensure missing membership row, then refresh Redis quota + templates.
     const [mem] = await db
       .select()
       .from(memberships)
       .where(eq(memberships.id, 'mem_demo'))
       .limit(1)
-    if (mem) {
-      await db
-        .update(memberships)
-        .set({
-          orgId,
-          projectId,
-          userId,
-          role: 'owner',
-          status: 'active',
-          updatedAt: now,
-        })
-        .where(eq(memberships.id, 'mem_demo'))
-    } else {
+    if (!mem) {
       await db.insert(memberships).values({
         id: 'mem_demo',
         orgId,
@@ -101,10 +63,6 @@ export async function seedDemoTenant(
         updatedAt: now,
       })
     }
-    await db
-      .update(memberships)
-      .set({ role: 'member', status: 'active', updatedAt: now })
-      .where(eq(memberships.id, 'mem_admin'))
 
     const [w] = await db
       .select()
@@ -116,6 +74,8 @@ export async function seedDemoTenant(
     return { orgId, projectId, userId }
   }
 
+  const demoHash = await hashPassword(DEMO_USER_PASSWORD)
+  const adminHash = await hashPassword('admin1234')
   const planExpires = new Date(now.getTime() + 365 * 86400000)
 
   await db.insert(organizations).values({

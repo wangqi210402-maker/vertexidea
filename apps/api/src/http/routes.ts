@@ -18,9 +18,11 @@ import {
   type AddProductAssetsRequest,
   type CreateImageSetGroupRequest,
   type CreateImageSetRequest,
+  type CreateLibraryCategoryRequest,
   type CreateLibraryGarmentRequest,
   type CreateLibraryModelRequest,
   type CreateLibrarySceneRequest,
+  isLibraryCategoryKind,
   type CreateProductCategoryRequest,
   type CreateProductRequest,
   type CreateTemplateRequest,
@@ -37,6 +39,7 @@ import {
   type UpdateImageSetGroupRequest,
   type UpdateImageSetRequest,
   type UpdateImageSetSceneRequest,
+  type UpdateLibraryCategoryRequest,
   type UpdateLibraryGarmentRequest,
   type UpdateLibraryModelRequest,
   type UpdateLibrarySceneRequest,
@@ -1231,13 +1234,81 @@ export async function registerRoutes(
     return reply.status(200).send(envelope)
   })
 
-  // --- Library (models + garments) ------------------------------------------
+  // --- Library (categories + models + garments + scenes) --------------------
+
+  app.get(ApiPath.libraryCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as { kind?: string }
+    const kind = String(q.kind ?? '').trim()
+    if (!isLibraryCategoryKind(kind)) {
+      throw AppError.validation('kind required (model|garment|scene)')
+    }
+    const data = await ctx.library.listCategories(auth, kind)
+    return sendSuccess(reply, data, req.requestId)
+  })
+
+  app.post(ApiPath.libraryCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const route = 'POST /library/categories'
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as CreateLibraryCategoryRequest
+    const category = await ctx.library.createCategory(
+      auth,
+      body ?? { kind: 'model', name: '' },
+    )
+    const envelope = {
+      ok: true as const,
+      data: category,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 201, envelope)
+    return reply.status(201).send(envelope)
+  })
+
+  app.patch(ApiPath.libraryCategory(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `PATCH /library/categories/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    const body = req.body as UpdateLibraryCategoryRequest
+    const category = await ctx.library.updateCategory(auth, id, body ?? {})
+    const envelope = {
+      ok: true as const,
+      data: category,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.delete(ApiPath.libraryCategory(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `DELETE /library/categories/${id}`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) return reply.status(cached.status).send(cached.body)
+    await ctx.library.deleteCategory(auth, id)
+    const envelope = {
+      ok: true as const,
+      data: { deleted: id },
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
 
   app.get(ApiPath.libraryModels, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const q = req.query as {
       q?: string
       ready?: string
+      categoryId?: string
+      uncategorized?: string
       page?: string
       pageSize?: string
     }
@@ -1245,6 +1316,8 @@ export async function registerRoutes(
       q: q.q,
       ready:
         q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      categoryId: q.categoryId,
+      uncategorized: q.uncategorized === 'true' || q.uncategorized === '1',
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
     })
@@ -1335,6 +1408,8 @@ export async function registerRoutes(
     const q = req.query as {
       q?: string
       ready?: string
+      categoryId?: string
+      uncategorized?: string
       page?: string
       pageSize?: string
     }
@@ -1342,6 +1417,8 @@ export async function registerRoutes(
       q: q.q,
       ready:
         q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      categoryId: q.categoryId,
+      uncategorized: q.uncategorized === 'true' || q.uncategorized === '1',
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
     })
@@ -1432,6 +1509,8 @@ export async function registerRoutes(
     const q = req.query as {
       q?: string
       ready?: string
+      categoryId?: string
+      uncategorized?: string
       page?: string
       pageSize?: string
     }
@@ -1439,6 +1518,8 @@ export async function registerRoutes(
       q: q.q,
       ready:
         q.ready === 'true' ? true : q.ready === 'false' ? false : undefined,
+      categoryId: q.categoryId,
+      uncategorized: q.uncategorized === 'true' || q.uncategorized === '1',
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
     })

@@ -1,14 +1,15 @@
 ---
-description: Light monochrome UI — icon-first, no AI-slop, no redundant UI comments
+description: Light monochrome UI — icon-first, no AI-slop, no native chrome, cross-platform web APIs
 globs: apps/web/**/*,packages/ui/**/*
-alwaysApply: false
+alwaysApply: true
 ---
 
 # UI
 
 - **Light + monochrome**: near-white canvas, gray scale structure, **one** low-sat accent for primary/selected. Fine separators; ≤2 soft shadow layers.
 - **No AI-slop**: no purple/indigo gradient heroes, glass/glow, emoji decor, blob piles, rainbow pills, stacked fat card walls.
-- **No native chrome**: ban browser/OS default control skins — native `select`/`option` popups, unstyled `button`/`input`/`textarea`/`checkbox`/`radio`/`date`, and default `input[type=file]` buttons. Dropdowns must be custom listbox/menu from `@vertexidea/ui` (or project-styled DS). `appearance: none` + DS chrome is mandatory, not optional. Visible system-blue menus or unstyled native arrows = FAIL.
+- **No native / OS chrome (whole product)**: never ship browser or OS default control skins as the visible UI — native `select`/`option` popups, unstyled `button`/`input`/`textarea`/`checkbox`/`radio`/`date`, default `input[type=file]` buttons, system-blue menus, unstyled native arrows. All visible controls use `@vertexidea/ui` (or project DS) with `appearance: none` + explicit chrome. Hidden native inputs only as non-painting bridges (e.g. file pick). **FAIL** = any screen showing OS/browser default control chrome.
+- **Cross-platform first**: design for all users (macOS / Windows / Linux / Chromium / Safari / Firefox). Prefer standard web APIs and React element handlers (`onPaste` / `onDrop` on the form or field). Do **not** bind product UX to a single OS, or to `window`/`document` global listeners for paste/drop when a scoped surface exists. Cmd/Ctrl shortcuts follow the platform; do not hardcode “Windows-only” copy or APIs.
 - **Icon-first**: search/delete/download/close/settings/upload → `IconButton` + `aria-label` from `packages/ui` icons only. Text buttons for primary CTAs / ambiguous actions.
 - **No redundant UI comments** in view/style files — comment only non-obvious constraints.
 - Every list/detail: empty / loading / error. Mutations: pending → success/error.

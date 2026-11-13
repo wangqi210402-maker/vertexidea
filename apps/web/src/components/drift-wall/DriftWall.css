@@ -37,7 +37,7 @@
 }
 
 .drift-wall--decorative .drift-wall__plane {
-  cursor: default;
+  cursor: pointer;
 }
 
 .drift-wall__col {

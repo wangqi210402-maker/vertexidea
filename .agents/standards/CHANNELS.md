@@ -76,7 +76,7 @@ Outbound HTTP proxies are **admin-managed profiles** (`egress_proxies`), not env
 | `proxy-service` | CRUD + `resolveProxyUrl(proxyId)` (disabled/missing → `null` = direct) |
 | `proxy-url` | Validate / mask URL (no undici) |
 | `proxy-fetch` | `fetchViaProxy(url, init, proxyUrl \| null)` — pure transport, **no** DB/catalog |
-| Seed | Empty DB only: example `proxy_local_http` → `http://127.0.0.1:7897` (illustrative). **Never re-insert** after admin delete; APIMart auto-bind only on that first bootstrap. |
+| Seed | Empty DB only: example `proxy_local_http` → `http://127.0.0.1:7897` (illustrative). **Never re-insert** after admin delete; APIMart auto-bind only on that first bootstrap. Channel/model rows are **insert-only** — existing Admin settings / caps / labels are never overwritten on boot. Live hosts: `SEED_ON_BOOT=false`. |
 
 **Import rules**
 

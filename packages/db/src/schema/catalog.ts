@@ -308,6 +308,45 @@ export const imageSetScenes = pgTable(
   ],
 )
 
+export const libraryCategories = pgTable(
+  'library_categories',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    kind: varchar('kind', { length: 16 }).notNull(),
+    name: varchar('name', { length: 128 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('library_categories_org_project_kind_name_uidx').on(
+      t.orgId,
+      t.projectId,
+      t.kind,
+      t.name,
+    ),
+    index('library_categories_org_project_kind_idx').on(
+      t.orgId,
+      t.projectId,
+      t.kind,
+      t.sortOrder,
+    ),
+  ],
+)
+
 export const libraryModels = pgTable(
   'library_models',
   {
@@ -321,6 +360,9 @@ export const libraryModels = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    categoryId: text('category_id').references(() => libraryCategories.id, {
+      onDelete: 'set null',
+    }),
     code: varchar('code', { length: 32 }),
     name: varchar('name', { length: 256 }).notNull(),
     notes: text('notes'),
@@ -340,6 +382,11 @@ export const libraryModels = pgTable(
       .on(t.orgId, t.projectId, t.code)
       .where(sql`${t.code} is not null`),
     index('library_models_org_project_idx').on(t.orgId, t.projectId),
+    index('library_models_org_project_category_idx').on(
+      t.orgId,
+      t.projectId,
+      t.categoryId,
+    ),
   ],
 )
 
@@ -386,6 +433,9 @@ export const libraryGarments = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    categoryId: text('category_id').references(() => libraryCategories.id, {
+      onDelete: 'set null',
+    }),
     name: varchar('name', { length: 256 }).notNull(),
     notes: text('notes'),
     color: varchar('color', { length: 64 }),
@@ -399,7 +449,14 @@ export const libraryGarments = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index('library_garments_org_project_idx').on(t.orgId, t.projectId)],
+  (t) => [
+    index('library_garments_org_project_idx').on(t.orgId, t.projectId),
+    index('library_garments_org_project_category_idx').on(
+      t.orgId,
+      t.projectId,
+      t.categoryId,
+    ),
+  ],
 )
 
 export const libraryGarmentMedia = pgTable(
@@ -445,6 +502,9 @@ export const libraryScenes = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    categoryId: text('category_id').references(() => libraryCategories.id, {
+      onDelete: 'set null',
+    }),
     name: varchar('name', { length: 256 }).notNull(),
     notes: text('notes'),
     coverObjectKey: text('cover_object_key'),
@@ -455,7 +515,14 @@ export const libraryScenes = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index('library_scenes_org_project_idx').on(t.orgId, t.projectId)],
+  (t) => [
+    index('library_scenes_org_project_idx').on(t.orgId, t.projectId),
+    index('library_scenes_org_project_category_idx').on(
+      t.orgId,
+      t.projectId,
+      t.categoryId,
+    ),
+  ],
 )
 
 export const librarySceneMedia = pgTable(
@@ -497,6 +564,7 @@ export type ResourceShareRow = typeof resourceShares.$inferSelect
 export type ImageSetGroupRow = typeof imageSetGroups.$inferSelect
 export type ImageSetRow = typeof imageSets.$inferSelect
 export type ImageSetSceneRow = typeof imageSetScenes.$inferSelect
+export type LibraryCategoryRow = typeof libraryCategories.$inferSelect
 export type LibraryModelRow = typeof libraryModels.$inferSelect
 export type LibraryModelSlotRow = typeof libraryModelSlots.$inferSelect
 export type LibraryGarmentRow = typeof libraryGarments.$inferSelect
