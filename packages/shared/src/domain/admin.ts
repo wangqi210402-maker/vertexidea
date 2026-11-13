@@ -1,4 +1,5 @@
 import type { Job } from '../api/job.js'
+import type { JobTimelineEvent } from '../api/job-timeline.js'
 import type { Me, PointsLedgerEntry } from './me.js'
 import type { Template } from './templates.js'
 
@@ -13,6 +14,15 @@ export type AdminJobRow = Job & {
   userDisplayName: string
   userPhoneMasked?: string | null
   userEmail?: string | null
+}
+
+/** Admin job detail: full job + diagnostic fields + execution timeline. */
+export type AdminJobDetail = AdminJobRow & {
+  orgId: string
+  projectId: string
+  providerKey?: string | null
+  providerRef?: string | null
+  timeline: JobTimelineEvent[]
 }
 
 export type AdminUserStatusRequest = {

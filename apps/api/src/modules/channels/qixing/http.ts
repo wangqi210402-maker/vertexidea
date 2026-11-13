@@ -56,11 +56,12 @@ export async function geminiGenerateContent(
   cfg: QixingHttpConfig,
   model: string,
   body: Record<string, unknown>,
+  opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
   const res = await qixingFetch(
     cfg,
     `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body: JSON.stringify(body), signal: opts?.signal },
   )
   if (!res.ok) throw new Error(`qixing gemini ${res.status}`)
   return res.json()

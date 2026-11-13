@@ -59,6 +59,16 @@ export {
 export type { JobRole as JobRoleName } from './job.js'
 
 export {
+  JobTimelinePhase,
+  JobTimelineStep,
+  jobTimelineStepLabelZh,
+  timelineStepFromPipelineMessage,
+  type JobTimelineEvent,
+  type JobTimelinePhase as JobTimelinePhaseName,
+  type JobTimelineStep as JobTimelineStepName,
+} from './job-timeline.js'
+
+export {
   type BatchCardCell,
   primaryUnitOutput,
   batchCardCells,

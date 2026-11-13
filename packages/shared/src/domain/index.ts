@@ -92,6 +92,7 @@ export {
 export type {
   AdminUserRow,
   AdminJobRow,
+  AdminJobDetail,
   AdminUserStatusRequest,
   AdminUserStatusResult,
   AdminResetPasswordRequest,

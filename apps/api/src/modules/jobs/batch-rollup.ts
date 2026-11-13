@@ -19,7 +19,7 @@ import {
   readJobLives,
   setJobLive,
   type JobLiveRedis,
-} from './job-live.js'
+} from './lifecycle/live.js'
 
 /**
  * Recompute batch parent status/progress from children and emit SSE on the parent.

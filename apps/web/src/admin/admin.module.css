@@ -496,3 +496,86 @@
   display: block;
   color: var(--vi-fg);
 }
+
+.rowClickable {
+  cursor: pointer;
+}
+
+.rowClickable:hover {
+  background: color-mix(in srgb, var(--vi-accent-soft) 55%, transparent);
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timelineItemDone,
+.timelineItemCurrent,
+.timelineItemPending {
+  position: relative;
+  padding: 10px 12px 10px 14px;
+  border-left: 2px solid var(--vi-line);
+  border-radius: 0 var(--vi-r-xs) var(--vi-r-xs) 0;
+  background: color-mix(in srgb, var(--vi-surface) 88%, #f3f4f6);
+}
+
+.timelineItemDone {
+  border-left-color: var(--vi-ok, #1a7f4b);
+  opacity: 0.88;
+}
+
+.timelineItemCurrent {
+  border-left-color: var(--vi-accent);
+  background: var(--vi-accent-soft);
+}
+
+.timelineItemPending {
+  opacity: 0.55;
+  color: var(--vi-fg-mute);
+}
+
+.timelineHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timelineStep {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--vi-fg);
+}
+
+.timelineMsg {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--vi-fg-dim);
+  line-height: 1.45;
+}
+
+.timelineMeta {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+}
+
+.jsonBlock {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  background: #fafbfc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

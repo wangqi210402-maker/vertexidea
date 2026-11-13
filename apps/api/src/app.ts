@@ -18,6 +18,11 @@ import {
   JOB_QUEUE_NAME,
   type JobQueuePayload,
 } from './modules/jobs/job-service.js'
+import {
+  INFLIGHT_SCAN_MS,
+  reconcileTick,
+} from './modules/jobs/lifecycle/index.js'
+import { rollupBatchAfterUnit } from './modules/jobs/batch-rollup.js'
 import { ProductService } from './modules/catalog/product-service.js'
 import { AssetService } from './modules/catalog/asset-service.js'
 import {
@@ -328,7 +333,38 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     jobQueue,
   })
 
+  // API-side reconcile: when the worker is down, demote ghost live / settle
+  // waiting jobs past grace so product status matches admin health.
+  const runLifecycleReconcile = () =>
+    reconcileTick({
+      db: pg.db,
+      redis,
+      queue: jobQueue,
+      wallet,
+      sse,
+      hot,
+      afterSettle: async (jobId) => {
+        await rollupBatchAfterUnit({
+          db: pg.db,
+          unitJobId: jobId,
+          sse,
+          hot,
+          redis,
+        })
+      },
+    })
+  void runLifecycleReconcile().catch((err) =>
+    console.error('[lifecycle] boot reconcile', err),
+  )
+  const lifecycleTimer = setInterval(() => {
+    void runLifecycleReconcile().catch((err) =>
+      console.error('[lifecycle] reconcile', err),
+    )
+  }, INFLIGHT_SCAN_MS)
+  lifecycleTimer.unref()
+
   const close = async () => {
+    clearInterval(lifecycleTimer)
     stopStatusHistory()
     await sse.stop()
     await jobQueue.close()

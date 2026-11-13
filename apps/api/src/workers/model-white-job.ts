@@ -1,6 +1,8 @@
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { jobOutputs, jobs } from '@vertexidea/db'
 import {
+  JobTimelinePhase,
+  JobTimelineStep,
   MODEL_WHITE_GENERATE_PROGRESS,
   MODEL_WHITE_POSE_IDS,
   RealtimeEventType,
@@ -33,11 +35,16 @@ import {
   renderModelWhitePose,
 } from '../modules/generation/pipelines/model-white.js'
 import type { GenerationPipelineContext } from '../modules/generation/types.js'
-import { clearInflight } from '../modules/jobs/inflight.js'
-import { forgetJobLive, rememberJobLive } from '../modules/jobs/job-live.js'
+import {
+  clearOpenRuntime,
+  markExecuting,
+  rememberPipelineMessage,
+  rememberTimeline,
+  reportProgress,
+  settleQueueFailedJob,
+} from '../modules/jobs/lifecycle/index.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
-import { settleQueueFailedJob } from './settle-queue-failure.js'
 import type { WhiteBgJobQueue } from './white-bg-job.js'
 
 const ACTIVE = ['queued', 'running'] as const
@@ -84,10 +91,7 @@ async function forgetHot(deps: Deps): Promise<void> {
 
 async function advanceProgress(deps: Deps, progress: number): Promise<boolean> {
   if (!(await jobStillActive(deps))) return false
-  await rememberJobLive(deps.redis, deps.payload.jobId, {
-    status: 'running',
-    progress,
-  })
+  await reportProgress(deps.redis, deps.payload.jobId, progress)
   return true
 }
 
@@ -105,7 +109,19 @@ function pipelineCtx(deps: Deps, input: unknown): GenerationPipelineContext {
     input: input as GenerationPipelineContext['input'],
     costPoints: deps.payload.costPoints,
     providerKey: deps.payload.providerKey,
-    onEvent: async () => undefined,
+    onEvent: async (ev) => {
+      if (ev.message) {
+        await rememberPipelineMessage(deps.db, deps.payload.jobId, ev.message, {
+          progress: ev.progress ?? undefined,
+        })
+      }
+      if (ev.progress != null) {
+        await reportProgress(deps.redis, deps.payload.jobId, ev.progress)
+        await publish(deps, RealtimeEventType.JobProgress, {
+          progress: ev.progress,
+        })
+      }
+    },
     objects: deps.objects,
     channels: deps.channels,
   }
@@ -149,6 +165,13 @@ async function jobStillActive(deps: Deps): Promise<boolean> {
 /** Recognition message: shoe dossier, then one queue message per pose. */
 export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
   try {
+    await markExecuting(deps.redis, deps.payload.jobId, 1)
+    await rememberTimeline(deps.db, {
+      jobId: deps.payload.jobId,
+      step: JobTimelineStep.WorkerClaimed,
+      phase: JobTimelinePhase.Started,
+      message: 'Worker 领取任务',
+    })
     const input = parseModelWhiteJobInput(deps.payload.input)
     if (!deps.queue) throw new Error('白底模特分发需要队列')
     const owned = await advanceProgress(deps, 5)
@@ -259,6 +282,15 @@ async function insertOutput(
     durationMs: output.durationMs ?? null,
     meta: output.meta ?? null,
   })
+  if (output.objectKey) {
+    await rememberTimeline(deps.db, {
+      jobId: deps.payload.jobId,
+      step: JobTimelineStep.PersistTos,
+      phase: JobTimelinePhase.Succeeded,
+      message: '写入对象存储',
+      detail: output.meta ?? null,
+    })
+  }
 }
 
 async function maybeFinish(deps: Deps): Promise<void> {
@@ -307,10 +339,21 @@ async function maybeFinish(deps: Deps): Promise<void> {
   await publish(deps, RealtimeEventType.JobSucceeded, {
     outputIds: stored.map((row) => row.id),
   })
-  await clearInflight(deps.redis, deps.payload.jobId)
+  await rememberTimeline(deps.db, {
+    jobId: deps.payload.jobId,
+    step: JobTimelineStep.NotifiedUi,
+    phase: JobTimelinePhase.Succeeded,
+    message: '已推送用户界面',
+  })
+  await rememberTimeline(deps.db, {
+    jobId: deps.payload.jobId,
+    step: JobTimelineStep.Finished,
+    phase: JobTimelinePhase.Succeeded,
+    message: '结束',
+  })
+  await clearOpenRuntime(deps.redis, deps.payload.jobId)
   await deleteModelWhitePrepared(deps.redis, deps.payload.jobId).catch(
     () => undefined,
   )
   await forgetHot(deps)
-  await forgetJobLive(deps.redis, deps.payload.jobId)
 }

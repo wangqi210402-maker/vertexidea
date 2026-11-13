@@ -33,12 +33,14 @@ async function apimartFetch(
 export async function chatCompletions(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
+  opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
   // APIMart defaults to SSE (`data: {...}`) unless stream is forced off;
   // callers expect a single JSON object via res.json().
   const res = await apimartFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
     body: JSON.stringify({ ...body, stream: false }),
+    signal: opts?.signal,
   })
   if (!res.ok) {
     throw new Error(`apimart chat ${res.status}`)

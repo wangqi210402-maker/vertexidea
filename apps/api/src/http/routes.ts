@@ -81,6 +81,7 @@ import {
 } from '../modules/catalog/upload-service.js'
 import type { AppContext } from '../app-context.js'
 import { collectAdminSystemStatus } from '../modules/system/status.js'
+import { loadTimelineOrSynthetic } from '../modules/jobs/lifecycle/index.js'
 import { sendSuccess } from './envelope.js'
 import { AppError } from './errors.js'
 import {
@@ -2096,6 +2097,48 @@ export async function registerRoutes(
     return sendSuccess(
       reply,
       { items, page, pageSize, total, nextCursor: null },
+      req.requestId,
+    )
+  })
+
+  app.get(ApiPath.adminJobDetail(':jobId'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const { jobId } = req.params as { jobId: string }
+    const [row] = await ctx.db
+      .select({
+        job: jobs,
+        userDisplayName: users.displayName,
+        userPhoneMasked: users.phoneMasked,
+        userEmail: users.email,
+      })
+      .from(jobs)
+      .innerJoin(users, eq(users.id, jobs.userId))
+      .where(eq(jobs.id, jobId))
+      .limit(1)
+    if (!row) throw AppError.notFound('Job not found')
+    const scope = {
+      ...auth,
+      orgId: row.job.orgId,
+      projectId: row.job.projectId,
+      userId: row.job.userId,
+    }
+    const job = await ctx.jobs.get(scope, row.job.id)
+    const timeline = await loadTimelineOrSynthetic(ctx.db, row.job.id)
+    return sendSuccess(
+      reply,
+      {
+        ...job,
+        userId: row.job.userId,
+        userDisplayName: row.userDisplayName,
+        userPhoneMasked: row.userPhoneMasked,
+        userEmail: row.userEmail,
+        orgId: row.job.orgId,
+        projectId: row.job.projectId,
+        providerKey: row.job.providerKey,
+        providerRef: row.job.providerRef,
+        timeline,
+      },
       req.requestId,
     )
   })

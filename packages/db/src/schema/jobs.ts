@@ -93,7 +93,29 @@ export const jobOutputs = pgTable(
   (t) => [index('job_outputs_job_idx').on(t.jobId)],
 )
 
+/** Append-only execution steps for admin timeline (no secrets). */
+export const jobTimelineEvents = pgTable(
+  'job_timeline_events',
+  {
+    id: text('id').primaryKey(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    step: varchar('step', { length: 64 }).notNull(),
+    phase: varchar('phase', { length: 16 }).notNull(),
+    channelId: varchar('channel_id', { length: 64 }),
+    modelKey: varchar('model_key', { length: 128 }),
+    message: text('message'),
+    detail: jsonb('detail').$type<Record<string, unknown> | null>(),
+  },
+  (t) => [index('job_timeline_events_job_seq_idx').on(t.jobId, t.seq)],
+)
+
 export type JobRow = typeof jobs.$inferSelect
 export type NewJobRow = typeof jobs.$inferInsert
 export type JobOutputRow = typeof jobOutputs.$inferSelect
 export type NewJobOutputRow = typeof jobOutputs.$inferInsert
+export type JobTimelineEventRow = typeof jobTimelineEvents.$inferSelect
+export type NewJobTimelineEventRow = typeof jobTimelineEvents.$inferInsert
