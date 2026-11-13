@@ -10,7 +10,7 @@ SPA embeds `VITE_APP_RELEASE`; API serves `release.json` via `RELEASE_FILE`. The
 **Required path**
 
 1. Commit (or ensure HEAD has the files to ship).
-2. From repo root: `pwsh -File deploy/push-shoes.ps1` (optional `-Migrations @('packages/db/migrations/….sql')`).
+2. From repo root: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy/push-shoes.ps1` (optional `-Migrations @('packages/db/migrations/….sql')`).
 3. On-host only: `bash deploy/remote-publish.sh` after source is already at `/opt/vertexidea`.
 
 `remote-publish.sh` writes `release.json`, builds with `VITE_APP_RELEASE=<same>`, restarts units, and **exits non-zero** if API release ≠ stamp or dist lacks the stamp.

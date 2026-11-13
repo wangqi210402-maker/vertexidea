@@ -19,10 +19,10 @@ The「有新版本」dialog compares the SPA-baked `VITE_APP_RELEASE` to `GET /a
 **Required (agents and humans):**
 
 ```powershell
-# from repo root, after commit
-pwsh -File deploy/push-shoes.ps1
+# from repo root, after commit (Windows PowerShell or pwsh)
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy/push-shoes.ps1
 # optional migrations:
-pwsh -File deploy/push-shoes.ps1 -Migrations @('packages/db/migrations/0020_sms_settings.sql')
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy/push-shoes.ps1 -Migrations @('packages/db/migrations/0020_sms_settings.sql')
 ```
 
 On the host after source is already synced:
