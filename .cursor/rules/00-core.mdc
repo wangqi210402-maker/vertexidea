@@ -12,5 +12,6 @@ alwaysApply: true
 - **No MVP shortcuts**: do not drop security, envelopes, acceptance, or thin-client boundaries to “ship faster.”
 - **Commercial bar**: deliver workbench-quality UX and gates; **ACCEPTANCE FAIL ⇒ rework** — never claim done with FAIL.
 - **Rules drift**: when reality changes, update `.cursor/rules` / `AGENTS.md` in the same change — see `05-rule-sync`.
+- **Live deploy**: Hong Kong `/opt/vertexidea` updates must use `deploy/push-shoes.ps1` / `deploy/remote-publish.sh` so `release.json` and `VITE_APP_RELEASE` share one stamp — see `16-deploy`.
 - Router: `AGENTS.md`. Deep refs: `.agents/standards/`. Procedures: `.agents/workflows/` + `.agents/skills/`.
 

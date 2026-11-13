@@ -12,6 +12,36 @@ docker compose -f deploy/docker-compose.yml up --build
 
 Local SPA: `pnpm --filter @vertexidea/web dev` proxies `/api` → `http://127.0.0.1:3001`.
 
+## Hong Kong live publish (`shoes` → `/opt/vertexidea`)
+
+The「有新版本」dialog compares the SPA-baked `VITE_APP_RELEASE` to `GET /api/v0/system/release` (`release.json`). They must match.
+
+**Required (agents and humans):**
+
+```powershell
+# from repo root, after commit
+pwsh -File deploy/push-shoes.ps1
+# optional migrations:
+pwsh -File deploy/push-shoes.ps1 -Migrations @('packages/db/migrations/0020_sms_settings.sql')
+```
+
+On the host after source is already synced:
+
+```bash
+bash deploy/remote-publish.sh
+# bash deploy/remote-publish.sh packages/db/migrations/0020_sms_settings.sql
+```
+
+`remote-publish.sh` always:
+
+1. Writes the same stamp to `release.json` (and `current/release.json` when present)
+2. Builds with `VITE_APP_RELEASE=<that stamp>`
+3. Restarts api/worker and asserts API release + dist stamp match
+
+**FAIL if** you only run `vite build` on the host, or refresh `dist` without rewriting a matching `release.json`. That recreates the update-dialog loop.
+
+Multi-release rollback layout: `deploy/update.sh publish|rollback` (keeps `releases/`).
+
 The login backdrop is static WebP under `apps/web/public/login-wall` and is copied into `dist` with the SPA. Include `deploy/nginx-spa.inc.conf` in the site that serves that build: gzip covers JS/CSS, and the photos are sent as-is.
 
 Postgres init mounts `0001`–`0003` SQL on first boot. Existing volumes need:
