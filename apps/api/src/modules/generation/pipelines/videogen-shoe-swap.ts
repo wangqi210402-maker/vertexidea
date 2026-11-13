@@ -6,6 +6,7 @@ import {
   type VideogenJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
   videoGenerations,
@@ -117,24 +118,26 @@ async function persistVideo(params: {
   remoteUrl: string
   objectKey: string
 }): Promise<ProviderOutput> {
-  const { body, mimeType } = await downloadMedia(
-    params.remoteUrl,
-    params.proxyUrl,
-  )
-  const put = await params.objects.put({
-    key: params.objectKey,
-    body,
-    contentType: mimeType,
+  return withMediaIngest(async () => {
+    const { body, mimeType } = await downloadMedia(
+      params.remoteUrl,
+      params.proxyUrl,
+    )
+    const put = await params.objects.put({
+      key: params.objectKey,
+      body,
+      contentType: mimeType,
+    })
+    const url = await params.objects.getSignedUrl(params.objectKey)
+    return {
+      id: '',
+      kind: 'video',
+      url,
+      objectKey: params.objectKey,
+      bucket: put.bucket,
+      mimeType,
+    }
   })
-  const url = await params.objects.getSignedUrl(params.objectKey)
-  return {
-    id: '',
-    kind: 'video',
-    url,
-    objectKey: params.objectKey,
-    bucket: put.bucket,
-    mimeType,
-  }
 }
 
 /**

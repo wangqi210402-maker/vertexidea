@@ -10,6 +10,7 @@ import {
   type ModelModality,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { withMediaIngest } from '../../../infra/media-ingest.js'
 import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
 import type {
@@ -137,34 +138,36 @@ async function persistMedia(params: {
   objectKey: string
   kind: 'image' | 'video'
 }): Promise<ProviderOutput> {
-  const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
-  const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
-  const key = finalizeObjectKey(objectKey, mimeType, kind)
-  const put = await objects.put({
-    key,
-    body,
-    contentType: mimeType,
-  })
-  let url = remoteUrl
-  try {
-    const signed = await objects.getSignedUrl(key)
-    // MemoryObjectStore yields data: URLs that are process-local and can
-    // bloat job_outputs for video — keep upstream http(s) for display.
-    if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
-      url = signed
+  return withMediaIngest(async () => {
+    const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
+    const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
+    const key = finalizeObjectKey(objectKey, mimeType, kind)
+    const put = await objects.put({
+      key,
+      body,
+      contentType: mimeType,
+    })
+    let url = remoteUrl
+    try {
+      const signed = await objects.getSignedUrl(key)
+      // MemoryObjectStore yields data: URLs that are process-local and can
+      // bloat job_outputs for video — keep upstream http(s) for display.
+      if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
+        url = signed
+      }
+    } catch {
+      url = remoteUrl
     }
-  } catch {
-    url = remoteUrl
-  }
-  return {
-    id: newId('out'),
-    kind,
-    url,
-    objectKey: put.key,
-    bucket: put.bucket,
-    mimeType,
-    meta: { sourceUrl: remoteUrl.startsWith('http') ? remoteUrl : undefined },
-  }
+    return {
+      id: newId('out'),
+      kind,
+      url,
+      objectKey: put.key,
+      bucket: put.bucket,
+      mimeType,
+      meta: { sourceUrl: remoteUrl.startsWith('http') ? remoteUrl : undefined },
+    }
+  })
 }
 
 /**

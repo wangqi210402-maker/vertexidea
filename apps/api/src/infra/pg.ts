@@ -9,9 +9,18 @@ export type PgBundle = {
   db: Db
 }
 
-export function createPg(databaseUrl: string): PgBundle {
+export type CreatePgOptions = {
+  /** Connection pool size (default 10). Worker should use WORKER_CONCURRENCY + 4. */
+  max?: number
+}
+
+export function createPg(
+  databaseUrl: string,
+  options: CreatePgOptions = {},
+): PgBundle {
+  const max = Math.max(1, Math.floor(options.max ?? 10))
   const sql = postgres(databaseUrl, {
-    max: 10,
+    max,
     idle_timeout: 20,
     connect_timeout: 10,
   })

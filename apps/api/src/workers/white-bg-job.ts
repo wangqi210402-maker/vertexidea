@@ -20,6 +20,7 @@ import {
 import type { Redis } from 'ioredis'
 import type { Db } from '../infra/pg.js'
 import { ensureObjectThumb } from '../infra/image-thumb.js'
+import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
@@ -318,7 +319,9 @@ async function insertOutput(
 ): Promise<void> {
   let thumbObjectKey: string | null = null
   if (output.objectKey && deps.objects) {
-    thumbObjectKey = await ensureObjectThumb(deps.objects, output.objectKey)
+    thumbObjectKey = await withMediaIngest(() =>
+      ensureObjectThumb(deps.objects!, output.objectKey!),
+    )
   }
   await deps.db.insert(jobOutputs).values({
     id: output.id,

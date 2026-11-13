@@ -17,6 +17,7 @@ import {
 import type { Db } from '../infra/pg.js'
 import { newId } from '../infra/ids.js'
 import { ensureObjectThumb } from '../infra/image-thumb.js'
+import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
 import type { ChannelService } from '../modules/channels/catalog/channel-service.js'
@@ -145,7 +146,9 @@ export async function processJob(deps: {
         out.objectKey &&
         deps.objects
       ) {
-        thumbObjectKey = await ensureObjectThumb(deps.objects, out.objectKey)
+        thumbObjectKey = await withMediaIngest(() =>
+          ensureObjectThumb(deps.objects!, out.objectKey!),
+        )
       }
       await db.insert(jobOutputs).values({
         id,

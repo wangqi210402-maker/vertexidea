@@ -8,6 +8,7 @@ import {
   type WhiteBgJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
   imageGenerations,
@@ -172,22 +173,38 @@ export async function renderWhiteBgAngle(
     imageUrls: prepared.refs,
     resolution: input.resolution,
   })
-  const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
-  const cleaned = await cleanWhiteBgPair(raw)
-  const studioId = newId('out')
-  const mainId = newId('out')
-  const studioKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${studioId}.jpg`
-  const mainKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${mainId}.jpg`
-  const studio = await putJpeg({ ctx, body: cleaned.studio, objectKey: studioKey })
-  const main = await putJpeg({ ctx, body: cleaned.main, objectKey: mainKey })
+  const persisted = await withMediaIngest(async () => {
+    const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
+    const cleaned = await cleanWhiteBgPair(raw)
+    const studioId = newId('out')
+    const mainId = newId('out')
+    const studioKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${studioId}.jpg`
+    const mainKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${mainId}.jpg`
+    const studio = await putJpeg({
+      ctx,
+      body: cleaned.studio,
+      objectKey: studioKey,
+    })
+    const main = await putJpeg({
+      ctx,
+      body: cleaned.main,
+      objectKey: mainKey,
+    })
+    return {
+      mainId,
+      studio,
+      main,
+      skippedMask: cleaned.skippedMask,
+    }
+  })
   return {
     taskId,
     output: {
-      id: mainId,
+      id: persisted.mainId,
       kind: 'image',
-      url: main.url,
-      objectKey: main.key,
-      bucket: main.bucket,
+      url: persisted.main.url,
+      objectKey: persisted.main.key,
+      bucket: persisted.main.bucket,
       mimeType: 'image/jpeg',
       width: 800,
       height: 800,
@@ -196,8 +213,8 @@ export async function renderWhiteBgAngle(
         angle,
         round: roundIndex,
         angleLabel: label,
-        skippedMask: cleaned.skippedMask,
-        studioObjectKey: studio.key,
+        skippedMask: persisted.skippedMask,
+        studioObjectKey: persisted.studio.key,
         studioWidth: 2048,
         studioHeight: 2048,
       },

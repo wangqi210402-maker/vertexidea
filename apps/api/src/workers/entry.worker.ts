@@ -1,6 +1,7 @@
 import { Queue, Worker } from 'bullmq'
 import { loadConfig } from '../config/env.js'
 import { createPg, closePg } from '../infra/pg.js'
+import { configureMediaIngest } from '../infra/media-ingest.js'
 import { createRedis, closeRedis } from '../infra/redis.js'
 import { ReadCache } from '../infra/read-cache.js'
 import { WalletService } from '../modules/billing/wallet-service.js'
@@ -41,7 +42,10 @@ import { drainWorker } from './drain.js'
 
 async function main(): Promise<void> {
   const config = loadConfig()
-  const pg = createPg(config.DATABASE_URL)
+  configureMediaIngest(config.MEDIA_INGEST_CONCURRENCY)
+  const pg = createPg(config.DATABASE_URL, {
+    max: config.WORKER_CONCURRENCY + 4,
+  })
   const redis = createRedis(config.REDIS_URL)
   const objects = await createObjectStoreReady(config)
 
@@ -100,7 +104,7 @@ async function main(): Promise<void> {
     },
     {
       connection: { url: config.REDIS_URL, maxRetriesPerRequest: null },
-      concurrency: 4,
+      concurrency: config.WORKER_CONCURRENCY,
       maxStalledCount: 1,
     },
   )

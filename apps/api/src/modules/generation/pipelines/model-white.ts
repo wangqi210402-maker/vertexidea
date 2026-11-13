@@ -9,6 +9,7 @@ import {
   type ModelWhitePoseId,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
   imageGenerations,
@@ -183,21 +184,20 @@ export async function renderModelWhitePose(
     imageUrls: prepared.refs,
     resolution: input.resolution,
   })
-  const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
-  const finished = await finishModelWhiteStill(raw)
-  const outId = newId('out')
-  const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.jpg`
-  const put = await ctx.objects.put({
-    key: objectKey,
-    body: finished,
-    contentType: 'image/jpeg',
-  })
-  const url = await ctx.objects.getSignedUrl(put.key)
-  return {
-    taskId,
-    output: {
+  const output = await withMediaIngest(async () => {
+    const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
+    const finished = await finishModelWhiteStill(raw)
+    const outId = newId('out')
+    const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.jpg`
+    const put = await ctx.objects.put({
+      key: objectKey,
+      body: finished,
+      contentType: 'image/jpeg',
+    })
+    const url = await ctx.objects.getSignedUrl(put.key)
+    return {
       id: outId,
-      kind: 'image',
+      kind: 'image' as const,
       url,
       objectKey: put.key,
       bucket: put.bucket,
@@ -207,8 +207,9 @@ export async function renderModelWhitePose(
         pose,
         poseLabel: label,
       },
-    },
-  }
+    }
+  })
+  return { taskId, output }
 }
 
 /**

@@ -69,6 +69,15 @@ const envSchema = z.object({
   ALIBABA_CLOUD_ACCESS_KEY_ID: z.string().optional(),
   ALIBABA_CLOUD_ACCESS_KEY_SECRET: z.string().optional(),
   ALIBABA_CLOUD_REGION_ID: z.string().default('cn-hangzhou'),
+  /**
+   * BullMQ worker slots for submit/poll (wait-heavy). Not a per-tenant cap.
+   */
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(24),
+  /**
+   * Parallel download / thumb / object-put after upstream success.
+   * Smaller than WORKER_CONCURRENCY so media waits on the NIC in a short queue.
+   */
+  MEDIA_INGEST_CONCURRENCY: z.coerce.number().int().positive().default(4),
 }).superRefine((val, ctx) => {
   if (val.MAIL_DELIVER === 'relay') {
     if (!val.MAIL_RELAY_URL?.trim()) {

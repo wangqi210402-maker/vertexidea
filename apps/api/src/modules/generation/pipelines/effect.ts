@@ -11,6 +11,7 @@ import {
   type EffectgenSwapMode,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { withMediaIngest } from '../../../infra/media-ingest.js'
 import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
 import {
@@ -128,28 +129,30 @@ async function persistImage(params: {
   remoteUrl: string
   objectKey: string
 }): Promise<ProviderOutput> {
-  const { objects, proxyUrl, remoteUrl, objectKey } = params
-  const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl)
-  const key = finalizeObjectKey(objectKey, mimeType, 'image')
-  const put = await objects.put({ key, body, contentType: mimeType })
-  let url = remoteUrl
-  try {
-    const signed = await objects.getSignedUrl(key)
-    if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
-      url = signed
+  return withMediaIngest(async () => {
+    const { objects, proxyUrl, remoteUrl, objectKey } = params
+    const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl)
+    const key = finalizeObjectKey(objectKey, mimeType, 'image')
+    const put = await objects.put({ key, body, contentType: mimeType })
+    let url = remoteUrl
+    try {
+      const signed = await objects.getSignedUrl(key)
+      if (!(signed.startsWith('data:') && remoteUrl.startsWith('http'))) {
+        url = signed
+      }
+    } catch {
+      url = remoteUrl
     }
-  } catch {
-    url = remoteUrl
-  }
-  return {
-    id: newId('out'),
-    kind: 'image',
-    url,
-    objectKey: put.key,
-    bucket: put.bucket,
-    mimeType,
-    meta: { sourceUrl: remoteUrl.startsWith('http') ? remoteUrl : undefined },
-  }
+    return {
+      id: newId('out'),
+      kind: 'image',
+      url,
+      objectKey: put.key,
+      bucket: put.bucket,
+      mimeType,
+      meta: { sourceUrl: remoteUrl.startsWith('http') ? remoteUrl : undefined },
+    }
+  })
 }
 
 /** Persist buffer (e.g. intermediate rear 1K) and return a signed/data URL for next stage. */
@@ -159,14 +162,16 @@ async function putBufferAsUrl(params: {
   mimeType: string
   objectKey: string
 }): Promise<{ url: string; objectKey: string }> {
-  const key = finalizeObjectKey(params.objectKey, params.mimeType, 'image')
-  const put = await params.objects.put({
-    key,
-    body: params.body,
-    contentType: params.mimeType,
+  return withMediaIngest(async () => {
+    const key = finalizeObjectKey(params.objectKey, params.mimeType, 'image')
+    const put = await params.objects.put({
+      key,
+      body: params.body,
+      contentType: params.mimeType,
+    })
+    const url = await params.objects.getSignedUrl(put.key)
+    return { url, objectKey: put.key }
   })
-  const url = await params.objects.getSignedUrl(put.key)
-  return { url, objectKey: put.key }
 }
 
 async function runApimartImage(params: {
@@ -442,16 +447,22 @@ export const effectPipeline: GenerationPipeline = {
       }
 
       const upscaleTier = resolution as '2K' | '4K'
-      const { body, mimeType } = await downloadMedia(
-        oneK.imageUrl,
-        apimartCfg.proxyUrl ?? null,
-      )
       const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k-${i}`
-      const mid = await putBufferAsUrl({
-        objects: ctx.objects,
-        body,
-        mimeType,
-        objectKey: midKey,
+      const mid = await withMediaIngest(async () => {
+        const { body, mimeType } = await downloadMedia(
+          oneK.imageUrl,
+          apimartCfg.proxyUrl ?? null,
+        )
+        // Nested withMediaIngest is fine: putBufferAsUrl also gates; avoid double
+        // hold by putting directly here.
+        const key = finalizeObjectKey(midKey, mimeType, 'image')
+        const put = await ctx.objects.put({
+          key,
+          body,
+          contentType: mimeType,
+        })
+        const url = await ctx.objects.getSignedUrl(put.key)
+        return { url, objectKey: put.key }
       })
 
       await ctx.onEvent({ type: 'progress', progress: 75, message: 'upscale' })
