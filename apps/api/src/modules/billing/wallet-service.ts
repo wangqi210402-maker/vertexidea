@@ -11,6 +11,9 @@ import {
 } from '../../infra/quota.js'
 import type { Redis } from 'ioredis'
 
+/** Transaction handle passed to a success claim so it commits with the debit. */
+export type WalletTx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
 /**
  * PG wallets + ledger are durable authority.
  * Redis reserve happens before job insert; commit/rollback on terminal.
@@ -38,17 +41,32 @@ export class WalletService {
   /**
    * Commit reserved points into PG ledger (job success).
    * Assumes Redis reserve already held `cost`.
+   *
+   * `claim` runs in the same transaction as the debit. Return false when the
+   * job was already settled so this caller does not charge it. A throw rolls
+   * the claim back with the debit: a quota or database failure cannot leave
+   * the job succeeded and the Redis reserve held.
+   *
+   * Returns false when `claim` declines. Returns true after the ledger write
+   * and the Redis commit.
    */
-  async commitJobDebit(params: {
-    orgId: string
-    userId: string
-    cost: number
-    jobId: string
-    reason: string
-    category: string
-  }): Promise<void> {
+  async commitJobDebit(
+    params: {
+      orgId: string
+      userId: string
+      cost: number
+      jobId: string
+      reason: string
+      category: string
+    },
+    claim?: (tx: WalletTx) => Promise<boolean>,
+  ): Promise<boolean> {
     const cost = Math.max(0, Math.floor(params.cost))
-    await this.db.transaction(async (tx) => {
+    const charged = await this.db.transaction(async (tx) => {
+      if (claim) {
+        const owned = await claim(tx)
+        if (!owned) return false
+      }
       const [w] = await tx
         .select()
         .from(wallets)
@@ -80,10 +98,13 @@ export class WalletService {
         reason: params.reason,
         jobId: params.jobId,
       })
+      return true
     })
+    if (!charged) return false
     await commitQuota(this.redis, params.orgId, cost, {
       releaseActiveJob: true,
     })
+    return true
   }
 
   async rollbackJobReserve(params: {
