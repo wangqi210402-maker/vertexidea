@@ -53,6 +53,7 @@ import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
 import {
   MediaPickerDrawer,
   appendUniqueMediaRef,
+  mediaUrls,
   type MediaPickerSlot,
   type MediaRef,
 } from '../../components/media-attach'
@@ -304,16 +305,16 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           setModelGarment(refs[0] ?? null)
         } else {
           const identity =
-            refs.find((item) => item.librarySlotRole === 'identity') ?? null
+            refs.find((item) => item.librarySlotRole === 'identity') ??
+            refs[0] ??
+            null
           const fullbody =
-            refs.find((item) => item.librarySlotRole === 'fullbody') ?? null
-          if (identity || fullbody) {
-            if (identity) setModelIdentity(identity)
-            if (fullbody) setModelFullbody(fullbody)
-          } else if (refs[0]) {
-            setModelIdentity({ ...refs[0], librarySlotRole: 'identity' })
-            setModelFullbody({ ...refs[0], librarySlotRole: 'fullbody' })
-          }
+            refs.find((item) => item.librarySlotRole === 'fullbody') ??
+            (identity
+              ? { ...identity, librarySlotRole: 'fullbody' }
+              : null)
+          if (identity) setModelIdentity(identity)
+          if (fullbody) setModelFullbody(fullbody)
         }
         setPickerOpen(false)
         return
@@ -333,9 +334,14 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
     if (pickSlot === 'model') {
       const identity =
-        refs.find((item) => item.librarySlotRole === 'identity') ?? null
+        refs.find((item) => item.librarySlotRole === 'identity') ??
+        refs[0] ??
+        null
       const fullbody =
-        refs.find((item) => item.librarySlotRole === 'fullbody') ?? null
+        refs.find((item) => item.librarySlotRole === 'fullbody') ??
+        (identity
+          ? { ...identity, librarySlotRole: 'fullbody' }
+          : null)
       if (identity) setModelIdentity(identity)
       if (fullbody) setModelFullbody(fullbody)
       setPickerOpen(false)
@@ -516,13 +522,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         setError('请选择效果图')
         return
       }
-      const urlsOf = (assets: MediaRef[]) =>
-        assets.map((a) => a.url).filter((u): u is string => Boolean(u))
-      const productUrls = urlsOf(productAssets)
+      // Job inputs: MediaRef.url is original; chips use mediaThumbUrl separately.
+      const productUrls = mediaUrls(productAssets)
       const smart = swapMode === 'smart'
-      const modelUrls = smart ? urlsOf(replaceModelAssets) : []
-      const garmentUrls = smart ? urlsOf(replaceGarmentAssets) : []
-      const backgroundUrls = smart ? urlsOf(replaceBackgroundAssets) : []
+      const modelUrls = smart ? mediaUrls(replaceModelAssets) : []
+      const garmentUrls = smart ? mediaUrls(replaceGarmentAssets) : []
+      const backgroundUrls = smart ? mediaUrls(replaceBackgroundAssets) : []
       if (smart) {
         if (
           productUrls.length +
@@ -601,9 +606,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
 
     if (isWhiteBg && vertexProduct) {
-      const imageUrls = whiteBgAssets
-        .map((a) => a.url)
-        .filter((u): u is string => Boolean(u))
+      const imageUrls = mediaUrls(whiteBgAssets)
       if (imageUrls.length === 0) {
         setError('请至少上传一张同一型号的商品图')
         return
@@ -659,9 +662,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
 
     if (isModelWhite && vertexProduct) {
-      const productImageUrls = modelProducts
-        .map((a) => a.url)
-        .filter((u): u is string => Boolean(u))
+      const productImageUrls = mediaUrls(modelProducts)
       if (productImageUrls.length === 0) {
         setError('请至少选择一张商品图')
         return
@@ -753,9 +754,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             aspect: aspect || undefined,
             resolution: resolution || undefined,
             count,
-            refImageUrls: refAssets
-              .map((a) => a.url)
-              .filter((u): u is string => Boolean(u?.trim())),
+            refImageUrls: mediaUrls(refAssets),
             ...(sourceLabels ? { sourceLabels } : {}),
             templateId: null,
             productRef: null,

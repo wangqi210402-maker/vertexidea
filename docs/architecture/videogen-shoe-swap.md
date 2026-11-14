@@ -18,9 +18,11 @@ Do **not** fold this into the generic ProviderPort T2V path — orchestration is
 | mode | Required (≥1 each) |
 |---|---|
 | `shoe` | shoes + reference video |
-| `shoe_face` | shoes + face + video |
+| `shoe_face` | shoes + **模特库人脸** + video |
 | `shoe_apparel` | shoes + apparel + video |
-| `shoe_apparel_face` | shoes + apparel + face + video |
+| `shoe_apparel_face` | shoes + apparel + **模特库人脸** + video |
+
+Face slot **must** come from the model library (`faceLibrarySlots`); local upload bypass is rejected. Gemini reverse still uses signed HTTPS face URLs; Seedance 2.5 render swaps face positions to `asset://` via `ensureSeedanceAvatar`.
 
 UI prompt box = **optional user needs** (fed into the Gemini **user** message). Empty prompt is allowed.
 
@@ -59,8 +61,12 @@ Expert system prompts (`buildVideogenReverseSystemPrompt`) describe inherit rule
 - Gemini-4 (`gemini-4-argon`, same id as Shore `DEFAULT_VIDEO_CLONE_MODEL`): APIMart chat × retries → Qixing `generateContent` once.
 - System prompt is Shore `VIDEO_CLONE_REVERSE_SYSTEM_PROMPT` + measured-duration lock, with Shore's fixed `@图片1/@图片2` sentence replaced by this job's `slotLegend` and mode inherit rules (shoe-only does not change clothes or face).
 - Images **and** video are sent so the reverse prompt is grounded on real refs. Empty user text omits `【用户需求】`.
-- Render uses the reversed prompt (durations normalized to the measured length) + the **same** ordered `reference_image` / `reference_video` lists (apimart body). Soft cap: 8 images / 2 videos with log on truncate.
-- Output `duration` is the reference video's real length: nearest integer second, minimum 1. The worker probes the URL with ffprobe; `referenceDurationMs` (client `loadedmetadata`) is used only when that probe fails. It is not a duration picker and is not snapped to 5s or other presets. If the measured length exceeds the selected model's `maxDuration`, it clamps to that maximum only. The composer hides the duration control. Wall `dur:` badges stay display-only.
+- Render uses the reversed prompt (durations normalized to the measured length) + the **same** ordered media. Caps come from the selected model’s `VideoModelCapabilities` (always keep ≥1 reference video when truncating images).
+- **Wan 3.0（参考生视频）**: body uses `generation_type: "reference"`, `image_urls`, `video_urls` (not Seedance role arrays). Prompt tokens are rewritten `@图片N`/`@视频N` → `图N`/`视频N` before submit. Reference video total length must be ≤15s; input+output ≤30s or the job fails with a clear error. Default aspect when unset: `adaptive`.
+- **Seedance 2.5（视频编辑）**: `omni_reference_task_type: "edit"`, `image_urls` / `video_urls`, force `adaptive` + `duration: -1`, edit-intent prompt via `toApimartSeedanceEditPrompt` (keeps `@图片N`/`@视频N`). Face images in `image_urls` must be Active `asset://` from model-library private-avatar; shoe/apparel/video stay HTTPS. Caps: ≤30 images / ≤10 videos / ref video 2–30s.
+- **Other / legacy**: `images`/`videos` with `reference_image` / `reference_video` roles.
+- Output `duration` is the reference video's real length: nearest integer second, minimum 1. The worker probes the URL with ffprobe; `referenceDurationMs` (client `loadedmetadata`) is used only when that probe fails. It is not a duration picker and is not snapped to 5s or other presets. If the measured length exceeds the selected model's `maxDuration`, it clamps to that maximum only (Wan still enforces the 15s / 30s reference budgets). The composer hides the duration control. Wall `dur:` badges stay display-only.
+- **Template wall**:「做同款」must bind `previewVideoUrl` into the composer video slot (`templateToMediaRef`); selection highlight alone does not set `videoUrl`.
 
 ## Layout
 
@@ -92,8 +98,20 @@ apps/api/src/modules/generation/
 - Transport: progressive MP4 + HTTP Range; upload sets `Cache-Control: public, max-age=31536000, immutable`, `Content-Disposition: inline`, and `ACL: public-read` (default `*.tos-s3-*.volces.com` otherwise forces attachment and breaks `<video>`). Prefer a custom CDN domain on `TEMPLATE_MEDIA_PUBLIC_BASE` when available. CORS must allow the web Origin GET/HEAD (+ Range).
 - Do **not** put short-TTL signed URLs in the list DTO — they break HTTP cache keys.
 
+## Model library (模特) + Seedance avatar
+
+- One portrait per model (`identity` only; `ready` = has ≥1 image).
+- `library_model_slots` stores `seedance_asset_*` after `POST /v1/seedance2/private-avatar` + task poll; Active `asset://` is reused on later jobs.
+- Ensure runs after slot register and again before Seedance render when mode includes face.
+- Garment / scene / shoe / reference video **never** call private-avatar.
+
 ## Out of scope
 
+- Wan「视频编辑」API (APIMart has none — Wan shoe-swap stays **参考生视频**)
+- Draft / `draft_task_id` sample clips
+- Apparel / scene / shoe / video through private-avatar
+- Face slot HTTPS-only bypass of model library
+- Qixing Seedance edit parity
 - Long video >30s chunk batching
 - Multi-turn / skill / agent orchestration
 - Separate “preview reverse then confirm” UI

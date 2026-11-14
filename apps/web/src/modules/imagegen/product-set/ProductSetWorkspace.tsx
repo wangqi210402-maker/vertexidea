@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import {
+  displayThumbUrl,
   getVertexProduct,
   VERTEX_REPLACE_CODE,
   type ImageSetGroup,
@@ -404,7 +405,7 @@ function ProductSetGroupBlock({
             enteredKey={productFolderKey}
             onEnteredKeyChange={setProductFolderKey}
             onToggleFolder={onSelectProducts}
-            coverOf={(p) => p.url}
+            coverOf={(p) => displayThumbUrl({ url: p.url }) ?? ''}
             folderActionsDisabled={pending}
             onDownloadFolder={(group) =>
               onDownloadProductsByIds(group.items.map((p) => p.id))
@@ -418,7 +419,7 @@ function ProductSetGroupBlock({
                 key={p.id}
                 id={p.id}
                 title={p.name}
-                thumbUrl={p.url}
+                thumbUrl={displayThumbUrl({ url: p.url }) ?? ''}
                 meta={p.sku ?? null}
                 count={p.assetCount ?? 1}
                 variant="product"
@@ -528,7 +529,12 @@ function ProductSetGroupBlock({
             enteredKey={sceneFolderKey}
             onEnteredKeyChange={setSceneFolderKey}
             onToggleFolder={onSelectScenes}
-            coverOf={(s) => s.thumbUrl}
+            coverOf={(s) =>
+              displayThumbUrl({
+                thumbUrl: s.thumbUrl,
+                imageUrl: s.imageUrl,
+              }) ?? ''
+            }
             countOf={sceneFolderItemCount}
             folderActionsDisabled={pending || sceneFolderLoading}
             folderLoading={(() => {
@@ -555,7 +561,12 @@ function ProductSetGroupBlock({
                 key={s.id}
                 id={s.id}
                 title={s.name}
-                thumbUrl={s.thumbUrl}
+                thumbUrl={
+                  displayThumbUrl({
+                    thumbUrl: s.thumbUrl,
+                    imageUrl: s.imageUrl,
+                  }) ?? ''
+                }
                 meta={s.name}
                 count={1}
                 variant="effect"

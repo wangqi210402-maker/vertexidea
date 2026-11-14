@@ -46,3 +46,22 @@ export async function ensureObjectThumb(
     return null
   }
 }
+
+/**
+ * Authority for still-image dual keys at register/ingest.
+ * Keep a distinct client thumb when present; otherwise ensure `.thumb.webp`.
+ * Never returns the original key as a fake thumb.
+ * Contract: `.agents/standards/MEDIA_THUMBS.md`.
+ */
+export async function resolveStillImageThumb(
+  objects: ObjectStorePort,
+  objectKey: string,
+  thumbObjectKey?: string | null,
+  opts?: { maxEdge?: number; quality?: number },
+): Promise<string | null> {
+  const original = objectKey.trim()
+  if (!original) return null
+  const claimed = thumbObjectKey?.trim() || ''
+  if (claimed && claimed !== original) return claimed
+  return ensureObjectThumb(objects, original, opts)
+}

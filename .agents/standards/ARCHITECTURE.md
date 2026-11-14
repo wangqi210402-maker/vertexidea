@@ -64,6 +64,10 @@ UI components (packages/ui + apps/web views)
 
 Upstream channel enablement gates **catalog visibility** and **job routing**. Disabled channel ⇒ models absent from product pickers and rejected on create/execute. See `.agents/standards/CHANNELS.md` and `docs/architecture/provider-port.md`.
 
+## Still-image thumbs
+
+User uploads produce a `.thumb.webp` sibling. Compact UI / ordinary preview use thumb; lightbox / download / full-res job inputs use original. Canonical helpers: `displayThumbUrl` / `displayFullUrl` / `mediaThumbUrl`; API ingest: `resolveStillImageThumb`. Detail: `.agents/standards/MEDIA_THUMBS.md`.
+
 ## Postgres and Redis
 
 Postgres is the durable authority. A user-facing read connects to it only to cold-load a missing hot entry. A write connects to it to commit the change. The same user reading the same query again hits Redis.

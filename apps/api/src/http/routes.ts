@@ -1395,9 +1395,34 @@ export async function registerRoutes(
       | RegisterLibraryModelSlotsRequest
       | RegisterLibraryModelSlotRequest
     const model = await ctx.library.putModelSlots(auth, id, body)
+    // Model portraits only — register / refresh Seedance private-avatar.
+    try {
+      const { ensureSeedanceAvatar } = await import(
+        '../modules/channels/apimart/seedance-private-avatar.js'
+      )
+      const identitySlots = model.slots.filter((s) => s.role === 'identity')
+      const toEnsure =
+        identitySlots.length > 0 ? identitySlots : model.slots.slice(0, 1)
+      for (const slot of toEnsure) {
+        await ensureSeedanceAvatar({
+          db: ctx.db,
+          objects: ctx.objects,
+          channels: ctx.channels,
+          orgId: auth.orgId,
+          projectId: auth.projectId,
+          slotId: slot.id,
+          signedTtlSec: ctx.config.SIGNED_URL_TTL_SEC,
+        })
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Seedance 人像认证失败'
+      throw AppError.validation(message)
+    }
+    const refreshed = await ctx.library.getModel(auth, id)
     const envelope = {
       ok: true as const,
-      data: model,
+      data: refreshed,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)

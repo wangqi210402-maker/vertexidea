@@ -9,7 +9,7 @@ import {
   projects,
 } from '@vertexidea/db'
 import type { Db } from '../../infra/pg.js'
-import { ensureObjectThumb } from '../../infra/image-thumb.js'
+import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import { HotResource, type ReadCache } from '../../infra/read-cache.js'
 
@@ -52,7 +52,8 @@ const BUILTIN_MODELS = [
   },
 ] as const
 
-const SLOT_ROLES = ['identity', 'fullbody'] as const
+/** One portrait per builtin model (identity only). */
+const SLOT_ROLES = ['identity'] as const
 
 function assetRoot(): string {
   const here = path.dirname(fileURLToPath(import.meta.url))
@@ -172,7 +173,8 @@ async function ensureBuiltinModel(
     updatedAt: now,
   })
 
-  let coverKey: string | null = null
+  let coverObjectKey: string | null = null
+  let coverThumbObjectKey: string | null = null
   for (const role of SLOT_ROLES) {
     const objectKey = `${scope.orgId}/${scope.projectId}/library/models/${modelId}/${role}.jpg`
     const body = await readFile(path.join(root, spec.code, `${role}.jpg`))
@@ -181,7 +183,7 @@ async function ensureBuiltinModel(
       body,
       contentType: 'image/jpeg',
     })
-    const thumbKey = await ensureObjectThumb(deps.objects, objectKey)
+    const thumbKey = await resolveStillImageThumb(deps.objects, objectKey, null)
     await deps.db.insert(libraryModelSlots).values({
       id: `lbs_builtin_${scope.orgId}_${scope.projectId}_${spec.code}_${role}`,
       modelId,
@@ -189,17 +191,24 @@ async function ensureBuiltinModel(
       projectId: scope.projectId,
       role,
       objectKey,
-      thumbObjectKey: thumbKey || objectKey,
+      thumbObjectKey: thumbKey,
       sortOrder: role === 'identity' ? 0 : 1,
       createdAt: now,
     })
-    if (role === 'identity') coverKey = thumbKey || objectKey
+    if (role === 'identity') {
+      coverObjectKey = objectKey
+      coverThumbObjectKey = thumbKey
+    }
   }
 
-  if (coverKey) {
+  if (coverObjectKey) {
     await deps.db
       .update(libraryModels)
-      .set({ coverObjectKey: coverKey, updatedAt: now })
+      .set({
+        coverObjectKey,
+        coverThumbObjectKey,
+        updatedAt: now,
+      })
       .where(eq(libraryModels.id, modelId))
   }
   return true

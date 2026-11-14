@@ -1,0 +1,99 @@
+/* Fullscreen zoom + pan viewer (portaled to document.body — see ImageLightbox) */
+.viewer {
+  position: fixed;
+  inset: 0;
+  /* Above packages/ui Dialog/Modal (1000) and Drawer (1100). */
+  z-index: 1200;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: rgb(12 14 18 / 0.88);
+  /* Opacity-only enter — avoid transform so fixed descendants stay viewport-relative
+     if this node is ever mounted without a portal. */
+  animation: vi-fade-in var(--vi-duration) var(--vi-ease) both;
+}
+
+.viewerBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(255 255 255 / 0.94);
+  color: var(--vi-fg);
+}
+
+.viewerTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewerPct {
+  min-width: 52px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-sm);
+  background: var(--vi-surface);
+  color: var(--vi-fg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--vi-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  cursor: pointer;
+}
+
+.viewerPct:hover {
+  border-color: var(--vi-line-strong);
+  background: var(--vi-surface-2);
+}
+
+.viewerHint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--vi-fg-mute);
+  white-space: nowrap;
+}
+
+.viewerClose {
+  flex: 0 0 auto;
+}
+
+.viewerStage {
+  position: relative;
+  overflow: hidden;
+  /* flex — not grid. Grid max-content was sizing the row to ~96vw×aspect
+     (square → ~1362px) before max-height clamped paint, so place-items:center
+     put the visible 840px image midway down an oversized row and clipped half. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewerStageGrab {
+  cursor: grab;
+}
+
+.viewerStageGrab:active {
+  cursor: grabbing;
+}
+
+.viewerImg {
+  /* Constrain to the stage only (toolbar already excluded by grid row).
+     Keep a small inset so edge content doesn't look cropped at 100%. */
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}

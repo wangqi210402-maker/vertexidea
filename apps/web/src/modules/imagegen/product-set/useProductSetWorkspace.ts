@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   VERTEX_REPLACE_CODE,
   countProductSetMatrixJobs,
+  displayFullUrl,
   getVertexProduct,
   type ImageSetDetail,
   type ProductDetail,
@@ -888,11 +889,11 @@ export function useProductSetWorkspace(
       }
       const items = picks
         .map((s) => {
-          // Prefer signed/preview URL so catalog bytes never transit apps/api.
-          const url =
-            String(s.imageUrl ?? '').trim() ||
-            String(s.thumbUrl ?? '').trim() ||
-            null
+          // Download original; prefer signed full URL so bytes skip apps/api.
+          const url = displayFullUrl({
+            imageUrl: s.imageUrl,
+            thumbUrl: s.thumbUrl,
+          })
           const objectKey = String(s.objectKey ?? '').trim() || null
           if (url) {
             return {

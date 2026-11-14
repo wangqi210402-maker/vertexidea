@@ -17,6 +17,7 @@ import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import {
   HotResource,
   isCacheableId,
@@ -248,8 +249,19 @@ export class ProductService {
       }
     }
 
+    const resolvedAssets = await Promise.all(
+      assetInputs.map(async (a) => ({
+        ...a,
+        thumbObjectKey: await resolveStillImageThumb(
+          this.objects,
+          a.objectKey,
+          a.thumbObjectKey,
+        ),
+      })),
+    )
+
     const primary =
-      assetInputs.find((a) => a.isPrimary) ?? assetInputs[0] ?? null
+      resolvedAssets.find((a) => a.isPrimary) ?? resolvedAssets[0] ?? null
     const coverObjectKey = primary?.objectKey ?? null
     const coverThumbObjectKey = primary?.thumbObjectKey?.trim() || null
 
@@ -272,9 +284,9 @@ export class ProductService {
       updatedAt: now,
     })
 
-    if (assetInputs.length > 0) {
+    if (resolvedAssets.length > 0) {
       await this.db.insert(productAssets).values(
-        assetInputs.map((a, i) => ({
+        resolvedAssets.map((a, i) => ({
           id: newId('pas'),
           productId: id,
           orgId: auth.orgId,
@@ -345,6 +357,17 @@ export class ProductService {
       }
     }
 
+    const resolvedInputs = await Promise.all(
+      inputs.map(async (a) => ({
+        ...a,
+        thumbObjectKey: await resolveStillImageThumb(
+          this.objects,
+          a.objectKey,
+          a.thumbObjectKey,
+        ),
+      })),
+    )
+
     const existing = await this.db
       .select()
       .from(productAssets)
@@ -358,7 +381,7 @@ export class ProductService {
     const makePrimary = existing.length === 0
 
     await this.db.insert(productAssets).values(
-      inputs.map((a, i) => ({
+      resolvedInputs.map((a, i) => ({
         id: newId('pas'),
         productId,
         orgId: auth.orgId,
@@ -373,12 +396,12 @@ export class ProductService {
       })),
     )
 
-    if (makePrimary && inputs[0]) {
+    if (makePrimary && resolvedInputs[0]) {
       await this.db
         .update(products)
         .set({
-          coverObjectKey: inputs[0].objectKey,
-          coverThumbObjectKey: inputs[0].thumbObjectKey?.trim() || null,
+          coverObjectKey: resolvedInputs[0].objectKey,
+          coverThumbObjectKey: resolvedInputs[0].thumbObjectKey?.trim() || null,
           updatedAt: now,
         })
         .where(eq(products.id, productId))

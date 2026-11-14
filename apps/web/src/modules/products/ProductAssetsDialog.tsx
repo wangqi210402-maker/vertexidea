@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   defaultTitleForAngle,
+  displayFullUrl,
+  displayThumbUrl,
   type Product,
   type ProductAssetAngle,
   type ProductDetail,
@@ -39,9 +41,9 @@ import { SignedMediaImg } from '../../components/SignedMediaImg'
 import { filesFromList, isUploadImage } from '../../lib/collect-upload-images'
 import { resolveSignedMediaUrl } from '../../lib/signed-url-cache'
 import {
-  JobOutputLightbox,
-  type JobOutputPreview,
-} from '../jobs/JobOutputLightbox'
+  ImageLightbox,
+  type ImagePreview,
+} from '../../components/ImageLightbox'
 import { runUploadJob } from './transfer/transfer-upload-queue'
 import styles from './products.module.css'
 
@@ -75,7 +77,7 @@ export function ProductAssetsDialog({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftLabel, setDraftLabel] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [lightbox, setLightbox] = useState<JobOutputPreview | null>(null)
+  const [lightbox, setLightbox] = useState<ImagePreview | null>(null)
   const activeProductIdRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -133,9 +135,12 @@ export function ProductAssetsDialog({
   const openLightbox = useCallback(
     (asset?: ProductDetailAsset | null) => {
       const target = asset ?? selectedAsset
-      if (!detail || !target?.url) return
+      if (!detail || !target) return
+      const full =
+        displayFullUrl({ url: target.url, thumbUrl: target.thumbUrl }) ?? ''
+      if (!full) return
       // Always enlarge the original, never the web preview.
-      const url = resolveSignedMediaUrl(target.objectKey, target.url)
+      const url = resolveSignedMediaUrl(target.objectKey, full)
       if (!url) return
       setLightbox({ url, alt: target.label || detail.name })
     },
@@ -272,10 +277,11 @@ export function ProductAssetsDialog({
     selectedAsset?.objectKey ||
     detail?.coverThumbObjectKey ||
     detail?.coverObjectKey
-  const heroUrl =
-    selectedAsset?.thumbUrl ||
-    selectedAsset?.url ||
-    detail?.coverUrl
+  const heroUrl = displayThumbUrl({
+    thumbUrl: selectedAsset?.thumbUrl,
+    url: selectedAsset?.url,
+    coverUrl: detail?.coverUrl,
+  })
 
   return (
     <>
@@ -374,7 +380,10 @@ export function ProductAssetsDialog({
                   >
                     <SignedMediaImg
                       objectKey={asset.thumbObjectKey || asset.objectKey}
-                      src={asset.thumbUrl || asset.url}
+                      src={displayThumbUrl({
+                        thumbUrl: asset.thumbUrl,
+                        url: asset.url,
+                      })}
                       alt=""
                       fallback={
                         <span className={styles.coverFallback}>
@@ -469,13 +478,11 @@ export function ProductAssetsDialog({
         </p>
       )}
     </Drawer>
-    {lightbox ? (
-      <JobOutputLightbox
-        label="商品素材预览"
-        preview={lightbox}
-        onClose={() => setLightbox(null)}
-      />
-    ) : null}
+    <ImageLightbox
+      label="商品素材预览"
+      preview={lightbox}
+      onClose={() => setLightbox(null)}
+    />
     </>
   )
 }

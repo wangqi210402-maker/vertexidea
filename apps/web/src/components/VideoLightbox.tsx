@@ -13,7 +13,7 @@ export type VideoLightboxProps = {
 }
 
 /**
- * Fullscreen video player (portal to body). Sibling to JobOutputLightbox —
+ * Fullscreen video player (portal to body). Sibling to ImageLightbox —
  * image zoom/pan stays there; this is controls + autoplay only.
  */
 export function VideoLightbox({

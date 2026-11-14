@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
 import {
   libraryCategories,
   libraryGarmentMedia,
@@ -51,6 +51,7 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import {
   HotResource,
   isCacheableId,
@@ -280,11 +281,14 @@ export class LibraryService {
       .offset((page - 1) * pageSize)
 
     const names = await this.categoryNameMap(auth)
+    const readyById = await this.modelReadyByIds(
+      auth,
+      rows.map((r) => r.id),
+    )
     const items = await Promise.all(
-      rows.map(async (row) => {
-        const slots = await this.loadModelSlots(auth, row.id)
-        return this.toModelSummary(row, slots, names)
-      }),
+      rows.map((row) =>
+        this.toModelListSummary(row, names, readyById.get(row.id) === true),
+      ),
     )
 
     const filtered =
@@ -428,7 +432,7 @@ export class LibraryService {
       id: string
       role: string
       objectKey: string
-      thumbObjectKey: string
+      thumbObjectKey: string | null
       sortOrder: number
     }> = []
 
@@ -443,13 +447,18 @@ export class LibraryService {
       if (!objectKey.startsWith(prefix)) {
         throw AppError.forbidden('object key outside library model scope')
       }
-      const thumbObjectKey =
+      const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
           ? String(raw.thumbObjectKey).trim()
-          : objectKey
-      if (thumbObjectKey !== objectKey) {
-        assertTenantObjectKey(auth, thumbObjectKey)
+          : null
+      if (claimedThumb && claimedThumb !== objectKey) {
+        assertTenantObjectKey(auth, claimedThumb)
       }
+      const thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
       const slotId = String(raw.id ?? '').trim() || newId('lbs')
       const sortOrder =
         raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
@@ -532,11 +541,14 @@ export class LibraryService {
       .offset((page - 1) * pageSize)
 
     const names = await this.categoryNameMap(auth)
+    const readyById = await this.garmentReadyByIds(
+      auth,
+      rows.map((r) => r.id),
+    )
     const items = await Promise.all(
-      rows.map(async (row) => {
-        const media = await this.loadGarmentMedia(auth, row.id)
-        return this.toGarmentSummary(row, media, names)
-      }),
+      rows.map((row) =>
+        this.toGarmentListSummary(row, names, readyById.get(row.id) === true),
+      ),
     )
 
     const filtered =
@@ -677,7 +689,7 @@ export class LibraryService {
       id: string
       role: string
       objectKey: string
-      thumbObjectKey: string
+      thumbObjectKey: string | null
       sortOrder: number
     }> = []
 
@@ -692,13 +704,18 @@ export class LibraryService {
       if (!objectKey.startsWith(prefix)) {
         throw AppError.forbidden('object key outside library garment scope')
       }
-      const thumbObjectKey =
+      const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
           ? String(raw.thumbObjectKey).trim()
-          : objectKey
-      if (thumbObjectKey !== objectKey) {
-        assertTenantObjectKey(auth, thumbObjectKey)
+          : null
+      if (claimedThumb && claimedThumb !== objectKey) {
+        assertTenantObjectKey(auth, claimedThumb)
       }
+      const thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
       const mediaId = String(raw.id ?? '').trim() || newId('lgm')
       const sortOrder =
         raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
@@ -778,11 +795,14 @@ export class LibraryService {
       .offset((page - 1) * pageSize)
 
     const names = await this.categoryNameMap(auth)
+    const readyById = await this.sceneReadyByIds(
+      auth,
+      rows.map((r) => r.id),
+    )
     const items = await Promise.all(
-      rows.map(async (row) => {
-        const media = await this.loadSceneMedia(auth, row.id)
-        return this.toSceneSummary(row, media, names)
-      }),
+      rows.map((row) =>
+        this.toSceneListSummary(row, names, readyById.get(row.id) === true),
+      ),
     )
 
     const filtered =
@@ -908,7 +928,7 @@ export class LibraryService {
       id: string
       role: string
       objectKey: string
-      thumbObjectKey: string
+      thumbObjectKey: string | null
       sortOrder: number
     }> = []
 
@@ -923,13 +943,18 @@ export class LibraryService {
       if (!objectKey.startsWith(prefix)) {
         throw AppError.forbidden('object key outside library scene scope')
       }
-      const thumbObjectKey =
+      const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
           ? String(raw.thumbObjectKey).trim()
-          : objectKey
-      if (thumbObjectKey !== objectKey) {
-        assertTenantObjectKey(auth, thumbObjectKey)
+          : null
+      if (claimedThumb && claimedThumb !== objectKey) {
+        assertTenantObjectKey(auth, claimedThumb)
       }
+      const thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
       const mediaId = String(raw.id ?? '').trim() || newId('lsm')
       const sortOrder =
         raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))
@@ -1208,13 +1233,22 @@ export class LibraryService {
             thumbUrl = imageUrl
           }
         }
+        const distinctThumb =
+          thumbKey && thumbKey !== sc.objectKey ? thumbKey : null
         return {
           id: sc.id,
           role: sc.role as LibraryModelSlot['role'],
           objectKey: sc.objectKey,
+          thumbObjectKey: distinctThumb,
           thumbUrl,
           imageUrl,
           sortOrder: sc.sortOrder,
+          seedanceAssetId: sc.seedanceAssetId ?? null,
+          seedanceAssetUrl: sc.seedanceAssetUrl ?? null,
+          seedanceAssetStatus: sc.seedanceAssetStatus ?? null,
+          seedanceSyncedAt: sc.seedanceSyncedAt
+            ? sc.seedanceSyncedAt.toISOString()
+            : null,
         }
       }),
     )
@@ -1257,10 +1291,13 @@ export class LibraryService {
             thumbUrl = imageUrl
           }
         }
+        const distinctThumb =
+          thumbKey && thumbKey !== sc.objectKey ? thumbKey : null
         return {
           id: sc.id,
           role: sc.role as LibraryGarmentMedia['role'],
           objectKey: sc.objectKey,
+          thumbObjectKey: distinctThumb,
           thumbUrl,
           imageUrl,
           sortOrder: sc.sortOrder,
@@ -1306,10 +1343,13 @@ export class LibraryService {
             thumbUrl = imageUrl
           }
         }
+        const distinctThumb =
+          thumbKey && thumbKey !== sc.objectKey ? thumbKey : null
         return {
           id: sc.id,
           role: sc.role as LibrarySceneMedia['role'],
           objectKey: sc.objectKey,
+          thumbObjectKey: distinctThumb,
           thumbUrl,
           imageUrl,
           sortOrder: sc.sortOrder,
@@ -1318,21 +1358,45 @@ export class LibraryService {
     )
   }
 
-  private async toModelSummary(
+  private async signLibraryCover(opts: {
+    coverObjectKey: string | null | undefined
+    coverThumbObjectKey: string | null | undefined
+  }): Promise<{
+    coverUrl: string | null
+    coverFullUrl: string | null
+    coverObjectKey: string | null
+    coverThumbObjectKey: string | null
+  }> {
+    const coverObjectKey = opts.coverObjectKey?.trim() || null
+    const rawThumb = opts.coverThumbObjectKey?.trim() || null
+    const coverThumbObjectKey =
+      rawThumb && rawThumb !== coverObjectKey ? rawThumb : null
+    const gridKey = coverThumbObjectKey || coverObjectKey
+    const coverUrl = gridKey
+      ? await this.objects.getSignedUrl(gridKey, this.signedTtlSec)
+      : null
+    const coverFullUrl =
+      coverObjectKey && coverThumbObjectKey
+        ? await this.objects.getSignedUrl(coverObjectKey, this.signedTtlSec)
+        : coverUrl
+    return {
+      coverUrl,
+      coverFullUrl,
+      coverObjectKey,
+      coverThumbObjectKey,
+    }
+  }
+
+  /** List path: sign cover thumb (+ original for lightbox) — never load every slot. */
+  private async toModelListSummary(
     row: typeof libraryModels.$inferSelect,
-    slots: LibraryModelSlot[],
     names: Map<string, string>,
+    ready: boolean,
   ): Promise<LibraryModelSummary> {
-    const ready =
-      slots.some((s) => s.role === 'identity') &&
-      slots.some((s) => s.role === 'fullbody')
-    const identity = slots.find((s) => s.role === 'identity')
-    const coverUrl =
-      identity?.thumbUrl ||
-      identity?.imageUrl ||
-      (row.coverObjectKey
-        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
-        : null)
+    const covers = await this.signLibraryCover({
+      coverObjectKey: row.coverObjectKey,
+      coverThumbObjectKey: row.coverThumbObjectKey,
+    })
     const categoryId = row.categoryId ?? null
     return {
       id: row.id,
@@ -1344,7 +1408,182 @@ export class LibraryService {
       suitable: row.suitable,
       categoryId,
       categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
-      coverUrl,
+      ...covers,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
+  private async toGarmentListSummary(
+    row: typeof libraryGarments.$inferSelect,
+    names: Map<string, string>,
+    ready: boolean,
+  ): Promise<LibraryGarmentSummary> {
+    const covers = await this.signLibraryCover({
+      coverObjectKey: row.coverObjectKey,
+      coverThumbObjectKey: row.coverThumbObjectKey,
+    })
+    const categoryId = row.categoryId ?? null
+    return {
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      color: row.color,
+      style: row.style,
+      hemNote: row.hemNote,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
+      ...covers,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
+  private async toSceneListSummary(
+    row: typeof libraryScenes.$inferSelect,
+    names: Map<string, string>,
+    ready: boolean,
+  ): Promise<LibrarySceneSummary> {
+    const covers = await this.signLibraryCover({
+      coverObjectKey: row.coverObjectKey,
+      coverThumbObjectKey: row.coverThumbObjectKey,
+    })
+    const categoryId = row.categoryId ?? null
+    return {
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
+      ...covers,
+      ready,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  }
+
+  private async modelReadyByIds(
+    auth: AuthContext,
+    ids: string[],
+  ): Promise<Map<string, boolean>> {
+    const out = new Map<string, boolean>()
+    if (ids.length === 0) return out
+    const rows = await this.db
+      .select({
+        modelId: libraryModelSlots.modelId,
+        role: libraryModelSlots.role,
+      })
+      .from(libraryModelSlots)
+      .where(
+        and(
+          inArray(libraryModelSlots.modelId, ids),
+          eq(libraryModelSlots.orgId, auth.orgId),
+          eq(libraryModelSlots.projectId, auth.projectId),
+        ),
+      )
+    const roles = new Map<string, Set<string>>()
+    for (const r of rows) {
+      let set = roles.get(r.modelId)
+      if (!set) {
+        set = new Set()
+        roles.set(r.modelId, set)
+      }
+      set.add(r.role)
+    }
+    for (const id of ids) {
+      const set = roles.get(id)
+      out.set(
+        id,
+        Boolean(set && set.size > 0),
+      )
+    }
+    return out
+  }
+
+  private async garmentReadyByIds(
+    auth: AuthContext,
+    ids: string[],
+  ): Promise<Map<string, boolean>> {
+    const out = new Map<string, boolean>()
+    if (ids.length === 0) return out
+    const rows = await this.db
+      .select({ garmentId: libraryGarmentMedia.garmentId })
+      .from(libraryGarmentMedia)
+      .where(
+        and(
+          inArray(libraryGarmentMedia.garmentId, ids),
+          eq(libraryGarmentMedia.orgId, auth.orgId),
+          eq(libraryGarmentMedia.projectId, auth.projectId),
+          eq(libraryGarmentMedia.role, 'primary'),
+        ),
+      )
+    const ready = new Set(rows.map((r) => r.garmentId))
+    for (const id of ids) out.set(id, ready.has(id))
+    return out
+  }
+
+  private async sceneReadyByIds(
+    auth: AuthContext,
+    ids: string[],
+  ): Promise<Map<string, boolean>> {
+    const out = new Map<string, boolean>()
+    if (ids.length === 0) return out
+    const rows = await this.db
+      .select({ sceneId: librarySceneMedia.sceneId })
+      .from(librarySceneMedia)
+      .where(
+        and(
+          inArray(librarySceneMedia.sceneId, ids),
+          eq(librarySceneMedia.orgId, auth.orgId),
+          eq(librarySceneMedia.projectId, auth.projectId),
+          eq(librarySceneMedia.role, 'primary'),
+        ),
+      )
+    const ready = new Set(rows.map((r) => r.sceneId))
+    for (const id of ids) out.set(id, ready.has(id))
+    return out
+  }
+
+  private async toModelSummary(
+    row: typeof libraryModels.$inferSelect,
+    slots: LibraryModelSlot[],
+    names: Map<string, string>,
+  ): Promise<LibraryModelSummary> {
+    const ready = slots.some(
+      (s) =>
+        s.role === 'identity' ||
+        s.role === 'fullbody' ||
+        s.role === 'extra',
+    )
+    const identity = slots.find((s) => s.role === 'identity')
+    const covers = await this.signLibraryCover({
+      coverObjectKey:
+        row.coverObjectKey?.trim() || identity?.objectKey?.trim() || null,
+      coverThumbObjectKey:
+        row.coverThumbObjectKey?.trim() ||
+        identity?.thumbObjectKey?.trim() ||
+        null,
+    })
+    // Prefer already-signed slot URLs when present (avoids re-sign).
+    if (identity?.thumbUrl || identity?.imageUrl) {
+      covers.coverUrl = identity.thumbUrl || identity.imageUrl || covers.coverUrl
+      covers.coverFullUrl =
+        identity.imageUrl || identity.thumbUrl || covers.coverFullUrl
+    }
+    const categoryId = row.categoryId ?? null
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      notes: row.notes,
+      hair: row.hair,
+      vibe: row.vibe,
+      suitable: row.suitable,
+      categoryId,
+      categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
+      ...covers,
       ready,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -1358,12 +1597,19 @@ export class LibraryService {
   ): Promise<LibraryGarmentSummary> {
     const primary = media.find((m) => m.role === 'primary')
     const ready = Boolean(primary)
-    const coverUrl =
-      primary?.thumbUrl ||
-      primary?.imageUrl ||
-      (row.coverObjectKey
-        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
-        : null)
+    const covers = await this.signLibraryCover({
+      coverObjectKey:
+        row.coverObjectKey?.trim() || primary?.objectKey?.trim() || null,
+      coverThumbObjectKey:
+        row.coverThumbObjectKey?.trim() ||
+        primary?.thumbObjectKey?.trim() ||
+        null,
+    })
+    if (primary?.thumbUrl || primary?.imageUrl) {
+      covers.coverUrl = primary.thumbUrl || primary.imageUrl || covers.coverUrl
+      covers.coverFullUrl =
+        primary.imageUrl || primary.thumbUrl || covers.coverFullUrl
+    }
     const categoryId = row.categoryId ?? null
     return {
       id: row.id,
@@ -1374,7 +1620,7 @@ export class LibraryService {
       hemNote: row.hemNote,
       categoryId,
       categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
-      coverUrl,
+      ...covers,
       ready,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -1388,12 +1634,19 @@ export class LibraryService {
   ): Promise<LibrarySceneSummary> {
     const primary = media.find((m) => m.role === 'primary')
     const ready = Boolean(primary)
-    const coverUrl =
-      primary?.thumbUrl ||
-      primary?.imageUrl ||
-      (row.coverObjectKey
-        ? await this.objects.getSignedUrl(row.coverObjectKey, this.signedTtlSec)
-        : null)
+    const covers = await this.signLibraryCover({
+      coverObjectKey:
+        row.coverObjectKey?.trim() || primary?.objectKey?.trim() || null,
+      coverThumbObjectKey:
+        row.coverThumbObjectKey?.trim() ||
+        primary?.thumbObjectKey?.trim() ||
+        null,
+    })
+    if (primary?.thumbUrl || primary?.imageUrl) {
+      covers.coverUrl = primary.thumbUrl || primary.imageUrl || covers.coverUrl
+      covers.coverFullUrl =
+        primary.imageUrl || primary.thumbUrl || covers.coverFullUrl
+    }
     const categoryId = row.categoryId ?? null
     return {
       id: row.id,
@@ -1401,7 +1654,7 @@ export class LibraryService {
       notes: row.notes,
       categoryId,
       categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
-      coverUrl,
+      ...covers,
       ready,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -1419,11 +1672,17 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    const cover =
-      identity?.thumbObjectKey?.trim() || identity?.objectKey || null
+    const coverObjectKey = identity?.objectKey?.trim() || null
+    const thumb = identity?.thumbObjectKey?.trim() || null
+    const coverThumbObjectKey =
+      thumb && coverObjectKey && thumb !== coverObjectKey ? thumb : null
     await this.db
       .update(libraryModels)
-      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .set({
+        coverObjectKey,
+        coverThumbObjectKey,
+        updatedAt: new Date(),
+      })
       .where(eq(libraryModels.id, modelId))
   }
 
@@ -1438,11 +1697,17 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    const cover =
-      primary?.thumbObjectKey?.trim() || primary?.objectKey || null
+    const coverObjectKey = primary?.objectKey?.trim() || null
+    const thumb = primary?.thumbObjectKey?.trim() || null
+    const coverThumbObjectKey =
+      thumb && coverObjectKey && thumb !== coverObjectKey ? thumb : null
     await this.db
       .update(libraryGarments)
-      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .set({
+        coverObjectKey,
+        coverThumbObjectKey,
+        updatedAt: new Date(),
+      })
       .where(eq(libraryGarments.id, garmentId))
   }
 
@@ -1457,11 +1722,17 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    const cover =
-      primary?.thumbObjectKey?.trim() || primary?.objectKey || null
+    const coverObjectKey = primary?.objectKey?.trim() || null
+    const thumb = primary?.thumbObjectKey?.trim() || null
+    const coverThumbObjectKey =
+      thumb && coverObjectKey && thumb !== coverObjectKey ? thumb : null
     await this.db
       .update(libraryScenes)
-      .set({ coverObjectKey: cover, updatedAt: new Date() })
+      .set({
+        coverObjectKey,
+        coverThumbObjectKey,
+        updatedAt: new Date(),
+      })
       .where(eq(libraryScenes.id, sceneId))
   }
 }

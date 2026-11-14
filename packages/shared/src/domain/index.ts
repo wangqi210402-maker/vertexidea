@@ -253,6 +253,19 @@ export {
   CAPS_WAN30_VIDEO_APIMART,
   CAPS_SEEDANCE_25_QIXING,
 } from './video-capability-presets.js'
+export {
+  isApimartWan30ModelKey,
+  toApimartWanReferencePrompt,
+  assertWan30ReferenceDurationBudget,
+  WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
+} from './apimart-wan30.js'
+export {
+  isApimartSeedance25ModelKey,
+  toApimartSeedanceEditPrompt,
+  assertSeedance25ReferenceVideoDuration,
+  SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
+  SEEDANCE25_MIN_REFERENCE_VIDEO_DURATION_SEC,
+} from './apimart-seedance25.js'
 export type {
   TextModelCapabilities,
 } from './text-capabilities.js'

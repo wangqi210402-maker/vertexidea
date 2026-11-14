@@ -18,6 +18,7 @@ import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import {
   HotResource,
   isCacheableId,
@@ -364,13 +365,18 @@ export class ImageSetService {
       }
       const name = String(raw.name ?? '').trim() || '场景'
       if (name.length > 256) throw AppError.validation('name too long')
-      const thumbObjectKey =
+      const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
           ? String(raw.thumbObjectKey).trim()
-          : objectKey
-      if (thumbObjectKey !== objectKey) {
-        assertTenantObjectKey(auth, thumbObjectKey)
+          : null
+      if (claimedThumb && claimedThumb !== objectKey) {
+        assertTenantObjectKey(auth, claimedThumb)
       }
+      const thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
       const sceneId = String(raw.id ?? '').trim() || newId('isc')
       const sortOrder =
         raw.sortOrder != null && Number.isFinite(Number(raw.sortOrder))

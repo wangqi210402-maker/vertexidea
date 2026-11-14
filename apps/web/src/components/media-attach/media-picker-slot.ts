@@ -15,7 +15,7 @@ export type MediaPickerSlot =
 export const MEDIA_PICKER_TITLE: Record<MediaPickerSlot, string> = {
   shoe: '选择鞋子图',
   apparel: '选择衣服图',
-  face: '选择人脸图',
+  face: '选择模特人脸',
   video: '选择参考视频',
   effect: '选择效果图',
   product: '选择商品图（可多张）',

@@ -1,4 +1,5 @@
 import type { EffectgenJobInput, VideogenJobInput } from '@vertexidea/shared'
+import type { Db } from '../../infra/pg.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import type { ChannelService } from '../channels/catalog/channel-service.js'
 import type {
@@ -21,6 +22,8 @@ export type GenerationPipelineContext = {
   signal?: AbortSignal
   objects: ObjectStorePort
   channels: ChannelService
+  /** Optional PG handle (videogen Seedance avatar ensure). */
+  db?: Db
 }
 
 export type GenerationPipeline = {

@@ -19,8 +19,8 @@ import styles from './videoGen.module.css'
 
 const HISTORY_MAX = 12
 const PREVIEW_UI_MAX = 2400
-/** Long timeout — video is async; server clamps video to ≤180s. */
-const VIDEO_TIMEOUT_MS = 120_000
+/** Long timeout — video is async; server clamps video to 20 min. */
+const VIDEO_TIMEOUT_MS = 1_200_000
 
 type HistoryEntry = {
   id: string

@@ -85,9 +85,18 @@ export type LibraryModelSlot = {
   id: string
   role: LibraryModelSlotRole
   objectKey: string
+  /** Stable thumb object key when distinct from objectKey. */
+  thumbObjectKey?: string | null
   thumbUrl?: string
   imageUrl?: string | null
   sortOrder: number
+  /** APIMart Seedance private-avatar id (read-only). */
+  seedanceAssetId?: string | null
+  /** `asset://…` when Active (read-only). */
+  seedanceAssetUrl?: string | null
+  /** Active | Failed | processing | … (read-only). */
+  seedanceAssetStatus?: string | null
+  seedanceSyncedAt?: string | null
 }
 
 export type LibraryModelSummary = {
@@ -100,8 +109,15 @@ export type LibraryModelSummary = {
   suitable?: string | null
   categoryId: string | null
   categoryName: string | null
+  /** Signed grid cover (thumb preferred). */
   coverUrl: string | null
-  /** True when identity + fullbody slots are both present (single-angle create dual-writes both). */
+  /** Signed original cover for lightbox. */
+  coverFullUrl?: string | null
+  /** Original cover object key. */
+  coverObjectKey?: string | null
+  /** Web-preview cover object key when distinct. */
+  coverThumbObjectKey?: string | null
+  /** True when at least one model portrait slot is present. */
   ready: boolean
   createdAt: string
   updatedAt: string
@@ -151,6 +167,8 @@ export type LibraryGarmentMedia = {
   id: string
   role: LibraryGarmentMediaRole
   objectKey: string
+  /** Stable thumb object key when distinct from objectKey. */
+  thumbObjectKey?: string | null
   thumbUrl?: string
   imageUrl?: string | null
   sortOrder: number
@@ -165,7 +183,14 @@ export type LibraryGarmentSummary = {
   hemNote?: string | null
   categoryId: string | null
   categoryName: string | null
+  /** Signed grid cover (thumb preferred). */
   coverUrl: string | null
+  /** Signed original cover for lightbox. */
+  coverFullUrl?: string | null
+  /** Original cover object key. */
+  coverObjectKey?: string | null
+  /** Web-preview cover object key when distinct. */
+  coverThumbObjectKey?: string | null
   /** True when at least one primary media exists. */
   ready: boolean
   createdAt: string
@@ -231,6 +256,8 @@ export type LibrarySceneMedia = {
   id: string
   role: LibrarySceneMediaRole
   objectKey: string
+  /** Stable thumb object key when distinct from objectKey. */
+  thumbObjectKey?: string | null
   thumbUrl?: string
   imageUrl?: string | null
   sortOrder: number
@@ -242,7 +269,14 @@ export type LibrarySceneSummary = {
   notes?: string | null
   categoryId: string | null
   categoryName: string | null
+  /** Signed grid cover (thumb preferred). */
   coverUrl: string | null
+  /** Signed original cover for lightbox. */
+  coverFullUrl?: string | null
+  /** Original cover object key. */
+  coverObjectKey?: string | null
+  /** Web-preview cover object key when distinct. */
+  coverThumbObjectKey?: string | null
   /** True when at least one primary media exists. */
   ready: boolean
   createdAt: string

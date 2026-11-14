@@ -1,12 +1,6 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-} from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { Template } from '@vertexidea/shared'
+import { displayThumbUrl, type Template } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -27,10 +21,16 @@ import {
   cx,
 } from '@vertexidea/ui'
 import { deleteImageSet } from '../../api/resources'
-import { MediaWall, mediaWallAct } from '../../components/MediaWall'
+import {
+  CATALOG_WALL_ASPECT,
+  MediaWall,
+  mediaWallAct,
+} from '../../components/MediaWall'
+import { MediaWallSkeleton } from '../../components/MediaWallSkeleton'
 import { VideoLightbox } from '../../components/VideoLightbox'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
+import { ImageLightbox, type ImagePreview } from '../../components/ImageLightbox'
 import { ProductSetDetail } from '../imagegen/products/ProductSetDetail'
 import { CreateImageSetDialog } from './CreateImageSetDialog'
 import { CreateVideoTemplateDialog } from './CreateVideoTemplateDialog'
@@ -50,6 +50,11 @@ import {
   VIDEO_CATEGORIES,
   videoCategoryLabel,
 } from './videoCategories'
+import {
+  catalogSetWallItems,
+  parseCatalogSetWallId,
+  videoTemplateWallItems,
+} from './wall-items'
 
 const KIND_FILTERS: { id: ModelsKind; label: string }[] = [
   { id: 'image', label: '图片' },
@@ -146,6 +151,7 @@ export default function ModelsPage(_props: ModulePageProps) {
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [selected, setSelected] = useState<Template | null>(null)
   const [videoPreview, setVideoPreview] = useState<Template | null>(null)
+  const [imagePreview, setImagePreview] = useState<ImagePreview | null>(null)
   const [activeSet, setActiveSet] = useState<ActiveSet | null>(() =>
     parseActiveSet(searchParams.get('set')),
   )
@@ -258,10 +264,6 @@ export default function ModelsPage(_props: ModulePageProps) {
     const params = new URLSearchParams(searchParams)
     params.delete('set')
     setSearchParams(params, { replace: true })
-  }
-
-  const stop = (e: MouseEvent) => {
-    e.stopPropagation()
   }
 
   const requestDeleteSet = (card: CatalogSetCard) => {
@@ -461,7 +463,11 @@ export default function ModelsPage(_props: ModulePageProps) {
           {error ? <p className={styles.errorText}>{error}</p> : null}
 
           {loading && listEmpty ? (
-            <p className={styles.stateBlock}>加载模板墙…</p>
+            <MediaWallSkeleton
+              variant={showVideos ? 'masonry' : 'grid'}
+              aspectRatio={CATALOG_WALL_ASPECT}
+              aria-label="正在载入模板墙"
+            />
           ) : listEmpty ? (
             <div className={styles.empty}>
               <p className={styles.emptyTitle}>
@@ -483,17 +489,7 @@ export default function ModelsPage(_props: ModulePageProps) {
           ) : showVideos ? (
             <MediaWall
               aria-label="视频模板"
-              items={videos.map((tpl) => ({
-                id: tpl.id,
-                title: tpl.title,
-                thumbUrl: tpl.thumbUrl,
-                previewVideoUrl: tpl.previewVideoUrl ?? null,
-                mediaKind: 'video' as const,
-                // Template center: uniform cards; irregular wall is for videogen.
-                aspectRatio: '4 / 5',
-                meta: `${tpl.origin === 'system' ? '系统' : '我的'} · ${videoCategoryOf(tpl)}`,
-                selected: selected?.id === tpl.id,
-              }))}
+              items={videoTemplateWallItems(videos, selected?.id)}
               onItemClick={(item) => {
                 const tpl = videos.find((t) => t.id === item.id)
                 if (tpl) openVideoView(tpl)
@@ -523,84 +519,65 @@ export default function ModelsPage(_props: ModulePageProps) {
               }}
             />
           ) : (
-            <div className={styles.wall}>
-              {wallSets.map((set, i) => {
+            <MediaWall
+              variant="grid"
+              aria-label="套图模板"
+              items={catalogSetWallItems(wallSets)}
+              onItemClick={(item) => {
+                const parsed = parseCatalogSetWallId(item.id)
+                if (!parsed) return
+                const set = wallSets.find(
+                  (s) => s.source === parsed.source && s.id === parsed.id,
+                )
+                if (set) openSet(set)
+              }}
+              renderActions={(item) => {
+                const parsed = parseCatalogSetWallId(item.id)
+                if (!parsed) return null
+                const set = wallSets.find(
+                  (s) => s.source === parsed.source && s.id === parsed.id,
+                )
+                if (!set) return null
                 const isMine = set.source === 'private'
+                // List DTO only ships cover thumb — true original needs set detail.
+                const cover =
+                  displayThumbUrl({ coverUrl: set.coverUrl }) ?? ''
                 return (
-                  <article
-                    key={`${set.source}:${set.group}/${set.id}`}
-                    className={`${styles.card} ${styles.cardImage!}`}
-                    style={
-                      {
-                        animationDelay: `${Math.min(i, 14) * 24}ms`,
-                      } as CSSProperties
-                    }
-                  >
+                  <>
                     <button
                       type="button"
-                      className={styles.hit}
+                      className={mediaWallAct.act}
                       onClick={() => openSet(set)}
-                      aria-label={set.name}
                     >
-                      {set.coverUrl ? (
-                        <img
-                          className={styles.media}
-                          src={set.coverUrl}
-                          alt=""
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className={styles.mediaFallback}>套图</span>
-                      )}
-                      <span className={styles.scrim}>
-                        <span className={styles.title}>{set.name}</span>
-                        <span className={styles.meta}>
-                          {isMine ? '我的' : '系统'} · {set.group} · {set.count}{' '}
-                          张
-                        </span>
-                      </span>
+                      <Sparkles size={13} />
+                      打开
                     </button>
-                    <div className={styles.hoverBar}>
+                    <button
+                      type="button"
+                      className={cx(mediaWallAct.act, mediaWallAct.ghost)}
+                      aria-label="放大预览"
+                      disabled={!cover}
+                      onClick={() => {
+                        if (!cover) return
+                        setImagePreview({ url: cover, alt: set.name })
+                      }}
+                    >
+                      <Eye size={14} />
+                    </button>
+                    {isMine ? (
                       <button
                         type="button"
-                        className={styles.hoverBtn}
-                        onClick={(e) => {
-                          stop(e)
-                          openSet(set)
-                        }}
+                        className={cx(mediaWallAct.act, mediaWallAct.danger)}
+                        aria-label={`删除套图 ${set.name}`}
+                        onClick={() => requestDeleteSet(set)}
                       >
-                        <Sparkles size={13} />
-                        {isMine ? '打开' : '查看'}
+                        <Trash size={14} />
                       </button>
-                      <button
-                        type="button"
-                        className={`${styles.hoverBtn} ${styles.hoverIcon}`}
-                        aria-label="查看详情"
-                        onClick={(e) => {
-                          stop(e)
-                          openSet(set)
-                        }}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      {isMine ? (
-                        <button
-                          type="button"
-                          className={`${styles.hoverBtn} ${styles.hoverIcon} ${styles.hoverDanger}`}
-                          aria-label={`删除套图 ${set.name}`}
-                          onClick={(e) => {
-                            stop(e)
-                            requestDeleteSet(set)
-                          }}
-                        >
-                          <Trash size={14} />
-                        </button>
-                      ) : null}
-                    </div>
-                  </article>
+                    ) : null}
+                  </>
                 )
-              })}
-            </div>
+              }}
+            />
           )}
         </>
       )}
@@ -686,11 +663,14 @@ export default function ModelsPage(_props: ModulePageProps) {
         {selected ? (
           <div className={styles.detail}>
             <div className={`${styles.detailHero} ${styles.detailHeroVideo!}`}>
-              {selected.thumbUrl ? (
-                <img src={selected.thumbUrl} alt="" />
-              ) : (
-                <div className={styles.detailHeroFallback}>视频</div>
-              )}
+              {(() => {
+                const thumb = displayThumbUrl({ thumbUrl: selected.thumbUrl })
+                return thumb ? (
+                  <img src={thumb} alt="" />
+                ) : (
+                  <div className={styles.detailHeroFallback}>视频</div>
+                )
+              })()}
               <div className={styles.detailScrim}>
                 <p className={styles.detailScrimTitle}>{selected.title}</p>
               </div>
@@ -738,11 +718,16 @@ export default function ModelsPage(_props: ModulePageProps) {
         <VideoLightbox
           url={videoPreview.previewVideoUrl}
           title={videoPreview.title}
-          poster={videoPreview.thumbUrl}
+          poster={displayThumbUrl({ thumbUrl: videoPreview.thumbUrl })}
           label="模板视频预览"
           onClose={() => setVideoPreview(null)}
         />
       ) : null}
+
+      <ImageLightbox
+        preview={imagePreview}
+        onClose={() => setImagePreview(null)}
+      />
     </Page>
   )
 }

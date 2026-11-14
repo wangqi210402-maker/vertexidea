@@ -9,6 +9,7 @@ import {
 import { useMediaUpload } from '../../shell/media-transfer'
 import {
   MultiAngleImageField,
+  MAX_MODEL_ANGLE_IMAGES,
   createAnglePasteHandler,
   draftsFromModelSlots,
   mapModelSlots,
@@ -37,7 +38,7 @@ export function ModelEditorDialog({
 }: Props) {
   const formId = useId()
   const { runUpload } = useMediaUpload()
-  const angles = useAngleImages()
+  const angles = useAngleImages({ max: MAX_MODEL_ANGLE_IMAGES })
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
   const [categoryId, setCategoryId] = useState<string | null>(null)
@@ -138,7 +139,7 @@ export function ModelEditorDialog({
       open={open}
       onClose={() => onOpenChange(false)}
       title={editing ? '编辑模特' : '新建模特'}
-      description="上传 1–3 张多角度参考图，填写名称即可"
+      description="上传 1 张模特参考图，填写名称即可"
       size="md"
     >
       <form

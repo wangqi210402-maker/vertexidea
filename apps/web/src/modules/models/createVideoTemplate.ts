@@ -1,4 +1,9 @@
-import type { Asset, AssetKind, Template } from '@vertexidea/shared'
+import {
+  displayThumbUrl,
+  type Asset,
+  type AssetKind,
+  type Template,
+} from '@vertexidea/shared'
 import { createAsset, createTemplate } from '../../api/resources'
 import {
   VIDEO_POSTER_ERROR,
@@ -108,7 +113,11 @@ export async function createVideoTemplate(
       featureId: 'showcase',
       tags: [category],
       previewVideoUrl: videoAsset.url,
-      thumbUrl: coverAsset.url,
+      thumbUrl:
+        displayThumbUrl({
+          thumbUrl: coverAsset.thumbUrl,
+          url: coverAsset.url,
+        }) || coverAsset.url,
     },
     crypto.randomUUID(),
   )

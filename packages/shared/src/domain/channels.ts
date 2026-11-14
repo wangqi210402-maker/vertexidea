@@ -95,8 +95,9 @@ export type AdminModelDebugBaseFields = {
   prompt?: string
   /**
    * Client hint; server clamps.
-   * Text/image/audio: default ~25s, max 60s.
-   * Video: default ~120s, max 180s (async poll).
+   * Text/audio: default ~25s, max 60s.
+   * Image: default/max 5 min (async poll).
+   * Video: default/max 20 min (async poll).
    */
   timeoutMs?: number
 }

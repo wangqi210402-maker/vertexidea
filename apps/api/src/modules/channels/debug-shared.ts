@@ -130,17 +130,26 @@ export function normalizeDebugBody(
 }
 
 /**
- * Async modalities (image/video) need a poll window; text/audio stay short.
- * Image shares the video ceiling — Nano Banana / APIMart tasks often exceed 25s.
+ * Async modalities (image/video) need a long poll window; text/audio stay short.
+ * Video: 20 min · Image: 5 min (APIMart Wan/Seedance / Nano Banana often exceed
+ * the old 2–3 min ceilings).
  */
 export function clampTimeoutMs(
   raw: number | undefined,
   modality?: ModelModality,
 ): number {
-  const isAsync = modality === 'video' || modality === 'image'
   const fallback =
-    modality === 'video' ? 120_000 : modality === 'image' ? 90_000 : 25_000
-  const max = isAsync ? 180_000 : 60_000
+    modality === 'video'
+      ? 1_200_000
+      : modality === 'image'
+        ? 300_000
+        : 25_000
+  const max =
+    modality === 'video'
+      ? 1_200_000
+      : modality === 'image'
+        ? 300_000
+        : 60_000
   const n =
     typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : fallback
   return Math.min(max, Math.max(5_000, n))

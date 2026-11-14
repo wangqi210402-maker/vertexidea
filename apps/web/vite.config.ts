@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
-  const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:3002'
+const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:3001'
 
 export default defineConfig({
   plugins: [react()],
@@ -14,7 +14,9 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5174,
+    host: '127.0.0.1',
+    // Fixed local URL — never silently hop to 5174+ (stranded tabs → module load fail).
+    port: 5173,
     strictPort: true,
     proxy: {
       '/api': {

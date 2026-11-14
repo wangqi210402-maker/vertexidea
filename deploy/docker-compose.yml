@@ -23,6 +23,17 @@ services:
       - ../packages/db/migrations/0012_media_thumbs.sql:/docker-entrypoint-initdb.d/012_media_thumbs.sql:ro
       - ../packages/db/migrations/0013_job_batch.sql:/docker-entrypoint-initdb.d/013_job_batch.sql:ro
       - ../packages/db/migrations/0014_library.sql:/docker-entrypoint-initdb.d/014_library.sql:ro
+      - ../packages/db/migrations/0015_mail_settings.sql:/docker-entrypoint-initdb.d/015_mail_settings.sql:ro
+      - ../packages/db/migrations/0016_model_price_tiers.sql:/docker-entrypoint-initdb.d/016_model_price_tiers.sql:ro
+      - ../packages/db/migrations/0017_phone_login.sql:/docker-entrypoint-initdb.d/017_phone_login.sql:ro
+      - ../packages/db/migrations/0018_account_login_id.sql:/docker-entrypoint-initdb.d/018_account_login_id.sql:ro
+      - ../packages/db/migrations/0019_export_image_format.sql:/docker-entrypoint-initdb.d/019_export_image_format.sql:ro
+      - ../packages/db/migrations/0020_sms_settings.sql:/docker-entrypoint-initdb.d/020_sms_settings.sql:ro
+      - ../packages/db/migrations/0021_library_scenes.sql:/docker-entrypoint-initdb.d/021_library_scenes.sql:ro
+      - ../packages/db/migrations/0022_library_categories.sql:/docker-entrypoint-initdb.d/022_library_categories.sql:ro
+      - ../packages/db/migrations/0023_job_timeline.sql:/docker-entrypoint-initdb.d/023_job_timeline.sql:ro
+      - ../packages/db/migrations/0024_library_cover_thumb.sql:/docker-entrypoint-initdb.d/024_library_cover_thumb.sql:ro
+      - ../packages/db/migrations/0025_library_model_seedance_avatar.sql:/docker-entrypoint-initdb.d/025_library_model_seedance_avatar.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s

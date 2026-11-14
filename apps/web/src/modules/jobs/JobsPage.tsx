@@ -2,7 +2,10 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   EXPORT_IMAGE_FORMATS,
+  JobRole,
+  displayFullUrl,
   displayThumbUrl,
+  isAbnormalJobStatus,
   isExportImageFormat,
   type ExportImageFormat,
   type Job,
@@ -26,7 +29,7 @@ import {
   ToolbarRule,
   Video,
 } from '@vertexidea/ui'
-import { fetchJobs } from '../../api/jobs'
+import { createJob, fetchJobs } from '../../api/jobs'
 import { updateMe } from '../../api/me'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
@@ -37,9 +40,9 @@ import type { ModulePageProps } from '../../registry'
 import { useJobsQueue } from '../../shell/jobs-queue/JobsQueueContext'
 import { useMediaDownload } from '../../shell/media-transfer'
 import {
-  JobOutputLightbox,
-  type JobOutputPreview,
-} from './JobOutputLightbox'
+  ImageLightbox,
+  type ImagePreview,
+} from '../../components/ImageLightbox'
 import styles from './jobs.module.css'
 import {
   buildThumbSlots,
@@ -72,13 +75,20 @@ const STATUS_OPTIONS: { key: StatusFilterKey; label: string }[] = [
   { key: 'archived', label: '已归档' },
 ]
 
+function slotFullUrl(slot: ThumbSlot): string | null {
+  return displayFullUrl({
+    url: slot.output?.url,
+    thumbUrl: slot.output?.thumbUrl,
+  })
+}
+
 function slotSelectable(slot: ThumbSlot): boolean {
-  return slot.phase === 'ready' && Boolean(slot.output?.url)
+  return slot.phase === 'ready' && Boolean(slotFullUrl(slot))
 }
 
 /** Real image outputs only — empty slots and video thumbs stay non-previewable. */
 function canPreviewSlot(slot: ThumbSlot): boolean {
-  return slot.phase === 'ready' && Boolean(slot.output?.url) && !slot.isVideo
+  return slot.phase === 'ready' && Boolean(slotFullUrl(slot)) && !slot.isVideo
 }
 
 function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean): string {
@@ -90,20 +100,33 @@ function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean
   return parts.join(' ')
 }
 
+function canRegenerateJob(job: Job): boolean {
+  if (job.role === JobRole.Batch || job.input == null) return false
+  return (
+    isAbnormalJobStatus(job.status) ||
+    job.status === 'succeeded' ||
+    job.status === 'archived'
+  )
+}
+
 function JobThumb({
   slot,
   selected,
   onToggle,
   onDownload,
   onPreview,
+  onRegenerate,
+  regenerating,
 }: {
   slot: ThumbSlot
   selected: boolean
   onToggle: () => void
   onDownload: () => void
   onPreview: () => void
+  onRegenerate?: () => void
+  regenerating?: boolean
 }) {
-  const fullUrl = slot.output?.url
+  const fullUrl = slotFullUrl(slot)
   const thumbSrc =
     displayThumbUrl({
       thumbUrl: slot.output?.thumbUrl,
@@ -166,6 +189,26 @@ function JobThumb({
           >
             <Download size={12} />
           </button>
+          {onRegenerate ? (
+            <button
+              type="button"
+              className={[
+                styles.thumbRegenReady,
+                regenerating ? styles.thumbRegenReadyBusy : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              disabled={regenerating}
+              aria-label="重新生成"
+              onClick={(e) => {
+                e.stopPropagation()
+                onRegenerate()
+              }}
+            >
+              <Refresh size={12} aria-hidden />
+              {regenerating ? '提交中…' : '重新生成'}
+            </button>
+          ) : null}
           {slot.isVideo ? (
             <span className={styles.kindBadge} aria-hidden>
               <Video size={11} />
@@ -187,11 +230,28 @@ function JobThumb({
       ) : null}
       {slot.phase === 'failed' ? (
         <div className={styles.thumbFail} role="status">
-          {slot.failBadge ? (
-            <span className={styles.thumbFailBadge}>{slot.failBadge}</span>
-          ) : null}
-          {slot.failLabel && slot.failLabel !== slot.failBadge ? (
-            <span className={styles.thumbFailMsg}>{slot.failLabel}</span>
+          <div className={styles.thumbFailBody}>
+            {slot.failBadge ? (
+              <span className={styles.thumbFailBadge}>{slot.failBadge}</span>
+            ) : null}
+            {slot.failLabel && slot.failLabel !== slot.failBadge ? (
+              <span className={styles.thumbFailMsg}>{slot.failLabel}</span>
+            ) : null}
+          </div>
+          {onRegenerate ? (
+            <button
+              type="button"
+              className={styles.thumbRegen}
+              disabled={regenerating}
+              aria-label="重新生成"
+              onClick={(e) => {
+                e.stopPropagation()
+                onRegenerate()
+              }}
+            >
+              <Refresh size={12} aria-hidden />
+              {regenerating ? '提交中…' : '重新生成'}
+            </button>
           ) : null}
         </div>
       ) : null}
@@ -203,18 +263,22 @@ function JobCard({
   job,
   index,
   selectedKeys,
+  regenerating,
   onToggleSlot,
   onSelectGenerated,
   onDownloadSelected,
   onPreviewSlot,
+  onRegenerate,
 }: {
   job: Job
   index: number
   selectedKeys: Set<string>
+  regenerating: boolean
   onToggleSlot: (key: string) => void
   onSelectGenerated: (keys: string[]) => void
   onDownloadSelected: (slots: ThumbSlot[]) => void
-  onPreviewSlot: (preview: JobOutputPreview) => void
+  onPreviewSlot: (preview: ImagePreview) => void
+  onRegenerate?: () => void
 }) {
   const slots = useMemo(() => buildThumbSlots(job), [job])
   const generated = slots.filter(slotSelectable)
@@ -224,6 +288,7 @@ function JobCard({
   const title = jobTitle(job)
   const displayProgress = jobDisplayProgress(job)
   const errorText = job.errorMessage?.trim() || null
+  const regen = onRegenerate && canRegenerateJob(job) ? onRegenerate : undefined
 
   return (
     <article
@@ -262,14 +327,20 @@ function JobCard({
             key={slot.key}
             slot={slot}
             selected={selectedKeys.has(slot.key)}
+            regenerating={regenerating}
+            onRegenerate={
+              slot.phase === 'failed' || slot.phase === 'ready'
+                ? regen
+                : undefined
+            }
             onToggle={() => onToggleSlot(slot.key)}
             onDownload={() => {
-              if (slot.output?.url) {
+              if (slotFullUrl(slot)) {
                 onDownloadSelected([slot])
               }
             }}
             onPreview={() => {
-              const previewUrl = slot.output?.url
+              const previewUrl = slotFullUrl(slot)
               if (!previewUrl || !canPreviewSlot(slot)) return
               onPreviewSlot({
                 url: previewUrl,
@@ -317,7 +388,8 @@ export default function JobsPage(_props: ModulePageProps) {
   const navigate = useNavigate()
   const { requireToken, onError, token } = useApiGuard()
   const { refreshMe, user } = useAuth()
-  const { acknowledge } = useJobsQueue()
+  const jobsQueue = useJobsQueue()
+  const { acknowledge, notifyJobCreated } = jobsQueue
   const { download } = useMediaDownload()
   const [items, setItems] = useState<Job[]>([])
   const [q, setQ] = useState('')
@@ -326,9 +398,10 @@ export default function JobsPage(_props: ModulePageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
-  const [preview, setPreview] = useState<JobOutputPreview | null>(null)
+  const [preview, setPreview] = useState<ImagePreview | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportSaving, setExportSaving] = useState(false)
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
   const exportFormatId = useId()
   const imageFormat: ExportImageFormat = isExportImageFormat(
     user?.exportImageFormat,
@@ -434,7 +507,7 @@ export default function JobsPage(_props: ModulePageProps) {
     (slots: ThumbSlot[]) => {
       const imgExt = exportImageExt(imageFormat)
       const downloadItems = slots.flatMap((slot) => {
-        const url = slot.output?.url?.trim()
+        const url = slotFullUrl(slot)
         if (!url || !slot.output) return []
         const meta = slot.output.meta
         const studioUrl =
@@ -478,6 +551,41 @@ export default function JobsPage(_props: ModulePageProps) {
       })
     },
     [download, imageFormat, onError, requireToken],
+  )
+
+  const regenerateJob = useCallback(
+    async (job: Job) => {
+      if (!canRegenerateJob(job) || regeneratingId) return
+      setRegeneratingId(job.id)
+      setError(null)
+      try {
+        const auth = requireToken()
+        await createJob(
+          auth,
+          {
+            module: job.module,
+            feature: job.feature,
+            input: job.input,
+          },
+          crypto.randomUUID(),
+        )
+        notifyJobCreated()
+        void refreshMe()
+        void load({ silent: true })
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setRegeneratingId(null)
+      }
+    },
+    [
+      load,
+      notifyJobCreated,
+      onError,
+      refreshMe,
+      regeneratingId,
+      requireToken,
+    ],
   )
 
   const saveExportFormat = useCallback(
@@ -606,19 +714,23 @@ export default function JobsPage(_props: ModulePageProps) {
                 job={job}
                 index={i}
                 selectedKeys={selectedKeys}
+                regenerating={regeneratingId === job.id}
                 onToggleSlot={toggleSlot}
                 onSelectGenerated={selectGenerated}
                 onDownloadSelected={downloadSlots}
                 onPreviewSlot={setPreview}
+                onRegenerate={
+                  canRegenerateJob(job)
+                    ? () => void regenerateJob(job)
+                    : undefined
+                }
               />
             ))}
           </div>
         )}
       </div>
 
-      {preview ? (
-        <JobOutputLightbox preview={preview} onClose={closePreview} />
-      ) : null}
+      <ImageLightbox preview={preview} onClose={closePreview} />
 
       <Dialog
         open={exportOpen}

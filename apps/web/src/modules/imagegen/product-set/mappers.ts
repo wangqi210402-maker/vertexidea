@@ -2,7 +2,12 @@
  * Pure mappers from library DTOs → product-set picker rows.
  */
 
-import type { ImageSetDetail, ImageSetSummary } from '@vertexidea/shared'
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  type ImageSetDetail,
+  type ImageSetSummary,
+} from '@vertexidea/shared'
 import type { ProductPick, ScenePick } from './types'
 
 export function productToPick(p: {
@@ -19,7 +24,8 @@ export function productToPick(p: {
   return {
     id: p.id,
     name: p.name,
-    url: p.coverUrl ?? '',
+    // Grid preview — API coverUrl already prefers WebP thumb when present.
+    url: displayThumbUrl({ coverUrl: p.coverUrl }) ?? '',
     sku: p.sku ?? null,
     category: p.category ?? null,
     coverObjectKey: p.coverObjectKey ?? null,
@@ -53,7 +59,7 @@ export function parseImageSetPackStubId(id: string): string | null {
 
 /** Overview card for a private image set (cover only). */
 export function imageSetToPackStub(set: ImageSetSummary): ScenePick {
-  const cover = set.coverUrl ?? ''
+  const cover = displayThumbUrl({ coverUrl: set.coverUrl }) ?? ''
   const folderKey = set.name.trim() || set.id
   return {
     id: imageSetPackStubId(set.id),
@@ -76,12 +82,20 @@ export function imageSetDetailToScenes(detail: ImageSetDetail): ScenePick[] {
   const folderKey = detail.name.trim() || detail.id
   const out: ScenePick[] = []
   detail.scenes.forEach((sc, index) => {
-    const imageUrl = (sc.imageUrl || sc.thumbUrl || '').trim()
+    const imageUrl = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
     if (!imageUrl) return
+    const thumb =
+      displayThumbUrl({
+        thumbUrl: sc.thumbUrl,
+        imageUrl: sc.imageUrl,
+      }) ?? imageUrl
     out.push({
       id: `imgset:${detail.id}/${index}:${sc.name || sc.id}`,
       name: sc.name || `场景 ${index + 1}`,
-      thumbUrl: sc.thumbUrl || imageUrl,
+      thumbUrl: thumb,
       imageUrl,
       category: detail.group,
       folderKey,

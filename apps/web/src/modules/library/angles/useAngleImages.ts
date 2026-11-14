@@ -5,6 +5,11 @@ import {
   type AngleImageExisting,
 } from './types'
 
+export type UseAngleImagesOptions = {
+  /** Max images in this editor (default MAX_ANGLE_IMAGES). */
+  max?: number
+}
+
 function newLocalId(): string {
   return `ang_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
 }
@@ -17,8 +22,11 @@ function revokeAll(list: AngleImageDraft[]) {
   list.forEach(revokeDraft)
 }
 
-function fromExisting(rows: AngleImageExisting[]): AngleImageDraft[] {
-  return rows.slice(0, MAX_ANGLE_IMAGES).map((row) => ({
+function fromExisting(
+  rows: AngleImageExisting[],
+  max: number,
+): AngleImageDraft[] {
+  return rows.slice(0, max).map((row) => ({
     localId: row.id || newLocalId(),
     file: null,
     previewUrl: null,
@@ -29,7 +37,8 @@ function fromExisting(rows: AngleImageExisting[]): AngleImageDraft[] {
   }))
 }
 
-export function useAngleImages() {
+export function useAngleImages(options: UseAngleImagesOptions = {}) {
+  const max = options.max ?? MAX_ANGLE_IMAGES
   const [images, setImages] = useState<AngleImageDraft[]>([])
   const [dirty, setDirty] = useState(false)
 
@@ -41,29 +50,35 @@ export function useAngleImages() {
     setDirty(false)
   }, [])
 
-  const setFromExisting = useCallback((rows: AngleImageExisting[]) => {
-    setImages((prev) => {
-      revokeAll(prev)
-      return fromExisting(rows)
-    })
-    setDirty(false)
-  }, [])
+  const setFromExisting = useCallback(
+    (rows: AngleImageExisting[]) => {
+      setImages((prev) => {
+        revokeAll(prev)
+        return fromExisting(rows, max)
+      })
+      setDirty(false)
+    },
+    [max],
+  )
 
-  const addFiles = useCallback((files: FileList | File[]) => {
-    const list = Array.from(files).filter(Boolean)
-    if (list.length === 0) return
-    setImages((prev) => {
-      const room = MAX_ANGLE_IMAGES - prev.length
-      if (room <= 0) return prev
-      const next = list.slice(0, room).map((file) => ({
-        localId: newLocalId(),
-        file,
-        previewUrl: URL.createObjectURL(file),
-      }))
-      return [...prev, ...next]
-    })
-    setDirty(true)
-  }, [])
+  const addFiles = useCallback(
+    (files: FileList | File[]) => {
+      const list = Array.from(files).filter(Boolean)
+      if (list.length === 0) return
+      setImages((prev) => {
+        const room = max - prev.length
+        if (room <= 0) return prev
+        const next = list.slice(0, room).map((file) => ({
+          localId: newLocalId(),
+          file,
+          previewUrl: URL.createObjectURL(file),
+        }))
+        return [...prev, ...next]
+      })
+      setDirty(true)
+    },
+    [max],
+  )
 
   const replaceAt = useCallback((index: number, file: File | null) => {
     setImages((prev) => {
@@ -102,7 +117,7 @@ export function useAngleImages() {
     setDirty(true)
   }, [])
 
-  const canAdd = images.length < MAX_ANGLE_IMAGES
+  const canAdd = images.length < max
   const hasImage = images.some(
     (d) => Boolean(d.file) || Boolean(d.existingObjectKey),
   )
@@ -112,7 +127,7 @@ export function useAngleImages() {
     dirty,
     canAdd,
     hasImage,
-    max: MAX_ANGLE_IMAGES,
+    max,
     setFromExisting,
     addFiles,
     replaceAt,

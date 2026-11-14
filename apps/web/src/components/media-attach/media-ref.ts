@@ -1,6 +1,10 @@
-import type { Asset, Template } from '@vertexidea/shared'
+import { displayThumbUrl, type Asset, type Template } from '@vertexidea/shared'
 
-/** Local ref for composer attach strips — URLs drive jobs; catalog ids are audit-only. */
+/**
+ * Local ref for composer attach strips.
+ * `url` = original (jobs / lightbox). `thumbUrl` = WebP preview (chips / hover).
+ * See `.agents/standards/MEDIA_THUMBS.md`.
+ */
 
 export type MediaRefSource =
   | 'upload'
@@ -117,5 +121,10 @@ export function templateToMediaRef(t: Template): MediaRef | null {
 
 /** Chip / wall display URL — prefer web preview. */
 export function mediaThumbUrl(ref: MediaRef): string {
-  return (ref.thumbUrl || ref.url).trim()
+  return (
+    displayThumbUrl({
+      thumbUrl: ref.thumbUrl,
+      url: ref.url,
+    }) ?? ''
+  )
 }

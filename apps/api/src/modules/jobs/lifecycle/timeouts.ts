@@ -12,7 +12,8 @@ export type ExecutionPhase =
 export const PHASE_TIMEOUT_MS: Record<ExecutionPhase, number> = {
   reverse: 10 * 60 * 1000,
   upstream_submit: 120_000,
-  upstream_poll: 180_000,
+  /** Align with video poll ceiling in clampTimeoutMs. */
+  upstream_poll: 20 * 60 * 1000,
 }
 
 export function phaseTimeoutMs(phase: ExecutionPhase): number {

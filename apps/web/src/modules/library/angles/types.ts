@@ -1,6 +1,10 @@
 /** Ordered multi-angle draft for library model / garment / scene editors. */
 
+/** Garment / scene multi-angle default. */
 export const MAX_ANGLE_IMAGES = 3
+
+/** Model library: one portrait image per model. */
+export const MAX_MODEL_ANGLE_IMAGES = 1
 
 export type AngleImageDraft = {
   localId: string

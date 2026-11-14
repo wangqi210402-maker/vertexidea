@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import type {
-  ImageSetDetail as ImageSetDetailDto,
-  ImageSetScene,
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  type ImageSetDetail as ImageSetDetailDto,
+  type ImageSetScene,
 } from '@vertexidea/shared'
 import {
   Button,
@@ -28,7 +30,7 @@ import {
 import { resolveSignedMediaUrl } from '../../lib/signed-url-cache'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { useMediaUpload } from '../../shell/media-transfer'
-import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
+import { ImageLightbox } from '../../components/ImageLightbox'
 import imagegenStyles from '../imagegen/imagegen.module.css'
 import styles from './models.module.css'
 
@@ -269,10 +271,12 @@ export function ImageSetDetail({
   }
 
   function openPreview(sc: ImageSetScene) {
-    const url = resolveSignedMediaUrl(
-      sc.objectKey,
-      sc.imageUrl ?? sc.thumbUrl,
-    )
+    const full = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
+    if (!full) return
+    const url = resolveSignedMediaUrl(sc.objectKey, full)
     if (!url) return
     setPreviewUrl(url)
   }
@@ -348,6 +352,10 @@ export function ImageSetDetail({
                 .sort((a, b) => a.sortOrder - b.sortOrder)
                 .map((sc, index, ordered) => {
                   const editing = editingSceneId === sc.id
+                  const gridThumb = displayThumbUrl({
+                    thumbUrl: sc.thumbUrl,
+                    imageUrl: sc.imageUrl,
+                  })
                   return (
                     <li key={sc.id} className={styles.sceneCard}>
                       <div className={styles.sceneMedia}>
@@ -357,8 +365,8 @@ export function ImageSetDetail({
                           aria-label={`预览 ${sc.name}`}
                           onClick={() => openPreview(sc)}
                         >
-                          {sc.thumbUrl ? (
-                            <img src={sc.thumbUrl} alt="" loading="lazy" />
+                          {gridThumb ? (
+                            <img src={gridThumb} alt="" loading="lazy" />
                           ) : (
                             <span className={styles.scenePh} />
                           )}
@@ -446,13 +454,11 @@ export function ImageSetDetail({
         </>
       )}
 
-      {previewUrl ? (
-        <JobOutputLightbox
-          label="套图预览"
-          preview={{ url: previewUrl, alt: '' }}
-          onClose={() => setPreviewUrl(null)}
-        />
-      ) : null}
+      <ImageLightbox
+        label="套图预览"
+        preview={previewUrl ? { url: previewUrl, alt: '' } : null}
+        onClose={() => setPreviewUrl(null)}
+      />
     </div>
   )
 }

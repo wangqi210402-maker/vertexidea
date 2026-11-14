@@ -1,4 +1,4 @@
-/* Fullscreen video player — portaled to document.body (same shell constraint as JobOutputLightbox). */
+/* Fullscreen video player — portaled to document.body (same shell constraint as ImageLightbox). */
 
 .viewer {
   position: fixed;

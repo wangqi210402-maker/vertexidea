@@ -6,6 +6,8 @@
 import {
   VERTEX_REPLACE_CODE,
   countProductSetMatrixJobs,
+  displayFullUrl,
+  displayThumbUrl,
   expandProductSetMatrix,
   collectSourceLabels,
   getVertexProduct,
@@ -109,7 +111,7 @@ async function loadCatalogSetStubs(
   })
   return list.sets.map((s) => {
     const folderKey = catalogSetFolderKey(s)
-    const cover = s.coverUrl ?? ''
+    const cover = displayThumbUrl({ coverUrl: s.coverUrl }) ?? ''
     return {
       id: `setpack:${s.group}/${s.id}`,
       name: s.name,
@@ -137,8 +139,16 @@ export async function loadProductSetScenes(
   const folderKey = catalogSetFolderKey(detail)
   const scenes: ScenePick[] = []
   detail.scenes.forEach((sc, index) => {
-    const imageUrl = sc.imageUrl || sc.thumbUrl
+    const imageUrl = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
     if (!imageUrl) return
+    const thumb =
+      displayThumbUrl({
+        thumbUrl: sc.thumbUrl,
+        imageUrl: sc.imageUrl,
+      }) ?? imageUrl
     const objectKey =
       String(sc.imageKey ?? '').trim() ||
       String(sc.thumbKey ?? '').trim() ||
@@ -146,7 +156,7 @@ export async function loadProductSetScenes(
     scenes.push({
       id: catalogSceneId(detail.group, detail.id, sc.name, index),
       name: sc.name,
-      thumbUrl: sc.thumbUrl || imageUrl,
+      thumbUrl: thumb,
       imageUrl,
       category: detail.group,
       folderKey,
@@ -189,10 +199,14 @@ async function resolveProductUrls(
 ): Promise<string[]> {
   const detail = await fetchProductDetail(token, product.id)
   const urls = detail.assets
-    .map((a) => a.url)
+    .map((a) =>
+      displayFullUrl({ imageUrl: a.url, url: a.url, thumbUrl: a.thumbUrl }),
+    )
     .filter((u): u is string => Boolean(u))
   if (urls.length > 0) return urls
-  if (product.url) return [product.url]
+  // Last resort: picker preview URL (cover may already be thumb-only).
+  const fallback = displayFullUrl({ url: product.url })
+  if (fallback) return [fallback]
   throw new Error(`商品「${product.name}」没有可用素材图`)
 }
 
@@ -273,7 +287,7 @@ export const apiProductSetPort: ProductSetPort = {
       group: s.group,
       name: s.name,
       count: s.count,
-      coverUrl: s.coverUrl ?? '',
+      coverUrl: displayThumbUrl({ coverUrl: s.coverUrl }) ?? '',
     }))
     return { groups: data.groups, sets }
   },
@@ -282,25 +296,36 @@ export const apiProductSetPort: ProductSetPort = {
     const token = requireToken()
     const detail = await fetchProductSet(token, group, id)
     const folderKey = catalogSetFolderKey(detail)
-    const scenes: ScenePick[] = detail.scenes.map((sc, index) => {
-      const imageUrl = sc.imageUrl || sc.thumbUrl
-      return {
-        id: catalogSceneId(detail.group, detail.id, sc.name, index),
-        name: sc.name,
-        thumbUrl: sc.thumbUrl || imageUrl,
-        imageUrl,
-        category: detail.group,
-        folderKey,
-        setId: detail.id,
-        removable: false,
-      }
+    const scenes: ScenePick[] = detail.scenes.flatMap((sc, index) => {
+      const imageUrl = displayFullUrl({
+        imageUrl: sc.imageUrl,
+        thumbUrl: sc.thumbUrl,
+      })
+      if (!imageUrl) return []
+      const thumb =
+        displayThumbUrl({
+          thumbUrl: sc.thumbUrl,
+          imageUrl: sc.imageUrl,
+        }) ?? imageUrl
+      return [
+        {
+          id: catalogSceneId(detail.group, detail.id, sc.name, index),
+          name: sc.name,
+          thumbUrl: thumb,
+          imageUrl,
+          category: detail.group,
+          folderKey,
+          setId: detail.id,
+          removable: false,
+        },
+      ]
     })
     const out: SceneSetDetail = {
       id: detail.id,
       group: detail.group,
       name: detail.name,
       count: detail.count,
-      coverUrl: detail.coverUrl ?? '',
+      coverUrl: displayThumbUrl({ coverUrl: detail.coverUrl }) ?? '',
       scenes,
     }
     return out
@@ -356,7 +381,11 @@ export const apiProductSetPort: ProductSetPort = {
         productUrls = await resolveProductUrls(token, product)
         productUrlCache.set(product.id, productUrls)
       }
-      if (!scene.imageUrl) {
+      const effectUrl = displayFullUrl({
+        imageUrl: scene.imageUrl,
+        thumbUrl: scene.thumbUrl,
+      })
+      if (!effectUrl) {
         throw new Error(`效果图「${scene.name}」缺少可用地址`)
       }
 
@@ -366,7 +395,7 @@ export const apiProductSetPort: ProductSetPort = {
       items.push({
         input: {
           feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
-          effectImageUrls: [scene.imageUrl],
+          effectImageUrls: [effectUrl],
           productImageUrls: productUrls,
           resolution: req.resolution,
           ratio: REPLACE.locks.ratio,

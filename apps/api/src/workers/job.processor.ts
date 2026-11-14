@@ -16,7 +16,7 @@ import {
 } from '@vertexidea/shared'
 import type { Db } from '../infra/pg.js'
 import { newId } from '../infra/ids.js'
-import { ensureObjectThumb } from '../infra/image-thumb.js'
+import { resolveStillImageThumb } from '../infra/image-thumb.js'
 import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
@@ -147,7 +147,7 @@ export async function processJob(deps: {
         deps.objects
       ) {
         thumbObjectKey = await withMediaIngest(() =>
-          ensureObjectThumb(deps.objects!, out.objectKey!),
+          resolveStillImageThumb(deps.objects!, out.objectKey!, null),
         )
       }
       await db.insert(jobOutputs).values({
@@ -342,6 +342,7 @@ async function executeGenerationPipeline(
     providerKey: payload.providerKey,
     objects,
     channels,
+    db,
     onEvent: async (ev) => {
       if (ev.message) {
         await rememberPipelineMessage(db, payload.jobId, ev.message, {

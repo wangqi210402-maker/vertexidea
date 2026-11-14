@@ -5,6 +5,8 @@ type Props = {
   children: ReactNode
   /** Optional label for logs / aria. */
   label?: string
+  /** Called before clearing error — e.g. drop a rejected lazy() factory. */
+  onRetry?: () => void
 }
 
 type State = {
@@ -28,6 +30,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
   }
 
   private retry = () => {
+    this.props.onRetry?.()
     this.setState({ error: null })
   }
 

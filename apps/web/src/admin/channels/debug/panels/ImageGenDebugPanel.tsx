@@ -18,8 +18,8 @@ import styles from './imageGen.module.css'
 
 const HISTORY_MAX = 12
 const PREVIEW_UI_MAX = 2400
-/** Async poll budget — server clamps image to ≤180s (default 90s). */
-const IMAGE_TIMEOUT_MS = 90_000
+/** Async poll budget — server clamps image to 5 min. */
+const IMAGE_TIMEOUT_MS = 300_000
 
 type HistoryEntry = {
   id: string

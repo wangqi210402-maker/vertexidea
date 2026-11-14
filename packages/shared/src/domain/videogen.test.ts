@@ -39,6 +39,26 @@ describe('parseVideogenJobInput', () => {
         videoUrl: 'https://cdn.example/ref.mp4',
       }),
     ).toThrow(/人脸/)
+
+    expect(() =>
+      parseVideogenJobInput({
+        mode: 'shoe_face',
+        modelId: 'mdl_wan',
+        shoeImageUrls: ['https://cdn.example/shoe.png'],
+        faceImageUrls: ['https://cdn.example/face.png'],
+        videoUrl: 'https://cdn.example/ref.mp4',
+      }),
+    ).toThrow(/模特库/)
+
+    const withFace = parseVideogenJobInput({
+      mode: 'shoe_face',
+      modelId: 'mdl_wan',
+      shoeImageUrls: ['https://cdn.example/shoe.png'],
+      faceImageUrls: ['https://cdn.example/face.png'],
+      faceLibrarySlots: [{ modelId: 'lbm_1', slotId: 'lbs_1' }],
+      videoUrl: 'https://cdn.example/ref.mp4',
+    })
+    expect(withFace.faceLibrarySlots).toHaveLength(1)
   })
 
   it('maps prompt alias to optional userPrompt', () => {

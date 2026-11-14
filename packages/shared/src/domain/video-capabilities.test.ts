@@ -126,9 +126,13 @@ describe('resolveVideoWireParams', () => {
 
 describe('video capability presets', () => {
   it('documents Seedance / Wan reference caps', () => {
-    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceImages).toBe(9)
-    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceVideos).toBe(3)
-    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceFiles).toBe(12)
-    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceFiles).toBe(5)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceImages).toBe(30)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceVideos).toBe(10)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceVideoDurationSec).toBe(30)
+    expect(CAPS_SEEDANCE_25_APIMART.maxReferenceFiles).toBeUndefined()
+    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceImages).toBe(10)
+    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceVideos).toBe(5)
+    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceVideoDurationSec).toBe(15)
+    expect(CAPS_WAN30_VIDEO_APIMART.maxReferenceFiles).toBeUndefined()
   })
 })

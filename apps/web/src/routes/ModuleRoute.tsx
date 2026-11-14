@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ComponentType } from 'react'
+import { Suspense, lazy, useState, type ComponentType } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { resolveFeatureRoute } from '@vertexidea/shared/algo/client'
 import { Page } from '@vertexidea/ui'
@@ -14,6 +14,12 @@ const lazyCache = new Map<
   string,
   ComponentType<ModulePageProps>
 >()
+
+/** Drop a failed/ stale lazy() factory so Retry can import again. */
+export function invalidateLazyModule(moduleId: string): void {
+  if (!moduleId) return
+  lazyCache.delete(moduleId)
+}
 
 function getLazyModule(moduleId: string): ComponentType<ModulePageProps> | null {
   const loader = getModuleLoader(moduleId)
@@ -31,6 +37,7 @@ export function ModuleRoute() {
     moduleId: string
     featureId?: string
   }>()
+  const [lazyEpoch, setLazyEpoch] = useState(0)
 
   const resolved = resolveFeatureRoute(moduleIndex, moduleId, featureId)
   const LazyPage = getLazyModule(moduleId)
@@ -53,7 +60,14 @@ export function ModuleRoute() {
   }
 
   return (
-    <RouteErrorBoundary label={moduleId} key={moduleId}>
+    <RouteErrorBoundary
+      label={moduleId}
+      key={`${moduleId}:${lazyEpoch}`}
+      onRetry={() => {
+        invalidateLazyModule(moduleId)
+        setLazyEpoch((n) => n + 1)
+      }}
+    >
       <Suspense fallback={<ModuleRouteSkeleton moduleId={moduleId} />}>
         <LazyPage
           module={resolved.module}

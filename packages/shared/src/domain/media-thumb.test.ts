@@ -31,6 +31,9 @@ describe('media-thumb', () => {
       displayFullUrl({ imageUrl: 'i', url: 'f', thumbUrl: 't' }),
     ).toBe('i')
     expect(displayFullUrl({ url: 'f', thumbUrl: 't' })).toBe('f')
+    expect(
+      displayFullUrl({ coverFullUrl: 'cf', coverUrl: 'c', thumbUrl: 't' }),
+    ).toBe('cf')
   })
 
   it('returns null when all signed URL fields are missing or blank', () => {
@@ -39,6 +42,7 @@ describe('media-thumb', () => {
       url: '',
       imageUrl: null,
       coverUrl: undefined,
+      coverFullUrl: '  ',
     }
     expect(displayThumbUrl(blank)).toBeNull()
     expect(
@@ -46,6 +50,8 @@ describe('media-thumb', () => {
         thumbUrl: blank.thumbUrl,
         url: blank.url,
         imageUrl: blank.imageUrl,
+        coverFullUrl: blank.coverFullUrl,
+        coverUrl: blank.coverUrl,
       }),
     ).toBeNull()
   })

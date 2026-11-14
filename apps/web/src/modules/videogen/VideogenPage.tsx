@@ -11,6 +11,7 @@ import {
   collectSourceLabels,
   defaultVideoAspectRatio,
   defaultVideoResolution,
+  isApimartSeedance25ModelKey,
   parseVideoCapabilities,
 } from '@vertexidea/shared'
 import {
@@ -49,17 +50,18 @@ import {
   appendUniqueMediaRef,
   catalogAssetIds,
   mediaUrls,
+  templateToMediaRef,
   type MediaPickerSlot,
   type MediaRef,
 } from '../../components/media-attach'
 import {
   MediaWall,
   mediaWallAct,
-  wallAspectRatio,
 } from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
+import { videogenTemplateWallItems } from './templates/wall-items'
 import styles from './videogen.module.css'
 
 type VideoMode =
@@ -155,12 +157,6 @@ const HERO = {
   sub: '顶点创想为电商女鞋短视频而生——上传鞋子图或参考片，描述运镜、节奏与卖点即可成片。',
 } as const
 
-function formatDur(sec: number): string {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
-
 /** Display-only Chinese labels; wire values stay catalog enums. */
 function formatAspectLabel(value: string): string {
   const key = value.trim().toLowerCase()
@@ -189,17 +185,6 @@ function formatResolutionLabel(value: string): string {
     '4k': '超高清',
   }
   return known[key] ?? value.replace(/p$/i, '')
-}
-
-/** Wall badge only. Job length is the reference file, never this hash. */
-function templateDuration(t: Template): number {
-  const tag = t.tags.find((x) => x.startsWith('dur:'))
-  if (tag) {
-    const n = Number(tag.slice(4))
-    if (Number.isFinite(n) && n > 0) return n
-  }
-  const hash = [...t.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
-  return 12 + (hash % 11)
 }
 
 function matchesCategory(
@@ -260,6 +245,13 @@ export default function VideogenPage(_props: ModulePageProps) {
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
   const audioCapable = videoCaps.generateAudio === true
+  const seedanceEdit = Boolean(
+    selectedModel && isApimartSeedance25ModelKey(selectedModel.modelKey),
+  )
+
+  useEffect(() => {
+    if (seedanceEdit) setAspect('adaptive')
+  }, [seedanceEdit, modelId])
 
   const loadCatalogBody = useCallback(async () => {
     const page = await fetchCatalogModels(token, 'video')
@@ -399,8 +391,17 @@ export default function VideogenPage(_props: ModulePageProps) {
   }
 
   const applyTemplate = (tpl: Template) => {
+    const ref = templateToMediaRef(tpl)
+    if (!ref) {
+      setError('该模板暂无可用预览视频')
+      return
+    }
     setSelectedTpl(tpl)
-    setPrompt(`做同款：${tpl.title}`)
+    setVideoAsset(ref)
+    setQuickId('swap')
+    // Bind preview video only — do not inject「做同款：标题」into userPrompt.
+    setPrompt('')
+    setError(null)
   }
 
   const toggleFavorite = (id: string) => {
@@ -436,9 +437,24 @@ export default function VideogenPage(_props: ModulePageProps) {
       return
     }
     if (modeNeedsFace(mode) && faceImageUrls.length < 1) {
-      setError('当前模式需要至少一张人脸图')
+      setError('当前模式需要至少一张人脸图（从模特库选择）')
       return
     }
+    if (
+      modeNeedsFace(mode) &&
+      faceAssets.some(
+        (a) => a.source !== 'library-model' || !a.libraryModelId?.trim(),
+      )
+    ) {
+      setError('人脸必须从模特库选择，不能本地上传绕过')
+      return
+    }
+    const faceLibrarySlots = faceAssets
+      .filter((a) => a.source === 'library-model' && a.libraryModelId)
+      .map((a) => ({
+        modelId: a.libraryModelId!,
+        slotId: a.id,
+      }))
     const shoeAssetIds = catalogAssetIds(shoeAssets)
     const apparelAssetIds = catalogAssetIds(apparelAssets)
     const faceAssetIds = catalogAssetIds(faceAssets)
@@ -475,9 +491,11 @@ export default function VideogenPage(_props: ModulePageProps) {
               apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
             faceImageUrls:
               faceImageUrls.length > 0 ? faceImageUrls : undefined,
+            faceLibrarySlots:
+              faceLibrarySlots.length > 0 ? faceLibrarySlots : undefined,
             videoUrl,
             userPrompt,
-            aspect: aspect || undefined,
+            aspect: seedanceEdit ? 'adaptive' : aspect || undefined,
             resolution: resolution || undefined,
             referenceDurationMs,
             generateAudio: audioCapable ? generateAudio : undefined,
@@ -572,7 +590,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                 ) : null}
                 {showFaceSlot ? (
                   <MediaAttachSlot
-                    label="人脸"
+                    label="模特人脸"
                     icon={User}
                     assets={faceAssets}
                     onOpen={() => openPicker('face')}
@@ -632,7 +650,11 @@ export default function VideogenPage(_props: ModulePageProps) {
                 ) : (
                   <span className={styles.chip}>无可用模型</span>
                 )}
-                {aspectOptions.length > 0 ? (
+                {seedanceEdit ? (
+                  <span className={styles.chip} title="Seedance 视频编辑">
+                    编辑模式：时长跟随源视频 · 画幅自适应
+                  </span>
+                ) : aspectOptions.length > 0 ? (
                   <Select
                     id="videogen-aspect"
                     className={styles.footSelect}
@@ -821,16 +843,10 @@ export default function VideogenPage(_props: ModulePageProps) {
         ) : (
           <MediaWall
             aria-label="视频模板"
-            items={filteredTemplates.map((tpl) => ({
-              id: tpl.id,
-              title: tpl.title,
-              thumbUrl: tpl.thumbUrl,
-              previewVideoUrl: tpl.previewVideoUrl ?? null,
-              mediaKind: tpl.kind === 'video' ? 'video' : 'image',
-              aspectRatio: wallAspectRatio(tpl.id),
-              badge: formatDur(templateDuration(tpl)),
-              selected: selectedTpl?.id === tpl.id,
-            }))}
+            items={videogenTemplateWallItems(
+              filteredTemplates,
+              selectedTpl?.id,
+            )}
             onItemClick={(item) => {
               const tpl = filteredTemplates.find((t) => t.id === item.id)
               if (tpl) applyTemplate(tpl)

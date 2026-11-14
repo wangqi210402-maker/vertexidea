@@ -19,7 +19,7 @@ import {
 } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
 import type { Db } from '../infra/pg.js'
-import { ensureObjectThumb } from '../infra/image-thumb.js'
+import { resolveStillImageThumb } from '../infra/image-thumb.js'
 import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
@@ -268,7 +268,7 @@ async function insertOutput(
   let thumbObjectKey: string | null = null
   if (output.objectKey && deps.objects) {
     thumbObjectKey = await withMediaIngest(() =>
-      ensureObjectThumb(deps.objects!, output.objectKey!),
+      resolveStillImageThumb(deps.objects!, output.objectKey!, null),
     )
   }
   await deps.db.insert(jobOutputs).values({

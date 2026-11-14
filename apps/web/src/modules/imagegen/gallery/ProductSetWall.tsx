@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import type {
-  ProductSetDetail as ProductSetDetailDto,
-  ProductSetScene,
+import {
+  displayThumbUrl,
+  type ProductSetDetail as ProductSetDetailDto,
+  type ProductSetScene,
 } from '@vertexidea/shared'
 import {
   Badge,
@@ -37,7 +38,7 @@ export function ProductSetWall({ onConfirmScenes }: Props) {
       wall.sets.map((set) => ({
         id: `${set.group}/${set.id}`,
         title: set.name,
-        thumbUrl: set.coverUrl,
+        thumbUrl: displayThumbUrl({ coverUrl: set.coverUrl }),
         meta: `${set.group} · ${set.count} 张`,
       })),
     [wall.sets],

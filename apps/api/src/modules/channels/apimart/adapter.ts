@@ -3,10 +3,13 @@ import {
   assertCreativeInputImageBudget,
   collectCreativeRefImageUrls,
   creativeRefMax,
+  isApimartSeedance25ModelKey,
+  isApimartWan30ModelKey,
   parseImageCapabilities,
   parseVideoCapabilities,
   resolveImageWireParams,
   resolveVideoWireParams,
+  toApimartWanReferencePrompt,
   type ModelModality,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
@@ -307,18 +310,26 @@ export function createApimartAdapter(
             ? input.generateAudio
             : undefined,
       })
+      const wan30 = isApimartWan30ModelKey(model.modelKey)
+      const seedance25 = isApimartSeedance25ModelKey(model.modelKey)
       const videoBody: Record<string, unknown> = {
         model: model.modelKey,
-        prompt,
+        prompt: wan30 ? toApimartWanReferencePrompt(prompt) : prompt,
       }
-      if (wire.size) {
-        videoBody.size = wire.size
-        videoBody.aspect_ratio = wire.size
-      } else if (wire.aspectRatio) {
-        videoBody.aspect_ratio = wire.aspectRatio
+      if (seedance25) {
+        videoBody.size = 'adaptive'
+        videoBody.aspect_ratio = 'adaptive'
+        videoBody.duration = -1
+      } else {
+        if (wire.size) {
+          videoBody.size = wire.size
+          videoBody.aspect_ratio = wire.size
+        } else if (wire.aspectRatio) {
+          videoBody.aspect_ratio = wire.aspectRatio
+        }
+        if (wire.duration != null) videoBody.duration = wire.duration
       }
       if (wire.resolution) videoBody.resolution = wire.resolution
-      if (wire.duration != null) videoBody.duration = wire.duration
       if (typeof wire.generateAudio === 'boolean') {
         videoBody.generate_audio = wire.generateAudio
         videoBody.audio = wire.generateAudio
@@ -332,8 +343,30 @@ export function createApimartAdapter(
         ...asMediaRefs(input.referenceVideos, 'reference_video'),
         ...asMediaRefs(input.videos, 'reference_video'),
       ]
-      if (refImages.length > 0) videoBody.images = refImages
-      if (refVideos.length > 0) videoBody.videos = refVideos
+      if (wan30) {
+        if (refImages.length > 0 || refVideos.length > 0) {
+          videoBody.generation_type = 'reference'
+        }
+        if (refImages.length > 0) {
+          videoBody.image_urls = refImages.map((r) => r.url)
+        }
+        if (refVideos.length > 0) {
+          videoBody.video_urls = refVideos.map((r) => r.url)
+        }
+      } else if (seedance25) {
+        if (refVideos.length > 0) {
+          videoBody.omni_reference_task_type = 'edit'
+        }
+        if (refImages.length > 0) {
+          videoBody.image_urls = refImages.map((r) => r.url)
+        }
+        if (refVideos.length > 0) {
+          videoBody.video_urls = refVideos.map((r) => r.url)
+        }
+      } else {
+        if (refImages.length > 0) videoBody.images = refImages
+        if (refVideos.length > 0) videoBody.videos = refVideos
+      }
 
       const created = await videoGenerations(cfg, videoBody)
       await ctx.onEvent({ type: 'progress', progress: 10, message: 'polling' })

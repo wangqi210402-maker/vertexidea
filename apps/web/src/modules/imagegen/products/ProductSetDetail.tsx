@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import type {
-  ProductSetDetail as ProductSetDetailDto,
-  ProductSetScene,
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  type ProductSetDetail as ProductSetDetailDto,
+  type ProductSetScene,
 } from '@vertexidea/shared'
 import { Button, cx } from '@vertexidea/ui'
 import { fetchProductSet } from '../../../api/resources'
@@ -13,7 +15,7 @@ import {
 } from '../../models/catalogCache'
 import { MediaWallSkeleton } from '../../../components/MediaWallSkeleton'
 import { useApiGuard } from '../../../hooks/useApiGuard'
-import { JobOutputLightbox } from '../../jobs/JobOutputLightbox'
+import { ImageLightbox } from '../../../components/ImageLightbox'
 import styles from '../imagegen.module.css'
 
 type Props = {
@@ -91,7 +93,10 @@ export function ProductSetDetail({
       return {
         id,
         title: sc.name,
-        thumbUrl: sc.thumbUrl,
+        thumbUrl: displayThumbUrl({
+          thumbUrl: sc.thumbUrl,
+          imageUrl: sc.imageUrl,
+        }),
         aspectRatio,
         selected: selectedIds.has(id),
       }
@@ -140,7 +145,10 @@ export function ProductSetDetail({
   }
 
   const openPreview = (sc: ProductSetScene) => {
-    const url = (sc.imageUrl ?? sc.thumbUrl)?.trim()
+    const url = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
     if (!url) return
     setPreviewUrl(url)
   }
@@ -255,13 +263,11 @@ export function ProductSetDetail({
         </>
       )}
 
-      {previewUrl ? (
-        <JobOutputLightbox
-          label="套图预览"
-          preview={{ url: previewUrl, alt: '' }}
-          onClose={() => setPreviewUrl(null)}
-        />
-      ) : null}
+      <ImageLightbox
+        label="套图预览"
+        preview={previewUrl ? { url: previewUrl, alt: '' } : null}
+        onClose={() => setPreviewUrl(null)}
+      />
     </div>
   )
 }

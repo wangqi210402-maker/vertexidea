@@ -1,9 +1,8 @@
 /**
  * Documented video capability tables for seeded catalog rows.
  * Sources: APIMart docs (docs.apimart.ai seedance-2.5 / wan3.0-video);
- * Seedance 2.0 multimodal refs (≤9 images / ≤3 videos / ≤12 files total);
- * Wan 2.6 R2V family (≤5 image+video refs combined) applied to wan3.0 until
- * channel docs override.
+ * Seedance 2.5 refs ≤30 images / ≤10 videos; videogen shoe-swap uses edit mode.
+ * Wan 3.0 reference mode: ≤10 images / ≤5 videos / reference video total ≤15s.
  */
 import type { VideoModelCapabilities } from './video-capabilities.js'
 
@@ -11,6 +10,8 @@ import type { VideoModelCapabilities } from './video-capabilities.js'
  * APIMart `seedance-2.5` — POST /v1/videos/generations.
  * size = aspect (adaptive default); resolution 480p|720p|1080p (no 4k);
  * duration 4–30 or -1; generate_audio default true.
+ * Refs: ≤30 images / ≤10 videos / ≤10 audio; ref video total ≤30s.
+ * Videogen shoe-swap uses omni_reference_task_type=edit (adaptive + duration -1).
  */
 export const CAPS_SEEDANCE_25_APIMART: VideoModelCapabilities = {
   sizeWire: 'size_as_aspect',
@@ -26,14 +27,16 @@ export const CAPS_SEEDANCE_25_APIMART: VideoModelCapabilities = {
   generateAudio: true,
   defaultGenerateAudio: true,
   seed: true,
-  maxReferenceImages: 9,
-  maxReferenceVideos: 3,
-  maxReferenceFiles: 12,
+  maxReferenceImages: 30,
+  maxReferenceVideos: 10,
+  maxReferenceVideoDurationSec: 30,
 }
 
 /**
- * APIMart `wan3.0-video` (+ prime via qualityTiers) — same geometry wire as Seedance,
- * but resolution enums are uppercase (`480P`…) and duration min is 2s; no 21:9.
+ * APIMart `wan3.0-video` (+ prime via qualityTiers) — geometry wire like Seedance,
+ * resolution enums uppercase (`480P`…), duration min 2s; no 21:9.
+ * Reference mode (官方「参考生视频」): image_urls ≤10, video_urls ≤5,
+ * each clip 1–15s / total ≤15s; with video input, input+output duration ≤30s.
  */
 export const CAPS_WAN30_VIDEO_APIMART: VideoModelCapabilities = {
   sizeWire: 'size_as_aspect',
@@ -48,9 +51,9 @@ export const CAPS_WAN30_VIDEO_APIMART: VideoModelCapabilities = {
   durationAuto: true,
   generateAudio: true,
   defaultGenerateAudio: true,
-  maxReferenceImages: 5,
-  maxReferenceVideos: 3,
-  maxReferenceFiles: 5,
+  maxReferenceImages: 10,
+  maxReferenceVideos: 5,
+  maxReferenceVideoDurationSec: 15,
 }
 
 /**

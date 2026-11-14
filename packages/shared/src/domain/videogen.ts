@@ -25,8 +25,13 @@ export type VideogenJobInput = {
   shoeImageUrls: string[]
   /** Apparel refs when mode includes clothing. */
   apparelImageUrls?: string[]
-  /** Face refs when mode includes face. */
+  /** Face refs when mode includes face (https for reverse; Seedance may swap to asset://). */
   faceImageUrls?: string[]
+  /**
+   * Model-library slots for face refs. Required when mode needs face —
+   * Seedance ensure uses these; local upload bypass is rejected.
+   */
+  faceLibrarySlots?: Array<{ modelId: string; slotId: string }>
   /** Reference template video URL. */
   videoUrl: string
   /** Optional user needs — fed to Gemini user message, not required. */
@@ -161,7 +166,27 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
     throw new Error('当前模式需要至少一张衣服图')
   }
   if (videogenNeedsFace(mode) && faceImageUrls.length < 1) {
-    throw new Error('当前模式需要至少一张人脸图')
+    throw new Error('当前模式需要至少一张人脸图（从模特库选择）')
+  }
+
+  const faceLibrarySlotsRaw = o.faceLibrarySlots
+  let faceLibrarySlots: VideogenJobInput['faceLibrarySlots']
+  if (Array.isArray(faceLibrarySlotsRaw)) {
+    const slots = faceLibrarySlotsRaw
+      .map((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) return null
+        const r = row as Record<string, unknown>
+        const modelId =
+          typeof r.modelId === 'string' ? r.modelId.trim() : ''
+        const slotId = typeof r.slotId === 'string' ? r.slotId.trim() : ''
+        if (!modelId || !slotId) return null
+        return { modelId, slotId }
+      })
+      .filter((x): x is { modelId: string; slotId: string } => Boolean(x))
+    faceLibrarySlots = slots.length > 0 ? slots : undefined
+  }
+  if (videogenNeedsFace(mode) && (!faceLibrarySlots || faceLibrarySlots.length < 1)) {
+    throw new Error('人脸必须从模特库选择')
   }
 
   const videoUrl =
@@ -198,6 +223,7 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
     apparelImageUrls:
       apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
     faceImageUrls: faceImageUrls.length > 0 ? faceImageUrls : undefined,
+    faceLibrarySlots,
     videoUrl,
     userPrompt,
     aspect:

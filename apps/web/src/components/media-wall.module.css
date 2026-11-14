@@ -7,9 +7,20 @@
   padding-bottom: 28px;
 }
 
+.wallGrid {
+  column-count: unset;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
 @media (max-width: 1280px) {
   .wall {
     column-count: 4;
+  }
+
+  .wallGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -17,11 +28,19 @@
   .wall {
     column-count: 3;
   }
+
+  .wallGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 720px) {
   .wall {
     column-count: 2;
+  }
+
+  .wallGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -164,6 +183,15 @@
   white-space: nowrap;
 }
 
+.badgeStart {
+  right: auto;
+  left: 8px;
+}
+
+.badgeWarn {
+  background: rgb(146 64 14 / 0.82);
+}
+
 .scrim {
   position: absolute;
   left: 0;
@@ -233,6 +261,10 @@
 
 .act {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   height: 30px;
   border: 0;
   border-radius: 8px;
@@ -246,6 +278,11 @@
 
 .act:hover {
   background: #fff;
+}
+
+.act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .actGhost {
@@ -265,6 +302,22 @@
   color: var(--vi-fg);
 }
 
+.actDanger {
+  flex: 0 0 auto;
+  min-width: 52px;
+  padding: 0 8px;
+  background: rgb(146 64 14 / 0.88);
+  color: #fff;
+}
+
+.actDanger:hover {
+  background: rgb(180 83 9 / 0.95);
+}
+
+.wallGrid .card {
+  margin: 0;
+}
+
 .skeletonCard {
   break-inside: avoid;
   margin: 0 0 12px;
@@ -272,6 +325,10 @@
   border-radius: 14px;
   overflow: hidden;
   pointer-events: none;
+}
+
+.wallGrid .skeletonCard {
+  margin: 0;
 }
 
 .skeletonBone {

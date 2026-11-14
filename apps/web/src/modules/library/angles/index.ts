@@ -1,4 +1,4 @@
-export { MAX_ANGLE_IMAGES } from './types'
+export { MAX_ANGLE_IMAGES, MAX_MODEL_ANGLE_IMAGES } from './types'
 export type {
   AngleImageDraft,
   AngleImageExisting,

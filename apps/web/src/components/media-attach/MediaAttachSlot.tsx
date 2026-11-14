@@ -221,7 +221,10 @@ export function MediaAttachSlot({
         const badge =
           typeof indexOffset === 'number' ? `图${indexOffset + i}` : null
         const chipSrc = mediaThumbUrl(asset)
-        const previewSrc = (asset.url || chipSrc).trim()
+        // Hover / chip previews use WebP thumb; jobs still consume asset.url.
+        const previewSrc = video
+          ? (asset.url || chipSrc).trim()
+          : chipSrc
         return (
           <FilledAttach
             key={asset.id}

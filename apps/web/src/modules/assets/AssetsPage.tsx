@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
-import type { Asset, AssetKind, AssetSort } from '@vertexidea/shared'
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  type Asset,
+  type AssetKind,
+  type AssetSort,
+} from '@vertexidea/shared'
 import {
   Button,
   ChevronLeft,
@@ -30,7 +36,7 @@ import { useApiGuard } from '../../hooks/useApiGuard'
 import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import { useMediaDownload } from '../../shell/media-transfer'
-import { JobOutputLightbox } from '../jobs/JobOutputLightbox'
+import { ImageLightbox } from '../../components/ImageLightbox'
 import { RegisterAssetDrawer } from './RegisterAssetDrawer'
 import styles from './assets.module.css'
 
@@ -83,12 +89,15 @@ function isFileKind(kind: AssetKind): boolean {
   return kind !== 'image' && kind !== 'video'
 }
 
-/** Card / video poster. Unsigned `.mp4` paths swap to a sibling webp; signed URLs keep `thumbUrl`. */
+/** Card / video poster — prefer signed WebP thumb; never invent sibling URLs. */
 function assetThumb(asset: Asset): string {
-  if (asset.kind === 'video' && asset.url.endsWith('.mp4')) {
-    return asset.url.replace(/\.mp4$/, '.webp')
-  }
-  return asset.thumbUrl || asset.url
+  return (
+    displayThumbUrl({ thumbUrl: asset.thumbUrl, url: asset.url }) ?? ''
+  )
+}
+
+function assetFullUrl(asset: Asset): string {
+  return displayFullUrl({ url: asset.url, thumbUrl: asset.thumbUrl }) ?? ''
 }
 
 type MediaPreview =
@@ -292,17 +301,21 @@ export default function AssetsPage(_props: ModulePageProps) {
 
   const openAsset = useCallback((asset: Asset) => {
     if (asset.kind === 'image') {
+      const url = assetFullUrl(asset)
+      if (!url) return
       setFilePreviewId(null)
-      setMediaPreview({ kind: 'image', id: asset.id, url: asset.url, alt: asset.name })
+      setMediaPreview({ kind: 'image', id: asset.id, url, alt: asset.name })
       return
     }
     if (asset.kind === 'video') {
+      const url = assetFullUrl(asset)
+      if (!url) return
       setFilePreviewId(null)
       const poster = assetThumb(asset)
       setMediaPreview({
         kind: 'video',
         id: asset.id,
-        url: asset.url,
+        url,
         title: asset.name,
         poster: poster || null,
       })
@@ -359,7 +372,7 @@ export default function AssetsPage(_props: ModulePageProps) {
 
   const downloadAsset = useCallback(
     (asset: Asset) => {
-      const url = asset.url?.trim()
+      const url = assetFullUrl(asset)
       if (!url) {
         setError('该素材没有可下载地址')
         return
@@ -613,7 +626,7 @@ export default function AssetsPage(_props: ModulePageProps) {
       </Drawer>
 
       {mediaPreview?.kind === 'image' ? (
-        <JobOutputLightbox
+        <ImageLightbox
           label="素材预览"
           preview={{ url: mediaPreview.url, alt: mediaPreview.alt }}
           onClose={() => setMediaPreview(null)}

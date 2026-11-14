@@ -1,8 +1,16 @@
 import {
+  assertSeedance25ReferenceVideoDuration,
+  assertWan30ReferenceDurationBudget,
+  isApimartSeedance25ModelKey,
+  isApimartWan30ModelKey,
   parseVideoCapabilities,
   parseVideogenJobInput,
   resolveVideoWireParams,
   resolveVideogenReferenceDurationSec,
+  SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
+  toApimartSeedanceEditPrompt,
+  toApimartWanReferencePrompt,
+  WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
   type VideogenJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
@@ -12,6 +20,7 @@ import {
   videoGenerations,
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
+import { ensureSeedanceAvatar } from '../../channels/apimart/seedance-private-avatar.js'
 import {
   clampTimeoutMs,
   extractMediaUrls,
@@ -245,24 +254,36 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       binding.userPartLabels,
     )
 
-    const wire = resolveVideoWireParams(caps, {
-      aspectRatio: input.aspect,
-      resolution: input.resolution,
-      generateAudio:
-        input.generateAudio != null
-          ? input.generateAudio
-          : reverse.generateAudio,
-    })
-    const generationPrompt = normalizeVideogenPromptDurations(
-      reverse.prompt,
-      durationSec,
-    )
+    const wan30 = isApimartWan30ModelKey(modelKey)
+    const seedance25 = isApimartSeedance25ModelKey(modelKey)
+    const maxRefImages =
+      caps.maxReferenceImages ?? (wan30 ? 10 : seedance25 ? 30 : 8)
+    const maxRefVideos =
+      caps.maxReferenceVideos ?? (wan30 ? 5 : seedance25 ? 10 : 2)
+    const maxRefVideoSec =
+      caps.maxReferenceVideoDurationSec ??
+      (wan30
+        ? WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC
+        : seedance25
+          ? SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC
+          : undefined)
 
-    // Cap ref counts softly — adapter/upstream may reject oversized batches.
-    const MAX_REF_IMAGES = 8
-    const MAX_REF_VIDEOS = 2
-    const refImages = binding.images.slice(0, MAX_REF_IMAGES)
-    const refVideos = binding.videos.slice(0, MAX_REF_VIDEOS)
+    if (seedance25) {
+      assertSeedance25ReferenceVideoDuration({
+        referenceVideoSec: unclampedSec,
+        maxReferenceVideoSec: maxRefVideoSec,
+      })
+    } else if (maxRefVideoSec != null) {
+      assertWan30ReferenceDurationBudget({
+        referenceVideoSec: unclampedSec,
+        outputDurationSec: durationSec,
+        maxReferenceVideoSec: maxRefVideoSec,
+      })
+    }
+
+    // Prefer keeping the reference video when truncating images.
+    const refVideos = binding.videos.slice(0, Math.max(1, maxRefVideos))
+    const refImages = binding.images.slice(0, maxRefImages)
     if (refImages.length < binding.images.length) {
       console.warn(
         `[videogen] truncated reference images ${binding.images.length} → ${refImages.length}`,
@@ -274,26 +295,107 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       )
     }
 
+    // Seedance edit / Wan reference: force adaptive when unset or for edit.
+    const aspectForWire =
+      seedance25
+        ? 'adaptive'
+        : input.aspect?.trim() || (wan30 ? 'adaptive' : undefined)
+    const wire = resolveVideoWireParams(caps, {
+      aspectRatio: aspectForWire,
+      resolution: input.resolution,
+      duration: seedance25 ? -1 : durationSec,
+      generateAudio:
+        input.generateAudio != null
+          ? input.generateAudio
+          : reverse.generateAudio,
+    })
+    const generationPromptRaw = normalizeVideogenPromptDurations(
+      reverse.prompt,
+      durationSec,
+    )
+    let generationPrompt = generationPromptRaw
+    if (wan30) {
+      generationPrompt = toApimartWanReferencePrompt(generationPromptRaw)
+    } else if (seedance25) {
+      generationPrompt = toApimartSeedanceEditPrompt({
+        prompt: generationPromptRaw,
+        mode: input.mode,
+      })
+    }
+
     const videoBody: Record<string, unknown> = {
       model: modelKey,
       prompt: generationPrompt,
-      images: refImages.map((i) => ({
+    }
+
+    // Seedance face slots must be asset:// (model library private-avatar).
+    let seedanceImageUrls = refImages.map((i) => i.url)
+    if (seedance25 && input.faceLibrarySlots && input.faceLibrarySlots.length > 0) {
+      if (!ctx.db) {
+        throw new Error('Seedance 人像认证缺少数据库上下文')
+      }
+      await ctx.onEvent({
+        type: 'progress',
+        progress: 50,
+        message: 'seedance-avatar',
+      })
+      const faceAssetUrls: string[] = []
+      for (const faceSlot of input.faceLibrarySlots) {
+        const assetUrl = await ensureSeedanceAvatar({
+          db: ctx.db,
+          objects: ctx.objects,
+          channels: ctx.channels,
+          orgId: ctx.orgId,
+          projectId: ctx.projectId,
+          slotId: faceSlot.slotId,
+        })
+        faceAssetUrls.push(assetUrl)
+      }
+      let faceIdx = 0
+      seedanceImageUrls = refImages.map((img) => {
+        if (img.role !== 'face') return img.url
+        const next = faceAssetUrls[faceIdx] ?? img.url
+        faceIdx += 1
+        return next
+      })
+      if (seedanceImageUrls.some((u, i) => refImages[i]?.role === 'face' && !u.startsWith('asset://'))) {
+        throw new Error('Seedance 成片人脸位必须为 asset://（人像认证失败）')
+      }
+    }
+
+    if (wan30) {
+      videoBody.generation_type = 'reference'
+      videoBody.image_urls = refImages.map((i) => i.url)
+      videoBody.video_urls = refVideos.map((v) => v.url)
+    } else if (seedance25) {
+      videoBody.omni_reference_task_type = 'edit'
+      videoBody.image_urls = seedanceImageUrls
+      videoBody.video_urls = refVideos.map((v) => v.url)
+      videoBody.size = 'adaptive'
+      videoBody.aspect_ratio = 'adaptive'
+      videoBody.duration = -1
+      videoBody.output_format = 'mp4'
+    } else {
+      videoBody.images = refImages.map((i) => ({
         url: i.url,
         role: 'reference_image',
-      })),
-      videos: refVideos.map((v) => ({
+      }))
+      videoBody.videos = refVideos.map((v) => ({
         url: v.url,
         role: 'reference_video',
-      })),
+      }))
     }
-    if (wire.size) {
-      videoBody.size = wire.size
-      videoBody.aspect_ratio = wire.size
-    } else if (wire.aspectRatio) {
-      videoBody.aspect_ratio = wire.aspectRatio
+
+    if (!seedance25) {
+      if (wire.size) {
+        videoBody.size = wire.size
+        videoBody.aspect_ratio = wire.size
+      } else if (wire.aspectRatio) {
+        videoBody.aspect_ratio = wire.aspectRatio
+      }
+      videoBody.duration = durationSec
     }
     if (wire.resolution) videoBody.resolution = wire.resolution
-    videoBody.duration = durationSec
     if (typeof wire.generateAudio === 'boolean') {
       videoBody.generate_audio = wire.generateAudio
       videoBody.audio = wire.generateAudio

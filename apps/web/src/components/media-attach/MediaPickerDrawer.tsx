@@ -6,20 +6,22 @@ import {
   type ChangeEvent,
   type DragEvent,
 } from 'react'
-import type {
-  ImageSetDetail,
-  ImageSetListResponse,
-  LibraryGarmentDetail,
-  LibraryGarmentSummary,
-  LibraryModelDetail,
-  LibraryModelSummary,
-  LibrarySceneDetail,
-  LibrarySceneSummary,
-  Product,
-  ProductDetail,
-  ProductSetDetail,
-  ProductSetListResponse,
-  Template,
+import {
+  displayFullUrl,
+  displayThumbUrl,
+  type ImageSetDetail,
+  type ImageSetListResponse,
+  type LibraryGarmentDetail,
+  type LibraryGarmentSummary,
+  type LibraryModelDetail,
+  type LibraryModelSummary,
+  type LibrarySceneDetail,
+  type LibrarySceneSummary,
+  type Product,
+  type ProductDetail,
+  type ProductSetDetail,
+  type ProductSetListResponse,
+  type Template,
 } from '@vertexidea/shared'
 import {
   Button,
@@ -216,13 +218,23 @@ type Props = {
 }
 
 function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
-  return set.scenes.map((sc) => ({
-    id: sc.id,
-    name: sc.name,
-    url: (sc.imageUrl || sc.thumbUrl || '').trim(),
-    thumbUrl: (sc.thumbUrl || sc.imageUrl || '').trim(),
-    objectKey: sc.objectKey ?? null,
-  }))
+  return set.scenes.map((sc) => {
+    const url = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
+    const thumbUrl = displayThumbUrl({
+      thumbUrl: sc.thumbUrl,
+      imageUrl: sc.imageUrl,
+    })
+    return {
+      id: sc.id,
+      name: sc.name,
+      url: url ?? '',
+      thumbUrl: thumbUrl ?? url ?? '',
+      objectKey: sc.objectKey ?? null,
+    }
+  })
 }
 
 function productDetailToRefs(detail: ProductDetail): MediaRef[] {
@@ -231,7 +243,8 @@ function productDetailToRefs(detail: ProductDetail): MediaRef[] {
     .map((a) => ({
       id: a.id,
       url: a.url,
-      thumbUrl: a.thumbUrl || a.url,
+      thumbUrl:
+        displayThumbUrl({ thumbUrl: a.thumbUrl, url: a.url }) ?? a.url,
       thumbObjectKey: a.thumbObjectKey ?? null,
       objectKey: a.objectKey,
       name: a.label || detail.name,
@@ -244,13 +257,19 @@ function productDetailToRefs(detail: ProductDetail): MediaRef[] {
 
 function publicScenes(set: ProductSetDetail): TemplateSceneView[] {
   return set.scenes.map((sc, i) => {
-    const url = (sc.imageUrl || sc.thumbUrl || '').trim()
-    const thumbUrl = (sc.thumbUrl || sc.imageUrl || '').trim()
+    const url = displayFullUrl({
+      imageUrl: sc.imageUrl,
+      thumbUrl: sc.thumbUrl,
+    })
+    const thumbUrl = displayThumbUrl({
+      thumbUrl: sc.thumbUrl,
+      imageUrl: sc.imageUrl,
+    })
     return {
       id: `ps:${set.group}/${set.id}/${encodeURIComponent(sc.name || String(i))}`,
       name: sc.name || `场景 ${i + 1}`,
-      url,
-      thumbUrl,
+      url: url ?? '',
+      thumbUrl: thumbUrl ?? url ?? '',
       objectKey: null,
     }
   })
@@ -319,21 +338,24 @@ export function MediaPickerDrawer({
   const [subjectUpload, setSubjectUpload] = useState<PickPage | null>(null)
 
   const imageMode = isImagePickerSlot(slot)
-  const showAssetLibrary = imageMode && !subjectPages
-  const showSubjectPages = imageMode && subjectPages
+  /** Videogen face slot = model library only (Seedance avatar gate). */
+  const faceModelOnly = slot === 'face'
+  const showAssetLibrary = imageMode && !subjectPages && !faceModelOnly
+  const showSubjectPages = imageMode && (subjectPages || faceModelOnly)
   /** Model / garment entry points are the whole dialog — upload lives on those pages. */
   const subjectOnly =
-    showSubjectPages &&
-    (slot === 'model' ||
-      slot === 'garment' ||
-      slot === 'effectModel' ||
-      slot === 'effectGarment')
+    faceModelOnly ||
+    (showSubjectPages &&
+      (slot === 'model' ||
+        slot === 'garment' ||
+        slot === 'effectModel' ||
+        slot === 'effectGarment'))
   /** Scene subject keeps the local-upload tab; hides product library + model/garment. */
   const sceneSubject = showSubjectPages && slot === 'effectBackground'
   const libraryKind: 'assets' | 'products' | 'templates' =
     slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
-  /** Effect is single-pick; ref / product (and shoe/apparel/face) allow multi. */
-  const allowMultiple = imageMode && slot !== 'effect'
+  /** Effect / face are single-pick; shoe/apparel/ref allow multi. */
+  const allowMultiple = imageMode && slot !== 'effect' && !faceModelOnly
   const pickCap =
     typeof maxSelect === 'number' && maxSelect >= 0 ? maxSelect : null
   const accept = imageMode ? 'image/*' : 'video/*'
@@ -353,7 +375,8 @@ export function MediaPickerDrawer({
   useEffect(() => {
     if (!open) return
     const startTab: TabId =
-      subjectPages && (slot === 'model' || slot === 'effectModel')
+      faceModelOnly ||
+      (subjectPages && (slot === 'model' || slot === 'effectModel'))
         ? 'model'
         : subjectPages && (slot === 'garment' || slot === 'effectGarment')
           ? 'garment'
@@ -378,7 +401,7 @@ export function MediaPickerDrawer({
     setVideoQuery('')
     setAssetQ('')
     setDragOver(false)
-  }, [open, slot, subjectPages])
+  }, [open, slot, subjectPages, faceModelOnly])
 
   useEffect(() => {
     if (!open) return
@@ -583,15 +606,24 @@ export function MediaPickerDrawer({
           token,
           summary.id,
         )
-        const roles = new Set(['identity', 'fullbody'])
+        const roles = new Set(['identity', 'fullbody', 'extra'])
         const refs: MediaRef[] = detail.slots
           .filter((s) => roles.has(s.role))
           .map((s) => {
-            const url = (s.imageUrl || s.thumbUrl || '').trim()
+            const url = displayFullUrl({
+              imageUrl: s.imageUrl,
+              thumbUrl: s.thumbUrl,
+            })
             return {
               id: s.id,
-              url,
-              thumbUrl: (s.thumbUrl || s.imageUrl || '').trim(),
+              url: url ?? '',
+              thumbUrl:
+                displayThumbUrl({
+                  thumbUrl: s.thumbUrl,
+                  imageUrl: s.imageUrl,
+                }) ??
+                url ??
+                '',
               objectKey: s.objectKey,
               name: `${detail.code || detail.name} · ${s.role}`,
               kind: 'image' as const,
@@ -601,29 +633,30 @@ export function MediaPickerDrawer({
             }
           })
           .filter((r) => r.url)
-        if (opts?.single) {
-          const one =
-            refs.find((r) => r.librarySlotRole === 'fullbody') ??
-            refs.find((r) => r.librarySlotRole === 'identity')
-          if (!one) {
+        const preferred =
+          refs.find((r) => r.librarySlotRole === 'identity') ??
+          refs.find((r) => r.librarySlotRole === 'fullbody') ??
+          refs[0]
+        if (opts?.single || slot === 'face') {
+          if (!preferred) {
             setLocalError('该模特暂无可用图片')
             return
           }
-          onPick([one], opts.page)
+          onPick([preferred], opts?.page)
           onClose()
           return
         }
-        if (refs.length < 2) {
-          setLocalError('该模特未齐套（需身份图 + 全身图）')
+        if (!preferred) {
+          setLocalError('该模特暂无可用图片')
           return
         }
-        onPick(refs, opts?.page)
+        onPick([preferred], opts?.page)
         onClose()
       } catch (err) {
         setLocalError(onError(err))
       }
     },
-    [requireToken, onError, onPick, onClose],
+    [requireToken, onError, onPick, onClose, slot],
   )
 
   const pickLibraryGarment = useCallback(
@@ -639,11 +672,20 @@ export function MediaPickerDrawer({
         const chosen = primary ? [primary] : detail.media.slice(0, 1)
         const refs: MediaRef[] = chosen
           .map((m) => {
-            const url = (m.imageUrl || m.thumbUrl || '').trim()
+            const url = displayFullUrl({
+              imageUrl: m.imageUrl,
+              thumbUrl: m.thumbUrl,
+            })
             return {
               id: m.id,
-              url,
-              thumbUrl: (m.thumbUrl || m.imageUrl || '').trim(),
+              url: url ?? '',
+              thumbUrl:
+                displayThumbUrl({
+                  thumbUrl: m.thumbUrl,
+                  imageUrl: m.imageUrl,
+                }) ??
+                url ??
+                '',
               objectKey: m.objectKey,
               name: `${detail.name} · ${m.role}`,
               kind: 'image' as const,
@@ -683,11 +725,20 @@ export function MediaPickerDrawer({
         const chosen = primary ? [primary] : detail.media.slice(0, 1)
         const refs: MediaRef[] = chosen
           .map((m) => {
-            const url = (m.imageUrl || m.thumbUrl || '').trim()
+            const url = displayFullUrl({
+              imageUrl: m.imageUrl,
+              thumbUrl: m.thumbUrl,
+            })
             return {
               id: m.id,
-              url,
-              thumbUrl: (m.thumbUrl || m.imageUrl || '').trim(),
+              url: url ?? '',
+              thumbUrl:
+                displayThumbUrl({
+                  thumbUrl: m.thumbUrl,
+                  imageUrl: m.imageUrl,
+                }) ??
+                url ??
+                '',
               objectKey: m.objectKey,
               name: `${detail.name} · ${m.role}`,
               kind: 'image' as const,
@@ -1078,8 +1129,9 @@ export function MediaPickerDrawer({
 
   if (!open) return null
 
-  const description =
-    tab === 'model'
+  const description = faceModelOnly
+    ? '人脸必须从模特库选择（将走 Seedance 人像认证）'
+    : tab === 'model'
       ? '选一位模特，或上传一张图片'
       : tab === 'garment'
         ? '选一件服装，或上传一张图片'
@@ -1123,10 +1175,16 @@ export function MediaPickerDrawer({
                   aria-label={sc.name}
                   onClick={() => pickTemplateScene(sc, page)}
                 >
-                  {sc.thumbUrl || sc.url ? (
+                  {displayThumbUrl({
+                    thumbUrl: sc.thumbUrl,
+                    url: sc.url,
+                  }) ? (
                     <SignedMediaImg
                       objectKey={sc.objectKey}
-                      src={sc.thumbUrl || sc.url}
+                      src={displayThumbUrl({
+                        thumbUrl: sc.thumbUrl,
+                        url: sc.url,
+                      })}
                       alt=""
                     />
                   ) : (
@@ -1340,18 +1398,20 @@ export function MediaPickerDrawer({
                 >
                   模特
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'garment'}
-                  className={cx(styles.tab, tab === 'garment' && styles.tabOn)}
-                  onClick={() => {
-                    setActiveTemplate(null)
-                    setTab('garment')
-                  }}
-                >
-                  服装
-                </button>
+                {!faceModelOnly ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'garment'}
+                    className={cx(styles.tab, tab === 'garment' && styles.tabOn)}
+                    onClick={() => {
+                      setActiveTemplate(null)
+                      setTab('garment')
+                    }}
+                  >
+                    服装
+                  </button>
+                ) : null}
               </>
             ) : null}
             {showAssetLibrary ? (
@@ -1503,12 +1563,18 @@ export function MediaPickerDrawer({
                             aria-label={shot.label || '商品图'}
                             onClick={() => toggleShot(shot.id)}
                           >
-                            {shot.url || shot.thumbUrl ? (
+                            {displayThumbUrl({
+                              thumbUrl: shot.thumbUrl,
+                              url: shot.url,
+                            }) ? (
                               <SignedMediaImg
                                 objectKey={
                                   shot.thumbObjectKey || shot.objectKey
                                 }
-                                src={shot.thumbUrl || shot.url}
+                                src={displayThumbUrl({
+                                  thumbUrl: shot.thumbUrl,
+                                  url: shot.url,
+                                })}
                                 alt=""
                               />
                             ) : (
@@ -1690,19 +1756,21 @@ export function MediaPickerDrawer({
                 <p className={styles.subjectLabel}>
                   {tab === 'model' ? '快速选择模特' : '快速选择服装'}
                 </p>
-                <Button
-                  size="sm"
-                  leadingIcon={<Upload size={14} />}
-                  aria-label={tab === 'model' ? '上传模特图' : '上传服装图'}
-                  onClick={() => {
-                    setLocalError(null)
-                    setUploadProgress(null)
-                    setDragOver(false)
-                    setSubjectUpload(tab)
-                  }}
-                >
-                  上传
-                </Button>
+                {!faceModelOnly ? (
+                  <Button
+                    size="sm"
+                    leadingIcon={<Upload size={14} />}
+                    aria-label={tab === 'model' ? '上传模特图' : '上传服装图'}
+                    onClick={() => {
+                      setLocalError(null)
+                      setUploadProgress(null)
+                      setDragOver(false)
+                      setSubjectUpload(tab)
+                    }}
+                  >
+                    上传
+                  </Button>
+                ) : null}
               </div>
               <div className={styles.subjectScroll}>
                 <div className={styles.searchRow}>
@@ -1724,10 +1792,10 @@ export function MediaPickerDrawer({
                 ) : tab === 'model' ? (
                   assetModels.length === 0 ? (
                     <p className={styles.empty}>
-                      暂无可引用模特 — 请先在资产库补齐身份图+全身图
+                      暂无可引用模特 — 请先在资产库上传模特参考图
                     </p>
                   ) : (
-                    <div className={styles.productGrid} aria-label="模特成套">
+                    <div className={styles.productGrid} aria-label="模特库">
                       {assetModels.map((m) => (
                         <button
                           key={m.id}
@@ -1758,7 +1826,7 @@ export function MediaPickerDrawer({
                               {m.code ? `${m.code} · ` : ''}
                               {m.name}
                             </strong>
-                            <span>身份+全身</span>
+                            <span>{m.ready ? '可引用' : '缺图'}</span>
                           </span>
                         </button>
                       ))}
@@ -1834,7 +1902,8 @@ export function MediaPickerDrawer({
                 <div className={styles.productGrid} aria-label="视频模板">
                   {videoTemplates.map((tpl) => {
                     const on = selectedIds.has(tpl.id)
-                    const thumb = (tpl.thumbUrl || tpl.previewVideoUrl || '').trim()
+                    // Grid still only — never previewVideoUrl in <img> (MEDIA_THUMBS).
+                    const thumb = displayThumbUrl({ thumbUrl: tpl.thumbUrl })
                     return (
                       <button
                         key={tpl.id}
@@ -1910,10 +1979,10 @@ export function MediaPickerDrawer({
               ) : assetKind === 'models' ? (
                 assetModels.length === 0 ? (
                   <p className={styles.empty}>
-                    暂无可引用模特 — 请先在资产库补齐身份图+全身图
+                    暂无可引用模特 — 请先在资产库上传模特参考图
                   </p>
                 ) : (
-                  <div className={styles.productGrid} aria-label="模特成套">
+                  <div className={styles.productGrid} aria-label="模特库">
                     {assetModels.map((m) => (
                       <button
                         key={m.id}
@@ -1937,7 +2006,7 @@ export function MediaPickerDrawer({
                             {m.code ? `${m.code} · ` : ''}
                             {m.name}
                           </strong>
-                          <span>身份+全身</span>
+                          <span>{m.ready ? '可引用' : '缺图'}</span>
                         </span>
                       </button>
                     ))}

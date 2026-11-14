@@ -41,7 +41,7 @@ export function MultiAngleImageField({
     <div
       className={cx(styles.extraBlock, styles.angleField)}
       role="group"
-      aria-label="多角度参考图"
+      aria-label={max <= 1 ? '模特参考图' : '多角度参考图'}
       onDragEnter={(e) => {
         e.preventDefault()
         if (!disabled && canAdd) setDragging(true)
@@ -58,8 +58,11 @@ export function MultiAngleImageField({
     >
       <div className={styles.extraHead}>
         <span>
-          多角度参考图<em className={styles.req}>*</em>
-          <span className={styles.angleHint}>（1–{max} 张）</span>
+          {max <= 1 ? '模特参考图' : '多角度参考图'}
+          <em className={styles.req}>*</em>
+          <span className={styles.angleHint}>
+            {max <= 1 ? '（1 张）' : `（1–${max} 张）`}
+          </span>
         </span>
         {canAdd ? (
           <label className={styles.extraAdd}>

@@ -43,6 +43,11 @@ export type VideoModelCapabilities = {
   maxReferenceVideos?: number
   /** Max total reference files across modalities (images+videos+audio). */
   maxReferenceFiles?: number
+  /**
+   * Max total duration (seconds) of all reference videos combined.
+   * Wan 3.0: 15. Omit when the channel does not document a sum cap.
+   */
+  maxReferenceVideoDurationSec?: number
 }
 
 export type VideoWireParams = {
@@ -146,6 +151,9 @@ export function parseVideoCapabilities(
     maxReferenceImages: asPositiveInt(raw.maxReferenceImages),
     maxReferenceVideos: asPositiveInt(raw.maxReferenceVideos),
     maxReferenceFiles: asPositiveInt(raw.maxReferenceFiles),
+    maxReferenceVideoDurationSec: asPositiveInt(
+      raw.maxReferenceVideoDurationSec,
+    ),
   }
 }
 

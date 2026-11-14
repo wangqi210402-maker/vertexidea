@@ -11,6 +11,7 @@ import { AppError } from '../../http/errors.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import { PLACEHOLDER_PNG } from '../../infra/object-store.js'
+import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import {
   HotResource,
   isCacheableId,
@@ -223,6 +224,15 @@ export class AssetService {
       }
     }
 
+    let thumbObjectKey = claimedThumb
+    if (objectKey && body.kind === 'image') {
+      thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
+    }
+
     await this.db.insert(assets).values({
       id,
       orgId: auth.orgId,
@@ -234,7 +244,7 @@ export class AssetService {
       sizeBytes,
       url: storedUrl,
       objectKey,
-      thumbObjectKey: claimedThumb,
+      thumbObjectKey,
       bucket,
       sku: body.sku ?? null,
       width: body.width ?? null,

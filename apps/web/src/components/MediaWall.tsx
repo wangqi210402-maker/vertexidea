@@ -9,9 +9,13 @@ import { Check, cx } from '@vertexidea/ui'
 import styles from './media-wall.module.css'
 import { previewGate } from './preview-gate'
 import { previewMediaCache } from './preview-media-cache'
+import { SignedMediaImg } from './SignedMediaImg'
 
 const SPAN_RATIOS = ['3 / 4', '9 / 16', '4 / 5', '1 / 1', '3 / 5'] as const
 const HOVER_DEBOUNCE_MS = 80
+
+/** Catalog grid walls (library + template-center image sets). */
+export const CATALOG_WALL_ASPECT = '4 / 5'
 
 /** Stable irregular aspect shell — shared by imagegen / videogen walls. */
 export function wallAspectRatio(id: string): string {
@@ -19,17 +23,27 @@ export function wallAspectRatio(id: string): string {
   return SPAN_RATIOS[hash % SPAN_RATIOS.length]!
 }
 
+export type MediaWallVariant = 'masonry' | 'grid'
+
+export type MediaWallBadgeTone = 'neutral' | 'warn'
+
 export type MediaWallItem = {
   id: string
   title: string
+  /** WebP / preview URL only — never original (MEDIA_THUMBS.md). */
   thumbUrl?: string | null
+  /** Tenant thumb object key — stabilizes signed URL reuse via SignedMediaImg. */
+  thumbObjectKey?: string | null
   /** Progressive preview MP4 for hover stream (video templates). */
   previewVideoUrl?: string | null
   mediaKind?: 'image' | 'video'
   /** CSS aspect-ratio value; defaults to wallAspectRatio(id). */
   aspectRatio?: string
-  /** Top-right chip (e.g. duration, count). */
+  /** Corner chip (e.g. duration, 可引用). */
   badge?: ReactNode
+  /** Default `end` (top-right). Library ready chips use `start`. */
+  badgePlacement?: 'start' | 'end'
+  badgeTone?: MediaWallBadgeTone
   /** Secondary line under title in the scrim. */
   meta?: ReactNode
   selected?: boolean
@@ -42,6 +56,11 @@ export type MediaWallProps = {
   renderActions?: (item: MediaWallItem) => ReactNode
   /** Show top-left check affordance for multi-select walls. */
   selectable?: boolean
+  /**
+   * `masonry` — CSS columns (imagegen / videogen).
+   * `grid` — equal cells (library / template-center image sets).
+   */
+  variant?: MediaWallVariant
   className?: string
   'aria-label'?: string
 }
@@ -69,6 +88,8 @@ function MediaWallCard({
   const hostRef = useRef<HTMLDivElement>(null)
   const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [playing, setPlaying] = useState(false)
+  const badgePlacement = item.badgePlacement ?? 'end'
+  const badgeTone = item.badgeTone ?? 'neutral'
 
   const stopPreview = useEffectEvent(() => {
     if (enterTimer.current) {
@@ -154,12 +175,14 @@ function MediaWallCard({
           aspectRatio: item.aspectRatio ?? wallAspectRatio(item.id),
         }}
       >
-        {item.thumbUrl ? (
-          <img
-            className={cx(styles.mediaImg, playing && styles.mediaImgDim)}
+        {item.thumbUrl || item.thumbObjectKey ? (
+          <SignedMediaImg
+            objectKey={item.thumbObjectKey}
             src={item.thumbUrl}
             alt=""
             loading="lazy"
+            className={cx(styles.mediaImg, playing && styles.mediaImgDim)}
+            fallback={<span className={styles.ph} />}
           />
         ) : (
           <span className={styles.ph} />
@@ -180,7 +203,15 @@ function MediaWallCard({
           </span>
         ) : null}
         {item.badge != null && item.badge !== '' ? (
-          <span className={styles.badge}>{item.badge}</span>
+          <span
+            className={cx(
+              styles.badge,
+              badgePlacement === 'start' && styles.badgeStart,
+              badgeTone === 'warn' && styles.badgeWarn,
+            )}
+          >
+            {item.badge}
+          </span>
         ) : null}
         <div className={styles.scrim}>
           <p className={styles.title}>{item.title}</p>
@@ -208,11 +239,19 @@ export function MediaWall({
   onItemDoubleClick,
   renderActions,
   selectable = false,
+  variant = 'masonry',
   className,
   'aria-label': ariaLabel,
 }: MediaWallProps) {
   return (
-    <div className={cx(styles.wall, className)} aria-label={ariaLabel}>
+    <div
+      className={cx(
+        styles.wall,
+        variant === 'grid' && styles.wallGrid,
+        className,
+      )}
+      aria-label={ariaLabel}
+    >
       {items.map((item) => (
         <MediaWallCard
           key={item.id}
@@ -231,5 +270,6 @@ export function MediaWall({
 export const mediaWallAct = {
   act: styles.act,
   ghost: styles.actGhost,
+  danger: styles.actDanger,
   on: styles.actOn,
 } as const

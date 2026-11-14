@@ -7,7 +7,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { createIcon, IconButton, Plus, X } from '@vertexidea/ui'
-import styles from './jobs.module.css'
+import styles from './image-lightbox.module.css'
 
 const Minus = createIcon(<path d="M5 12h14" />, 'Minus')
 
@@ -16,7 +16,14 @@ const MAX_SCALE = 8
 const ZOOM_STEP = 1.25
 const DBL_ZOOM = 2.5
 
-export type JobOutputPreview = { url: string; alt: string }
+export type ImagePreview = { url: string; alt: string }
+
+export type ImageLightboxProps = {
+  preview: ImagePreview | null
+  onClose: () => void
+  /** Dialog accessible name. */
+  label?: string
+}
 
 type View = { scale: number; x: number; y: number }
 
@@ -60,16 +67,14 @@ function zoomAt(
   )
 }
 
-export function JobOutputLightbox({
+/**
+ * Fullscreen image zoom/pan (portal to body). Sibling to VideoLightbox.
+ */
+export function ImageLightbox({
   preview,
   onClose,
-  label = '产出全屏预览',
-}: {
-  preview: JobOutputPreview
-  onClose: () => void
-  /** Dialog accessible name. */
-  label?: string
-}) {
+  label = '全屏预览',
+}: ImageLightboxProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(INITIAL_VIEW)
   const viewRef = useRef(view)
@@ -116,19 +121,23 @@ export function JobOutputLightbox({
   const bumpZoomRef = useRef(bumpZoom)
   bumpZoomRef.current = bumpZoom
 
-  useEffect(() => {
-    setView(INITIAL_VIEW)
-  }, [preview.url])
+  const previewUrl = preview?.url ?? ''
 
   useEffect(() => {
+    setView(INITIAL_VIEW)
+  }, [previewUrl])
+
+  useEffect(() => {
+    if (!preview) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prev
     }
-  }, [])
+  }, [preview])
 
   useEffect(() => {
+    if (!preview) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose()
@@ -151,10 +160,11 @@ export function JobOutputLightbox({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, resetView])
+  }, [onClose, preview, resetView])
 
   // Non-passive so preventDefault can block page scroll while zooming.
   useEffect(() => {
+    if (!preview) return
     const el = stageRef.current
     if (!el) return
     const onWheelNative = (event: WheelEvent) => {
@@ -164,7 +174,7 @@ export function JobOutputLightbox({
     }
     el.addEventListener('wheel', onWheelNative, { passive: false })
     return () => el.removeEventListener('wheel', onWheelNative)
-  }, [preview.url])
+  }, [preview, previewUrl])
 
   const onPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current
@@ -305,6 +315,8 @@ export function JobOutputLightbox({
     },
     [onClose, resetView, view.scale],
   )
+
+  if (!preview) return null
 
   const pct = Math.round(view.scale * 100)
   const canZoomOut = view.scale > MIN_SCALE + 0.001

@@ -27,8 +27,11 @@ export function flyToJobsQueue(
   const dy = endY - startY
   const lift = Math.min(-72, dy * 0.2)
 
+  const flyCls = styles.flySend ?? ''
+  const arriveCls = styles.arrive ?? ''
+
   const el = document.createElement('div')
-  el.className = styles.flySend
+  el.className = flyCls
   el.setAttribute('aria-hidden', 'true')
   el.style.left = `${startX}px`
   el.style.top = `${startY}px`
@@ -55,8 +58,10 @@ export function flyToJobsQueue(
     if (settled) return
     settled = true
     el.remove()
-    to.classList.add(styles.arrive)
-    window.setTimeout(() => to.classList.remove(styles.arrive), 480)
+    if (arriveCls) {
+      to.classList.add(arriveCls)
+      window.setTimeout(() => to.classList.remove(arriveCls), 480)
+    }
   }
   anim.onfinish = done
   window.setTimeout(done, 900)

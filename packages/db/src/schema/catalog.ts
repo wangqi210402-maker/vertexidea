@@ -370,6 +370,8 @@ export const libraryModels = pgTable(
     vibe: varchar('vibe', { length: 128 }),
     suitable: varchar('suitable', { length: 256 }),
     coverObjectKey: text('cover_object_key'),
+    /** Web-preview sibling of cover (grids). */
+    coverThumbObjectKey: text('cover_thumb_object_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -407,6 +409,13 @@ export const libraryModelSlots = pgTable(
     objectKey: text('object_key').notNull(),
     thumbObjectKey: text('thumb_object_key'),
     sortOrder: integer('sort_order').notNull().default(0),
+    /** APIMart Seedance private-avatar id when registered. */
+    seedanceAssetId: text('seedance_asset_id'),
+    /** `asset://…` URL for Seedance image_urls (Active only). */
+    seedanceAssetUrl: text('seedance_asset_url'),
+    /** Active | Failed | processing | … */
+    seedanceAssetStatus: varchar('seedance_asset_status', { length: 32 }),
+    seedanceSyncedAt: timestamp('seedance_synced_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -442,6 +451,8 @@ export const libraryGarments = pgTable(
     style: varchar('style', { length: 128 }),
     hemNote: varchar('hem_note', { length: 256 }),
     coverObjectKey: text('cover_object_key'),
+    /** Web-preview sibling of cover (grids). */
+    coverThumbObjectKey: text('cover_thumb_object_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -508,6 +519,8 @@ export const libraryScenes = pgTable(
     name: varchar('name', { length: 256 }).notNull(),
     notes: text('notes'),
     coverObjectKey: text('cover_object_key'),
+    /** Web-preview sibling of cover (grids). */
+    coverThumbObjectKey: text('cover_thumb_object_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
