@@ -26,7 +26,6 @@ import {
   Toolbar,
   ToolbarRule,
   Trash,
-  Upload,
   Video,
   cx,
 } from '@vertexidea/ui'
@@ -37,7 +36,6 @@ import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import { useMediaDownload } from '../../shell/media-transfer'
 import { ImageLightbox } from '../../components/ImageLightbox'
-import { RegisterAssetDrawer } from './RegisterAssetDrawer'
 import styles from './assets.module.css'
 
 type ViewMode = 'grid' | 'group'
@@ -244,7 +242,6 @@ export default function AssetsPage(_props: ModulePageProps) {
   const [view, setView] = useState<ViewMode>('grid')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [createOpen, setCreateOpen] = useState(false)
   const [filePreviewId, setFilePreviewId] = useState<string | null>(null)
   const [mediaPreview, setMediaPreview] = useState<MediaPreview | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Asset | null>(null)
@@ -394,13 +391,6 @@ export default function AssetsPage(_props: ModulePageProps) {
       actions={
         <div className={styles.pageActions}>
           <IconButton icon={Refresh} aria-label="刷新" onClick={() => void load()} />
-          <Button
-            variant="primary"
-            leadingIcon={<Upload size={14} />}
-            onClick={() => setCreateOpen(true)}
-          >
-            登记素材
-          </Button>
         </div>
       }
     >
@@ -477,12 +467,7 @@ export default function AssetsPage(_props: ModulePageProps) {
               <Folder size={18} />
             </div>
             <p className={styles.emptyTitle}>没有符合条件的素材</p>
-            <p>换个文件名或货号试试，或登记新素材。</p>
-            <div className={styles.emptyActions}>
-              <Button variant="primary" onClick={() => setCreateOpen(true)}>
-                登记素材
-              </Button>
-            </div>
+            <p>换个文件名或货号试试；生成结果会自动入库。</p>
           </div>
         ) : view === 'group' ? (
           <div className={styles.groups}>
@@ -534,16 +519,6 @@ export default function AssetsPage(_props: ModulePageProps) {
           </div>
         )}
       </div>
-
-      <RegisterAssetDrawer
-        open={createOpen}
-        token={token ?? ''}
-        onOpenChange={setCreateOpen}
-        onCreated={(asset) => {
-          openAsset(asset)
-          void load()
-        }}
-      />
 
       <Drawer
         open={fileSelected != null}
