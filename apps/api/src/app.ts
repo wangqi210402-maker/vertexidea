@@ -313,13 +313,13 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
         ? Number((err as { statusCode?: unknown }).statusCode)
         : NaN
     if (code === 'FST_ERR_CTP_BODY_TOO_LARGE' || statusCode === 413) {
-      return sendAppError(reply, AppError.validation('file too large'), rid)
+      return sendAppError(reply, AppError.validation('文件过大'), rid)
     }
     if (
       code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
       code === 'FST_ERR_CTP_INVALID_JSON_BODY'
     ) {
-      return sendAppError(reply, AppError.validation('invalid json body'), rid)
+      return sendAppError(reply, AppError.validation('JSON 请求体无效'), rid)
     }
     req.log.error({ err }, 'unhandled error')
     return sendAppError(reply, AppError.internal(), rid)

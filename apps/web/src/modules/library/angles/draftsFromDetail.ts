@@ -1,5 +1,5 @@
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type LibraryGarmentMedia,
   type LibraryModelSlot,
   type LibrarySceneMedia,
@@ -26,9 +26,8 @@ function toExisting(row: {
     id: row.id,
     objectKey: row.objectKey,
     thumbObjectKey: thumb,
-    previewUrl: displayThumbUrl({
+    previewUrl: displayCompactThumbUrl({
       thumbUrl: row.thumbUrl,
-      imageUrl: row.imageUrl,
     }),
   }
 }

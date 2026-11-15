@@ -1,5 +1,5 @@
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type Asset,
   type AssetKind,
   type Template,
@@ -114,10 +114,7 @@ export async function createVideoTemplate(
       tags: [category],
       previewVideoUrl: videoAsset.url,
       thumbUrl:
-        displayThumbUrl({
-          thumbUrl: coverAsset.thumbUrl,
-          url: coverAsset.url,
-        }) || coverAsset.url,
+        displayCompactThumbUrl({ thumbUrl: coverAsset.thumbUrl }),
     },
     crypto.randomUUID(),
   )

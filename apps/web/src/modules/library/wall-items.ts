@@ -1,5 +1,5 @@
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type LibraryGarmentSummary,
   type LibraryModelSummary,
   type LibrarySceneSummary,
@@ -25,7 +25,7 @@ function toLibraryWallItem(item: LibraryWallSource): MediaWallItem {
   return {
     id: item.id,
     title: item.name,
-    thumbUrl: displayThumbUrl({ coverUrl: item.coverUrl }),
+    thumbUrl: displayCompactThumbUrl({ coverUrl: item.coverUrl }),
     thumbObjectKey: item.coverThumbObjectKey ?? item.coverObjectKey ?? null,
     mediaKind: 'image',
     aspectRatio: CATALOG_WALL_ASPECT,

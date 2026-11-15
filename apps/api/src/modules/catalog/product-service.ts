@@ -143,7 +143,7 @@ export class ProductService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Product> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const product = await this.hotRead<Product | null>(
       auth,
       { op: 'get', id },
@@ -155,19 +155,19 @@ export class ProductService {
       },
       true,
     )
-    if (!product) throw AppError.notFound('Product not found')
+    if (!product) throw AppError.notFound('商品不存在')
     return product
   }
 
   async getDetail(auth: AuthContext, id: string): Promise<ProductDetail> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const detail = await this.hotRead<ProductDetail | null>(
       auth,
       { op: 'detail', id },
       () => this.loadDetail(auth, id),
       true,
     )
-    if (!detail) throw AppError.notFound('Product not found')
+    if (!detail) throw AppError.notFound('商品不存在')
     return detail
   }
 
@@ -234,7 +234,7 @@ export class ProductService {
     auth: AuthContext,
     body: CreateProductRequest,
   ): Promise<ProductDetail> {
-    if (!body.name?.trim()) throw AppError.validation('name required')
+    if (!body.name?.trim()) throw AppError.validation('请填写名称')
     const now = new Date()
     const id = newId('prd')
     const tags = body.tags ?? []
@@ -348,8 +348,8 @@ export class ProductService {
   ): Promise<ProductDetail> {
     await this.get(auth, productId)
     const inputs = normalizeAssets(assets)
-    if (inputs.length === 0) throw AppError.validation('assets required')
-    if (inputs.length > 12) throw AppError.validation('too many assets')
+    if (inputs.length === 0) throw AppError.validation('请添加素材')
+    if (inputs.length > 12) throw AppError.validation('素材过多')
     for (const asset of inputs) {
       assertTenantObjectKey(auth, asset.objectKey)
       if (asset.thumbObjectKey) {
@@ -438,12 +438,12 @@ export class ProductService {
         ),
       )
       .limit(1)
-    if (!asset) throw AppError.notFound('Asset not found')
+    if (!asset) throw AppError.notFound('素材不存在')
 
     const now = new Date()
     if (body.label !== undefined) {
       const label = body.label.trim().slice(0, 80)
-      if (!label) throw AppError.validation('label required')
+      if (!label) throw AppError.validation('请填写标签')
       await this.db
         .update(productAssets)
         .set({ label })
@@ -493,7 +493,7 @@ export class ProductService {
       .where(eq(productAssets.productId, productId))
       .orderBy(asc(productAssets.sortOrder))
     const asset = rows.find((r) => r.id === assetId)
-    if (!asset) throw AppError.notFound('Asset not found')
+    if (!asset) throw AppError.notFound('素材不存在')
     if (rows.length <= 1) {
       throw AppError.validation('至少保留一张商品图')
     }
@@ -561,8 +561,8 @@ export class ProductService {
     nameRaw: string,
   ): Promise<ProductCategory> {
     const name = nameRaw.trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 128) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 128) throw AppError.validation('名称过长')
 
     const existing = await this.db
       .select()
@@ -620,7 +620,7 @@ export class ProductService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Category not found')
+    if (!row) throw AppError.notFound('分类不存在')
     await this.db
       .delete(productCategories)
       .where(eq(productCategories.id, id))
@@ -632,8 +632,8 @@ export class ProductService {
     ids: string[],
   ): Promise<DeleteProductsResult> {
     const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))]
-    if (unique.length === 0) throw AppError.validation('ids required')
-    if (unique.length > 100) throw AppError.validation('too many ids')
+    if (unique.length === 0) throw AppError.validation('请选择条目')
+    if (unique.length > 100) throw AppError.validation('条目过多')
 
     const rows = await this.db
       .select({ id: products.id })

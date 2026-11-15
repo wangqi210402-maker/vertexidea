@@ -14,7 +14,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
  * fallback on error instead of a silent blank tile.
  *
  * Callers choose the URL: pass thumb for grids/chips, original for lightbox
- * (`displayThumbUrl` / `displayFullUrl` — see MEDIA_THUMBS.md).
+ * (`displayCompactThumbUrl` / `displayFullUrl` — see MEDIA_THUMBS.md).
  */
 export function SignedMediaImg({
   objectKey,

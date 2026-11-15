@@ -65,6 +65,8 @@
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.8) inset,
     0 18px 48px rgb(11 12 15 / 0.07);
+  /* Allow SetMediaChip hover strip to paint over body/foot. */
+  overflow: visible;
   animation: vi-composer-settle var(--vi-duration-med) var(--vi-ease-out) both;
 }
 
@@ -98,6 +100,7 @@
   min-width: 0;
   min-height: var(--composer-attach-min);
   flex: 0 0 auto;
+  overflow: visible;
 }
 
 .composerBody {

@@ -142,7 +142,7 @@ export async function reserveQuota(
     return {
       ok: false,
       code: VertexErrorCode.QUOTA,
-      message: 'Insufficient points',
+      message: '积分不足',
       details: {
         pointsBalance: result[1],
         costPoints: cost,

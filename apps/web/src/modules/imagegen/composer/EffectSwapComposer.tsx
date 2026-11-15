@@ -8,6 +8,11 @@ import {
 } from '../../../components/media-attach'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
+import { EffectAttachControl } from './EffectAttachControl'
+import {
+  effectAttachHasEffect,
+  type EffectAttachSelection,
+} from './effect-attach'
 
 const RESOLUTION_OPTIONS = ['1K', '2K', '4K'] as const
 
@@ -29,7 +34,7 @@ function swapModePlaceholder(mode: EffectgenSwapMode): string {
 
 type Props = {
   product: VertexProductDef
-  effectAsset: MediaRef | null
+  effectSelection: EffectAttachSelection | null
   productAssets: MediaRef[]
   modelAssets: MediaRef[]
   garmentAssets: MediaRef[]
@@ -57,7 +62,7 @@ type Props = {
 /** Slot content for vertex.replace — fills ComposerShell without own outer frame. */
 export function effectSwapComposerSlots({
   product,
-  effectAsset,
+  effectSelection,
   productAssets,
   modelAssets,
   garmentAssets,
@@ -89,24 +94,24 @@ export function effectSwapComposerSlots({
       garmentAssets.length +
       backgroundAssets.length
     : productAssets.length
-  const inputCount = (effectAsset?.url ? 1 : 0) + referenceCount
+  // Per-unit image budget (one effect + refs); set expands to N units at submit.
+  const inputCount = (effectAttachHasEffect(effectSelection) ? 1 : 0) + referenceCount
   const overLimit = inputCount > EFFECT_STILL_MAX_INPUT_IMAGES
   const missingRefs = smart
     ? referenceCount < 1
     : productAssets.length < (swapMode === 'combo' ? 2 : 1)
   const canSubmit =
-    !pending && Boolean(effectAsset?.url) && !missingRefs && !overLimit
+    !pending && effectAttachHasEffect(effectSelection) && !missingRefs && !overLimit
 
   return {
     attach: (
       <div className={mediaAttachStyles.attachStrip} aria-label="替换素材">
-        <MediaAttachSlot
+        <EffectAttachControl
           label="效果图"
           icon={Image}
-          assets={effectAsset ? [effectAsset] : []}
+          selection={effectSelection}
           onOpen={onPickEffect}
-          onRemove={() => onClearEffect()}
-          single
+          onClear={onClearEffect}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />
         <MediaAttachSlot

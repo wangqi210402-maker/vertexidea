@@ -97,7 +97,7 @@ export function createPreviewMediaCache(opts: PreviewMediaCacheOptions = {}) {
     /** Get or create a warmed video element for url (does not play). */
     acquire(url: string): HTMLVideoElement {
       const key = url.trim()
-      if (!key) throw new Error('preview url required')
+      if (!key) throw new Error('缺少预览地址')
 
       const hit = map.get(key)
       if (hit) {

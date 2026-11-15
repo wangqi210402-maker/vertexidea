@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import {
   EXPORT_IMAGE_FORMATS,
   JobRole,
+  displayCompactThumbUrl,
   displayFullUrl,
-  displayThumbUrl,
   isAbnormalJobStatus,
   isExportImageFormat,
   type ExportImageFormat,
@@ -29,20 +29,28 @@ import {
   ToolbarRule,
   Video,
 } from '@vertexidea/ui'
-import { createJob, fetchJobs } from '../../api/jobs'
+import { createJob, fetchJob, fetchJobs } from '../../api/jobs'
 import { updateMe } from '../../api/me'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { getSessionToken } from '../../auth/session'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import { ensureMediaSignPairsUntilThumb } from '../../lib/media-sign-pair'
+import { isSignedUrlFresh } from '../../lib/signed-url-cache'
 import { exportImageExt } from '../../lib/reencode-image'
 import type { ModulePageProps } from '../../registry'
 import { useJobsQueue } from '../../shell/jobs-queue/JobsQueueContext'
 import { useMediaDownload } from '../../shell/media-transfer'
+import { useMediaLightbox } from '../../components/media-lightbox'
+import { JobDetailDialog } from './JobDetailDialog'
 import {
-  ImageLightbox,
-  type ImagePreview,
-} from '../../components/ImageLightbox'
+  buildJobDetailRows,
+  collectRefObjectKeys,
+  hydrateDetailRefs,
+  hydrateDetailResult,
+  objectKeyFromMediaUrl,
+  type JobDetailRow,
+} from './jobDetailRefs'
 import styles from './jobs.module.css'
 import {
   buildThumbSlots,
@@ -82,13 +90,22 @@ function slotFullUrl(slot: ThumbSlot): string | null {
   })
 }
 
+/** Compact grid poster — preview only; never original jpeg/mp4 as `<img>` src. */
+function slotPosterUrl(slot: ThumbSlot): string | null {
+  if (slot.isVideo) {
+    const thumb = slot.output?.thumbUrl?.trim()
+    return thumb || null
+  }
+  return displayCompactThumbUrl({ thumbUrl: slot.output?.thumbUrl })
+}
+
 function slotSelectable(slot: ThumbSlot): boolean {
   return slot.phase === 'ready' && Boolean(slotFullUrl(slot))
 }
 
-/** Real image outputs only — empty slots and video thumbs stay non-previewable. */
+/** Ready outputs with a playable/viewable original — image or video. */
 function canPreviewSlot(slot: ThumbSlot): boolean {
-  return slot.phase === 'ready' && Boolean(slotFullUrl(slot)) && !slot.isVideo
+  return slot.phase === 'ready' && Boolean(slotFullUrl(slot))
 }
 
 function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean): string {
@@ -127,28 +144,24 @@ function JobThumb({
   regenerating?: boolean
 }) {
   const fullUrl = slotFullUrl(slot)
-  const thumbSrc =
-    displayThumbUrl({
-      thumbUrl: slot.output?.thumbUrl,
-      url: slot.output?.url,
-    }) ?? undefined
+  const posterSrc = slotPosterUrl(slot) ?? undefined
   const previewable = canPreviewSlot(slot)
   return (
     <div
       className={thumbClassName(slot, selected, previewable)}
       title={slot.phase === 'failed' ? (slot.failLabel ?? undefined) : undefined}
     >
-      {thumbSrc ? (
+      {posterSrc ? (
         previewable ? (
           <button
             type="button"
             className={styles.thumbHit}
-            aria-label="放大预览"
+            aria-label={slot.isVideo ? '播放视频' : '放大预览'}
             onClick={onPreview}
           >
             <img
               className={styles.thumbImg}
-              src={thumbSrc}
+              src={posterSrc}
               alt="任务产出"
               draggable={false}
             />
@@ -156,11 +169,20 @@ function JobThumb({
         ) : (
           <img
             className={styles.thumbImg}
-            src={thumbSrc}
+            src={posterSrc}
             alt=""
             draggable={false}
           />
         )
+      ) : previewable && slot.isVideo ? (
+        <button
+          type="button"
+          className={styles.thumbHit}
+          aria-label="播放视频"
+          onClick={onPreview}
+        >
+          <div className={styles.thumbPlaceholder} aria-hidden />
+        </button>
       ) : (
         <div className={styles.thumbPlaceholder} aria-hidden />
       )}
@@ -268,6 +290,7 @@ function JobCard({
   onSelectGenerated,
   onDownloadSelected,
   onPreviewSlot,
+  onOpenDetail,
   onRegenerate,
 }: {
   job: Job
@@ -277,7 +300,8 @@ function JobCard({
   onToggleSlot: (key: string) => void
   onSelectGenerated: (keys: string[]) => void
   onDownloadSelected: (slots: ThumbSlot[]) => void
-  onPreviewSlot: (preview: ImagePreview) => void
+  onPreviewSlot: (slot: ThumbSlot, title: string, jobId: string) => void
+  onOpenDetail: () => void
   onRegenerate?: () => void
 }) {
   const slots = useMemo(() => buildThumbSlots(job), [job])
@@ -340,12 +364,8 @@ function JobCard({
               }
             }}
             onPreview={() => {
-              const previewUrl = slotFullUrl(slot)
-              if (!previewUrl || !canPreviewSlot(slot)) return
-              onPreviewSlot({
-                url: previewUrl,
-                alt: `${title} 产出`,
-              })
+              if (!canPreviewSlot(slot)) return
+              onPreviewSlot(slot, title, job.id)
             }}
           />
         ))}
@@ -355,6 +375,9 @@ function JobCard({
         <span className={styles.selCount}>
           已选 <b>{selectedInCard.length}</b> / {generated.length} 张
         </span>
+        <Button type="button" size="sm" onClick={onOpenDetail}>
+          查看详情
+        </Button>
         <span className={styles.spacer} />
         <Button
           type="button"
@@ -398,10 +421,14 @@ export default function JobsPage(_props: ModulePageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
-  const [preview, setPreview] = useState<ImagePreview | null>(null)
+  const mediaLb = useMediaLightbox()
   const [exportOpen, setExportOpen] = useState(false)
   const [exportSaving, setExportSaving] = useState(false)
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
+  const [detailJobId, setDetailJobId] = useState<string | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailTitle, setDetailTitle] = useState('')
+  const [detailRows, setDetailRows] = useState<JobDetailRow[]>([])
   const exportFormatId = useId()
   const imageFormat: ExportImageFormat = isExportImageFormat(
     user?.exportImageFormat,
@@ -610,7 +637,274 @@ export default function JobsPage(_props: ModulePageProps) {
     [imageFormat, onError, refreshMe, requireToken],
   )
 
-  const closePreview = useCallback(() => setPreview(null), [])
+  const refreshJobInList = useCallback(
+    async (jobId: string): Promise<Job | null> => {
+      try {
+        const auth = requireToken()
+        const fresh = await fetchJob(auth, jobId)
+        setItems((prev) => prev.map((j) => (j.id === fresh.id ? fresh : j)))
+        return fresh
+      } catch (err) {
+        setError(onError(err))
+        return null
+      }
+    },
+    [onError, requireToken],
+  )
+
+  const resolvePreviewSlot = useCallback(
+    async (
+      slot: ThumbSlot,
+      jobId: string,
+    ): Promise<ThumbSlot> => {
+      const fullUrl = slotFullUrl(slot)
+      const posterUrl = slotPosterUrl(slot)
+      const needsRefresh =
+        !isSignedUrlFresh(fullUrl) ||
+        (slot.isVideo && posterUrl != null && !isSignedUrlFresh(posterUrl))
+      if (!needsRefresh) return slot
+      try {
+        const fresh = await refreshJobInList(jobId)
+        if (!fresh) return slot
+        const next = buildThumbSlots(fresh).find((s) => s.key === slot.key)
+        return next ?? slot
+      } catch (err) {
+        setError(onError(err))
+        return slot
+      }
+    },
+    [onError, refreshJobInList],
+  )
+
+  const openPreviewSlot = useCallback(
+    async (slot: ThumbSlot, title: string, jobId: string) => {
+      const auth = requireToken()
+      const objectKey =
+        slot.output?.objectKey?.trim() ||
+        objectKeyFromMediaUrl(slotFullUrl(slot) ?? '') ||
+        null
+
+      if (objectKey) {
+        const label = `${title} 产出`
+        if (slot.isVideo) {
+          await mediaLb.openVideoByKey({
+            token: auth,
+            objectKey,
+            title: label,
+          })
+        } else {
+          await mediaLb.openStillByKey({
+            token: auth,
+            objectKey,
+            title: label,
+          })
+        }
+        return
+      }
+
+      // Output without objectKey: refresh DTO signatures then present.
+      const ready = await resolvePreviewSlot(slot, jobId)
+      const fullUrl = slotFullUrl(ready)
+      if (!fullUrl) return
+      const label = `${title} 产出`
+      if (ready.isVideo) {
+        mediaLb.presentVideo({
+          url: fullUrl,
+          title: label,
+          poster: slotPosterUrl(ready),
+          onMediaError: () => {
+            void (async () => {
+              const again = await resolvePreviewSlot(slot, jobId)
+              const nextUrl = slotFullUrl(again)
+              if (!nextUrl) return
+              mediaLb.presentVideo({
+                url: nextUrl,
+                title: label,
+                poster: slotPosterUrl(again),
+              })
+            })()
+          },
+        })
+        return
+      }
+      mediaLb.presentStill({ url: fullUrl, alt: label })
+    },
+    [mediaLb, requireToken, resolvePreviewSlot],
+  )
+
+  const closeDetail = useCallback(() => {
+    setDetailJobId(null)
+    setDetailRows([])
+    setDetailTitle('')
+    setDetailLoading(false)
+  }, [])
+
+  const openDetail = useCallback(
+    async (job: Job) => {
+      setDetailJobId(job.id)
+      setDetailTitle(jobTitle(job))
+      setDetailLoading(true)
+      setDetailRows([])
+      try {
+        const token = requireToken()
+        const parent = await fetchJob(token, job.id)
+        setItems((prev) =>
+          prev.map((j) => (j.id === parent.id ? parent : j)),
+        )
+        setDetailTitle(jobTitle(parent))
+
+        const unitMap = new Map<string, Job>()
+        if (parent.role === JobRole.Batch && parent.units?.length) {
+          const children = await Promise.all(
+            parent.units.map((u) => fetchJob(token, u.id)),
+          )
+          for (const child of children) {
+            unitMap.set(child.id, child)
+            setItems((prev) => {
+              if (prev.some((j) => j.id === child.id)) {
+                return prev.map((j) => (j.id === child.id ? child : j))
+              }
+              return prev
+            })
+          }
+        }
+        let rows = buildJobDetailRows(parent, unitMap)
+        const refKeys = collectRefObjectKeys(rows)
+        if (refKeys.length > 0) {
+          let pairs: Awaited<
+            ReturnType<typeof ensureMediaSignPairsUntilThumb>
+          > | null = null
+          try {
+            // A11: bounded re-sign while API async-ensures .thumb.webp
+            pairs = await ensureMediaSignPairsUntilThumb(token, refKeys, {
+              attempts: 4,
+              delaysMs: [400, 800, 1600],
+            })
+          } catch {
+            pairs = null
+          }
+          if (pairs) {
+            const byKey = new Map(
+              [...pairs.entries()].map(([objectKey, pair]) => [
+                objectKey,
+                { url: pair.url, thumbUrl: pair.thumbUrl },
+              ]),
+            )
+            rows = rows.map((row) => ({
+              ...row,
+              refs: hydrateDetailRefs(row.refs, byKey, {
+                clearUnhydratedThumbs: true,
+                urlIsFresh: isSignedUrlFresh,
+              }),
+              result: hydrateDetailResult(row.result, byKey),
+            }))
+          } else {
+            rows = rows.map((row) => ({
+              ...row,
+              refs: row.refs.map((ref) => {
+                if (!ref.objectKey?.trim()) return ref
+                // Keep url for lightbox; never paint create-time original as compact thumb.
+                return { ...ref, thumbUrl: null }
+              }),
+              result: {
+                ...row.result,
+                thumbUrl:
+                  row.result.kind === 'video'
+                    ? row.result.thumbUrl
+                    : row.result.thumbUrl?.trim() || null,
+              },
+            }))
+          }
+        } else {
+          // No keys — still must not show original as compact still thumb.
+          rows = rows.map((row) => ({
+            ...row,
+            refs: row.refs.map((ref) =>
+              ref.kind === 'video' ? ref : { ...ref, thumbUrl: null },
+            ),
+            result: {
+              ...row.result,
+              thumbUrl:
+                row.result.kind === 'video'
+                  ? row.result.thumbUrl
+                  : row.result.thumbUrl?.trim() || null,
+            },
+          }))
+        }
+        setDetailRows(rows)
+        setError(null)
+      } catch (err) {
+        setError(onError(err))
+        setDetailRows([])
+      } finally {
+        setDetailLoading(false)
+      }
+    },
+    [onError, requireToken],
+  )
+
+  const previewDetailRef = useCallback(
+    async (row: JobDetailRow, refIndex: number) => {
+      const ref = row.refs[refIndex]
+      if (!ref) return
+      const auth = requireToken()
+      const key =
+        ref.objectKey?.trim() || objectKeyFromMediaUrl(ref.url) || null
+      const title = `${detailTitle} · ${ref.label}`
+      if (!key) {
+        setError('无法预览：参考图缺少对象键')
+        return
+      }
+      if (ref.kind === 'video') {
+        await mediaLb.openVideoByKey({ token: auth, objectKey: key, title })
+        return
+      }
+      await mediaLb.openStillByKey({ token: auth, objectKey: key, title })
+    },
+    [detailTitle, mediaLb, requireToken],
+  )
+
+  const previewDetailResult = useCallback(
+    async (row: JobDetailRow) => {
+      const { result } = row
+      const title = `${detailTitle} · #${row.index}`
+      const auth = requireToken()
+      const key =
+        result.objectKey?.trim() ||
+        (result.fullUrl ? objectKeyFromMediaUrl(result.fullUrl) : null)
+
+      if (key) {
+        if (result.kind === 'video') {
+          await mediaLb.openVideoByKey({ token: auth, objectKey: key, title })
+        } else {
+          await mediaLb.openStillByKey({ token: auth, objectKey: key, title })
+        }
+        return
+      }
+
+      if (!result.fullUrl) return
+      // Output without objectKey: refresh job DTO then present API-fresh URLs.
+      const fresh = await refreshJobInList(row.jobId)
+      const next =
+        (fresh
+          ? buildJobDetailRows(fresh).find((r) => r.key === row.key)?.result
+          : null) ?? result
+      if (!next.fullUrl) return
+      if (next.kind === 'video') {
+        mediaLb.presentVideo({
+          url: next.fullUrl,
+          title,
+          poster: next.thumbUrl,
+          onMediaError: () => {
+            void previewDetailResult(row)
+          },
+        })
+        return
+      }
+      mediaLb.presentStill({ url: next.fullUrl, alt: title })
+    },
+    [detailTitle, mediaLb, refreshJobInList, requireToken],
+  )
 
   return (
     <Page
@@ -718,7 +1012,8 @@ export default function JobsPage(_props: ModulePageProps) {
                 onToggleSlot={toggleSlot}
                 onSelectGenerated={selectGenerated}
                 onDownloadSelected={downloadSlots}
-                onPreviewSlot={setPreview}
+                onPreviewSlot={openPreviewSlot}
+                onOpenDetail={() => void openDetail(job)}
                 onRegenerate={
                   canRegenerateJob(job)
                     ? () => void regenerateJob(job)
@@ -730,7 +1025,17 @@ export default function JobsPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <ImageLightbox preview={preview} onClose={closePreview} />
+      <JobDetailDialog
+        open={detailJobId != null}
+        title={detailTitle || '任务'}
+        loading={detailLoading}
+        rows={detailRows}
+        onClose={closeDetail}
+        onPreviewRef={previewDetailRef}
+        onPreviewResult={previewDetailResult}
+      />
+
+      {mediaLb.host}
 
       <Dialog
         open={exportOpen}

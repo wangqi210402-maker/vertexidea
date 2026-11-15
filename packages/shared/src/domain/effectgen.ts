@@ -46,6 +46,17 @@ export type EffectgenJobInput = {
   logoImageUrls?: string[]
   /** Boots only: shaft-height size refs. */
   sizeImageUrls?: string[]
+  /**
+   * Durable object-store keys aligned with the matching `*Urls` arrays.
+   * Display / job-detail authority (MEDIA_THUMBS). Workers ignore these.
+   */
+  effectImageObjectKeys?: (string | null)[]
+  productImageObjectKeys?: (string | null)[]
+  modelImageObjectKeys?: (string | null)[]
+  garmentImageObjectKeys?: (string | null)[]
+  backgroundImageObjectKeys?: (string | null)[]
+  logoImageObjectKeys?: (string | null)[]
+  sizeImageObjectKeys?: (string | null)[]
   /** How many stills to generate. Default 1, max 4. */
   count?: number
   /** Output clarity. Default 2K. */
@@ -194,6 +205,89 @@ function asUrlList(raw: unknown, field: string): string[] {
   return urls
 }
 
+/** Optional parallel objectKey list (null holes allowed; length need not match urls). */
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (raw == null) return undefined
+  if (!Array.isArray(raw)) return undefined
+  const keys = raw.map((k) => {
+    if (typeof k !== 'string') return null
+    const t = k.trim()
+    return t || null
+  })
+  return keys.length > 0 ? keys : undefined
+}
+
+export type EffectgenDetailSlotRole =
+  | 'effect'
+  | 'product'
+  | 'model'
+  | 'garment'
+  | 'background'
+  | 'logo'
+  | 'size'
+
+export type EffectgenDetailSlot = {
+  role: EffectgenDetailSlotRole
+  /** UI label aligned with composer attach strip. */
+  label: string
+  urls: string[]
+  /** Same order as `urls`; null when key was not persisted. */
+  objectKeys: (string | null)[]
+}
+
+function alignObjectKeys(
+  urls: string[],
+  keys: (string | null)[] | undefined,
+): (string | null)[] {
+  return urls.map((_, i) => {
+    const k = keys?.[i]
+    return typeof k === 'string' && k.trim() ? k.trim() : null
+  })
+}
+
+/**
+ * Ordered compare-dialog slots for effectgen replace (effect-first).
+ * Empty URL slots are omitted. Authority for labels/order — not web-local lists.
+ */
+export function listEffectgenDetailSlots(
+  input: EffectgenJobInput,
+): EffectgenDetailSlot[] {
+  const slots: EffectgenDetailSlot[] = []
+  const push = (
+    role: EffectgenDetailSlotRole,
+    label: string,
+    urls: string[] | undefined,
+    keys: (string | null)[] | undefined,
+  ) => {
+    const clean = (urls ?? []).map((u) => u.trim()).filter(Boolean)
+    if (clean.length === 0) return
+    slots.push({
+      role,
+      label,
+      urls: clean,
+      objectKeys: alignObjectKeys(clean, keys),
+    })
+  }
+
+  push('effect', '效果图', input.effectImageUrls, input.effectImageObjectKeys)
+  push('product', '商品', input.productImageUrls, input.productImageObjectKeys)
+  push('model', '模特', input.modelImageUrls, input.modelImageObjectKeys)
+  push('garment', '服装', input.garmentImageUrls, input.garmentImageObjectKeys)
+  push(
+    'background',
+    '场景',
+    input.backgroundImageUrls,
+    input.backgroundImageObjectKeys,
+  )
+  push('logo', 'Logo', input.logoImageUrls, input.logoImageObjectKeys)
+  if (input.feature === 'boots') {
+    push('size', '尺码', input.sizeImageUrls, input.sizeImageObjectKeys)
+  }
+  return slots
+}
+
 /**
  * Validate effectgen job input shape (create + worker).
  * Does not call recognition or upstream APIs.
@@ -235,6 +329,16 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     o.sizeImageUrls == null
       ? undefined
       : asUrlList(o.sizeImageUrls, 'sizeImageUrls')
+
+  const effectImageObjectKeys = optionalObjectKeyList(o.effectImageObjectKeys)
+  const productImageObjectKeys = optionalObjectKeyList(o.productImageObjectKeys)
+  const modelImageObjectKeys = optionalObjectKeyList(o.modelImageObjectKeys)
+  const garmentImageObjectKeys = optionalObjectKeyList(o.garmentImageObjectKeys)
+  const backgroundImageObjectKeys = optionalObjectKeyList(
+    o.backgroundImageObjectKeys,
+  )
+  const logoImageObjectKeys = optionalObjectKeyList(o.logoImageObjectKeys)
+  const sizeImageObjectKeys = optionalObjectKeyList(o.sizeImageObjectKeys)
 
   const swapMode = normalizeEffectgenSwapMode(
     typeof o.swapMode === 'string' ? o.swapMode : null,
@@ -284,6 +388,13 @@ export function parseEffectgenJobInput(raw: unknown): EffectgenJobInput {
     backgroundImageUrls,
     logoImageUrls,
     sizeImageUrls,
+    ...(effectImageObjectKeys ? { effectImageObjectKeys } : {}),
+    ...(productImageObjectKeys ? { productImageObjectKeys } : {}),
+    ...(modelImageObjectKeys ? { modelImageObjectKeys } : {}),
+    ...(garmentImageObjectKeys ? { garmentImageObjectKeys } : {}),
+    ...(backgroundImageObjectKeys ? { backgroundImageObjectKeys } : {}),
+    ...(logoImageObjectKeys ? { logoImageObjectKeys } : {}),
+    ...(sizeImageObjectKeys ? { sizeImageObjectKeys } : {}),
     count,
     resolution,
     ratio: typeof o.ratio === 'string' ? o.ratio : undefined,

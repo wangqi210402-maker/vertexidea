@@ -59,6 +59,6 @@ export function missingIdempotencyError(): {
 } {
   return {
     code: VertexErrorCode.VALIDATION,
-    message: 'Idempotency-Key required',
+    message: '缺少幂等键 Idempotency-Key',
   }
 }

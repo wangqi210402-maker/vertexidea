@@ -16,6 +16,7 @@ import { newId } from '../../../infra/ids.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
 import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
+import { maybeRewriteMp4Faststart } from '../../../infra/video-progressive.js'
 import type {
   ProviderExecuteContext,
   ProviderExecuteResult,
@@ -145,9 +146,13 @@ async function persistMedia(params: {
     const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
     const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
     const key = finalizeObjectKey(objectKey, mimeType, kind)
+    const putBody =
+      kind === 'video'
+        ? await maybeRewriteMp4Faststart(body, mimeType)
+        : body
     const put = await objects.put({
       key,
-      body,
+      body: putBody,
       contentType: mimeType,
     })
     let url = remoteUrl
@@ -198,7 +203,7 @@ export function createApimartAdapter(
     async execute(ctx: ProviderExecuteContext): Promise<ProviderExecuteResult> {
       const rt = await resolve()
       if (!rt?.enabled || !rt.apiKey) {
-        throw new Error('apimart channel disabled or missing API key')
+        throw new Error('apimart 通道未启用或缺少密钥')
       }
       const cfg: ApimartHttpConfig = {
         baseUrl: rt.baseUrl,
@@ -228,7 +233,7 @@ export function createApimartAdapter(
       }
 
       const prompt = asPrompt(input)
-      await ctx.onEvent({ type: 'progress', progress: 5, message: 'submitting' })
+      await ctx.onEvent({ type: 'progress', progress: 5, message: '提交中' })
 
       if (modality === 'image') {
         const caps = parseImageCapabilities(model.capabilities)
@@ -264,7 +269,7 @@ export function createApimartAdapter(
         await ctx.onEvent({
           type: 'progress',
           progress: 10,
-          message: 'polling',
+          message: '轮询中',
         })
         const { taskId, payload } = await awaitApimartTaskResult({
           cfg,
@@ -369,7 +374,7 @@ export function createApimartAdapter(
       }
 
       const created = await videoGenerations(cfg, videoBody)
-      await ctx.onEvent({ type: 'progress', progress: 10, message: 'polling' })
+      await ctx.onEvent({ type: 'progress', progress: 10, message: '轮询中' })
       const { taskId, payload } = await awaitApimartTaskResult({
         cfg,
         created,

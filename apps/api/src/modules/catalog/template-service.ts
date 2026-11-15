@@ -98,13 +98,13 @@ export class TemplateService {
   }
 
   async getPublicSystem(id: string): Promise<Template> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const [row] = await this.db
       .select()
       .from(templates)
       .where(and(eq(templates.id, id), eq(templates.origin, 'system')))
       .limit(1)
-    if (!row) throw AppError.notFound('Template not found')
+    if (!row) throw AppError.notFound('模板不存在')
     return toDto(row)
   }
 
@@ -183,14 +183,14 @@ export class TemplateService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Template> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const template = await this.hotRead<Template | null>(
       auth,
       { op: 'get', id },
       () => this.loadOne(auth, id),
       true,
     )
-    if (!template) throw AppError.notFound('Template not found')
+    if (!template) throw AppError.notFound('模板不存在')
     return template
   }
 
@@ -217,9 +217,9 @@ export class TemplateService {
     auth: AuthContext,
     body: CreateTemplateRequest,
   ): Promise<Template> {
-    if (!body.title?.trim()) throw AppError.validation('title required')
-    if (!body.kind) throw AppError.validation('kind required')
-    if (!body.moduleId) throw AppError.validation('moduleId required')
+    if (!body.title?.trim()) throw AppError.validation('请填写标题')
+    if (!body.kind) throw AppError.validation('缺少类型')
+    if (!body.moduleId) throw AppError.validation('缺少模块 ID')
 
     const id = newId('tpl')
     const now = new Date()

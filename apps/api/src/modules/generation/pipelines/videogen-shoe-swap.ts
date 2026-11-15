@@ -15,6 +15,7 @@ import {
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
+import { maybeRewriteMp4Faststart } from '../../../infra/video-progressive.js'
 import {
   awaitApimartTaskResult,
   videoGenerations,
@@ -49,7 +50,7 @@ async function resolveApimartCfg(
 ): Promise<ApimartHttpConfig> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
-    throw new Error('apimart channel disabled or missing API key')
+    throw new Error('apimart 通道未启用或缺少密钥')
   }
   return {
     baseUrl: rt.baseUrl,
@@ -132,9 +133,10 @@ async function persistVideo(params: {
       params.remoteUrl,
       params.proxyUrl,
     )
+    const progressive = await maybeRewriteMp4Faststart(body, mimeType)
     const put = await params.objects.put({
       key: params.objectKey,
-      body,
+      body: progressive,
       contentType: mimeType,
     })
     const url = await params.objects.getSignedUrl(params.objectKey)
@@ -158,7 +160,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
 
   async execute(ctx): Promise<ProviderExecuteResult> {
     const input = asVideogenInput(ctx)
-    await ctx.onEvent({ type: 'progress', progress: 5, message: 'binding' })
+    await ctx.onEvent({ type: 'progress', progress: 5, message: '绑定素材' })
 
     const binding = buildVideogenRefBinding({
       mode: input.mode,
@@ -173,7 +175,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
     await ctx.onEvent({
       type: 'progress',
       progress: 8,
-      message: 'resolve-model',
+      message: '解析模型',
     })
     const route = await ctx.channels.assertJobRoute({
       modelId: input.modelId,
@@ -224,7 +226,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       partLabels: binding.userPartLabels,
     })
 
-    await ctx.onEvent({ type: 'progress', progress: 12, message: 'reverse' })
+    await ctx.onEvent({ type: 'progress', progress: 12, message: '反推中' })
     const apimart = await resolveApimartCfg(ctx)
     await ctx.channels.assertRoutable({
       channelId: 'apimart',
@@ -337,7 +339,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       await ctx.onEvent({
         type: 'progress',
         progress: 50,
-        message: 'seedance-avatar',
+        message: '人像认证',
       })
       const faceAssetUrls: string[] = []
       for (const faceSlot of input.faceLibrarySlots) {
@@ -401,7 +403,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       videoBody.audio = wire.generateAudio
     }
 
-    await ctx.onEvent({ type: 'progress', progress: 55, message: 'generate' })
+    await ctx.onEvent({ type: 'progress', progress: 55, message: '生成中' })
     const created = await videoGenerations(apimart, videoBody)
     const { taskId, payload } = await awaitApimartTaskResult({
       cfg: apimart,

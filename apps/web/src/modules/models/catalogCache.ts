@@ -9,11 +9,14 @@ import type {
 export const IMAGE_SETS_TTL_MS = 4 * 60_000
 export const PRODUCT_SETS_TTL_MS = IMAGE_SETS_TTL_MS
 export const VIDEO_TEMPLATES_TTL_MS = 10 * 60_000
+/** Product-set workspace left pane (tenant products). */
+export const WORKSPACE_PRODUCTS_TTL_MS = IMAGE_SETS_TTL_MS
 
 export type CatalogCacheKey =
   | 'image-sets'
   | 'product-sets'
   | 'templates:video'
+  | 'workspace-products'
 
 type Entry<T> = { at: number; data: T }
 
@@ -93,11 +96,27 @@ const TTL: Record<CatalogCacheKey, number> = {
   'image-sets': IMAGE_SETS_TTL_MS,
   'product-sets': PRODUCT_SETS_TTL_MS,
   'templates:video': VIDEO_TEMPLATES_TTL_MS,
+  'workspace-products': WORKSPACE_PRODUCTS_TTL_MS,
 }
 
 export type ImageSetsCache = ImageSetListResponse
 export type ProductSetsCache = ProductSetListResponse
 export type VideoTemplatesCache = { items: Template[] }
+
+/** Tenant product picks + category labels for 商品套图 left pane. */
+export type WorkspaceProductsCache = {
+  products: Array<{
+    id: string
+    name: string
+    url: string
+    sku?: string | null
+    category?: string | null
+    coverObjectKey?: string | null
+    assetCount?: number
+    removable?: boolean
+  }>
+  categories: string[]
+}
 
 export type CatalogSetSource = 'public' | 'private'
 
@@ -204,6 +223,10 @@ export function writeCatalogCache<T>(key: CatalogCacheKey, data: T): void {
 
 export function productSetDetailCacheKey(group: string, id: string): string {
   return `product-set:${encodeURIComponent(group)}/${encodeURIComponent(id)}`
+}
+
+export function imageSetDetailCacheKey(id: string): string {
+  return `image-set:${id}`
 }
 
 /** Opened template / product-set detail, same TTL as the list covers. */

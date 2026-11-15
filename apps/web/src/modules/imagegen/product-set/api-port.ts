@@ -7,12 +7,16 @@ import {
   VERTEX_REPLACE_CODE,
   countProductSetMatrixJobs,
   displayFullUrl,
-  displayThumbUrl,
-  expandProductSetMatrix,
+  displayCompactThumbUrl,
   collectSourceLabels,
   getVertexProduct,
   type EffectgenJobInput,
+  type ImageSetDetail,
+  type ImageSetListResponse,
+  type ProductSetDetail,
+  type ProductSetListResponse,
 } from '@vertexidea/shared'
+import { buildReplaceBatchItems } from '../composer/build-replace-batch'
 import { fetchCatalogProducts } from '../../../api/catalog'
 import { ApiClientError } from '../../../api/client'
 import { createJobBatch } from '../../../api/jobs'
@@ -29,10 +33,23 @@ import {
 } from '../../../api/resources'
 import { getSessionToken } from '../../../auth/session'
 import {
-  imageSetDetailToScenes,
-  imageSetToPackStub,
-  productToPick,
-} from './mappers'
+  imageSetDetailCacheKey,
+  productSetDetailCacheKey,
+  readCatalogCache,
+  readCatalogDetail,
+  writeCatalogCache,
+  writeCatalogDetail,
+  type ImageSetsCache,
+  type ProductSetsCache,
+} from '../../models/catalogCache'
+import { productToPick } from './mappers'
+import {
+  imageSetDetailToCachedScenes,
+  imageSetListToStubs,
+  productSetDetailToScenes,
+  productSetListToStubs,
+  sceneNeedsFullImageUrl,
+} from './scene-catalog-cache'
 import type { ProductSetPort } from './port'
 import type {
   ProductPick,
@@ -48,21 +65,6 @@ function requireToken(): string {
   const token = getSessionToken()
   if (!token) throw new Error('请先登录')
   return token
-}
-
-function catalogSetFolderKey(set: { id: string; name: string }): string {
-  const name = set.name.trim()
-  return name || set.id
-}
-
-function catalogSceneId(
-  group: string,
-  setId: string,
-  name: string,
-  index: number,
-): string {
-  // Include index so duplicate/empty names in a pack cannot collapse to one id.
-  return `set:${group}/${setId}/${index}:${name || 'scene'}`
 }
 
 function filterByQuery<
@@ -97,36 +99,84 @@ function filterByQuery<
   return out
 }
 
+/** Shared in-flight full product-set list — avoids double sign storm with categories. */
+let productSetsFlight: Promise<ProductSetListResponse> | null = null
+
+function fetchProductSetsShared(
+  token: string | null | undefined,
+): Promise<ProductSetListResponse> {
+  if (!productSetsFlight) {
+    productSetsFlight = fetchProductSets(token)
+      .then((list) => {
+        writeCatalogCache('product-sets', list)
+        return list
+      })
+      .finally(() => {
+        productSetsFlight = null
+      })
+  }
+  return productSetsFlight
+}
+
+let imageSetsFlight: Promise<ImageSetListResponse> | null = null
+
+function fetchImageSetsShared(token: string): Promise<ImageSetListResponse> {
+  if (!imageSetsFlight) {
+    imageSetsFlight = fetchImageSets(token)
+      .then((list) => {
+        writeCatalogCache('image-sets', list)
+        return list
+      })
+      .finally(() => {
+        imageSetsFlight = null
+      })
+  }
+  return imageSetsFlight
+}
+
 /**
  * Fast path for folder overview: one stub per 套图 (cover only).
- * Previously fetched every set detail + signed every scene URL on page enter
- * (80+ HTTP round-trips) — that is why 商品套图 felt frozen.
+ * Reuses shared catalogCache with MediaPicker / useProductSetWall.
  */
 async function loadCatalogSetStubs(
   token: string | null | undefined,
   groupFilter?: string,
+  opts: { force?: boolean } = {},
 ): Promise<ScenePick[]> {
-  const list = await fetchProductSets(token, {
-    group: groupFilter && groupFilter !== 'all' ? groupFilter : undefined,
-  })
-  return list.sets.map((s) => {
-    const folderKey = catalogSetFolderKey(s)
-    const cover = displayThumbUrl({ coverUrl: s.coverUrl }) ?? ''
-    return {
-      id: `setpack:${s.group}/${s.id}`,
-      name: s.name,
-      thumbUrl: cover,
-      imageUrl: cover,
-      category: s.group,
-      folderKey,
-      setId: s.id,
-      sceneCount: Math.max(1, s.count),
-      packStub: true,
-      assetId: null,
-      objectKey: null,
-      removable: false,
-    } satisfies ScenePick
-  })
+  const fullList = !groupFilter
+  const hit = fullList ? readCatalogCache<ProductSetsCache>('product-sets') : null
+  if (hit && !opts.force && !hit.stale && !hit.halfStale) {
+    return productSetListToStubs(hit.data, groupFilter)
+  }
+  // Filtered views: prefer filtering a warm full-list cache over a second sign storm.
+  if (!fullList && !opts.force) {
+    const fullHit = readCatalogCache<ProductSetsCache>('product-sets')
+    if (fullHit && !fullHit.stale && !fullHit.halfStale) {
+      return productSetListToStubs(fullHit.data, groupFilter)
+    }
+  }
+  const list = fullList
+    ? await fetchProductSetsShared(token)
+    : await fetchProductSets(token, {
+        group: groupFilter && groupFilter !== 'all' ? groupFilter : undefined,
+      })
+  return productSetListToStubs(list, groupFilter)
+}
+
+function revalidateProductSetDetail(
+  token: string | null | undefined,
+  group: string,
+  setId: string,
+  detailKey: string,
+  preview: boolean,
+): void {
+  void fetchProductSet(token, group, setId, { preview })
+    .then((detail) => {
+      writeCatalogDetail(detailKey, detail)
+    })
+    .catch(() => {
+      /* keep warm paint; next expand retries */
+    })
 }
 
 /** Expand one aicgy 套图 pack into real selectable scenes (signed URLs). */
@@ -134,80 +184,164 @@ export async function loadProductSetScenes(
   token: string | null | undefined,
   group: string,
   setId: string,
+  opts: { force?: boolean; preview?: boolean } = {},
 ): Promise<ScenePick[]> {
-  const detail = await fetchProductSet(token, group, setId)
-  const folderKey = catalogSetFolderKey(detail)
-  const scenes: ScenePick[] = []
-  detail.scenes.forEach((sc, index) => {
-    const imageUrl = displayFullUrl({
-      imageUrl: sc.imageUrl,
-      thumbUrl: sc.thumbUrl,
-    })
-    if (!imageUrl) return
-    const thumb =
-      displayThumbUrl({
-        thumbUrl: sc.thumbUrl,
-        imageUrl: sc.imageUrl,
-      }) ?? imageUrl
-    const objectKey =
-      String(sc.imageKey ?? '').trim() ||
-      String(sc.thumbKey ?? '').trim() ||
-      null
-    scenes.push({
-      id: catalogSceneId(detail.group, detail.id, sc.name, index),
-      name: sc.name,
-      thumbUrl: thumb,
-      imageUrl,
-      category: detail.group,
-      folderKey,
-      setId: detail.id,
-      sceneCount: 1,
-      packStub: false,
-      assetId: null,
-      objectKey,
-      removable: false,
-    })
-  })
-  return scenes
+  const preview = opts.preview !== false
+  const detailKey = productSetDetailCacheKey(group, setId)
+  const hit = readCatalogDetail<ProductSetDetail>(detailKey)
+  if (hit && !opts.force) {
+    const leaves = productSetDetailToScenes(hit.data)
+    if (hit.stale || hit.halfStale) {
+      revalidateProductSetDetail(token, group, setId, detailKey, preview)
+    }
+    return leaves
+  }
+  const detail = await fetchProductSet(token, group, setId, { preview })
+  writeCatalogDetail(detailKey, detail)
+  return productSetDetailToScenes(detail)
 }
 
 /** Private template-center image sets as pack stubs (cover only). */
 async function loadPrivateImageSetStubs(
   token: string,
   groupFilter?: string,
+  opts: { force?: boolean } = {},
 ): Promise<ScenePick[]> {
-  const list = await fetchImageSets(token)
-  let sets = list.sets
-  if (groupFilter && groupFilter !== 'all') {
-    sets = sets.filter((s) => s.group === groupFilter)
+  const fullList = !groupFilter
+  const hit = fullList ? readCatalogCache<ImageSetsCache>('image-sets') : null
+  if (hit && !opts.force && !hit.stale && !hit.halfStale) {
+    return imageSetListToStubs(hit.data, groupFilter)
   }
-  return sets.map(imageSetToPackStub)
+  if (!fullList && !opts.force) {
+    const fullHit = readCatalogCache<ImageSetsCache>('image-sets')
+    if (fullHit && !fullHit.stale && !fullHit.halfStale) {
+      return imageSetListToStubs(fullHit.data, groupFilter)
+    }
+  }
+  const list = await fetchImageSetsShared(token)
+  return imageSetListToStubs(list, groupFilter)
+}
+
+function revalidateImageSetDetail(token: string, setId: string, detailKey: string): void {
+  void fetchImageSet(token, setId)
+    .then((detail) => {
+      writeCatalogDetail(detailKey, detail)
+    })
+    .catch(() => {})
 }
 
 /** Expand one private image set into selectable scenes (signed URLs). */
 export async function loadImageSetScenes(
   token: string,
   setId: string,
+  opts: { force?: boolean } = {},
 ): Promise<ScenePick[]> {
+  const detailKey = imageSetDetailCacheKey(setId)
+  const hit = readCatalogDetail<ImageSetDetail>(detailKey)
+  if (hit && !opts.force) {
+    const leaves = imageSetDetailToCachedScenes(hit.data)
+    if (hit.stale || hit.halfStale) {
+      revalidateImageSetDetail(token, setId, detailKey)
+    }
+    return leaves
+  }
   const detail = await fetchImageSet(token, setId)
-  return imageSetDetailToScenes(detail)
+  writeCatalogDetail(detailKey, detail)
+  return imageSetDetailToCachedScenes(detail)
 }
 
-async function resolveProductUrls(
+/** @internal test helper — whether a warm detail hit would paint without network. */
+export function hasWarmProductSetDetail(group: string, setId: string): boolean {
+  return Boolean(readCatalogDetail(productSetDetailCacheKey(group, setId)))
+}
+
+type ResolvedProductMedia = {
+  urls: string[]
+  objectKeys: (string | null)[]
+}
+
+async function resolveProductMedia(
   token: string,
   product: ProductPick,
-): Promise<string[]> {
+): Promise<ResolvedProductMedia> {
   const detail = await fetchProductDetail(token, product.id)
-  const urls = detail.assets
-    .map((a) =>
-      displayFullUrl({ imageUrl: a.url, url: a.url, thumbUrl: a.thumbUrl }),
-    )
-    .filter((u): u is string => Boolean(u))
-  if (urls.length > 0) return urls
+  const urls: string[] = []
+  const objectKeys: (string | null)[] = []
+  for (const a of detail.assets) {
+    const url = displayFullUrl({
+      imageUrl: a.url,
+      url: a.url,
+      thumbUrl: a.thumbUrl,
+    })
+    if (!url) continue
+    urls.push(url)
+    objectKeys.push(a.objectKey?.trim() || null)
+  }
+  if (urls.length > 0) return { urls, objectKeys }
   // Last resort: picker preview URL (cover may already be thumb-only).
   const fallback = displayFullUrl({ url: product.url })
-  if (fallback) return [fallback]
+  if (fallback) {
+    return {
+      urls: [fallback],
+      objectKeys: [product.coverObjectKey?.trim() || null],
+    }
+  }
   throw new Error(`商品「${product.name}」没有可用素材图`)
+}
+
+/**
+ * Preview expands omit imageUrl; re-fetch full detail once per pack before jobs.
+ */
+async function hydrateFullSceneUrls(
+  token: string,
+  scenes: ScenePick[],
+): Promise<ScenePick[]> {
+  const need = scenes.filter(sceneNeedsFullImageUrl)
+  if (need.length === 0) return scenes
+
+  const packs = new Map<string, { group: string; setId: string }>()
+  for (const s of need) {
+    const group = String(s.category ?? '').trim()
+    const setId = String(s.setId ?? '').trim()
+    if (!group || !setId) continue
+    packs.set(`${group}/${setId}`, { group, setId })
+  }
+
+  const byId = new Map<string, ScenePick>()
+  await Promise.all(
+    [...packs.values()].map(async ({ group, setId }) => {
+      const detail = await fetchProductSet(token, group, setId, {
+        preview: false,
+      })
+      writeCatalogDetail(productSetDetailCacheKey(group, setId), detail)
+      for (const leaf of productSetDetailToScenes(detail)) {
+        byId.set(leaf.id, leaf)
+      }
+    }),
+  )
+
+  return scenes.map((s) => byId.get(s.id) ?? s)
+}
+
+function sceneCategoriesFromCaches(
+  token: string | null,
+): string[] | null {
+  const pub = readCatalogCache<ProductSetsCache>('product-sets')
+  if (!pub || pub.stale) return null
+  const names = new Set<string>(pub.data.groups)
+  if (token) {
+    const priv = readCatalogCache<ImageSetsCache>('image-sets')
+    if (priv && !priv.stale) {
+      for (const g of priv.data.groups) names.add(g.name)
+      for (const s of priv.data.sets) {
+        const n = s.group.trim()
+        if (n) names.add(n)
+      }
+    } else if (token) {
+      // Authed but private cache missing — still usable with public groups.
+    }
+  }
+  return ['all', ...names]
 }
 
 export const apiProductSetPort: ProductSetPort = {
@@ -260,8 +394,14 @@ export const apiProductSetPort: ProductSetPort = {
   async listSceneCategories() {
     try {
       const token = getSessionToken()
+      const cached = sceneCategoriesFromCaches(token)
+      if (cached) return cached
+
       const [aicgy, privateGroups] = await Promise.all([
-        fetchProductSets(token).catch(() => ({ groups: [] as string[] })),
+        fetchProductSetsShared(token).catch(() => ({
+          groups: [] as string[],
+          sets: [],
+        })),
         token
           ? fetchImageSetGroups(token).catch(() => ({
               items: [] as { name: string }[],
@@ -287,45 +427,28 @@ export const apiProductSetPort: ProductSetPort = {
       group: s.group,
       name: s.name,
       count: s.count,
-      coverUrl: displayThumbUrl({ coverUrl: s.coverUrl }) ?? '',
+      coverUrl: displayCompactThumbUrl({ coverUrl: s.coverUrl }) ?? '',
     }))
     return { groups: data.groups, sets }
   },
 
   async getSet(group, id) {
     const token = requireToken()
-    const detail = await fetchProductSet(token, group, id)
-    const folderKey = catalogSetFolderKey(detail)
-    const scenes: ScenePick[] = detail.scenes.flatMap((sc, index) => {
-      const imageUrl = displayFullUrl({
-        imageUrl: sc.imageUrl,
-        thumbUrl: sc.thumbUrl,
-      })
-      if (!imageUrl) return []
-      const thumb =
-        displayThumbUrl({
-          thumbUrl: sc.thumbUrl,
-          imageUrl: sc.imageUrl,
-        }) ?? imageUrl
-      return [
-        {
-          id: catalogSceneId(detail.group, detail.id, sc.name, index),
-          name: sc.name,
-          thumbUrl: thumb,
-          imageUrl,
-          category: detail.group,
-          folderKey,
-          setId: detail.id,
-          removable: false,
-        },
-      ]
+    const scenes = await loadProductSetScenes(token, group, id, {
+      preview: true,
     })
+    const detailKey = productSetDetailCacheKey(group, id)
+    const cached = readCatalogDetail<ProductSetDetail>(detailKey)
+    const detail = cached?.data
     const out: SceneSetDetail = {
-      id: detail.id,
-      group: detail.group,
-      name: detail.name,
-      count: detail.count,
-      coverUrl: displayThumbUrl({ coverUrl: detail.coverUrl }) ?? '',
+      id: detail?.id ?? id,
+      group: detail?.group ?? group,
+      name: detail?.name ?? id,
+      count: detail?.count ?? scenes.length,
+      coverUrl:
+        displayCompactThumbUrl({ coverUrl: detail?.coverUrl }) ??
+        scenes[0]?.thumbUrl ??
+        '',
       scenes,
     }
     return out
@@ -364,44 +487,49 @@ export const apiProductSetPort: ProductSetPort = {
       throw new Error('请至少在一组中同时选择商品与效果图')
     }
 
-    const pairs = expandProductSetMatrix(
-      req.groups.map((g) => ({
-        products: g.products,
-        scenes: g.scenes,
-      })),
-    )
-
-    const productUrlCache = new Map<string, string[]>()
+    // Same order as expandProductSetMatrix (per group: product × scenes).
+    const productMediaCache = new Map<string, ResolvedProductMedia>()
     const items: Array<{ input: EffectgenJobInput }> = []
 
-    for (const pair of pairs) {
-      const { product, scene } = pair
-      let productUrls = productUrlCache.get(product.id)
-      if (!productUrls) {
-        productUrls = await resolveProductUrls(token, product)
-        productUrlCache.set(product.id, productUrls)
+    for (const g of req.groups) {
+      const hydrated = await hydrateFullSceneUrls(token, g.scenes)
+      const effectUrls: string[] = []
+      const effectObjectKeys: (string | null)[] = []
+      for (const scene of hydrated) {
+        const effectUrl = displayFullUrl({
+          imageUrl: scene.imageUrl,
+          thumbUrl: scene.thumbUrl,
+        })
+        if (!effectUrl) {
+          throw new Error(`效果图「${scene.name}」缺少可用地址`)
+        }
+        effectUrls.push(effectUrl)
+        effectObjectKeys.push(scene.objectKey?.trim() || null)
       }
-      const effectUrl = displayFullUrl({
-        imageUrl: scene.imageUrl,
-        thumbUrl: scene.thumbUrl,
-      })
-      if (!effectUrl) {
-        throw new Error(`效果图「${scene.name}」缺少可用地址`)
-      }
+      if (effectUrls.length < 1 || g.products.length < 1) continue
 
-      const sourceLabels = collectSourceLabels([
-        { brand: product.category, sku: product.sku },
-      ])
-      items.push({
-        input: {
-          feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
-          effectImageUrls: [effectUrl],
-          productImageUrls: productUrls,
-          resolution: req.resolution,
-          ratio: REPLACE.locks.ratio,
-          ...(sourceLabels ? { sourceLabels } : {}),
-        },
-      })
+      for (const product of g.products) {
+        let productMedia = productMediaCache.get(product.id)
+        if (!productMedia) {
+          productMedia = await resolveProductMedia(token, product)
+          productMediaCache.set(product.id, productMedia)
+        }
+        const sourceLabels = collectSourceLabels([
+          { brand: product.category, sku: product.sku },
+        ])
+        items.push(
+          ...buildReplaceBatchItems({
+            effectUrls,
+            effectObjectKeys,
+            productImageUrls: productMedia.urls,
+            productImageObjectKeys: productMedia.objectKeys,
+            resolution: req.resolution,
+            ratio: REPLACE.locks.ratio,
+            sourceLabels: sourceLabels ?? undefined,
+            feature: REPLACE.pipeline.feature as EffectgenJobInput['feature'],
+          }),
+        )
+      }
     }
 
     const note = req.note?.trim()

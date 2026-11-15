@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { displayThumbUrl, type Template } from '@vertexidea/shared'
+import { displayCompactThumbUrl, type Template } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -541,7 +541,7 @@ export default function ModelsPage(_props: ModulePageProps) {
                 const isMine = set.source === 'private'
                 // List DTO only ships cover thumb — true original needs set detail.
                 const cover =
-                  displayThumbUrl({ coverUrl: set.coverUrl }) ?? ''
+                  displayCompactThumbUrl({ coverUrl: set.coverUrl }) ?? ''
                 return (
                   <>
                     <button
@@ -664,7 +664,7 @@ export default function ModelsPage(_props: ModulePageProps) {
           <div className={styles.detail}>
             <div className={`${styles.detailHero} ${styles.detailHeroVideo!}`}>
               {(() => {
-                const thumb = displayThumbUrl({ thumbUrl: selected.thumbUrl })
+                const thumb = displayCompactThumbUrl({ thumbUrl: selected.thumbUrl })
                 return thumb ? (
                   <img src={thumb} alt="" />
                 ) : (
@@ -718,7 +718,7 @@ export default function ModelsPage(_props: ModulePageProps) {
         <VideoLightbox
           url={videoPreview.previewVideoUrl}
           title={videoPreview.title}
-          poster={displayThumbUrl({ thumbUrl: videoPreview.thumbUrl })}
+          poster={displayCompactThumbUrl({ thumbUrl: videoPreview.thumbUrl })}
           label="模板视频预览"
           onClose={() => setVideoPreview(null)}
         />

@@ -363,13 +363,13 @@ export class JobService {
     body: CreateJobBatchRequest,
   ): Promise<Job> {
     if (!body.module || !isModuleId(body.module)) {
-      throw AppError.validation('module invalid')
+      throw AppError.validation('模块无效')
     }
     if (!body.feature || typeof body.feature !== 'string') {
-      throw AppError.validation('feature required')
+      throw AppError.validation('缺少功能标识')
     }
     if (!Array.isArray(body.items) || body.items.length < 1) {
-      throw AppError.validation('items must be a non-empty array')
+      throw AppError.validation('条目须为非空数组')
     }
     if (body.items.length > JOB_BATCH_MAX_UNITS) {
       throw AppError.validation(
@@ -557,10 +557,10 @@ export class JobService {
     providerKey: string | null
   }> {
     if (!body.module || !isModuleId(body.module)) {
-      throw AppError.validation('module invalid')
+      throw AppError.validation('模块无效')
     }
     if (!body.feature || typeof body.feature !== 'string') {
-      throw AppError.validation('feature required')
+      throw AppError.validation('缺少功能标识')
     }
     if (body.module === 'imagegen' && body.feature === 'bg-replace') {
       throw AppError.validation('白底模特请提交 effectgen/model-white')
@@ -728,14 +728,14 @@ export class JobService {
   }
 
   async get(auth: AuthContext, jobId: string): Promise<Job> {
-    if (!isCacheableId(jobId)) throw AppError.validation('invalid id')
+    if (!isCacheableId(jobId)) throw AppError.validation('无效的 ID')
     const job = await this.hotRead<Job | null>(
       auth,
       { op: 'get', id: jobId },
       () => this.loadJobUncached(auth, jobId),
       true,
     )
-    if (!job) throw AppError.notFound('Job not found')
+    if (!job) throw AppError.notFound('任务不存在')
     const [live] = await this.overlayLive([job])
     return live ?? job
   }

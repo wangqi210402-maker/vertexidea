@@ -1,4 +1,8 @@
-import { displayThumbUrl, type Asset, type Template } from '@vertexidea/shared'
+import {
+  displayCompactThumbUrl,
+  type Asset,
+  type Template,
+} from '@vertexidea/shared'
 
 /**
  * Local ref for composer attach strips.
@@ -19,7 +23,7 @@ export type MediaRef = {
   id: string
   /** Original signed URL — job input / lightbox. */
   url: string
-  /** Web preview for chips / grids; falls back to `url`. */
+  /** WebP preview for chips / grids; null → placeholder (never original). */
   thumbUrl?: string | null
   objectKey?: string | null
   thumbObjectKey?: string | null
@@ -61,6 +65,16 @@ export function mediaUrls(refs: MediaRef[]): string[] {
   return refs.map((r) => r.url.trim()).filter(Boolean)
 }
 
+/** Parallel objectKeys for refs that contribute a URL (same filter as mediaUrls). */
+export function mediaObjectKeys(refs: MediaRef[]): (string | null)[] {
+  const keys: (string | null)[] = []
+  for (const r of refs) {
+    if (!r.url.trim()) continue
+    keys.push(r.objectKey?.trim() || null)
+  }
+  return keys
+}
+
 export function assetToMediaRef(
   asset: Asset,
   source: 'upload' | 'asset',
@@ -68,7 +82,7 @@ export function assetToMediaRef(
   return {
     id: asset.id,
     url: asset.url,
-    thumbUrl: asset.thumbUrl || asset.url,
+    thumbUrl: asset.thumbUrl?.trim() || null,
     objectKey: asset.objectKey ?? null,
     thumbObjectKey: asset.thumbObjectKey ?? null,
     name: asset.name,
@@ -89,11 +103,10 @@ export function sceneToMediaRef(input: {
 }): MediaRef | null {
   const url = input.url.trim()
   if (!url) return null
-  const thumb = (input.thumbUrl || url).trim()
   return {
     id: input.id,
     url,
-    thumbUrl: thumb,
+    thumbUrl: input.thumbUrl?.trim() || null,
     objectKey: input.objectKey ?? null,
     thumbObjectKey: null,
     name: input.name,
@@ -106,11 +119,10 @@ export function sceneToMediaRef(input: {
 export function templateToMediaRef(t: Template): MediaRef | null {
   const url = t.previewVideoUrl?.trim() ?? ''
   if (!url) return null
-  const thumb = (t.thumbUrl || url).trim()
   return {
     id: t.id,
     url,
-    thumbUrl: thumb,
+    thumbUrl: t.thumbUrl?.trim() || null,
     objectKey: null,
     thumbObjectKey: null,
     name: t.title,
@@ -119,12 +131,7 @@ export function templateToMediaRef(t: Template): MediaRef | null {
   }
 }
 
-/** Chip / wall display URL — prefer web preview. */
+/** Chip / wall display URL — preview fields only (MEDIA_THUMBS compact). */
 export function mediaThumbUrl(ref: MediaRef): string {
-  return (
-    displayThumbUrl({
-      thumbUrl: ref.thumbUrl,
-      url: ref.url,
-    }) ?? ''
-  )
+  return displayCompactThumbUrl({ thumbUrl: ref.thumbUrl }) ?? ''
 }

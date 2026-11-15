@@ -6,7 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type {
   CatalogModel,
   CatalogProduct,
@@ -42,7 +42,7 @@ import {
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
 import { ApiClientError } from '../../api/client'
-import { createJob } from '../../api/jobs'
+import { createJob, createJobBatch } from '../../api/jobs'
 import { useAuth } from '../../auth/AuthContext'
 import {
   RECOVERING_MESSAGE,
@@ -53,6 +53,7 @@ import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
 import {
   MediaPickerDrawer,
   appendUniqueMediaRef,
+  mediaObjectKeys,
   mediaUrls,
   type MediaPickerSlot,
   type MediaRef,
@@ -61,6 +62,19 @@ import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
 import { effectSwapComposerSlots } from './composer/EffectSwapComposer'
+import {
+  buildReplaceBatchItems,
+  countReplaceBatchJobs,
+} from './composer/build-replace-batch'
+import {
+  effectAttachEffectObjectKeys,
+  effectAttachEffectUrls,
+  effectAttachHasEffect,
+  effectAttachUnitCount,
+  effectSelectionFromSingle,
+  productSetConfirmToEffectSelection,
+  type EffectAttachSelection,
+} from './composer/effect-attach'
 import { modelWhiteComposerSlots } from './composer/ModelWhiteComposer'
 import { promptComposerSlots } from './composer/PromptComposer'
 import { whiteBgComposerSlots } from './composer/WhiteBgComposer'
@@ -124,6 +138,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
  */
 export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { token, requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
@@ -148,8 +163,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [resolution, setResolution] = useState('')
   const [count, setCount] = useState<number>(JOB_MAX_OUTPUTS_PHASE_A)
   const submitIdempotencyKey = useRef<string | null>(null)
+  /** Hero + composer — scroll target after 确认选用 (viewportMain scrolls, not window). */
+  const replaceComposerFocusRef = useRef<HTMLDivElement | null>(null)
   const [refAssets, setRefAssets] = useState<MediaRef[]>([])
-  const [effectAsset, setEffectAsset] = useState<MediaRef | null>(null)
+  const [effectSelection, setEffectSelection] =
+    useState<EffectAttachSelection | null>(null)
   const [productAssets, setProductAssets] = useState<MediaRef[]>([])
   const [replaceModelAssets, setReplaceModelAssets] = useState<MediaRef[]>([])
   const [replaceGarmentAssets, setReplaceGarmentAssets] = useState<MediaRef[]>(
@@ -197,6 +215,62 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (isReplace) setPromptOpen(false)
   }, [isReplace])
 
+  const focusReplaceComposer = useCallback(() => {
+    // Shell scrolls inside Viewport.viewportMain — window.scrollTo is a no-op.
+    requestAnimationFrame(() => {
+      const el = replaceComposerFocusRef.current
+      if (!el) return
+      let node: HTMLElement | null = el.parentElement
+      while (node) {
+        const { overflowY } = getComputedStyle(node)
+        if (
+          (overflowY === 'auto' ||
+            overflowY === 'scroll' ||
+            overflowY === 'overlay') &&
+          node.scrollHeight > node.clientHeight + 1
+        ) {
+          node.scrollTo({ top: 0, behavior: 'smooth' })
+          return
+        }
+        node = node.parentElement
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [])
+
+  const applyEffectAttachSelection = useCallback(
+    (selection: EffectAttachSelection) => {
+      setEffectSelection(selection)
+      setError(null)
+      const label =
+        selection.mode === 'set'
+          ? `已选用「${selection.name}」中 ${selection.members.length} 张效果图，请选择商品图后开始替换`
+          : '已选用效果图，请选择商品图后开始替换'
+      setOk(label)
+      focusReplaceComposer()
+    },
+    [focusReplaceComposer],
+  )
+
+  useEffect(() => {
+    const incoming = (
+      location.state as { effectAttachSelection?: EffectAttachSelection } | null
+    )?.effectAttachSelection
+    if (!incoming || !isReplace) return
+    applyEffectAttachSelection(incoming)
+    navigate(
+      { pathname: location.pathname, search: location.search },
+      { replace: true, state: {} },
+    )
+  }, [
+    applyEffectAttachSelection,
+    isReplace,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ])
+
   const productCostHint = useMemo(() => {
     if (!vertexProduct) return null
     const quoted = catalogProducts.find((p) => p.code === vertexProduct.code)
@@ -207,7 +281,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (isModelWhite) {
       return `约 ${points * modelWhiteBillablePoseCount({ rounds: modelWhiteRounds })} 积分`
     }
-    if (isReplace) return `约 ${points} 积分`
+    if (isReplace) {
+      const units = Math.max(1, effectAttachUnitCount(effectSelection))
+      return units > 1
+        ? `约 ${points * units} 积分（${units} 张）`
+        : `约 ${points} 积分`
+    }
     return `约 ${points} 积分`
   }, [
     vertexProduct,
@@ -215,6 +294,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     isWhiteBg,
     isModelWhite,
     isReplace,
+    effectSelection,
     modelWhiteRounds,
     whiteBgAngles,
     whiteBgRounds,
@@ -321,7 +401,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       }
     }
     if (pickSlot === 'effect') {
-      setEffectAsset(refs[0] ?? null)
+      setEffectSelection(effectSelectionFromSingle(refs[0] ?? null))
       setPickerOpen(false)
       return
     }
@@ -395,7 +475,13 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       : featureKey === 'white-bg'
       ? new Set(whiteBgAssets.map((a) => a.id))
       : pickSlot === 'effect'
-        ? new Set(effectAsset ? [effectAsset.id] : [])
+        ? new Set(
+            effectSelection?.mode === 'single'
+              ? [effectSelection.ref.id]
+              : effectSelection?.mode === 'set'
+                ? effectSelection.members.map((m) => m.id)
+                : [],
+          )
         : pickSlot === 'ref'
           ? new Set(refAssets.map((a) => a.id))
           : pickSlot === 'effectModel'
@@ -460,7 +546,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       : isReplace && vertexProduct
       ? effectSwapComposerSlots({
           product: vertexProduct,
-          effectAsset,
+          effectSelection,
           productAssets,
           modelAssets: replaceModelAssets,
           garmentAssets: replaceGarmentAssets,
@@ -476,7 +562,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPickModel: () => openPicker('effectModel'),
           onPickGarment: () => openPicker('effectGarment'),
           onPickBackground: () => openPicker('effectBackground'),
-          onClearEffect: () => setEffectAsset(null),
+          onClearEffect: () => setEffectSelection(null),
           onRemoveProduct: (id) =>
             setProductAssets((prev) => prev.filter((a) => a.id !== id)),
           onRemoveModel: (id) =>
@@ -518,16 +604,28 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (pending) return
 
     if (isReplace && vertexProduct) {
-      if (!effectAsset?.url) {
+      if (!effectAttachHasEffect(effectSelection)) {
         setError('请选择效果图')
         return
       }
+      const effectUrls = effectAttachEffectUrls(effectSelection!)
+      const effectObjectKeys = effectAttachEffectObjectKeys(effectSelection!)
       // Job inputs: MediaRef.url is original; chips use mediaThumbUrl separately.
       const productUrls = mediaUrls(productAssets)
+      const productImageObjectKeys = mediaObjectKeys(productAssets)
       const smart = swapMode === 'smart'
       const modelUrls = smart ? mediaUrls(replaceModelAssets) : []
+      const modelImageObjectKeys = smart
+        ? mediaObjectKeys(replaceModelAssets)
+        : []
       const garmentUrls = smart ? mediaUrls(replaceGarmentAssets) : []
+      const garmentImageObjectKeys = smart
+        ? mediaObjectKeys(replaceGarmentAssets)
+        : []
       const backgroundUrls = smart ? mediaUrls(replaceBackgroundAssets) : []
+      const backgroundImageObjectKeys = smart
+        ? mediaObjectKeys(replaceBackgroundAssets)
+        : []
       if (smart) {
         if (
           productUrls.length +
@@ -567,35 +665,58 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       try {
         const token = requireToken()
         const sourceLabels = collectSourceLabels(productAssets)
-        await createJob(
-          token,
-          {
-            module: vertexProduct.pipeline.module,
-            feature: vertexProduct.pipeline.feature,
-            input: {
+        const userPrompt = prompt.trim() || undefined
+        const batchItems = buildReplaceBatchItems({
+          effectUrls,
+          effectObjectKeys,
+          productImageUrls: productUrls,
+          productImageObjectKeys,
+          modelImageUrls: modelUrls,
+          modelImageObjectKeys,
+          garmentImageUrls: garmentUrls,
+          garmentImageObjectKeys,
+          backgroundImageUrls: backgroundUrls,
+          backgroundImageObjectKeys,
+          resolution: replaceResolution,
+          ratio: vertexProduct.locks.ratio,
+          swapMode,
+          userPrompt,
+          sourceLabels: sourceLabels ?? undefined,
+          feature: vertexProduct.pipeline.feature as 'effect' | 'boots',
+        })
+        const jobCount = countReplaceBatchJobs(effectUrls.length)
+        if (batchItems.length !== jobCount || batchItems.length < 1) {
+          throw new Error('效果图批次展开失败')
+        }
+
+        if (batchItems.length === 1) {
+          await createJob(
+            token,
+            {
+              module: vertexProduct.pipeline.module,
               feature: vertexProduct.pipeline.feature,
-              effectImageUrls: [effectAsset.url],
-              productImageUrls: productUrls,
-              ...(modelUrls.length ? { modelImageUrls: modelUrls } : {}),
-              ...(garmentUrls.length
-                ? { garmentImageUrls: garmentUrls }
-                : {}),
-              ...(backgroundUrls.length
-                ? { backgroundImageUrls: backgroundUrls }
-                : {}),
-              resolution: replaceResolution,
-              ratio: vertexProduct.locks.ratio,
-              swapMode,
-              count: 1,
-              ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
-              ...(sourceLabels ? { sourceLabels } : {}),
+              input: batchItems[0]!.input,
             },
-          },
-          idemKey,
-        )
+            idemKey,
+          )
+          setOk('已提交。进度和结果在右上角任务队列。')
+        } else {
+          const job = await createJobBatch(
+            token,
+            {
+              module: vertexProduct.pipeline.module,
+              feature: vertexProduct.pipeline.feature,
+              items: batchItems,
+            },
+            idemKey,
+          )
+          const unitCount = job.expectedOutputCount || batchItems.length
+          setOk(
+            `已排队 1 个批次任务（${unitCount} 张）。进度和结果在右上角任务队列。`,
+          )
+        }
         submitIdempotencyKey.current = null
         jobsQueue?.notifyJobCreated(origin)
-        setOk('已提交。进度和结果在右上角任务队列。')
         void refreshMe()
       } catch (err) {
         setError(onError(err))
@@ -831,25 +952,27 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   return (
     <Page data-nav-enter="fade-up" data-nav-exit="fade">
       <div className={styles.root}>
-        <header className={styles.hero}>
-          <h1 className={styles.heroTitle}>{hero.title}</h1>
-          <p className={styles.heroSub}>{hero.sub}</p>
-        </header>
+        <div ref={replaceComposerFocusRef}>
+          <header className={styles.hero}>
+            <h1 className={styles.heroTitle}>{hero.title}</h1>
+            <p className={styles.heroSub}>{hero.sub}</p>
+          </header>
 
-        <ComposerShell
-          {...composerSlots}
-          onSubmit={(e) => void onSubmit(e)}
-          corner={
-            isReplace ? null : (
-              <IconButton
-                className={styles.promptExpand}
-                icon={Expand}
-                aria-label="放大查看提示词"
-                onClick={() => setPromptOpen(true)}
-              />
-            )
-          }
-        />
+          <ComposerShell
+            {...composerSlots}
+            onSubmit={(e) => void onSubmit(e)}
+            corner={
+              isReplace ? null : (
+                <IconButton
+                  className={styles.promptExpand}
+                  icon={Expand}
+                  aria-label="放大查看提示词"
+                  onClick={() => setPromptOpen(true)}
+                />
+              )
+            }
+          />
+        </div>
         {isReplace ? null : (
           <Dialog
             open={promptOpen}
@@ -875,22 +998,28 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         {workflowNav}
 
         <ProductSetWall
-          onConfirmScenes={({ set, scenes }) => {
+          onConfirmScenes={(payload) => {
             try {
               requireToken()
             } catch {
               return
             }
-            const names = scenes.map((s) => s.name).join('、')
-            setPrompt((prev) => {
-              const base = prev.trim()
-              const hint = `按套图「${set.name}」生成：${names}`
-              return base ? `${base}\n${hint}` : hint
-            })
-            setOk(
-              `已选用「${set.name}」中 ${scenes.length} 张场景，可补充描述后开始生成`,
-            )
-            window.scrollTo({ top: 0, behavior: 'smooth' })
+            const selection = productSetConfirmToEffectSelection(payload)
+            if (!selection) {
+              setError('所选场景缺少可用图片地址')
+              return
+            }
+            if (!isReplace) {
+              navigate(
+                {
+                  pathname: `/${module.id}/one-to-one-replace`,
+                  search: searchParams.toString(),
+                },
+                { state: { effectAttachSelection: selection } },
+              )
+              return
+            }
+            applyEffectAttachSelection(selection)
           }}
         />
       </div>

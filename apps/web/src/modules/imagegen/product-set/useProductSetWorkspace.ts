@@ -17,7 +17,17 @@ import {
 import { useJobsQueueOptional } from '../../../shell/jobs-queue/JobsQueueContext'
 import { useMediaDownload } from '../../../shell/media-transfer'
 import {
+  imageSetDetailCacheKey,
+  invalidateCatalogCache,
+  readCatalogCache,
+  readCatalogDetail,
+  writeCatalogDetail,
+  type ImageSetsCache,
+  type ProductSetsCache,
+} from '../../models/catalogCache'
+import {
   apiProductSetPort,
+  hasWarmProductSetDetail,
   loadImageSetScenes,
   loadProductSetScenes,
 } from './api-port'
@@ -28,6 +38,10 @@ import {
   productDetailToPick,
 } from './mappers'
 import type { ProductSetPort } from './port'
+import {
+  mergeSceneCatalogStubs,
+  warmSceneStubsFromCaches,
+} from './scene-catalog-cache'
 import type {
   ProductPick,
   ProductSetResolution,
@@ -35,6 +49,46 @@ import type {
   ScenePick,
 } from './types'
 import { sceneFolderKey } from './types'
+import {
+  readWorkspaceProductsCache,
+  writeWorkspaceProductsCache,
+} from './workspace-products-cache'
+
+function readWarmSceneStubs(): ScenePick[] {
+  const productSets = readCatalogCache<ProductSetsCache>('product-sets')
+  const token = getSessionToken()
+  const imageSets = token
+    ? readCatalogCache<ImageSetsCache>('image-sets')
+    : null
+  return warmSceneStubsFromCaches({
+    productSets: productSets && !productSets.stale ? productSets.data : null,
+    imageSets: imageSets && !imageSets.stale ? imageSets.data : null,
+  })
+}
+
+function warmSceneCategories(stubs: ScenePick[]): string[] {
+  const names = new Set<string>()
+  for (const s of stubs) {
+    const c = (s.category ?? '').trim()
+    if (c) names.add(c)
+  }
+  return ['all', ...names]
+}
+
+function readWarmWorkspaceProducts(): {
+  products: ProductPick[]
+  categories: string[]
+  halfStale: boolean
+} | null {
+  if (!getSessionToken()) return null
+  const hit = readWorkspaceProductsCache()
+  if (!hit || hit.stale) return null
+  return {
+    products: hit.products,
+    categories: hit.categories,
+    halfStale: hit.halfStale,
+  }
+}
 
 const REPLACE = getVertexProduct(VERTEX_REPLACE_CODE)!
 
@@ -45,8 +99,13 @@ export type ProductSetWorkspaceState = {
   sceneCategories: string[]
   resolution: ProductSetResolution
   pending: boolean
-  /** First catalog fetch in flight — show page skeleton. */
+  /**
+   * Full two-pane chrome blocked — neither products nor scenes can paint yet
+   * (no warm cache and network still pending).
+   */
   catalogLoading: boolean
+  /** Left-pane products fetch in flight (decoupled from scene catalog). */
+  productsLoading: boolean
   /** Expanding a 套图 pack (enter folder / select folder). */
   sceneFolderLoading: boolean
   error: string | null
@@ -151,96 +210,171 @@ export function useProductSetWorkspace(
     REPLACE.locks.defaultResolution,
   )
   const [pending, setPending] = useState(false)
-  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogScenes, setCatalogScenes] = useState<ScenePick[]>(() =>
+    readWarmSceneStubs(),
+  )
+  const [catalogProducts, setCatalogProducts] = useState<ProductPick[]>(() => {
+    const warm = readWarmWorkspaceProducts()
+    return warm?.products ?? []
+  })
+  const [productCategories, setProductCategories] = useState<string[]>(() => {
+    const warm = readWarmWorkspaceProducts()
+    return warm?.categories ?? ['all']
+  })
+  const [productsLoading, setProductsLoading] = useState(() => {
+    if (!getSessionToken()) return false
+    return readWarmWorkspaceProducts() == null
+  })
+  const [catalogLoading, setCatalogLoading] = useState(() => {
+    const hasScenes = readWarmSceneStubs().length > 0
+    const hasProducts = readWarmWorkspaceProducts() != null
+    return !hasScenes && !hasProducts
+  })
   const [sceneFolderLoading, setSceneFolderLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
-  const [productCategories, setProductCategories] = useState<string[]>(['all'])
-  const [sceneCategories, setSceneCategories] = useState<string[]>(['all'])
-  const [catalogProducts, setCatalogProducts] = useState<ProductPick[]>([])
-  const [catalogScenes, setCatalogScenes] = useState<ScenePick[]>([])
+  const [sceneCategories, setSceneCategories] = useState<string[]>(() => {
+    const warm = readWarmSceneStubs()
+    return warm.length > 0 ? warmSceneCategories(warm) : ['all']
+  })
   const [pointsPerJob, setPointsPerJob] = useState(REPLACE.defaultPoints)
   const [catalogTick, setCatalogTick] = useState(0)
 
   const catalogRecoverRef = useRef<ReturnType<
     typeof createAutoRecoverLoad
   > | null>(null)
+  const hasSceneDataRef = useRef(false)
+  hasSceneDataRef.current = catalogScenes.length > 0
+  const hasProductDataRef = useRef(false)
+  hasProductDataRef.current =
+    catalogProducts.length > 0 || readWarmWorkspaceProducts() != null
 
-  const refreshCatalogCore = useCallback(async () => {
-    setCatalogLoading(true)
-    try {
-      // Guest: public aicgy scenes + empty personal products (A12). Authed: full port.
-      const settled = await Promise.allSettled([
-        port.listProducts(),
-        port.listSceneCatalog(),
-        port.listProductCategories(),
-        port.listSceneCategories(),
-        getSessionToken()
-          ? port.quoteReplacePoints()
-          : Promise.resolve(REPLACE.defaultPoints),
-      ])
-      const [productsR, scenesR, productCatsR, sceneCatsR, pointsR] = settled
-      const hardErrors: unknown[] = []
+  const refreshCatalogCore = useCallback(async (force = false) => {
+    const pubHit = readCatalogCache<ProductSetsCache>('product-sets')
+    const token = getSessionToken()
+    const privHit = token
+      ? readCatalogCache<ImageSetsCache>('image-sets')
+      : null
+    const sceneListsFresh =
+      Boolean(pubHit && !pubHit.stale && !pubHit.halfStale) &&
+      (!token || Boolean(privHit && !privHit.stale && !privHit.halfStale))
+    const paintedScenes = hasSceneDataRef.current
+    const skipSceneNetwork = !force && sceneListsFresh && paintedScenes
 
-      if (productsR.status === 'fulfilled') setCatalogProducts(productsR.value)
-      else hardErrors.push(productsR.reason)
+    const prodHit = token ? readWorkspaceProductsCache() : null
+    const productsWarm = Boolean(prodHit && !prodHit.stale)
+    const skipProducts =
+      !force && Boolean(prodHit && !prodHit.stale && !prodHit.halfStale)
 
-      if (scenesR.status === 'fulfilled') setCatalogScenes(scenesR.value)
-      else hardErrors.push(scenesR.reason)
+    const canPaint =
+      paintedScenes || hasProductDataRef.current || productsWarm
+    if (!canPaint) setCatalogLoading(true)
 
-      if (productCatsR.status === 'fulfilled')
-        setProductCategories(productCatsR.value)
-      else setProductCategories(['all'])
-
-      if (sceneCatsR.status === 'fulfilled')
-        setSceneCategories(sceneCatsR.value)
-      else setSceneCategories(['all'])
-
-      if (pointsR.status === 'fulfilled') setPointsPerJob(pointsR.value)
-
-      setCatalogTick((n) => n + 1)
-
-      if (hardErrors.length > 0) {
-        const first = hardErrors[0]
-        throw first instanceof Error
-          ? first
-          : new Error(
-              hardErrors
-                .map((e) => (e instanceof Error ? e.message : '加载失败'))
-                .join('；'),
-            )
-      }
-      setError(null)
-    } finally {
-      setCatalogLoading(false)
+    if (token && !skipProducts) setProductsLoading(true)
+    if (!token) {
+      setCatalogProducts([])
+      setProductCategories(['all'])
+      setProductsLoading(false)
+      hasProductDataRef.current = false
     }
+
+    const hardErrors: unknown[] = []
+    const markReady = () => setCatalogLoading(false)
+
+    const productsTask = (async () => {
+      if (!token) {
+        markReady()
+        return
+      }
+      if (skipProducts) {
+        hasProductDataRef.current = true
+        setProductsLoading(false)
+        markReady()
+        return
+      }
+      try {
+        const [products, categories] = await Promise.all([
+          port.listProducts(),
+          port.listProductCategories(),
+        ])
+        setCatalogProducts(products)
+        setProductCategories(categories)
+        writeWorkspaceProductsCache(products, categories)
+        hasProductDataRef.current = true
+        setCatalogTick((n) => n + 1)
+        markReady()
+      } catch (err) {
+        hardErrors.push(err)
+      } finally {
+        setProductsLoading(false)
+      }
+    })()
+
+    const scenesTask = (async () => {
+      if (skipSceneNetwork) {
+        markReady()
+        return
+      }
+      try {
+        const [scenes, cats] = await Promise.all([
+          port.listSceneCatalog(),
+          port.listSceneCategories(),
+        ])
+        if (scenes) {
+          setCatalogScenes((prev) => mergeSceneCatalogStubs(scenes, prev))
+          if (scenes.length > 0) hasSceneDataRef.current = true
+        }
+        if (cats) setSceneCategories(cats)
+        setCatalogTick((n) => n + 1)
+        markReady()
+      } catch (err) {
+        hardErrors.push(err)
+      }
+    })()
+
+    const pointsTask = (async () => {
+      try {
+        const pts = token
+          ? await port.quoteReplacePoints()
+          : REPLACE.defaultPoints
+        setPointsPerJob(pts)
+      } catch {
+        /* soft — quote failure must not block panes */
+      }
+    })()
+
+    await Promise.all([productsTask, scenesTask, pointsTask])
+    setCatalogLoading(false)
+
+    if (hardErrors.length > 0) {
+      const first = hardErrors[0]
+      throw first instanceof Error
+        ? first
+        : new Error(
+            hardErrors
+              .map((e) => (e instanceof Error ? e.message : '加载失败'))
+              .join('；'),
+          )
+    }
+    setError(null)
   }, [port])
 
   const refreshCatalogCoreRef = useRef(refreshCatalogCore)
   refreshCatalogCoreRef.current = refreshCatalogCore
 
   const refreshCatalog = useCallback(async () => {
-    const controller = catalogRecoverRef.current
-    if (controller) {
-      try {
-        await controller.run()
-      } catch (err) {
-        if (!isTransientError(err)) {
-          setError(err instanceof Error ? err.message : '加载目录失败')
-        }
-      }
-      return
-    }
     try {
-      await refreshCatalogCore()
+      await refreshCatalogCore(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载目录失败')
+      if (!isTransientError(err)) {
+        setError(err instanceof Error ? err.message : '加载目录失败')
+      }
     }
   }, [refreshCatalogCore])
 
   useEffect(() => {
     const controller = createAutoRecoverLoad({
-      load: () => refreshCatalogCoreRef.current(),
+      load: () => refreshCatalogCoreRef.current(false),
       onDegradedChange: (degraded) => {
         if (degraded) setError(RECOVERING_MESSAGE)
         else
@@ -289,7 +423,9 @@ export function useProductSetWorkspace(
           }
         }
         if (!group || !setId) return [stub]
-        scenes = await loadProductSetScenes(token, group, setId)
+        scenes = await loadProductSetScenes(token, group, setId, {
+          preview: true,
+        })
       }
 
       if (scenes.length === 0) {
@@ -322,14 +458,38 @@ export function useProductSetWorkspace(
         (s) => s.packStub && sceneFolderKey(s) === folderKey,
       )
       if (!stub) return
-      setSceneFolderLoading(true)
+      const existingLeaves = catalogScenes.some(
+        (s) => sceneFolderKey(s) === folderKey && !s.packStub,
+      )
+      const privateSetId =
+        parseImageSetPackStubId(stub.id) ??
+        (stub.id.startsWith('imgset:') ? (stub.setId ?? '').trim() : '')
+      let warmDetail = false
+      if (privateSetId) {
+        warmDetail = Boolean(
+          readCatalogDetail(imageSetDetailCacheKey(privateSetId)),
+        )
+      } else {
+        let group = (stub.category ?? '').trim()
+        let setId = (stub.setId ?? '').trim()
+        if (!group || !setId) {
+          const m = /^setpack:([^/]+)\/(.+)$/.exec(stub.id)
+          if (m) {
+            group = group || m[1]!
+            setId = setId || m[2]!
+          }
+        }
+        warmDetail = Boolean(group && setId && hasWarmProductSetDetail(group, setId))
+      }
+      const showSkeleton = !existingLeaves && !warmDetail
+      if (showSkeleton) setSceneFolderLoading(true)
       setError(null)
       try {
         await expandPackStub(stub)
       } catch (err) {
         setError(err instanceof Error ? err.message : '加载套图失败')
       } finally {
-        setSceneFolderLoading(false)
+        if (showSkeleton) setSceneFolderLoading(false)
       }
     },
     [catalogScenes, expandPackStub],
@@ -609,6 +769,7 @@ export function useProductSetWorkspace(
           : g,
       ),
     )
+    invalidateCatalogCache('workspace-products')
     void refreshCatalog()
     setOk(`已上传商品「${pick.name}」`)
   }
@@ -616,6 +777,8 @@ export function useProductSetWorkspace(
   const ingestCreatedImageSet = (groupId: string, set: ImageSetDetail) => {
     const leaves = imageSetDetailToScenes(set)
     const leafIds = leaves.map((s) => s.id)
+    writeCatalogDetail(imageSetDetailCacheKey(set.id), set)
+    invalidateCatalogCache('image-sets')
     setWorkGroups((prev) =>
       prev.map((g) => {
         if (g.id !== groupId) return g
@@ -671,6 +834,7 @@ export function useProductSetWorkspace(
             selectedProductIds: g.selectedProductIds.filter((x) => x !== id),
           })),
         )
+        invalidateCatalogCache('workspace-products')
         await refreshCatalog()
         setOk(`已删除商品「${pick.name}」`)
       } catch (err) {
@@ -753,6 +917,7 @@ export function useProductSetWorkspace(
             selectedProductIds: g.selectedProductIds.filter((x) => !drop.has(x)),
           })),
         )
+        invalidateCatalogCache('workspace-products')
         await refreshCatalog()
         setOk(`已删除 ${removable.length} 个商品`)
       } catch (err) {
@@ -889,23 +1054,23 @@ export function useProductSetWorkspace(
       }
       const items = picks
         .map((s) => {
-          // Download original; prefer signed full URL so bytes skip apps/api.
-          const url = displayFullUrl({
-            imageUrl: s.imageUrl,
-            thumbUrl: s.thumbUrl,
-          })
+          // Prefer objectKey so preview-expand thumbs are never downloaded as originals.
           const objectKey = String(s.objectKey ?? '').trim() || null
-          if (url) {
-            return {
-              objectKey: null as string | null,
-              url,
-              filename: `${s.name}.jpg`,
-            }
-          }
           if (objectKey) {
             return {
               objectKey,
               url: null as string | null,
+              filename: `${s.name}.jpg`,
+            }
+          }
+          const url = displayFullUrl({
+            imageUrl: s.imageUrl,
+            thumbUrl: s.thumbUrl,
+          })
+          if (url) {
+            return {
+              objectKey: null as string | null,
+              url,
               filename: `${s.name}.jpg`,
             }
           }
@@ -1056,6 +1221,7 @@ export function useProductSetWorkspace(
     resolution,
     pending,
     catalogLoading,
+    productsLoading,
     sceneFolderLoading,
     error,
     ok,

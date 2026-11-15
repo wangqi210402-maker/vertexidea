@@ -34,7 +34,7 @@ async function resolveApimartCfg(
 ): Promise<ApimartHttpConfig> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
-    throw new Error('apimart channel disabled or missing API key')
+    throw new Error('apimart 通道未启用或缺少密钥')
   }
   await ctx.channels.assertRoutable({
     channelId: 'apimart',
@@ -50,7 +50,7 @@ async function resolveApimartCfg(
 async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   const rt = await ctx.channels.resolveRuntime('deepseek')
   if (!rt?.enabled || !rt.apiKey) {
-    throw new Error('deepseek channel disabled or missing API key')
+    throw new Error('deepseek 通道未启用或缺少密钥')
   }
   await ctx.channels.assertChannelLive('deepseek')
   return {
@@ -222,7 +222,7 @@ export const modelWhitePipeline: GenerationPipeline = {
 
   async execute(ctx: GenerationPipelineContext) {
     const input = parseModelWhiteJobInput(ctx.input)
-    await ctx.onEvent({ type: 'progress', progress: 5, message: 'recognition' })
+    await ctx.onEvent({ type: 'progress', progress: 5, message: '识别中' })
     const prepared = await recognizeModelWhite(ctx, input)
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []

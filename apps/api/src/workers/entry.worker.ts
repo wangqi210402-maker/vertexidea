@@ -172,7 +172,7 @@ async function main(): Promise<void> {
     console.info(`[worker] completed ${job.id}`)
   })
   worker.on('failed', (job, err) => {
-    const reason = err?.message ?? 'Job failed'
+    const reason = err?.message ?? '任务失败'
     console.error(`[worker] failed ${job?.id}`, reason)
     if (!job?.id || !isTerminalBullFailure(job, err)) return
     const jobId = job.data?.jobId || job.id

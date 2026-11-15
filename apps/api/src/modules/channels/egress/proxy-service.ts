@@ -34,13 +34,13 @@ export class ProxyService {
       .from(egressProxies)
       .where(eq(egressProxies.id, id))
       .limit(1)
-    if (!row) throw AppError.notFound('Proxy not found')
+    if (!row) throw AppError.notFound('代理不存在')
     return toAdminProxy(row)
   }
 
   async create(body: CreateProxyRequest): Promise<AdminProxy> {
     const title = body.title?.trim()
-    if (!title) throw AppError.validation('title required')
+    if (!title) throw AppError.validation('请填写标题')
     const proxyUrl = assertProxyUrl(body.proxyUrl)
     const id =
       body.id?.trim() ||
@@ -52,7 +52,7 @@ export class ProxyService {
       .from(egressProxies)
       .where(eq(egressProxies.id, id))
       .limit(1)
-    if (existing) throw AppError.conflict('Proxy id already exists')
+    if (existing) throw AppError.conflict('代理 ID 已存在')
 
     await this.db.insert(egressProxies).values({
       id,
@@ -72,7 +72,7 @@ export class ProxyService {
       .from(egressProxies)
       .where(eq(egressProxies.id, id))
       .limit(1)
-    if (!row) throw AppError.notFound('Proxy not found')
+    if (!row) throw AppError.notFound('代理不存在')
 
     const proxyUrl =
       patch.proxyUrl !== undefined
@@ -99,7 +99,7 @@ export class ProxyService {
       .from(egressProxies)
       .where(eq(egressProxies.id, id))
       .limit(1)
-    if (!row) throw AppError.notFound('Proxy not found')
+    if (!row) throw AppError.notFound('代理不存在')
     await this.db.delete(egressProxies).where(eq(egressProxies.id, id))
   }
 
@@ -137,10 +137,10 @@ export class ProxyService {
         .from(egressProxies)
         .where(eq(egressProxies.id, proxyId))
         .limit(1)
-      if (!row) throw AppError.notFound('Proxy not found')
+      if (!row) throw AppError.notFound('代理不存在')
       proxyUrl = row.proxyUrl
     } else {
-      throw AppError.validation('proxyUrl required')
+      throw AppError.validation('请填写代理地址')
     }
 
     return this.probeUrl(proxyUrl)
@@ -190,7 +190,7 @@ export class ProxyService {
           ? err.name === 'AbortError'
             ? `超时（>${PROBE_TIMEOUT_MS}ms）· 检查端口/代理是否在监听`
             : err.message
-          : 'network error'
+          : '网络错误'
       return { ok: false, detail: msg, latencyMs, checkedAt }
     } finally {
       clearTimeout(timer)

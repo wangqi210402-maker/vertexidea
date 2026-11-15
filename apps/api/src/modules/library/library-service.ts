@@ -153,11 +153,11 @@ export class LibraryService {
   ): Promise<LibraryCategory> {
     const kind = String(body?.kind ?? '').trim()
     if (!isLibraryCategoryKind(kind)) {
-      throw AppError.validation('invalid category kind')
+      throw AppError.validation('分类类型无效')
     }
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 128) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 128) throw AppError.validation('名称过长')
     await this.assertCategoryNameFree(auth, kind, name)
 
     const now = new Date()
@@ -192,8 +192,8 @@ export class LibraryService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 128) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 128) throw AppError.validation('名称过长')
       if (name !== row.name) {
         await this.assertCategoryNameFree(
           auth,
@@ -205,7 +205,7 @@ export class LibraryService {
     }
     if (body.sortOrder !== undefined) {
       if (!Number.isFinite(Number(body.sortOrder))) {
-        throw AppError.validation('invalid sortOrder')
+        throw AppError.validation('排序值无效')
       }
       patch.sortOrder = Number(body.sortOrder)
     }
@@ -302,7 +302,7 @@ export class LibraryService {
   }
 
   async getModel(auth: AuthContext, id: string): Promise<LibraryModelDetail> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     return this.hotRead(
       auth,
       { op: 'model', id },
@@ -329,8 +329,8 @@ export class LibraryService {
     body: CreateLibraryModelRequest,
   ): Promise<LibraryModelDetail> {
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 256) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 256) throw AppError.validation('名称过长')
     const code = optionalText(body.code, 32, 'code')
     if (code) await this.assertModelCodeFree(auth, code)
     const categoryId = await this.resolveCategoryId(
@@ -372,8 +372,8 @@ export class LibraryService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 256) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.code !== undefined) {
@@ -425,7 +425,7 @@ export class LibraryService {
     )
       ? (body as RegisterLibraryModelSlotsRequest).slots
       : [body as RegisterLibraryModelSlotRequest]
-    if (items.length < 1) throw AppError.validation('slots required')
+    if (items.length < 1) throw AppError.validation('请添加槽位')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/models/${modelId}/`
     const prepared: Array<{
@@ -439,13 +439,13 @@ export class LibraryService {
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
       if (!isLibraryModelSlotRole(role)) {
-        throw AppError.validation('invalid model slot role')
+        throw AppError.validation('模特槽位角色无效')
       }
       const objectKey = String(raw.objectKey ?? '').trim()
-      if (!objectKey) throw AppError.validation('objectKey required')
+      if (!objectKey) throw AppError.validation('缺少对象键')
       assertTenantObjectKey(auth, objectKey)
       if (!objectKey.startsWith(prefix)) {
-        throw AppError.forbidden('object key outside library model scope')
+        throw AppError.forbidden('对象键超出资料库模特范围')
       }
       const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
@@ -565,7 +565,7 @@ export class LibraryService {
     auth: AuthContext,
     id: string,
   ): Promise<LibraryGarmentDetail> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     return this.hotRead(
       auth,
       { op: 'garment', id },
@@ -592,8 +592,8 @@ export class LibraryService {
     body: CreateLibraryGarmentRequest,
   ): Promise<LibraryGarmentDetail> {
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 256) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 256) throw AppError.validation('名称过长')
     const categoryId = await this.resolveCategoryId(
       auth,
       'garment',
@@ -632,8 +632,8 @@ export class LibraryService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 256) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.notes !== undefined) {
@@ -682,7 +682,7 @@ export class LibraryService {
     )
       ? (body as RegisterLibraryGarmentMediaListRequest).media
       : [body as RegisterLibraryGarmentMediaRequest]
-    if (items.length < 1) throw AppError.validation('media required')
+    if (items.length < 1) throw AppError.validation('请添加媒体')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/garments/${garmentId}/`
     const prepared: Array<{
@@ -696,13 +696,13 @@ export class LibraryService {
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
       if (!isLibraryGarmentMediaRole(role)) {
-        throw AppError.validation('invalid garment media role')
+        throw AppError.validation('服装媒体角色无效')
       }
       const objectKey = String(raw.objectKey ?? '').trim()
-      if (!objectKey) throw AppError.validation('objectKey required')
+      if (!objectKey) throw AppError.validation('缺少对象键')
       assertTenantObjectKey(auth, objectKey)
       if (!objectKey.startsWith(prefix)) {
-        throw AppError.forbidden('object key outside library garment scope')
+        throw AppError.forbidden('对象键超出资料库服装范围')
       }
       const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
@@ -816,7 +816,7 @@ export class LibraryService {
   }
 
   async getScene(auth: AuthContext, id: string): Promise<LibrarySceneDetail> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     return this.hotRead(
       auth,
       { op: 'scene', id },
@@ -843,8 +843,8 @@ export class LibraryService {
     body: CreateLibrarySceneRequest,
   ): Promise<LibrarySceneDetail> {
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 256) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 256) throw AppError.validation('名称过长')
     const categoryId = await this.resolveCategoryId(
       auth,
       'scene',
@@ -880,8 +880,8 @@ export class LibraryService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 256) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.notes !== undefined) {
@@ -921,7 +921,7 @@ export class LibraryService {
     )
       ? (body as RegisterLibrarySceneMediaListRequest).media
       : [body as RegisterLibrarySceneMediaRequest]
-    if (items.length < 1) throw AppError.validation('media required')
+    if (items.length < 1) throw AppError.validation('请添加媒体')
 
     const prefix = `${auth.orgId}/${auth.projectId}/library/scenes/${sceneId}/`
     const prepared: Array<{
@@ -935,13 +935,13 @@ export class LibraryService {
     for (const raw of items) {
       const role = String(raw.role ?? '').trim()
       if (!isLibrarySceneMediaRole(role)) {
-        throw AppError.validation('invalid scene media role')
+        throw AppError.validation('场景媒体角色无效')
       }
       const objectKey = String(raw.objectKey ?? '').trim()
-      if (!objectKey) throw AppError.validation('objectKey required')
+      if (!objectKey) throw AppError.validation('缺少对象键')
       assertTenantObjectKey(auth, objectKey)
       if (!objectKey.startsWith(prefix)) {
-        throw AppError.forbidden('object key outside library scene scope')
+        throw AppError.forbidden('对象键超出资料库场景范围')
       }
       const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
@@ -1043,7 +1043,7 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Category not found')
+    if (!row) throw AppError.notFound('分类不存在')
     return row
   }
 
@@ -1058,7 +1058,7 @@ export class LibraryService {
     if (!id) return null
     const row = await this.requireCategory(auth, id)
     if (row.kind !== kind) {
-      throw AppError.validation('category kind mismatch')
+      throw AppError.validation('分类类型不匹配')
     }
     return row.id
   }
@@ -1157,7 +1157,7 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Model not found')
+    if (!row) throw AppError.notFound('模型不存在')
     return row
   }
 
@@ -1176,7 +1176,7 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Garment not found')
+    if (!row) throw AppError.notFound('服装不存在')
     return row
   }
 
@@ -1195,7 +1195,7 @@ export class LibraryService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Scene not found')
+    if (!row) throw AppError.notFound('场景不存在')
     return row
   }
 

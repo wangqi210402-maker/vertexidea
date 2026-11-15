@@ -59,7 +59,7 @@ export class WorkbenchService {
     const jobDtos: Job[] = []
     for (const row of jobRows) {
       const job = await this.jobs.loadJobUncached(auth, row.id)
-      if (!job) throw AppError.notFound('Job not found')
+      if (!job) throw AppError.notFound('任务不存在')
       jobDtos.push(job)
     }
 

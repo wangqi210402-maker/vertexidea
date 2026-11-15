@@ -74,6 +74,7 @@ import {
   type UpsertModelPriceRequest,
   type UpsertProductPriceRequest,
   VertexProductCategory,
+  posterObjectKeyCandidates,
 } from '@vertexidea/shared'
 import {
   assertTenantObjectKey,
@@ -90,6 +91,8 @@ import {
   requireIdempotencyKey,
   tryAuth,
 } from './auth-hook.js'
+import { resolveStillImageThumb } from '../infra/image-thumb.js'
+import { thumbEnsureQueue } from '../infra/thumb-ensure-queue.js'
 import { pingPg } from '../infra/pg.js'
 import { pingRedis } from '../infra/redis.js'
 import { readRelease } from '../modules/system/release.js'
@@ -136,7 +139,7 @@ export async function registerRoutes(
       return sendSuccess(reply, { ready: true }, req.requestId)
     } catch (err) {
       throw AppError.internal(
-        err instanceof Error ? err.message : 'dependencies unavailable',
+        err instanceof Error ? err.message : '依赖服务不可用',
       )
     }
   })
@@ -793,7 +796,7 @@ export async function registerRoutes(
       q.category &&
       q.category !== VertexProductCategory.VertexImagine
     ) {
-      throw AppError.validation('category invalid')
+      throw AppError.validation('分类无效')
     }
     const rows = await ctx.productPricing.listByCategory(
       VertexProductCategory.VertexImagine,
@@ -821,9 +824,13 @@ export async function registerRoutes(
 
   app.get(ApiPath.catalogProductSet(':group', ':id'), async (req, reply) => {
     const { group, id } = req.params as { group: string; id: string }
+    const q = req.query as { preview?: string }
+    const preview =
+      q.preview === '1' || q.preview === 'true' || q.preview === 'yes'
     const data = await ctx.productSets.get(
       decodeURIComponent(group),
       decodeURIComponent(id),
+      { preview },
     )
     return sendSuccess(reply, data, req.requestId)
   })
@@ -929,7 +936,7 @@ export async function registerRoutes(
   app.post(ApiPath.products, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const route = 'POST /products'
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
     if (cached) return reply.status(cached.status).send(cached.body)
@@ -956,7 +963,7 @@ export async function registerRoutes(
   app.post(ApiPath.productAssets(':id'), async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const { id } = req.params as { id: string }
     const route = `POST /products/${id}/assets`
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
@@ -984,7 +991,7 @@ export async function registerRoutes(
   app.delete(ApiPath.productAsset(':id', ':assetId'), async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const { id, assetId } = req.params as { id: string; assetId: string }
     const route = `DELETE /products/${id}/assets/${assetId}`
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
@@ -1009,7 +1016,7 @@ export async function registerRoutes(
   app.post(ApiPath.productCategories, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const route = 'POST /product-categories'
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
     if (cached) return reply.status(cached.status).send(cached.body)
@@ -1028,7 +1035,7 @@ export async function registerRoutes(
   app.delete(ApiPath.productCategory(':id'), async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const { id } = req.params as { id: string }
     const route = `DELETE /product-categories/${id}`
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
@@ -1242,7 +1249,7 @@ export async function registerRoutes(
     const q = req.query as { kind?: string }
     const kind = String(q.kind ?? '').trim()
     if (!isLibraryCategoryKind(kind)) {
-      throw AppError.validation('kind required (model|garment|scene)')
+      throw AppError.validation('类型须为 model、garment 或 scene')
     }
     const data = await ctx.library.listCategories(auth, kind)
     return sendSuccess(reply, data, req.requestId)
@@ -1634,7 +1641,7 @@ export async function registerRoutes(
   app.delete(ApiPath.products, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = getIdempotencyKey(req)
-    if (!idemKey) throw AppError.validation('Idempotency-Key required')
+    if (!idemKey) throw AppError.validation('缺少幂等键 Idempotency-Key')
     const route = 'DELETE /products'
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
     if (cached) return reply.status(cached.status).send(cached.body)
@@ -1655,7 +1662,7 @@ export async function registerRoutes(
     const auth = await requireAuth(ctx, req)
     const body = req.body as ExportDownloadRequest
     const objectKey = String(body?.objectKey ?? '').trim()
-    if (!objectKey) throw AppError.validation('objectKey required')
+    if (!objectKey) throw AppError.validation('缺少对象键')
     assertTenantObjectKey(auth, objectKey)
     const obj = await ctx.objects.getObject(objectKey)
     const filename = sanitizeDownloadFilename(
@@ -1670,6 +1677,96 @@ export async function registerRoutes(
       )
       .header('Cache-Control', 'private, no-store')
       .send(obj.body)
+  })
+
+  /**
+   * Re-sign object keys for UI preview (jobs detail refs, etc.).
+   * Prefers sibling `.thumb.webp` when present. Missing still thumbs are
+   * enqueued on ThumbEnsureQueue (bounded async) — never bulk-await sharp here.
+   * Allowed: tenant keys, shared `templates/`, catalog `aicgy/`.
+   * Unknown / out-of-scope keys are skipped (do not fail the whole batch).
+   */
+  app.post(ApiPath.mediaSignGets, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as { objectKeys?: unknown }
+    const raw = Array.isArray(body?.objectKeys) ? body.objectKeys : []
+    const keys = [
+      ...new Set(
+        raw
+          .filter((k): k is string => typeof k === 'string')
+          .map((k) => k.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 40)
+
+    const ttl = ctx.config.SIGNED_URL_TTL_SEC
+    const items: Array<{
+      objectKey: string
+      url: string
+      thumbUrl: string | null
+    }> = []
+    /** At most one sync ensure per request so first paint can heal without blocking. */
+    let syncEnsureBudget = 1
+
+    for (const objectKey of keys) {
+      if (objectKey.includes('..') || objectKey.startsWith('/')) {
+        continue
+      }
+      const isSharedCatalog =
+        objectKey.startsWith('templates/') || objectKey.startsWith('aicgy/')
+      if (!isSharedCatalog) {
+        try {
+          assertTenantObjectKey(auth, objectKey)
+        } catch {
+          continue
+        }
+      }
+
+      let url: string
+      try {
+        url = await ctx.objects.getSignedUrl(objectKey, ttl)
+      } catch {
+        continue
+      }
+
+      let thumbUrl: string | null = null
+      const head = ctx.objects.exists?.bind(ctx.objects)
+      for (const posterKey of posterObjectKeyCandidates(objectKey)) {
+        if (head) {
+          const ok = await head(posterKey)
+          if (!ok) continue
+        }
+        try {
+          thumbUrl = await ctx.objects.getSignedUrl(posterKey, ttl)
+          break
+        } catch {
+          thumbUrl = null
+        }
+      }
+      if (!thumbUrl) {
+        if (syncEnsureBudget > 0) {
+          syncEnsureBudget -= 1
+          const ensured = await resolveStillImageThumb(
+            ctx.objects,
+            objectKey,
+            null,
+          )
+          if (ensured) {
+            try {
+              thumbUrl = await ctx.objects.getSignedUrl(ensured, ttl)
+            } catch {
+              thumbUrl = null
+            }
+          }
+        }
+        if (!thumbUrl) {
+          thumbEnsureQueue.enqueue(ctx.objects, objectKey)
+        }
+      }
+      items.push({ objectKey, url, thumbUrl })
+    }
+
+    return sendSuccess(reply, { items }, req.requestId)
   })
 
   app.get(ApiPath.assets, async (req, reply) => {
@@ -1732,7 +1829,7 @@ export async function registerRoutes(
     const auth = await requireAuth(ctx, req)
     const body = req.body as PresignUploadRequest
     if (!body?.contentType) {
-      throw AppError.validation('contentType required')
+      throw AppError.validation('缺少 Content-Type')
     }
     const data = await ctx.uploads.presign(auth, body)
     return sendSuccess(reply, data, req.requestId)
@@ -1744,7 +1841,7 @@ export async function registerRoutes(
     async (req, reply) => {
       const auth = await requireAuth(ctx, req)
       const q = req.query as { key?: string }
-      if (!q.key?.trim()) throw AppError.validation('key required')
+      if (!q.key?.trim()) throw AppError.validation('缺少键')
       const raw = req.body
       const buf = Buffer.isBuffer(raw)
         ? raw
@@ -2141,7 +2238,7 @@ export async function registerRoutes(
       .innerJoin(users, eq(users.id, jobs.userId))
       .where(eq(jobs.id, jobId))
       .limit(1)
-    if (!row) throw AppError.notFound('Job not found')
+    if (!row) throw AppError.notFound('任务不存在')
     const scope = {
       ...auth,
       orgId: row.job.orgId,
@@ -2374,7 +2471,7 @@ export async function registerRoutes(
       // Ensure model belongs to channel
       const models = await ctx.channels.listModels(channelId)
       if (!models.some((m) => m.id === modelId)) {
-        throw AppError.notFound('Model not found')
+        throw AppError.notFound('模型不存在')
       }
       const route = `PUT /admin/channels/${channelId}/models/${modelId}/price`
       const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
@@ -2400,7 +2497,7 @@ export async function registerRoutes(
       q.category &&
       q.category !== VertexProductCategory.VertexImagine
     ) {
-      throw AppError.validation('category invalid')
+      throw AppError.validation('分类无效')
     }
     const rows = await ctx.productPricing.listByCategory(
       VertexProductCategory.VertexImagine,
@@ -2419,7 +2516,7 @@ export async function registerRoutes(
 
     const body = req.body as UpsertProductPriceRequest
     if (body?.points == null) {
-      throw AppError.validation('points required')
+      throw AppError.validation('请填写积分')
     }
     const price = await ctx.productPricing.upsert(code, body)
     const envelope = {

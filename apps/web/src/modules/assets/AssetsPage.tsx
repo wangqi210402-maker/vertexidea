@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import {
   displayFullUrl,
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type Asset,
   type AssetKind,
   type AssetSort,
@@ -89,11 +89,9 @@ function isFileKind(kind: AssetKind): boolean {
   return kind !== 'image' && kind !== 'video'
 }
 
-/** Card / video poster — prefer signed WebP thumb; never invent sibling URLs. */
+/** Card / video poster — WebP thumb only; never original as tile src. */
 function assetThumb(asset: Asset): string {
-  return (
-    displayThumbUrl({ thumbUrl: asset.thumbUrl, url: asset.url }) ?? ''
-  )
+  return displayCompactThumbUrl({ thumbUrl: asset.thumbUrl }) ?? ''
 }
 
 function assetFullUrl(asset: Asset): string {

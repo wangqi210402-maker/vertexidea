@@ -65,7 +65,7 @@ async function resolveApimartCfg(
 ): Promise<ApimartHttpConfig> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
-    throw new Error('apimart channel disabled or missing API key')
+    throw new Error('apimart 通道未启用或缺少密钥')
   }
   // Channel gate: Banana / GPT models must be routable
   await ctx.channels.assertRoutable({
@@ -82,7 +82,7 @@ async function resolveApimartCfg(
 async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   const rt = await ctx.channels.resolveRuntime('deepseek')
   if (!rt?.enabled || !rt.apiKey) {
-    throw new Error('deepseek channel disabled or missing API key')
+    throw new Error('deepseek 通道未启用或缺少密钥')
   }
   await ctx.channels.assertChannelLive('deepseek')
   return {
@@ -292,7 +292,7 @@ export const effectPipeline: GenerationPipeline = {
         ? input.modelKey.trim()
         : undefined
 
-    await ctx.onEvent({ type: 'progress', progress: 5, message: 'recognition' })
+    await ctx.onEvent({ type: 'progress', progress: 5, message: '识别中' })
 
     let prompt: string
     let view: EffectView | undefined
@@ -353,7 +353,7 @@ export const effectPipeline: GenerationPipeline = {
       )
     }
 
-    await ctx.onEvent({ type: 'progress', progress: 25, message: 'generate' })
+    await ctx.onEvent({ type: 'progress', progress: 25, message: '生成中' })
 
     const apimartCfg = await resolveApimartCfg(ctx)
     const refUrls = orderReferenceImageUrls('effect', {
@@ -465,7 +465,7 @@ export const effectPipeline: GenerationPipeline = {
         return { url, objectKey: put.key }
       })
 
-      await ctx.onEvent({ type: 'progress', progress: 75, message: 'upscale' })
+      await ctx.onEvent({ type: 'progress', progress: 75, message: '超分中' })
       const upscaleModel = EFFECT_STILL_SWAP_MODEL_KEY
       await ctx.channels.assertRoutable({
         channelId: 'apimart',

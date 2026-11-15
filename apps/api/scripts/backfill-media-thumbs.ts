@@ -1,15 +1,17 @@
 /**
- * Backfill web-preview siblings (`.thumb.webp`) for still-image rows missing
- * a distinct thumb_object_key, plus library parent cover dual keys.
+ * Backfill web-preview siblings (`.thumb.webp`) for still-image and video
+ * poster rows missing a distinct thumb_object_key, plus library parent covers.
  *
  * Usage (repo root):
  *   pnpm --filter @vertexidea/api backfill:media-thumbs
  *   node --env-file=deploy/.env apps/api/node_modules/tsx/dist/cli.mjs apps/api/scripts/backfill-media-thumbs.ts
  *
  * Env: DATABASE_URL + S3_* (same as API). Optional: BACKFILL_LIMIT=100
+ * Video posters require ffmpeg on PATH.
  */
 import { loadConfig } from '../src/config/env.js'
 import { resolveStillImageThumb } from '../src/infra/image-thumb.js'
+import { resolveVideoPosterThumb } from '../src/infra/video-thumb.js'
 import { createObjectStoreReady } from '../src/infra/object-store.js'
 import { closePg, createPg } from '../src/infra/pg.js'
 
@@ -64,7 +66,7 @@ async function main() {
       console.log('product_asset', row.id, '→', thumb)
     }
 
-    // assets library
+    // assets library (stills)
     const assetRows = await pg.sql<{ id: string; object_key: string }[]>`
       select id, object_key
       from assets
@@ -86,6 +88,30 @@ async function main() {
       `
       updated += 1
       console.log('asset', row.id, '→', thumb)
+    }
+
+    // assets library (video posters)
+    const videoAssetRows = await pg.sql<{ id: string; object_key: string }[]>`
+      select id, object_key
+      from assets
+      where (thumb_object_key is null or thumb_object_key = object_key)
+        and object_key is not null
+        and object_key ~* '\\.(mp4|webm|mov)$'
+        and kind = 'video'
+      order by created_at asc
+      limit ${limit}
+    `
+    for (const row of videoAssetRows) {
+      const thumb = await resolveVideoPosterThumb(objects, row.object_key, null)
+      if (!thumb) {
+        failed += 1
+        continue
+      }
+      await pg.sql`
+        update assets set thumb_object_key = ${thumb} where id = ${row.id}
+      `
+      updated += 1
+      console.log('asset_video', row.id, '→', thumb)
     }
 
     // image_set_scenes
@@ -112,7 +138,7 @@ async function main() {
       console.log('image_set_scene', row.id, '→', thumb)
     }
 
-    // job_outputs
+    // job_outputs (stills)
     const outRows = await pg.sql<{ id: string; object_key: string }[]>`
       select id, object_key
       from job_outputs
@@ -136,6 +162,32 @@ async function main() {
       `
       updated += 1
       console.log('job_output', row.id, '→', thumb)
+    }
+
+    // job_outputs (video posters)
+    const videoOutRows = await pg.sql<{ id: string; object_key: string }[]>`
+      select id, object_key
+      from job_outputs
+      where (thumb_object_key is null or thumb_object_key = object_key)
+        and object_key is not null
+        and kind = 'video'
+        and object_key ~* '\\.(mp4|webm|mov)$'
+      order by created_at asc
+      limit ${limit}
+    `
+    for (const row of videoOutRows) {
+      const thumb = await resolveVideoPosterThumb(objects, row.object_key, null)
+      if (!thumb) {
+        failed += 1
+        continue
+      }
+      await pg.sql`
+        update job_outputs
+        set thumb_object_key = ${thumb}
+        where id = ${row.id}
+      `
+      updated += 1
+      console.log('job_output_video', row.id, '→', thumb)
     }
 
     // library_model_slots

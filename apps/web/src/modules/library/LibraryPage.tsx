@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
+  displayCompactThumbUrl,
   displayFullUrl,
-  displayThumbUrl,
   type LibraryGarmentDetail,
   type LibraryGarmentSummary,
   type LibraryModelDetail,
@@ -72,29 +72,26 @@ function toDetailPreview(row: {
   thumbUrl?: string | null
   imageUrl?: string | null
 }): DetailPreview | null {
-  const thumb = displayThumbUrl({
-    thumbUrl: row.thumbUrl,
-    imageUrl: row.imageUrl,
-  })
+  const thumb = displayCompactThumbUrl({ thumbUrl: row.thumbUrl })
   const full = displayFullUrl({
     imageUrl: row.imageUrl,
     thumbUrl: row.thumbUrl,
   })
   if (!thumb && !full) return null
-  return { thumb: thumb || full!, full: full || thumb! }
+  return { thumb: thumb ?? '', full: full || thumb! }
 }
 
 function coverDetailPreview(row: {
   coverUrl?: string | null
   coverFullUrl?: string | null
 }): DetailPreview | null {
-  const thumb = displayThumbUrl({ coverUrl: row.coverUrl })
+  const thumb = displayCompactThumbUrl({ coverUrl: row.coverUrl })
   const full = displayFullUrl({
     coverFullUrl: row.coverFullUrl,
     coverUrl: row.coverUrl,
   })
   if (!thumb && !full) return null
-  return { thumb: thumb || full!, full: full || thumb! }
+  return { thumb: thumb ?? '', full: full || thumb! }
 }
 
 function coverLightboxUrl(row: {

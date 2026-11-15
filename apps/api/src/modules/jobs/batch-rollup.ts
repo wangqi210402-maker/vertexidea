@@ -189,6 +189,6 @@ async function publishParentRollup(
 /** Defensive: never enqueue a batch parent. */
 export function assertExecutableJobRole(role: string | null | undefined): void {
   if (role === JobRole.Batch) {
-    throw new Error('batch parent jobs are not executable')
+    throw new Error('批次父任务不可执行')
   }
 }

@@ -17,6 +17,7 @@ import {
 import type { Db } from '../infra/pg.js'
 import { newId } from '../infra/ids.js'
 import { resolveStillImageThumb } from '../infra/image-thumb.js'
+import { resolveVideoPosterThumb } from '../infra/video-thumb.js'
 import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
@@ -141,14 +142,16 @@ export async function processJob(deps: {
       const id = out.id || newId('out')
       outputIds.push(id)
       let thumbObjectKey: string | null = null
-      if (
-        out.kind === 'image' &&
-        out.objectKey &&
-        deps.objects
-      ) {
-        thumbObjectKey = await withMediaIngest(() =>
-          resolveStillImageThumb(deps.objects!, out.objectKey!, null),
-        )
+      if (out.objectKey && deps.objects) {
+        if (out.kind === 'image') {
+          thumbObjectKey = await withMediaIngest(() =>
+            resolveStillImageThumb(deps.objects!, out.objectKey!, null),
+          )
+        } else if (out.kind === 'video') {
+          thumbObjectKey = await withMediaIngest(() =>
+            resolveVideoPosterThumb(deps.objects!, out.objectKey!, null),
+          )
+        }
       }
       await db.insert(jobOutputs).values({
         id,
@@ -217,7 +220,7 @@ export async function processJob(deps: {
       message: '结束',
     })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Job failed'
+    const message = err instanceof Error ? err.message : '任务失败'
     await settleQueueFailedJob({
       db,
       wallet,

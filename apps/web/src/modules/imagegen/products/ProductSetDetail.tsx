@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   displayFullUrl,
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type ProductSetDetail as ProductSetDetailDto,
   type ProductSetScene,
 } from '@vertexidea/shared'
@@ -93,9 +93,8 @@ export function ProductSetDetail({
       return {
         id,
         title: sc.name,
-        thumbUrl: displayThumbUrl({
+        thumbUrl: displayCompactThumbUrl({
           thumbUrl: sc.thumbUrl,
-          imageUrl: sc.imageUrl,
         }),
         aspectRatio,
         selected: selectedIds.has(id),

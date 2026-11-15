@@ -21,7 +21,8 @@
     "ensure:tos-cors": "node --env-file=../../deploy/.env ./scripts/ensure-tos-cors.mjs",
     "upload:aicgy-tos": "node --env-file=../../deploy/.env ./scripts/upload-aicgy-templates-to-tos.mjs",
     "upload:video-templates-tos": "node --env-file=../../deploy/.env ./scripts/upload-video-templates-to-tos.mjs",
-    "backfill:media-thumbs": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs ./scripts/backfill-media-thumbs.ts"
+    "backfill:media-thumbs": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs ./scripts/backfill-media-thumbs.ts",
+    "backfill:video-faststart": "node --env-file=../../deploy/.env ./node_modules/tsx/dist/cli.mjs ./scripts/backfill-video-faststart.ts"
   },
   "dependencies": {
     "@alicloud/dysmsapi20170525": "^4.6.0",

@@ -54,26 +54,26 @@ export function assertUploadMime(
   contentLength?: number,
 ): void {
   if (contentLength != null && contentLength > UPLOAD_MAX_BYTES) {
-    throw AppError.validation('file too large')
+    throw AppError.validation('文件过大')
   }
   if (contentLength != null && contentLength <= 0) {
-    throw AppError.validation('file empty')
+    throw AppError.validation('文件为空')
   }
   if (kind === 'video') {
     if (!VIDEO_TYPES.has(contentType) && !IMAGE_TYPES.has(contentType)) {
-      throw AppError.validation('unsupported video/image mime')
+      throw AppError.validation('不支持的视频/图片格式')
     }
     return
   }
   if (kind === 'image' || kind === 'other') {
     if (!IMAGE_TYPES.has(contentType)) {
-      throw AppError.validation('unsupported image mime')
+      throw AppError.validation('不支持的图片格式')
     }
     return
   }
   // file / other: allow images + generic octet later
   if (!IMAGE_TYPES.has(contentType) && contentType !== 'application/octet-stream') {
-    throw AppError.validation('unsupported mime')
+    throw AppError.validation('不支持的文件格式')
   }
 }
 
@@ -83,7 +83,7 @@ export function assertTenantObjectKey(
 ): void {
   const prefix = `${auth.orgId}/${auth.projectId}/`
   if (!key || key.includes('..') || key.startsWith('/') || !key.startsWith(prefix)) {
-    throw AppError.forbidden('object key outside tenant scope')
+    throw AppError.forbidden('对象键超出租户范围')
   }
 }
 
@@ -112,7 +112,7 @@ export class UploadService {
       key = claimedKey
     } else if (imageSetId || sceneId) {
       if (!imageSetId || !sceneId) {
-        throw AppError.validation('imageSetId and sceneId required together')
+        throw AppError.validation('imageSetId 与 sceneId 须同时提供')
       }
       if (
         imageSetId.includes('/') ||
@@ -120,14 +120,14 @@ export class UploadService {
         sceneId.includes('/') ||
         sceneId.includes('..')
       ) {
-        throw AppError.validation('invalid image-set key segment')
+        throw AppError.validation('套图键段无效')
       }
       key = `${auth.orgId}/${auth.projectId}/image-sets/${imageSetId}/${sceneId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
     } else if (libraryModelId || librarySlotId) {
       if (!libraryModelId || !librarySlotId) {
         throw AppError.validation(
-          'libraryModelId and librarySlotId required together',
+          'libraryModelId 与 librarySlotId 须同时提供',
         )
       }
       if (
@@ -136,14 +136,14 @@ export class UploadService {
         librarySlotId.includes('/') ||
         librarySlotId.includes('..')
       ) {
-        throw AppError.validation('invalid library model key segment')
+        throw AppError.validation('资料库模特键段无效')
       }
       key = `${auth.orgId}/${auth.projectId}/library/models/${libraryModelId}/${librarySlotId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
     } else if (librarySceneId) {
       if (!libraryMediaId) {
         throw AppError.validation(
-          'librarySceneId and libraryMediaId required together',
+          'librarySceneId 与 libraryMediaId 须同时提供',
         )
       }
       if (
@@ -152,14 +152,14 @@ export class UploadService {
         libraryMediaId.includes('/') ||
         libraryMediaId.includes('..')
       ) {
-        throw AppError.validation('invalid library scene key segment')
+        throw AppError.validation('资料库场景键段无效')
       }
       key = `${auth.orgId}/${auth.projectId}/library/scenes/${librarySceneId}/${libraryMediaId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
     } else if (libraryGarmentId || libraryMediaId) {
       if (!libraryGarmentId || !libraryMediaId) {
         throw AppError.validation(
-          'libraryGarmentId and libraryMediaId required together',
+          'libraryGarmentId 与 libraryMediaId 须同时提供',
         )
       }
       if (
@@ -168,7 +168,7 @@ export class UploadService {
         libraryMediaId.includes('/') ||
         libraryMediaId.includes('..')
       ) {
-        throw AppError.validation('invalid library garment key segment')
+        throw AppError.validation('资料库服装键段无效')
       }
       key = `${auth.orgId}/${auth.projectId}/library/garments/${libraryGarmentId}/${libraryMediaId}.${extFor(contentType)}`
       assertTenantObjectKey(auth, key)
@@ -192,10 +192,10 @@ export class UploadService {
     assertTenantObjectKey(auth, key)
     const contentType = normalizeUploadContentType(contentTypeRaw)
     if (body.byteLength > UPLOAD_MAX_BYTES) {
-      throw AppError.validation('file too large')
+      throw AppError.validation('文件过大')
     }
     if (body.byteLength <= 0) {
-      throw AppError.validation('file empty')
+      throw AppError.validation('文件为空')
     }
     await this.objects.put({ key, body, contentType })
     return { key }

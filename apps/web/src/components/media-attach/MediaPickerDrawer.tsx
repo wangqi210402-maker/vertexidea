@@ -7,8 +7,8 @@ import {
   type DragEvent,
 } from 'react'
 import {
+  displayCompactThumbUrl,
   displayFullUrl,
-  displayThumbUrl,
   type ImageSetDetail,
   type ImageSetListResponse,
   type LibraryGarmentDetail,
@@ -56,6 +56,7 @@ import {
   fetchTemplates,
 } from '../../api/resources'
 import {
+  imageSetDetailCacheKey,
   productSetDetailCacheKey,
   readCatalogCache,
   readCatalogDetail,
@@ -105,7 +106,7 @@ type TemplateSceneView = {
   id: string
   name: string
   url: string
-  thumbUrl: string
+  thumbUrl: string | null
   objectKey: string | null
 }
 
@@ -155,7 +156,7 @@ function cardsFromListCache(q: string): TemplateSetCard[] | null {
 }
 
 function templateDetailKey(card: TemplateSetCard): string {
-  if (card.source === 'private') return `image-set:${card.id}`
+  if (card.source === 'private') return imageSetDetailCacheKey(card.id)
   return productSetDetailCacheKey(card.group, card.id)
 }
 
@@ -223,15 +224,12 @@ function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
       imageUrl: sc.imageUrl,
       thumbUrl: sc.thumbUrl,
     })
-    const thumbUrl = displayThumbUrl({
-      thumbUrl: sc.thumbUrl,
-      imageUrl: sc.imageUrl,
-    })
+    const thumbUrl = displayCompactThumbUrl({ thumbUrl: sc.thumbUrl })
     return {
       id: sc.id,
       name: sc.name,
       url: url ?? '',
-      thumbUrl: thumbUrl ?? url ?? '',
+      thumbUrl: thumbUrl,
       objectKey: sc.objectKey ?? null,
     }
   })
@@ -243,8 +241,7 @@ function productDetailToRefs(detail: ProductDetail): MediaRef[] {
     .map((a) => ({
       id: a.id,
       url: a.url,
-      thumbUrl:
-        displayThumbUrl({ thumbUrl: a.thumbUrl, url: a.url }) ?? a.url,
+      thumbUrl: displayCompactThumbUrl({ thumbUrl: a.thumbUrl }),
       thumbObjectKey: a.thumbObjectKey ?? null,
       objectKey: a.objectKey,
       name: a.label || detail.name,
@@ -261,15 +258,12 @@ function publicScenes(set: ProductSetDetail): TemplateSceneView[] {
       imageUrl: sc.imageUrl,
       thumbUrl: sc.thumbUrl,
     })
-    const thumbUrl = displayThumbUrl({
-      thumbUrl: sc.thumbUrl,
-      imageUrl: sc.imageUrl,
-    })
+    const thumbUrl = displayCompactThumbUrl({ thumbUrl: sc.thumbUrl })
     return {
       id: `ps:${set.group}/${set.id}/${encodeURIComponent(sc.name || String(i))}`,
       name: sc.name || `场景 ${i + 1}`,
       url: url ?? '',
-      thumbUrl: thumbUrl ?? url ?? '',
+      thumbUrl: thumbUrl,
       objectKey: null,
     }
   })
@@ -617,13 +611,7 @@ export function MediaPickerDrawer({
             return {
               id: s.id,
               url: url ?? '',
-              thumbUrl:
-                displayThumbUrl({
-                  thumbUrl: s.thumbUrl,
-                  imageUrl: s.imageUrl,
-                }) ??
-                url ??
-                '',
+              thumbUrl: displayCompactThumbUrl({ thumbUrl: s.thumbUrl }),
               objectKey: s.objectKey,
               name: `${detail.code || detail.name} · ${s.role}`,
               kind: 'image' as const,
@@ -679,13 +667,7 @@ export function MediaPickerDrawer({
             return {
               id: m.id,
               url: url ?? '',
-              thumbUrl:
-                displayThumbUrl({
-                  thumbUrl: m.thumbUrl,
-                  imageUrl: m.imageUrl,
-                }) ??
-                url ??
-                '',
+              thumbUrl: displayCompactThumbUrl({ thumbUrl: m.thumbUrl }),
               objectKey: m.objectKey,
               name: `${detail.name} · ${m.role}`,
               kind: 'image' as const,
@@ -732,13 +714,7 @@ export function MediaPickerDrawer({
             return {
               id: m.id,
               url: url ?? '',
-              thumbUrl:
-                displayThumbUrl({
-                  thumbUrl: m.thumbUrl,
-                  imageUrl: m.imageUrl,
-                }) ??
-                url ??
-                '',
+              thumbUrl: displayCompactThumbUrl({ thumbUrl: m.thumbUrl }),
               objectKey: m.objectKey,
               name: `${detail.name} · ${m.role}`,
               kind: 'image' as const,
@@ -1175,16 +1151,10 @@ export function MediaPickerDrawer({
                   aria-label={sc.name}
                   onClick={() => pickTemplateScene(sc, page)}
                 >
-                  {displayThumbUrl({
-                    thumbUrl: sc.thumbUrl,
-                    url: sc.url,
-                  }) ? (
+                  {displayCompactThumbUrl({ thumbUrl: sc.thumbUrl }) ? (
                     <SignedMediaImg
                       objectKey={sc.objectKey}
-                      src={displayThumbUrl({
-                        thumbUrl: sc.thumbUrl,
-                        url: sc.url,
-                      })}
+                      src={displayCompactThumbUrl({ thumbUrl: sc.thumbUrl })}
                       alt=""
                     />
                   ) : (
@@ -1563,18 +1533,12 @@ export function MediaPickerDrawer({
                             aria-label={shot.label || '商品图'}
                             onClick={() => toggleShot(shot.id)}
                           >
-                            {displayThumbUrl({
-                              thumbUrl: shot.thumbUrl,
-                              url: shot.url,
-                            }) ? (
+                            {displayCompactThumbUrl({ thumbUrl: shot.thumbUrl }) ? (
                               <SignedMediaImg
                                 objectKey={
                                   shot.thumbObjectKey || shot.objectKey
                                 }
-                                src={displayThumbUrl({
-                                  thumbUrl: shot.thumbUrl,
-                                  url: shot.url,
-                                })}
+                                src={displayCompactThumbUrl({ thumbUrl: shot.thumbUrl })}
                                 alt=""
                               />
                             ) : (
@@ -1903,7 +1867,7 @@ export function MediaPickerDrawer({
                   {videoTemplates.map((tpl) => {
                     const on = selectedIds.has(tpl.id)
                     // Grid still only — never previewVideoUrl in <img> (MEDIA_THUMBS).
-                    const thumb = displayThumbUrl({ thumbUrl: tpl.thumbUrl })
+                    const thumb = displayCompactThumbUrl({ thumbUrl: tpl.thumbUrl })
                     return (
                       <button
                         key={tpl.id}

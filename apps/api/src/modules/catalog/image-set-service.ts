@@ -83,8 +83,8 @@ export class ImageSetService {
     body: CreateImageSetGroupRequest,
   ): Promise<ImageSetGroup> {
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 128) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 128) throw AppError.validation('名称过长')
 
     const existing = await this.db
       .select()
@@ -140,8 +140,8 @@ export class ImageSetService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 128) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 128) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.sortOrder !== undefined) {
@@ -173,7 +173,7 @@ export class ImageSetService {
         ),
       )
     if (Number(used?.count ?? 0) > 0) {
-      throw AppError.validation('cannot delete non-empty image-set group')
+      throw AppError.validation('无法删除非空套图分组')
     }
     await this.db.delete(imageSetGroups).where(eq(imageSetGroups.id, id))
     await this.dropHot(auth)
@@ -239,14 +239,14 @@ export class ImageSetService {
   }
 
   async get(auth: AuthContext, id: string): Promise<ImageSetDetail> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const detail = await this.hotRead<ImageSetDetail | null>(
       auth,
       { op: 'get', id },
       () => this.loadDetail(auth, id),
       true,
     )
-    if (!detail) throw AppError.notFound('Image set not found')
+    if (!detail) throw AppError.notFound('套图不存在')
     return detail
   }
 
@@ -277,10 +277,10 @@ export class ImageSetService {
     body: CreateImageSetRequest,
   ): Promise<ImageSetDetail> {
     const name = String(body?.name ?? '').trim()
-    if (!name) throw AppError.validation('name required')
-    if (name.length > 256) throw AppError.validation('name too long')
+    if (!name) throw AppError.validation('请填写名称')
+    if (name.length > 256) throw AppError.validation('名称过长')
     const groupId = String(body?.groupId ?? '').trim()
-    if (!groupId) throw AppError.validation('groupId required')
+    if (!groupId) throw AppError.validation('缺少分组 ID')
     await this.requireGroup(auth, groupId)
 
     const id = newId('iset')
@@ -312,13 +312,13 @@ export class ImageSetService {
     }
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 256) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.groupId !== undefined) {
       const groupId = String(body.groupId).trim()
-      if (!groupId) throw AppError.validation('groupId required')
+      if (!groupId) throw AppError.validation('缺少分组 ID')
       await this.requireGroup(auth, groupId)
       patch.groupId = groupId
     }
@@ -345,7 +345,7 @@ export class ImageSetService {
       ? (body as RegisterImageSetScenesRequest).scenes
       : [body as RegisterImageSetSceneRequest]
 
-    if (items.length === 0) throw AppError.validation('scenes required')
+    if (items.length === 0) throw AppError.validation('请添加场景')
 
     const existing = await this.db
       .select()
@@ -358,13 +358,13 @@ export class ImageSetService {
 
     for (const raw of items) {
       const objectKey = String(raw.objectKey ?? '').trim()
-      if (!objectKey) throw AppError.validation('objectKey required')
+      if (!objectKey) throw AppError.validation('缺少对象键')
       assertTenantObjectKey(auth, objectKey)
       if (!objectKey.startsWith(prefix)) {
-        throw AppError.forbidden('object key outside image-set scope')
+        throw AppError.forbidden('对象键超出套图范围')
       }
       const name = String(raw.name ?? '').trim() || '场景'
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (name.length > 256) throw AppError.validation('名称过长')
       const claimedThumb =
         raw.thumbObjectKey != null && String(raw.thumbObjectKey).trim()
           ? String(raw.thumbObjectKey).trim()
@@ -420,13 +420,13 @@ export class ImageSetService {
         ),
       )
       .limit(1)
-    if (!scene) throw AppError.notFound('Scene not found')
+    if (!scene) throw AppError.notFound('场景不存在')
 
     const patch: Partial<typeof imageSetScenes.$inferInsert> = {}
     if (body.name !== undefined) {
       const name = String(body.name).trim()
-      if (!name) throw AppError.validation('name required')
-      if (name.length > 256) throw AppError.validation('name too long')
+      if (!name) throw AppError.validation('请填写名称')
+      if (name.length > 256) throw AppError.validation('名称过长')
       patch.name = name
     }
     if (body.sortOrder !== undefined) {
@@ -461,7 +461,7 @@ export class ImageSetService {
         ),
       )
       .limit(1)
-    if (!scene) throw AppError.notFound('Scene not found')
+    if (!scene) throw AppError.notFound('场景不存在')
     await this.db.delete(imageSetScenes).where(eq(imageSetScenes.id, sceneId))
     await this.refreshCoverAndCount(setId)
     await this.dropHot(auth)
@@ -524,6 +524,7 @@ export class ImageSetService {
           name: sc.name,
           sortOrder: sc.sortOrder,
           objectKey: sc.objectKey,
+          thumbObjectKey: sc.thumbObjectKey?.trim() || null,
           thumbUrl,
           imageUrl,
         }
@@ -547,20 +548,25 @@ export class ImageSetService {
       .limit(1)
     const thumbKey = firstScene?.thumbObjectKey?.trim() || null
     const mainKey = firstScene?.objectKey || row.coverObjectKey || null
+    /** Key that matches the URL we actually put in coverUrl. */
+    let coverObjectKey: string | null = null
     if (mainKey) {
       coverUrl = await this.objects.getSignedUrl(mainKey, this.signedTtlSec)
+      coverObjectKey = mainKey
       if (thumbKey && thumbKey !== mainKey) {
         try {
           coverUrl = await this.objects.getSignedUrl(
             thumbKey,
             this.signedTtlSec,
           )
+          coverObjectKey = thumbKey
         } catch {
           /* keep the main URL that already succeeded */
         }
       }
     } else if (thumbKey) {
       coverUrl = await this.objects.getSignedUrl(thumbKey, this.signedTtlSec)
+      coverObjectKey = thumbKey
     }
     return {
       id: row.id,
@@ -569,6 +575,7 @@ export class ImageSetService {
       name: row.name,
       count: row.sceneCount,
       coverUrl,
+      coverObjectKey,
     }
   }
 
@@ -587,7 +594,7 @@ export class ImageSetService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Image-set group not found')
+    if (!row) throw AppError.notFound('套图分组不存在')
     return row
   }
 
@@ -606,7 +613,7 @@ export class ImageSetService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Image set not found')
+    if (!row) throw AppError.notFound('套图不存在')
     return row
   }
 }

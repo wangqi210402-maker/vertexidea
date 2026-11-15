@@ -66,7 +66,7 @@ Upstream channel enablement gates **catalog visibility** and **job routing**. Di
 
 ## Still-image thumbs
 
-User uploads produce a `.thumb.webp` sibling. Compact UI / ordinary preview use thumb; lightbox / download / full-res job inputs use original. Canonical helpers: `displayThumbUrl` / `displayFullUrl` / `mediaThumbUrl`; API ingest: `resolveStillImageThumb`. Detail: `.agents/standards/MEDIA_THUMBS.md`.
+User uploads produce a `.thumb.webp` sibling. Compact UI / ordinary preview use thumb; lightbox / download / full-res job inputs use original. Store-backed lightbox opens via `objectKey` → `ensureMediaSignPairs` → `useMediaLightbox` (not cold `job.input` URLs). Canonical helpers: `displayThumbUrl` / `displayFullUrl` / `mediaThumbUrl`; API ingest: `resolveStillImageThumb`. Detail: `.agents/standards/MEDIA_THUMBS.md`.
 
 ## Postgres and Redis
 

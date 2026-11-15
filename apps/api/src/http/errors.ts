@@ -17,11 +17,11 @@ export class AppError extends Error {
     this.details = details
   }
 
-  static unauthorized(message = 'Unauthorized'): AppError {
+  static unauthorized(message = '未登录或令牌无效'): AppError {
     return new AppError(VertexErrorCode.UNAUTHORIZED, message)
   }
 
-  static forbidden(message = 'Forbidden'): AppError {
+  static forbidden(message = '没有权限'): AppError {
     return new AppError(VertexErrorCode.FORBIDDEN, message)
   }
 
@@ -29,7 +29,7 @@ export class AppError extends Error {
     return new AppError(VertexErrorCode.VALIDATION, message, details)
   }
 
-  static notFound(message = 'Not found'): AppError {
+  static notFound(message = '未找到'): AppError {
     return new AppError(VertexErrorCode.NOT_FOUND, message)
   }
 
@@ -45,7 +45,7 @@ export class AppError extends Error {
     return new AppError(VertexErrorCode.IDEMPOTENCY, message, details)
   }
 
-  static internal(message = 'Internal error'): AppError {
+  static internal(message = '服务器内部错误'): AppError {
     return new AppError(VertexErrorCode.INTERNAL, message)
   }
 

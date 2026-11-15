@@ -35,7 +35,34 @@ export function thumbObjectKeyFor(
   return `${withoutExt}.thumb.${ext}`
 }
 
-/** Prefer preview URL for grids / chips / ordinary preview. Never invents a URL. */
+const TEMPLATE_VIDEO_RE = /^templates\/video\/.+\.(mp4|webm|mov)$/i
+
+/**
+ * Poster / compact-preview object-key candidates for `sign-gets`.
+ * First existing key wins (API HeadObject). Order:
+ * 1. dual-key `.thumb.webp` (assets / job outputs)
+ * 2. template pack cover `templates/video/{stem}.webp` (not `.thumb.webp`)
+ */
+export function posterObjectKeyCandidates(objectKey: string): string[] {
+  const key = objectKey.trim()
+  if (!key) return []
+  const out: string[] = []
+  const dual = thumbObjectKeyFor(key, 'webp')
+  if (dual && dual !== key) out.push(dual)
+  if (TEMPLATE_VIDEO_RE.test(key)) {
+    const packCover = key.replace(/\.(mp4|webm|mov)$/i, '.webp')
+    if (packCover && packCover !== key && !out.includes(packCover)) {
+      out.push(packCover)
+    }
+  }
+  return out
+}
+
+/**
+ * Prefer preview URL for grids / chips / ordinary preview. Never invents a URL.
+ * May fall back to original (`url` / `imageUrl`) — **do not** use for compact
+ * still tiles; use {@link displayCompactThumbUrl} instead (MEDIA_THUMBS).
+ */
 export function displayThumbUrl(opts: {
   thumbUrl?: string | null
   url?: string | null
@@ -48,6 +75,21 @@ export function displayThumbUrl(opts: {
     opts.url,
     opts.imageUrl,
   ]) {
+    const s = typeof raw === 'string' ? raw.trim() : ''
+    if (s) return s
+  }
+  return null
+}
+
+/**
+ * Compact still / wall / chip preview — **preview fields only**.
+ * Never returns original jpeg/png. Missing preview → null (placeholder).
+ */
+export function displayCompactThumbUrl(opts: {
+  thumbUrl?: string | null
+  coverUrl?: string | null
+}): string | null {
+  for (const raw of [opts.thumbUrl, opts.coverUrl]) {
     const s = typeof raw === 'string' ? raw.trim() : ''
     if (s) return s
   }

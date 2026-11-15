@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   getVertexProduct,
   VERTEX_REPLACE_CODE,
   type ImageSetGroup,
@@ -28,6 +28,7 @@ import {
   X,
   cx,
 } from '@vertexidea/ui'
+import { SignedMediaImg } from '../../../components/SignedMediaImg'
 import { fetchImageSetGroups } from '../../../api/resources'
 import { getSessionToken } from '../../../auth/session'
 import { useApiGuard } from '../../../hooks/useApiGuard'
@@ -64,6 +65,8 @@ type GroupProps = {
   products: ProductPick[]
   scenes: ScenePick[]
   pending: boolean
+  /** Left pane: products network in flight with no tiles yet. */
+  productsLoading: boolean
   onProductCategory: (v: string) => void
   onProductQuery: (v: string) => void
   onEffectCategory: (v: string) => void
@@ -115,6 +118,7 @@ function PickCard({
   id,
   title,
   thumbUrl,
+  objectKey,
   meta,
   count = 1,
   selected,
@@ -127,6 +131,7 @@ function PickCard({
   id: string
   title: string
   thumbUrl: string
+  objectKey?: string | null
   meta?: string | null
   count?: number
   selected: boolean
@@ -163,7 +168,12 @@ function PickCard({
       }
     >
       <span className={styles.psPickMedia}>
-        <img src={thumbUrl} alt="" loading="lazy" />
+        <SignedMediaImg
+          objectKey={objectKey}
+          src={thumbUrl}
+          alt=""
+          loading="lazy"
+        />
         <span
           className={cx(styles.psPickTick, selected && styles.psPickTickOn)}
           aria-hidden
@@ -244,6 +254,7 @@ function ProductSetGroupBlock({
   onDownloadScenesByIds,
   onEnsureSceneFolder,
   sceneFolderLoading,
+  productsLoading,
 }: GroupProps) {
   const [productFolderKey, setProductFolderKey] = useState<string | null>(null)
   const [sceneFolderKey, setSceneFolderKey] = useState<string | null>(null)
@@ -397,42 +408,60 @@ function ProductSetGroupBlock({
               <span className={styles.psPaneMeta}>未选择</span>
             )}
           </div>
-          <BrandFolderGrid
-            items={products}
-            categoryOf={(p) => p.category}
-            selectedIds={selectedProductIds}
-            variant="product"
-            enteredKey={productFolderKey}
-            onEnteredKeyChange={setProductFolderKey}
-            onToggleFolder={onSelectProducts}
-            coverOf={(p) => displayThumbUrl({ url: p.url }) ?? ''}
-            folderActionsDisabled={pending}
-            onDownloadFolder={(group) =>
-              onDownloadProductsByIds(group.items.map((p) => p.id))
-            }
-            onDeleteFolder={(group) =>
-              onRemoveProducts(group.items.map((p) => p.id))
-            }
-            empty={<p className={styles.empty}>暂无商品，可上传或调整筛选</p>}
-            renderItem={(p) => (
-              <PickCard
-                key={p.id}
-                id={p.id}
-                title={p.name}
-                thumbUrl={displayThumbUrl({ url: p.url }) ?? ''}
-                meta={p.sku ?? null}
-                count={p.assetCount ?? 1}
-                variant="product"
-                selected={selectedProductIds.includes(p.id)}
-                actionsDisabled={pending}
-                onToggle={() => onToggleProduct(p.id)}
-                onDownload={() => onDownloadProductsByIds([p.id])}
-                onRemove={
-                  p.removable ? () => onRemoveProduct(p.id) : undefined
-                }
-              />
-            )}
-          />
+          {productsLoading && products.length === 0 ? (
+            <div
+              className={styles.psPickGrid}
+              aria-busy="true"
+              aria-label="加载商品"
+            >
+              {Array.from({ length: 10 }, (_, i) => (
+                <div key={i} className={styles.psSkeletonCard} />
+              ))}
+            </div>
+          ) : (
+            <BrandFolderGrid
+              items={products}
+              categoryOf={(p) => p.category}
+              selectedIds={selectedProductIds}
+              variant="product"
+              enteredKey={productFolderKey}
+              onEnteredKeyChange={setProductFolderKey}
+              onToggleFolder={onSelectProducts}
+              coverOf={(p) =>
+                displayCompactThumbUrl({ thumbUrl: p.url }) ?? ''
+              }
+              objectKeyOf={(p) => p.coverObjectKey ?? null}
+              folderActionsDisabled={pending}
+              onDownloadFolder={(group) =>
+                onDownloadProductsByIds(group.items.map((p) => p.id))
+              }
+              onDeleteFolder={(group) =>
+                onRemoveProducts(group.items.map((p) => p.id))
+              }
+              empty={
+                <p className={styles.empty}>暂无商品，可上传或调整筛选</p>
+              }
+              renderItem={(p) => (
+                <PickCard
+                  key={p.id}
+                  id={p.id}
+                  title={p.name}
+                  thumbUrl={displayCompactThumbUrl({ thumbUrl: p.url }) ?? ''}
+                  objectKey={p.coverObjectKey ?? null}
+                  meta={p.sku ?? null}
+                  count={p.assetCount ?? 1}
+                  variant="product"
+                  selected={selectedProductIds.includes(p.id)}
+                  actionsDisabled={pending}
+                  onToggle={() => onToggleProduct(p.id)}
+                  onDownload={() => onDownloadProductsByIds([p.id])}
+                  onRemove={
+                    p.removable ? () => onRemoveProduct(p.id) : undefined
+                  }
+                />
+              )}
+            />
+          )}
         </div>
 
         <div className={styles.psGroupPane} aria-label="效果图">
@@ -530,11 +559,9 @@ function ProductSetGroupBlock({
             onEnteredKeyChange={setSceneFolderKey}
             onToggleFolder={onSelectScenes}
             coverOf={(s) =>
-              displayThumbUrl({
-                thumbUrl: s.thumbUrl,
-                imageUrl: s.imageUrl,
-              }) ?? ''
+              displayCompactThumbUrl({ thumbUrl: s.thumbUrl }) ?? ''
             }
+            objectKeyOf={(s) => s.thumbObjectKey ?? s.objectKey ?? null}
             countOf={sceneFolderItemCount}
             folderActionsDisabled={pending || sceneFolderLoading}
             folderLoading={(() => {
@@ -562,11 +589,9 @@ function ProductSetGroupBlock({
                 id={s.id}
                 title={s.name}
                 thumbUrl={
-                  displayThumbUrl({
-                    thumbUrl: s.thumbUrl,
-                    imageUrl: s.imageUrl,
-                  }) ?? ''
+                  displayCompactThumbUrl({ thumbUrl: s.thumbUrl }) ?? ''
                 }
+                objectKey={s.thumbObjectKey ?? s.objectKey ?? null}
                 meta={s.name}
                 count={1}
                 variant="effect"
@@ -1008,6 +1033,7 @@ export function ProductSetWorkspace({ onBack }: Props) {
                 products={ws.productsForGroup(activeGroup.id)}
                 scenes={ws.scenesForGroup(activeGroup.id)}
                 pending={ws.pending}
+                productsLoading={ws.productsLoading}
                 sceneFolderLoading={ws.sceneFolderLoading}
                 onEnsureSceneFolder={ws.ensureSceneFolderLoaded}
                 onProductCategory={(v) =>

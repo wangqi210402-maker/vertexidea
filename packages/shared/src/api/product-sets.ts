@@ -7,6 +7,8 @@ export type ProductSetSummary = {
   count: number
   /** Short-lived signed GET for cover thumb. */
   coverUrl: string | null
+  /** Object-store key for coverUrl — stabilizes client signed-URL reuse. */
+  coverKey?: string | null
 }
 
 export type ProductSetScene = {

@@ -71,17 +71,16 @@ type VideoMode =
   | 'shoe_apparel_face'
 
 const MODE_LABEL: Record<VideoMode, string> = {
-  shoe: '换鞋',
-  shoe_face: '换鞋换脸',
-  shoe_apparel: '换鞋换服装',
-  shoe_apparel_face: '换鞋换服装换脸',
+  shoe: '虚拟换鞋',
+  shoe_apparel: '虚拟换装',
+  shoe_face: '虚拟试穿',
+  shoe_apparel_face: '虚拟换装',
 }
 
 const MODE_OPTIONS: VideoMode[] = [
   'shoe',
-  'shoe_face',
   'shoe_apparel',
-  'shoe_apparel_face',
+  'shoe_face',
 ]
 
 function modeNeedsApparel(mode: VideoMode): boolean {
@@ -111,7 +110,7 @@ const CATEGORIES = [
 const QUICK = [
   {
     id: 'swap',
-    label: '视频换鞋',
+    label: '虚拟换鞋',
     hint: '参考片换鞋面',
     icon: Video,
     prompt: '',
@@ -705,7 +704,7 @@ export default function VideogenPage(_props: ModulePageProps) {
                   className={styles.footSelect}
                   value={mode}
                   onChange={(e) => setMode(e.target.value as VideoMode)}
-                  aria-label="换鞋模式"
+                  aria-label="成片模式"
                   placement="top"
                 >
                   {MODE_OPTIONS.map((m) => (

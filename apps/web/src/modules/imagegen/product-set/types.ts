@@ -49,7 +49,10 @@ export type ScenePick = {
   sceneCount?: number
   /** Legacy field — unused after 上传套图 cutover (packs are not deletable here). */
   assetId?: string | null
+  /** Full / original object key — jobs + download authority. */
   objectKey?: string | null
+  /** Thumb object key for grid SignedMediaImg (may equal objectKey). */
+  thumbObjectKey?: string | null
   removable?: boolean
 }
 

@@ -17,6 +17,8 @@ export type ImageSetSummary = {
   name: string
   count: number
   coverUrl: string | null
+  /** Key used to sign coverUrl (prefer scene thumbObjectKey). */
+  coverObjectKey?: string | null
 }
 
 export type ImageSetScene = {
@@ -24,6 +26,8 @@ export type ImageSetScene = {
   name: string
   sortOrder: number
   objectKey: string
+  /** Object-store key for thumbUrl when distinct from objectKey. */
+  thumbObjectKey?: string | null
   thumbUrl: string
   imageUrl?: string | null
 }

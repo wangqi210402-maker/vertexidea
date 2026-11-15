@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   defaultTitleForAngle,
   displayFullUrl,
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type Product,
   type ProductAssetAngle,
   type ProductDetail,
@@ -277,9 +277,8 @@ export function ProductAssetsDialog({
     selectedAsset?.objectKey ||
     detail?.coverThumbObjectKey ||
     detail?.coverObjectKey
-  const heroUrl = displayThumbUrl({
+  const heroUrl = displayCompactThumbUrl({
     thumbUrl: selectedAsset?.thumbUrl,
-    url: selectedAsset?.url,
     coverUrl: detail?.coverUrl,
   })
 
@@ -380,9 +379,8 @@ export function ProductAssetsDialog({
                   >
                     <SignedMediaImg
                       objectKey={asset.thumbObjectKey || asset.objectKey}
-                      src={displayThumbUrl({
+                      src={displayCompactThumbUrl({
                         thumbUrl: asset.thumbUrl,
-                        url: asset.url,
                       })}
                       alt=""
                       fallback={

@@ -47,6 +47,6 @@ export function getIdempotencyKey(request: FastifyRequest): string | null {
 
 export function requireIdempotencyKey(request: FastifyRequest): string {
   const key = getIdempotencyKey(request)
-  if (!key) throw AppError.validation('Idempotency-Key required')
+  if (!key) throw AppError.validation('缺少幂等键 Idempotency-Key')
   return key
 }

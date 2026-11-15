@@ -1,0 +1,43 @@
+.errorRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 1210;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.errorBackdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgb(11 12 15 / 0.45);
+  cursor: pointer;
+}
+
+.errorPanel {
+  position: relative;
+  z-index: 1;
+  width: min(360px, 100%);
+  padding: 16px 18px;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface);
+  box-shadow: var(--vi-shadow-lift);
+}
+
+.errorText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--vi-fg);
+  line-height: 1.45;
+}
+
+.errorActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}

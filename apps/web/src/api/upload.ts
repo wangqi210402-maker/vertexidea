@@ -89,10 +89,10 @@ async function xhrPut(
           percent: 100,
         })
         resolve()
-      } else reject(new Error(`upload failed HTTP ${xhr.status}`))
+      }       else reject(new Error(`上传失败（HTTP ${xhr.status}）`))
     }
-    xhr.onerror = () => reject(new Error('upload network error'))
-    xhr.ontimeout = () => reject(new Error('upload timeout'))
+    xhr.onerror = () => reject(new Error('上传网络错误'))
+    xhr.ontimeout = () => reject(new Error('上传超时'))
     xhr.send(file)
   })
 }

@@ -30,8 +30,11 @@ export function signedUrlCacheSize(): number {
 export function parseSignedUrlExpiryMs(url: string): number | null {
   try {
     const u = new URL(url)
-    const expires = u.searchParams.get('X-Amz-Expires')
-    const date = u.searchParams.get('X-Amz-Date')
+    const expires =
+      u.searchParams.get('X-Amz-Expires') ??
+      u.searchParams.get('X-Tos-Expires')
+    const date =
+      u.searchParams.get('X-Amz-Date') ?? u.searchParams.get('X-Tos-Date')
     if (!expires || !date) return null
     const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(date)
     if (!m) return null
@@ -49,6 +52,19 @@ export function parseSignedUrlExpiryMs(url: string): number | null {
   } catch {
     return null
   }
+}
+
+/** True when the signed URL is still usable (with SKEW_MS headroom). */
+export function isSignedUrlFresh(
+  url: string | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  const raw = typeof url === 'string' ? url.trim() : ''
+  if (!raw) return false
+  if (raw.startsWith('data:') || raw.startsWith('blob:')) return true
+  const expiresAtMs = parseSignedUrlExpiryMs(raw)
+  if (expiresAtMs == null) return true
+  return expiresAtMs - SKEW_MS > nowMs
 }
 
 /**

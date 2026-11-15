@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import {
   clearSignedUrlCache,
+  isSignedUrlFresh,
   parseSignedUrlExpiryMs,
   resolveSignedMediaUrl,
   signedUrlCacheSize,
@@ -22,6 +23,21 @@ describe('parseSignedUrlExpiryMs', () => {
 
   it('returns null without amz params', () => {
     assert.equal(parseSignedUrlExpiryMs('https://example.com/a.jpg'), null)
+  })
+})
+
+describe('isSignedUrlFresh', () => {
+  it('is true for data/blob and unknown expiry', () => {
+    assert.equal(isSignedUrlFresh('data:video/mp4;base64,aa'), true)
+    assert.equal(isSignedUrlFresh('https://example.com/a.mp4'), true)
+  })
+
+  it('is false near or past expiry', () => {
+    const start = Date.UTC(2024, 0, 1, 12, 0, 0)
+    const url = amzUrl('20240101T120000Z', 900, 'sig')
+    assert.equal(isSignedUrlFresh(url, start), true)
+    assert.equal(isSignedUrlFresh(url, start + 850_000), false)
+    assert.equal(isSignedUrlFresh(url, start + 901_000), false)
   })
 })
 

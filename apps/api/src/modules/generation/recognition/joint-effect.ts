@@ -105,7 +105,7 @@ export async function prepareJointEffectPrompt(
   const recognize =
     deps.recognize ??
     (async (req: DeepSeekRecognitionInput) => {
-      if (!deps.cfg) throw new Error('DeepSeek channel runtime missing')
+      if (!deps.cfg) throw new Error('DeepSeek 通道运行时未配置')
       return recognizeDeepSeekImages(deps.cfg, req)
     })
 

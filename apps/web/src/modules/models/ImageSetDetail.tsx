@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   displayFullUrl,
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type ImageSetDetail as ImageSetDetailDto,
   type ImageSetScene,
 } from '@vertexidea/shared'
@@ -352,9 +352,8 @@ export function ImageSetDetail({
                 .sort((a, b) => a.sortOrder - b.sortOrder)
                 .map((sc, index, ordered) => {
                   const editing = editingSceneId === sc.id
-                  const gridThumb = displayThumbUrl({
+                  const gridThumb = displayCompactThumbUrl({
                     thumbUrl: sc.thumbUrl,
-                    imageUrl: sc.imageUrl,
                   })
                   return (
                     <li key={sc.id} className={styles.sceneCard}>

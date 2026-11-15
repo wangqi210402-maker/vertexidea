@@ -2,6 +2,7 @@ import {
   CreateBucketCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3'
@@ -24,6 +25,8 @@ export type ObjectStorePort = {
     contentType: string
   }): Promise<{ bucket: string; key: string }>
   getObject(key: string): Promise<{ body: Buffer; contentType?: string }>
+  /** True when the logical key exists (HeadObject). */
+  exists?(key: string): Promise<boolean>
   getSignedUrl(key: string, expiresInSec?: number): Promise<string>
   presignPut(input: {
     key: string
@@ -175,6 +178,20 @@ export class S3ObjectStore implements ObjectStorePort {
     }
   }
 
+  async exists(key: string): Promise<boolean> {
+    try {
+      await this.client.send(
+        new HeadObjectCommand({
+          Bucket: this.bucket,
+          Key: this.toPhysical(key),
+        }),
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
   async getSignedUrl(key: string, expiresInSec = 900): Promise<string> {
     const cmd = new GetObjectCommand({
       Bucket: this.bucket,
@@ -242,6 +259,10 @@ export class MemoryObjectStore implements ObjectStorePort {
     const obj = this.objects.get(key)
     if (!obj) throw new Error(`object not found: ${key}`)
     return { body: obj.body, contentType: obj.contentType }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return this.objects.has(key)
   }
 
   async getSignedUrl(key: string, _expiresInSec = 900): Promise<string> {

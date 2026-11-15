@@ -33,6 +33,11 @@ export const ApiPath = {
   productCategory: (id: string) => `${API_BASE}/product-categories/${id}`,
   /** Stream object bytes for authenticated download / client zip. */
   exportsDownload: `${API_BASE}/exports/download`,
+  /**
+   * Re-sign object keys for display (thumb `.thumb.webp` preferred).
+   * Tenant keys + shared `templates/` only.
+   */
+  mediaSignGets: `${API_BASE}/media/sign-gets`,
   templates: `${API_BASE}/templates`,
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,

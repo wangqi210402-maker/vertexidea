@@ -3,6 +3,7 @@ export {
   assetToMediaRef,
   catalogAssetIds,
   mediaThumbUrl,
+  mediaObjectKeys,
   mediaUrls,
   sceneToMediaRef,
   templateToMediaRef,
@@ -18,5 +19,6 @@ export {
   MediaAttachSlot,
   type MediaAttachSlotProps,
 } from './MediaAttachSlot'
+export { SetMediaChip, type SetMediaChipProps } from './SetMediaChip'
 export { MediaPickerDrawer } from './MediaPickerDrawer'
 export { default as mediaAttachStyles } from './media-attach.module.css'

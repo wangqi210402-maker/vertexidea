@@ -55,9 +55,9 @@ export class ProductPricingService {
     body: UpsertProductPriceRequest,
   ): Promise<AdminProductPrice> {
     const def = getVertexProduct(code)
-    if (!def) throw AppError.notFound('Product not found in registry')
+    if (!def) throw AppError.notFound('产品未在注册表中')
     if (!Number.isInteger(body.points) || body.points < 0) {
-      throw AppError.validation('points must be a non-negative integer')
+      throw AppError.validation('积分须为非负整数')
     }
 
     const now = new Date()

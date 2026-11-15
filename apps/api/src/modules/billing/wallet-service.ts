@@ -54,9 +54,9 @@ export class WalletService {
         .from(wallets)
         .where(eq(wallets.orgId, params.orgId))
         .limit(1)
-      if (!w) throw AppError.internal('Wallet missing')
+      if (!w) throw AppError.internal('钱包缺失')
       if (w.pointsBalance < cost) {
-        throw AppError.quota('Insufficient points', {
+        throw AppError.quota('积分不足', {
           pointsBalance: w.pointsBalance,
           costPoints: cost,
         })
@@ -108,10 +108,10 @@ export class WalletService {
   }): Promise<number> {
     const delta = Math.trunc(params.delta)
     if (!Number.isInteger(delta) || delta === 0) {
-      throw AppError.validation('delta must be a non-zero integer')
+      throw AppError.validation('调整量须为非零整数')
     }
     const reason = params.reason.trim()
-    if (!reason) throw AppError.validation('reason required')
+    if (!reason) throw AppError.validation('请填写原因')
 
     const balanceAfter = await this.db.transaction(async (tx) => {
       const [w] = await tx
@@ -119,10 +119,10 @@ export class WalletService {
         .from(wallets)
         .where(eq(wallets.orgId, params.orgId))
         .limit(1)
-      if (!w) throw AppError.notFound('Wallet not found')
+      if (!w) throw AppError.notFound('未找到钱包')
       const next = w.pointsBalance + delta
       if (next < 0) {
-        throw AppError.validation('Insufficient points for this debit', {
+        throw AppError.validation('积分不足，无法扣减', {
           pointsBalance: w.pointsBalance,
           delta,
         })

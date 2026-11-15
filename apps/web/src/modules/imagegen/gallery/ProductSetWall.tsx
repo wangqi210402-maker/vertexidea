@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type ProductSetDetail as ProductSetDetailDto,
   type ProductSetScene,
 } from '@vertexidea/shared'
@@ -38,7 +38,7 @@ export function ProductSetWall({ onConfirmScenes }: Props) {
       wall.sets.map((set) => ({
         id: `${set.group}/${set.id}`,
         title: set.name,
-        thumbUrl: displayThumbUrl({ coverUrl: set.coverUrl }),
+        thumbUrl: displayCompactThumbUrl({ coverUrl: set.coverUrl }),
         meta: `${set.group} · ${set.count} 张`,
       })),
     [wall.sets],
@@ -91,8 +91,9 @@ export function ProductSetWall({ onConfirmScenes }: Props) {
           setId={wall.activeSet.id}
           onBack={wall.closeSet}
           onConfirm={(payload) => {
-            onConfirmScenes?.(payload)
+            // Close detail first so parent can scroll to composer without detail height.
             wall.closeSet()
+            onConfirmScenes?.(payload)
           }}
         />
       ) : !wall.hasSets && wall.loading ? (

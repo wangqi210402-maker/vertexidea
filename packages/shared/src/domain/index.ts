@@ -170,7 +170,9 @@ export {
   MEDIA_THUMB_MAX_EDGE,
   MEDIA_THUMB_QUALITY,
   thumbObjectKeyFor,
+  posterObjectKeyCandidates,
   displayThumbUrl,
+  displayCompactThumbUrl,
   displayFullUrl,
 } from './media-thumb.js'
 export type {
@@ -305,6 +307,8 @@ export type {
   EffectgenFeatureId,
   EffectgenSwapMode,
   EffectgenJobInput,
+  EffectgenDetailSlot,
+  EffectgenDetailSlotRole,
 } from './effectgen.js'
 export {
   EFFECT_STILL_SWAP_MODEL_KEY,
@@ -319,15 +323,18 @@ export {
   countEffectgenInputImages,
   maxInputImagesForEffectgen,
   assertEffectgenInputImageBudget,
+  listEffectgenDetailSlots,
   parseEffectgenJobInput,
 } from './effectgen.js'
 export type {
   ProductSetMatrixGroup,
   ProductSetMatrixPair,
+  ExpandReplaceEffectJobsInput,
 } from './product-set-matrix.js'
 export {
   countProductSetMatrixJobs,
   expandProductSetMatrix,
+  expandReplaceEffectJobs,
 } from './product-set-matrix.js'
 export type {
   VideogenMode,

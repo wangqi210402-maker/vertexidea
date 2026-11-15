@@ -3,6 +3,7 @@ import {
   PLACEHOLDER_PNG,
   type ObjectStorePort,
 } from '../../infra/object-store.js'
+import { maybeRewriteMp4Faststart } from '../../infra/video-progressive.js'
 import type {
   ProviderExecuteContext,
   ProviderExecuteResult,
@@ -13,7 +14,7 @@ import type {
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new Error('aborted'))
+      reject(new Error('已中止'))
       return
     }
     const t = setTimeout(resolve, ms)
@@ -21,7 +22,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       'abort',
       () => {
         clearTimeout(t)
-        reject(new Error('aborted'))
+        reject(new Error('已中止'))
       },
       { once: true },
     )
@@ -43,7 +44,7 @@ export class StubProvider implements ProviderPort {
   async execute(ctx: ProviderExecuteContext): Promise<ProviderExecuteResult> {
     const steps = [10, 35, 60, 85, 100]
     for (const progress of steps) {
-      if (ctx.signal?.aborted) throw new Error('aborted')
+      if (ctx.signal?.aborted) throw new Error('已中止')
       await sleep(120, ctx.signal)
       await ctx.onEvent({
         type: progress >= 100 ? 'done' : 'progress',
@@ -88,9 +89,13 @@ export class StubProvider implements ProviderPort {
       if (kind === 'image' || kind === 'video') {
         // Stub video uses PNG bytes with video mime for display plumbing only.
         objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.png`
+        const putBody = await maybeRewriteMp4Faststart(
+          PLACEHOLDER_PNG,
+          'image/png',
+        )
         const put = await this.objects.put({
           key: objectKey,
-          body: PLACEHOLDER_PNG,
+          body: putBody,
           contentType: 'image/png',
         })
         bucket = put.bucket

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Check, Download, Minus, Trash, cx } from '@vertexidea/ui'
+import { SignedMediaImg } from '../../../components/SignedMediaImg'
 import styles from '../imagegen.module.css'
 import {
   folderSelectionState,
@@ -21,6 +22,8 @@ type Props<T extends { id: string }> = {
   onToggleFolder: (ids: string[], selected: boolean) => void
   renderItem: (item: T) => ReactNode
   coverOf: (item: T) => string
+  /** Object key for cover SignedMediaImg (stabilizes re-signed URLs). */
+  objectKeyOf?: (item: T) => string | null | undefined
   /** Folder caption count; defaults to items.length (use sceneCount for 套图 stubs). */
   countOf?: (item: T) => number
   variant?: 'product' | 'effect'
@@ -31,11 +34,11 @@ type Props<T extends { id: string }> = {
   folderLoading?: boolean
 }
 
-  /**
-   * Folder grid with enter / multi-select.
-   * Callers choose the folder key via `categoryOf` — products use 类目,
-   * effects use 套图 `folderKey` (not 平底鞋/短靴 类目).
-   */
+/**
+ * Folder grid with enter / multi-select.
+ * Callers choose the folder key via `categoryOf` — products use 类目,
+ * effects use 套图 `folderKey` (not 平底鞋/短靴 类目).
+ */
 export function BrandFolderGrid<T extends { id: string }>({
   items,
   categoryOf,
@@ -46,6 +49,7 @@ export function BrandFolderGrid<T extends { id: string }>({
   onToggleFolder,
   renderItem,
   coverOf,
+  objectKeyOf,
   countOf,
   variant = 'product',
   onDownloadFolder,
@@ -113,7 +117,9 @@ export function BrandFolderGrid<T extends { id: string }>({
           stateIds,
           selectedSet,
         )
-        const cover = coverOf(displayItems[0]!)
+        const coverItem = displayItems[0]!
+        const cover = coverOf(coverItem)
+        const coverKey = objectKeyOf?.(coverItem) ?? null
         return (
           <article
             key={group.key}
@@ -132,7 +138,13 @@ export function BrandFolderGrid<T extends { id: string }>({
               onClick={() => onEnteredKeyChange(group.key)}
             >
               {cover ? (
-                <img src={cover} alt="" loading="lazy" />
+                <SignedMediaImg
+                  objectKey={coverKey}
+                  src={cover}
+                  alt=""
+                  loading="lazy"
+                  fallback={<span className={styles.psFolderBlank} aria-hidden />}
+                />
               ) : (
                 <span className={styles.psFolderBlank} aria-hidden />
               )}

@@ -68,6 +68,24 @@
   outline: none;
 }
 
+.errorBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  max-width: min(100%, 360px);
+  background: rgb(255 255 255 / 0.96);
+  border-radius: var(--vi-r-sm, 6px);
+  color: var(--vi-fg);
+}
+
+.errorText {
+  margin: 0;
+  font-size: 14px;
+  text-align: center;
+}
+
 @media (max-width: 560px) {
   .stage {
     padding: 12px 12px 20px;

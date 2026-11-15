@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  displayCompactThumbUrl,
   displayFullUrl,
   displayThumbUrl,
+  posterObjectKeyCandidates,
   thumbObjectKeyFor,
 } from './media-thumb.js'
 
@@ -24,6 +26,15 @@ describe('media-thumb', () => {
     )
     expect(displayThumbUrl({ url: 'f' })).toBe('f')
     expect(displayThumbUrl({})).toBeNull()
+  })
+
+  it('displayCompactThumbUrl never falls back to original', () => {
+    expect(
+      displayCompactThumbUrl({ thumbUrl: 't', coverUrl: 'c' }),
+    ).toBe('t')
+    expect(displayCompactThumbUrl({ coverUrl: 'c' })).toBe('c')
+    expect(displayCompactThumbUrl({})).toBeNull()
+    expect(displayCompactThumbUrl({ thumbUrl: '  ' })).toBeNull()
   })
 
   it('displayFullUrl prefers image/original', () => {
@@ -54,5 +65,21 @@ describe('media-thumb', () => {
         coverUrl: blank.coverUrl,
       }),
     ).toBeNull()
+  })
+
+  it('posterObjectKeyCandidates prefers dual-key then template pack cover', () => {
+    expect(
+      posterObjectKeyCandidates('org/proj/assets/upl_1.mp4'),
+    ).toEqual(['org/proj/assets/upl_1.thumb.webp'])
+    expect(
+      posterObjectKeyCandidates('templates/video/V030.mp4'),
+    ).toEqual([
+      'templates/video/V030.thumb.webp',
+      'templates/video/V030.webp',
+    ])
+    expect(posterObjectKeyCandidates('')).toEqual([])
+    expect(posterObjectKeyCandidates('templates/video/V030.webp')).toEqual([
+      'templates/video/V030.thumb.webp',
+    ])
   })
 })

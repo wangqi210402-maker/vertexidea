@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconButton, X } from '@vertexidea/ui'
+import { Button, IconButton, X } from '@vertexidea/ui'
 import styles from './video-lightbox.module.css'
 
 export type VideoLightboxProps = {
@@ -10,11 +10,19 @@ export type VideoLightboxProps = {
   onClose: () => void
   /** Dialog accessible name. */
   label?: string
+  /**
+   * Fired when media fails to load (e.g. expired signed URL).
+   * Parent should refresh signatures and pass a new `url`.
+   */
+  onMediaError?: () => void
 }
 
 /**
  * Fullscreen video player (portal to body). Sibling to ImageLightbox —
  * image zoom/pan stays there; this is controls + autoplay only.
+ *
+ * Progressive play: keep signed HTTPS `src` (no blob fetch). Ingest remuxes
+ * MP4 with `+faststart`; TOS CORS exposes Range / Content-Range.
  */
 export function VideoLightbox({
   url,
@@ -22,8 +30,11 @@ export function VideoLightbox({
   poster,
   onClose,
   label = '视频全屏播放',
+  onMediaError,
 }: VideoLightboxProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const refreshTriedForUrl = useRef<string | null>(null)
+  const [mediaError, setMediaError] = useState(false)
 
   useEffect(() => {
     const prev = document.body.style.overflow
@@ -50,6 +61,7 @@ export function VideoLightbox({
   }, [onClose])
 
   useEffect(() => {
+    setMediaError(false)
     const el = videoRef.current
     if (!el) return
     el.load()
@@ -81,16 +93,46 @@ export function VideoLightbox({
           if (event.target === event.currentTarget) onClose()
         }}
       >
-        <video
-          ref={videoRef}
-          className={styles.video}
-          src={url}
-          poster={poster?.trim() || undefined}
-          controls
-          autoPlay
-          playsInline
-          onClick={(e) => e.stopPropagation()}
-        />
+        {mediaError ? (
+          <div className={styles.errorBox} role="alert">
+            <p className={styles.errorText}>视频加载失败（链接可能已过期）</p>
+            {onMediaError ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  refreshTriedForUrl.current = null
+                  setMediaError(false)
+                  onMediaError()
+                }}
+              >
+                重新加载
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <video
+            ref={videoRef}
+            className={styles.video}
+            src={url}
+            poster={poster?.trim() || undefined}
+            preload="auto"
+            controls
+            autoPlay
+            playsInline
+            onClick={(e) => e.stopPropagation()}
+            onError={() => {
+              if (onMediaError && refreshTriedForUrl.current !== url) {
+                refreshTriedForUrl.current = url
+                onMediaError()
+                return
+              }
+              setMediaError(true)
+            }}
+          />
+        )}
       </div>
     </div>,
     document.body,

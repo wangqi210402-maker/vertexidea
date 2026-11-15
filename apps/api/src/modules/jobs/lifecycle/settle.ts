@@ -61,10 +61,22 @@ export function failedStatusPatch(reason: string, now: Date = new Date()) {
   }
 }
 
+const KNOWN_ENGLISH_FAILURES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^aborted$/i, '已中止'],
+  [/^Job failed$/i, '任务失败'],
+  [/apimart channel disabled or missing API key/i, 'apimart 通道未启用或缺少密钥'],
+  [/deepseek channel disabled or missing API key/i, 'deepseek 通道未启用或缺少密钥'],
+  [/DeepSeek channel runtime missing/i, 'DeepSeek 通道运行时未配置'],
+  [/batch parent jobs are not executable/i, '批次父任务不可执行'],
+]
+
 export function queueTerminalFailureMessage(reason: string): string {
   const text = reason.trim()
   if (text.includes(QUEUE_STALL_LIMIT_REASON)) {
     return '任务已中断：工作进程失联超过允许次数，请重新发起'
+  }
+  for (const [re, zh] of KNOWN_ENGLISH_FAILURES) {
+    if (re.test(text)) return zh
   }
   return text || '任务失败'
 }

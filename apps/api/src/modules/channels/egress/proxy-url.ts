@@ -4,19 +4,19 @@ import { AppError } from '../../../http/errors.js'
 export function assertProxyUrl(raw: string): string {
   const trimmed = raw.trim()
   if (!trimmed) {
-    throw AppError.validation('proxyUrl required')
+    throw AppError.validation('请填写代理地址')
   }
   let parsed: URL
   try {
     parsed = new URL(trimmed)
   } catch {
-    throw AppError.validation('proxyUrl must be a valid URL')
+    throw AppError.validation('代理地址须为有效 URL')
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw AppError.validation('proxyUrl must use http or https')
+    throw AppError.validation('代理地址须使用 http 或 https')
   }
   if (!parsed.hostname) {
-    throw AppError.validation('proxyUrl must include a host')
+    throw AppError.validation('代理地址须包含主机')
   }
   return trimmed
 }

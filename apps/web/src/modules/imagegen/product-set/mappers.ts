@@ -3,8 +3,8 @@
  */
 
 import {
+  displayCompactThumbUrl,
   displayFullUrl,
-  displayThumbUrl,
   type ImageSetDetail,
   type ImageSetSummary,
 } from '@vertexidea/shared'
@@ -25,7 +25,7 @@ export function productToPick(p: {
     id: p.id,
     name: p.name,
     // Grid preview — API coverUrl already prefers WebP thumb when present.
-    url: displayThumbUrl({ coverUrl: p.coverUrl }) ?? '',
+    url: displayCompactThumbUrl({ coverUrl: p.coverUrl }) ?? '',
     sku: p.sku ?? null,
     category: p.category ?? null,
     coverObjectKey: p.coverObjectKey ?? null,
@@ -59,8 +59,9 @@ export function parseImageSetPackStubId(id: string): string | null {
 
 /** Overview card for a private image set (cover only). */
 export function imageSetToPackStub(set: ImageSetSummary): ScenePick {
-  const cover = displayThumbUrl({ coverUrl: set.coverUrl }) ?? ''
+  const cover = displayCompactThumbUrl({ coverUrl: set.coverUrl }) ?? ''
   const folderKey = set.name.trim() || set.id
+  const coverKey = String(set.coverObjectKey ?? '').trim() || null
   return {
     id: imageSetPackStubId(set.id),
     name: set.name,
@@ -72,7 +73,8 @@ export function imageSetToPackStub(set: ImageSetSummary): ScenePick {
     sceneCount: Math.max(1, set.count),
     packStub: true,
     assetId: null,
-    objectKey: null,
+    objectKey: coverKey,
+    thumbObjectKey: coverKey,
     removable: false,
   }
 }
@@ -87,15 +89,14 @@ export function imageSetDetailToScenes(detail: ImageSetDetail): ScenePick[] {
       thumbUrl: sc.thumbUrl,
     })
     if (!imageUrl) return
-    const thumb =
-      displayThumbUrl({
-        thumbUrl: sc.thumbUrl,
-        imageUrl: sc.imageUrl,
-      }) ?? imageUrl
+    const thumb = displayCompactThumbUrl({ thumbUrl: sc.thumbUrl })
+    const fullKey = String(sc.objectKey ?? '').trim() || null
+    const thumbKey =
+      String(sc.thumbObjectKey ?? '').trim() || fullKey
     out.push({
       id: `imgset:${detail.id}/${index}:${sc.name || sc.id}`,
       name: sc.name || `场景 ${index + 1}`,
-      thumbUrl: thumb,
+      thumbUrl: thumb ?? '',
       imageUrl,
       category: detail.group,
       folderKey,
@@ -103,7 +104,8 @@ export function imageSetDetailToScenes(detail: ImageSetDetail): ScenePick[] {
       sceneCount: 1,
       packStub: false,
       assetId: null,
-      objectKey: sc.objectKey || null,
+      objectKey: fullKey,
+      thumbObjectKey: thumbKey,
       removable: false,
     })
   })

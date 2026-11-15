@@ -163,7 +163,7 @@ export async function seedDemoTenant(
     delta: balance,
     balanceAfter: balance,
     category: 'credit',
-    reason: 'Seed trial points',
+    reason: '试用积分',
     jobId: null,
     createdAt: now,
   })

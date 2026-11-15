@@ -56,7 +56,7 @@ export type ExecuteModelRef = ResolvedJobRoute & {
 
 function assertChannelId(id: string): ChannelId {
   if (!(CHANNEL_IDS as readonly string[]).includes(id)) {
-    throw AppError.validation('Unknown channel id')
+    throw AppError.validation('未知渠道')
   }
   return id as ChannelId
 }
@@ -88,7 +88,7 @@ export class ChannelService {
       .from(providerChannels)
       .where(eq(providerChannels.id, id))
       .limit(1)
-    if (!row) throw AppError.notFound('Channel not found')
+    if (!row) throw AppError.notFound('渠道不存在')
     return toAdminChannel(row, await this.proxyTitleOf(row.proxyId))
   }
 
@@ -129,7 +129,7 @@ export class ChannelService {
       .from(providerChannels)
       .where(eq(providerChannels.id, id))
       .limit(1)
-    if (!row) throw AppError.notFound('Channel not found')
+    if (!row) throw AppError.notFound('渠道不存在')
 
     const now = new Date()
     let secretCiphertext = row.secretCiphertext
@@ -204,7 +204,7 @@ export class ChannelService {
         and(eq(providerModels.id, modelId), eq(providerModels.channelId, id)),
       )
       .limit(1)
-    if (!model) throw AppError.notFound('Model not found')
+    if (!model) throw AppError.notFound('模型不存在')
 
     await this.db
       .update(providerModels)

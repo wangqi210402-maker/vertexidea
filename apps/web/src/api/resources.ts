@@ -276,14 +276,19 @@ export function fetchProductSet(
   token: string | null | undefined,
   group: string,
   id: string,
+  opts: { preview?: boolean } = {},
 ): Promise<ProductSetDetail> {
-  return apiFetch<ProductSetDetail>(
-    ApiPath.catalogProductSet(
-      encodeURIComponent(group),
-      encodeURIComponent(id),
-    ),
-    { method: 'GET', token: token ?? undefined },
+  const search = new URLSearchParams()
+  if (opts.preview) search.set('preview', '1')
+  const qs = search.toString()
+  const path = ApiPath.catalogProductSet(
+    encodeURIComponent(group),
+    encodeURIComponent(id),
   )
+  return apiFetch<ProductSetDetail>(`${path}${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    token: token ?? undefined,
+  })
 }
 
 export function fetchImageSets(

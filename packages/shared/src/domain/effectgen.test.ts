@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
+  listEffectgenDetailSlots,
   normalizeEffectgenResolution,
   normalizeEffectgenSwapMode,
   parseEffectgenJobInput,
@@ -130,5 +131,52 @@ describe('parseEffectgenJobInput userPrompt', () => {
     expect(
       parseEffectgenJobInput({ ...base, prompt: '强调鞋面光泽' }).userPrompt,
     ).toBe('强调鞋面光泽')
+  })
+})
+
+describe('listEffectgenDetailSlots', () => {
+  it('puts 效果图 first then 商品', () => {
+    const slots = listEffectgenDetailSlots(
+      parseEffectgenJobInput({
+        effectImageUrls: ['https://example.com/effect.jpg'],
+        productImageUrls: ['https://example.com/product.jpg'],
+        effectImageObjectKeys: ['org_x/effect.webp'],
+        productImageObjectKeys: ['org_x/product.webp'],
+      }),
+    )
+    expect(slots.map((s) => s.label)).toEqual(['效果图', '商品'])
+    expect(slots[0]?.objectKeys).toEqual(['org_x/effect.webp'])
+    expect(slots[1]?.objectKeys).toEqual(['org_x/product.webp'])
+  })
+
+  it('includes smart slots in upstream order', () => {
+    const slots = listEffectgenDetailSlots(
+      parseEffectgenJobInput({
+        effectImageUrls: ['https://example.com/effect.jpg'],
+        productImageUrls: ['https://example.com/product.jpg'],
+        modelImageUrls: ['https://example.com/model.jpg'],
+        garmentImageUrls: ['https://example.com/garment.jpg'],
+        backgroundImageUrls: ['https://example.com/bg.jpg'],
+        swapMode: 'smart',
+      }),
+    )
+    expect(slots.map((s) => s.role)).toEqual([
+      'effect',
+      'product',
+      'model',
+      'garment',
+      'background',
+    ])
+  })
+
+  it('omits empty slots', () => {
+    const slots = listEffectgenDetailSlots(
+      parseEffectgenJobInput({
+        effectImageUrls: ['https://example.com/effect.jpg'],
+        productImageUrls: ['https://example.com/product.jpg'],
+        modelImageUrls: [],
+      }),
+    )
+    expect(slots.some((s) => s.role === 'model')).toBe(false)
   })
 })

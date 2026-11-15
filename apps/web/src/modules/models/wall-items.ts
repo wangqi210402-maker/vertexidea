@@ -1,4 +1,4 @@
-import { displayThumbUrl, type Template } from '@vertexidea/shared'
+import { displayCompactThumbUrl, type Template } from '@vertexidea/shared'
 import {
   CATALOG_WALL_ASPECT,
   type MediaWallItem,
@@ -18,7 +18,7 @@ export function catalogSetWallItems(
     return {
       id: `${set.source}:${set.id}`,
       title: set.name,
-      thumbUrl: displayThumbUrl({ coverUrl: set.coverUrl }),
+      thumbUrl: displayCompactThumbUrl({ coverUrl: set.coverUrl }),
       mediaKind: 'image' as const,
       aspectRatio: CATALOG_WALL_ASPECT,
       badge: isMine ? '我的' : '系统',
@@ -36,7 +36,7 @@ export function videoTemplateWallItems(
   return videos.map((tpl) => ({
     id: tpl.id,
     title: tpl.title,
-    thumbUrl: displayThumbUrl({ thumbUrl: tpl.thumbUrl }),
+    thumbUrl: displayCompactThumbUrl({ thumbUrl: tpl.thumbUrl }),
     previewVideoUrl: tpl.previewVideoUrl ?? null,
     mediaKind: 'video' as const,
     aspectRatio: VIDEO_WALL_ASPECT,

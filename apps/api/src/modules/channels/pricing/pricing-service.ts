@@ -57,7 +57,7 @@ export class PricingService {
       .from(providerModels)
       .where(eq(providerModels.id, modelId))
       .limit(1)
-    if (!model) throw AppError.notFound('Model not found')
+    if (!model) throw AppError.notFound('模型不存在')
 
     const modality = model.modality as ModelModality
     const capabilities = (model.capabilitiesJson as Record<string, unknown>) ?? {}

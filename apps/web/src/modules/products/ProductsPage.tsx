@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  displayThumbUrl,
+  displayCompactThumbUrl,
   type Product,
   type ProductDetail,
 } from '@vertexidea/shared'
@@ -419,7 +419,7 @@ export default function ProductsPage(_props: ModulePageProps) {
                               objectKey={
                                 p.coverThumbObjectKey || p.coverObjectKey
                               }
-                              src={displayThumbUrl({ coverUrl: p.coverUrl })}
+                              src={displayCompactThumbUrl({ coverUrl: p.coverUrl })}
                               alt=""
                               fallback={<Package size={14} />}
                             />
@@ -528,7 +528,7 @@ export default function ProductsPage(_props: ModulePageProps) {
                           objectKey={
                             p.coverThumbObjectKey || p.coverObjectKey
                           }
-                          src={displayThumbUrl({ coverUrl: p.coverUrl })}
+                          src={displayCompactThumbUrl({ coverUrl: p.coverUrl })}
                           alt=""
                           sizes={meta.sizes}
                           // Native fetch priority — shore MockImage / object-image-cache analogue.

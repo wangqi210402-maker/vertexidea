@@ -73,7 +73,7 @@ export class AuthService {
         .limit(1)
       if (!user) throw AppError.unauthorized('手机号或密码错误')
       if (user.accountStatus === 'suspended') {
-        throw AppError.forbidden('Account suspended')
+        throw AppError.forbidden('账号已停用')
       }
       const ok = await argon2.verify(user.passwordHash, password)
       if (!ok) throw AppError.unauthorized('手机号或密码错误')
@@ -89,7 +89,7 @@ export class AuthService {
       .limit(1)
     if (!user) throw AppError.unauthorized('手机号或密码错误')
     if (user.accountStatus === 'suspended') {
-      throw AppError.forbidden('Account suspended')
+      throw AppError.forbidden('账号已停用')
     }
     const ok = await argon2.verify(user.passwordHash, password)
     if (!ok) throw AppError.unauthorized('手机号或密码错误')
@@ -216,12 +216,12 @@ export class AuthService {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
     if (
       patch.exportImageFormat !== undefined &&
       !isExportImageFormat(patch.exportImageFormat)
     ) {
-      throw AppError.validation('invalid exportImageFormat')
+      throw AppError.validation('导出图片格式无效')
     }
     await this.db
       .update(users)
@@ -250,16 +250,16 @@ export class AuthService {
     assertAccountPassword(currentPassword ?? '')
     assertAccountPassword(newPassword ?? '')
     if (!newPassword || newPassword.length < 8) {
-      throw AppError.validation('new password must be at least 8 characters')
+      throw AppError.validation('新密码至少 8 位')
     }
     const [user] = await this.db
       .select()
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
     const ok = await argon2.verify(user.passwordHash, currentPassword)
-    if (!ok) throw AppError.forbidden('Current password incorrect')
+    if (!ok) throw AppError.forbidden('当前密码不正确')
     const passwordHash = await hashPassword(newPassword)
     await this.db
       .update(users)
@@ -271,14 +271,14 @@ export class AuthService {
   async adminResetPassword(userId: string, newPassword: string): Promise<void> {
     assertAccountPassword(newPassword ?? '')
     if (!newPassword || newPassword.length < 8) {
-      throw AppError.validation('new password must be at least 8 characters')
+      throw AppError.validation('新密码至少 8 位')
     }
     const [user] = await this.db
       .select()
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
     const passwordHash = await hashPassword(newPassword)
     await this.db
       .update(users)
@@ -292,17 +292,17 @@ export class AuthService {
     status: 'active' | 'suspended',
   ): Promise<AdminUserRow> {
     if (status !== 'active' && status !== 'suspended') {
-      throw AppError.validation('status invalid')
+      throw AppError.validation('状态无效')
     }
     if (status === 'suspended' && actorUserId === targetUserId) {
-      throw AppError.validation('Cannot suspend the signed-in account')
+      throw AppError.validation('不能停用当前登录账号')
     }
     const [user] = await this.db
       .select()
       .from(users)
       .where(eq(users.id, targetUserId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
     await this.db
       .update(users)
       .set({ accountStatus: status, updatedAt: new Date() })
@@ -316,7 +316,7 @@ export class AuthService {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
     const status =
       user.accountStatus === 'suspended' ? 'suspended' : 'active'
     try {
@@ -350,7 +350,7 @@ export class AuthService {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!existing) throw AppError.notFound('User not found')
+    if (!existing) throw AppError.notFound('用户不存在')
     await this.db
       .update(users)
       .set({
@@ -369,7 +369,7 @@ export class AuthService {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!existing) throw AppError.notFound('User not found')
+    if (!existing) throw AppError.notFound('用户不存在')
     await this.db
       .update(users)
       .set({ email, updatedAt: new Date() })
@@ -383,7 +383,7 @@ export class AuthService {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    if (!user) throw AppError.notFound('User not found')
+    if (!user) throw AppError.notFound('用户不存在')
 
     const scope = await this.resolveDefaultScope(userId)
     const [org] = await this.db
@@ -427,7 +427,7 @@ export class AuthService {
         and(eq(memberships.userId, userId), eq(memberships.status, 'active')),
       )
       .limit(1)
-    if (!m) throw AppError.forbidden('No organization membership')
+    if (!m) throw AppError.forbidden('未加入组织')
 
     if (m.projectId) {
       return { orgId: m.orgId, projectId: m.projectId }
@@ -438,7 +438,7 @@ export class AuthService {
       .from(projects)
       .where(eq(projects.orgId, m.orgId))
       .limit(1)
-    if (!proj) throw AppError.forbidden('No default project')
+    if (!proj) throw AppError.forbidden('未设置默认项目')
     return { orgId: m.orgId, projectId: proj.id }
   }
 }

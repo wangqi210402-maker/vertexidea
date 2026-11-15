@@ -12,6 +12,8 @@ import { RedisEntitySearch } from '../../infra/search-index.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import { PLACEHOLDER_PNG } from '../../infra/object-store.js'
 import { resolveStillImageThumb } from '../../infra/image-thumb.js'
+import { maybeRewriteMp4Faststart } from '../../infra/video-progressive.js'
+import { resolveVideoPosterThumb } from '../../infra/video-thumb.js'
 import {
   HotResource,
   isCacheableId,
@@ -134,14 +136,14 @@ export class AssetService {
   }
 
   async get(auth: AuthContext, id: string): Promise<Asset> {
-    if (!isCacheableId(id)) throw AppError.validation('invalid id')
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
     const asset = await this.hotRead<Asset | null>(
       auth,
       { op: 'get', id },
       () => this.loadOne(auth, id),
       true,
     )
-    if (!asset) throw AppError.notFound('Asset not found')
+    if (!asset) throw AppError.notFound('素材不存在')
     return asset
   }
 
@@ -168,11 +170,11 @@ export class AssetService {
     auth: AuthContext,
     body: CreateAssetRequest,
   ): Promise<Asset> {
-    if (!body.name?.trim()) throw AppError.validation('name required')
-    if (!body.kind) throw AppError.validation('kind required')
-    if (!body.mimeType) throw AppError.validation('mimeType required')
+    if (!body.name?.trim()) throw AppError.validation('请填写名称')
+    if (!body.kind) throw AppError.validation('缺少类型')
+    if (!body.mimeType) throw AppError.validation('缺少 MIME 类型')
     if (body.sizeBytes != null && body.sizeBytes > MAX_BYTES) {
-      throw AppError.validation('file too large')
+      throw AppError.validation('文件过大')
     }
 
     const id = newId('ast')
@@ -187,13 +189,13 @@ export class AssetService {
     if (claimedThumb) {
       const prefix = `${auth.orgId}/${auth.projectId}/`
       if (!claimedThumb.startsWith(prefix)) {
-        throw AppError.validation('thumbObjectKey outside tenant scope')
+        throw AppError.validation('缩略图键超出租户范围')
       }
     }
     if (claimed) {
       const prefix = `${auth.orgId}/${auth.projectId}/`
       if (!claimed.startsWith(prefix)) {
-        throw AppError.validation('objectKey outside tenant scope')
+        throw AppError.validation('对象键超出租户范围')
       }
       // Client already PUT bytes via presigned URL (or upload proxy).
       objectKey = claimed
@@ -203,13 +205,17 @@ export class AssetService {
       const bytes = tryDecodeDataUrl(body.url)
       if (bytes) {
         objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
+        const putBody =
+          body.kind === 'video'
+            ? await maybeRewriteMp4Faststart(bytes, body.mimeType)
+            : bytes
         const put = await this.objects.put({
           key: objectKey,
-          body: bytes,
+          body: putBody,
           contentType: body.mimeType,
         })
         bucket = put.bucket
-        sizeBytes = bytes.byteLength
+        sizeBytes = putBody.byteLength
         storedUrl = ''
       } else if (!body.url?.trim()) {
         objectKey = `${auth.orgId}/${auth.projectId}/assets/${id}`
@@ -227,6 +233,12 @@ export class AssetService {
     let thumbObjectKey = claimedThumb
     if (objectKey && body.kind === 'image') {
       thumbObjectKey = await resolveStillImageThumb(
+        this.objects,
+        objectKey,
+        claimedThumb,
+      )
+    } else if (objectKey && body.kind === 'video') {
+      thumbObjectKey = await resolveVideoPosterThumb(
         this.objects,
         objectKey,
         claimedThumb,
@@ -281,7 +293,7 @@ export class AssetService {
         ),
       )
       .limit(1)
-    if (!row) throw AppError.notFound('Asset not found')
+    if (!row) throw AppError.notFound('素材不存在')
 
     await this.db.delete(assets).where(eq(assets.id, id))
     await this.search.remove(auth.orgId, CATALOG_TYPE, id)
