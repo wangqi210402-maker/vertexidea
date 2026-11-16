@@ -75,6 +75,8 @@ export const ApiPath = {
   catalogProductSets: `${API_BASE}/catalog/product-sets`,
   catalogProductSet: (group: string, id: string) =>
     `${API_BASE}/catalog/product-sets/${group}/${id}`,
+  /** Shared system video templates for the videogen wall (guest-readable). */
+  catalogVideoTemplates: `${API_BASE}/catalog/video-templates`,
   /** Project-private image-set groups (分类). */
   imageSetGroups: `${API_BASE}/image-set-groups`,
   imageSetGroup: (id: string) => `${API_BASE}/image-set-groups/${id}`,

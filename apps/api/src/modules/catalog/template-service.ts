@@ -1,9 +1,13 @@
 import { eq, and, desc } from 'drizzle-orm'
 import { templates } from '@vertexidea/db'
-import type {
-  CreateTemplateRequest,
-  Page,
-  Template,
+import {
+  VIDEOGEN_WALL_CATEGORIES,
+  VIDEOGEN_WALL_DEFAULT_CATEGORY_ID,
+  isVideogenWallCategoryId,
+  type CreateTemplateRequest,
+  type Page,
+  type Template,
+  type VideoTemplateCatalogResponse,
 } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
@@ -94,6 +98,40 @@ export class TemplateService {
       pageSize,
       total,
       nextCursor: null,
+    }
+  }
+
+  /**
+   * Shared videogen wall catalog — same rows for guest and signed-in users.
+   * Does not scope by org/project (unlike tenant GET /templates).
+   */
+  async listSharedVideoCatalog(query: {
+    q?: string
+    page?: number
+    pageSize?: number
+    category?: string
+  }): Promise<VideoTemplateCatalogResponse> {
+    const rawCategory = query.category?.trim()
+    const category =
+      !rawCategory || rawCategory === ''
+        ? VIDEOGEN_WALL_DEFAULT_CATEGORY_ID
+        : rawCategory
+    if (!isVideogenWallCategoryId(category)) {
+      throw AppError.validation('视频模板类目无效')
+    }
+    // All current system video rows belong to the single wall category.
+    const page = await this.listPublicSystem({
+      q: query.q,
+      page: query.page,
+      pageSize: query.pageSize,
+      kind: 'video',
+    })
+    return {
+      items: page.items,
+      categories: [...VIDEOGEN_WALL_CATEGORIES],
+      page: page.page,
+      pageSize: page.pageSize,
+      total: page.total,
     }
   }
 

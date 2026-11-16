@@ -113,6 +113,16 @@ export type {
   ProductSetListResponse,
 } from './product-sets.js'
 
+export {
+  VIDEOGEN_WALL_CATEGORIES,
+  VIDEOGEN_WALL_DEFAULT_CATEGORY_ID,
+  isVideogenWallCategoryId,
+} from './video-template-catalog.js'
+export type {
+  VideogenWallCategory,
+  VideoTemplateCatalogResponse,
+} from './video-template-catalog.js'
+
 export type {
   ImageSetGroup,
   ImageSetSummary,

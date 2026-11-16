@@ -15,7 +15,6 @@ import {
   parseVideoCapabilities,
 } from '@vertexidea/shared'
 import {
-  Badge,
   Dialog,
   Expand,
   IconButton,
@@ -23,8 +22,6 @@ import {
   Layers,
   Page,
   Plus,
-  Refresh,
-  SearchField,
   Select,
   Sparkles,
   Upload,
@@ -36,7 +33,6 @@ import {
 import { fetchCatalogModels } from '../../api/catalog'
 import { ApiClientError } from '../../api/client'
 import { createJob } from '../../api/jobs'
-import { fetchTemplates } from '../../api/resources'
 import { useAuth } from '../../auth/AuthContext'
 import {
   RECOVERING_MESSAGE,
@@ -54,14 +50,10 @@ import {
   type MediaPickerSlot,
   type MediaRef,
 } from '../../components/media-attach'
-import {
-  MediaWall,
-  mediaWallAct,
-} from '../../components/MediaWall'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
-import { videogenTemplateWallItems } from './templates/wall-items'
+import { VideoTemplateWall } from './gallery/VideoTemplateWall'
 import styles from './videogen.module.css'
 
 type VideoMode =
@@ -90,22 +82,6 @@ function modeNeedsApparel(mode: VideoMode): boolean {
 function modeNeedsFace(mode: VideoMode): boolean {
   return mode === 'shoe_face' || mode === 'shoe_apparel_face'
 }
-
-const TABS = [
-  { id: 'featured', label: '精选', tag: null },
-  { id: 'live', label: '真人实景', tag: '剧情演绎' },
-  { id: 'closeup', label: '产品特写', tag: '产品展示' },
-  { id: 'voiceover', label: '解说配音', tag: '口播' },
-  { id: 'brand', label: '品牌创意', tag: '穿搭' },
-  { id: 'fav', label: '收藏', tag: null },
-] as const
-
-const CATEGORIES = [
-  { id: 'all', label: '全部类目' },
-  { id: 'shoe', label: '女鞋' },
-  { id: 'apparel', label: '服饰' },
-  { id: 'home', label: '家居' },
-] as const
 
 const QUICK = [
   {
@@ -186,20 +162,6 @@ function formatResolutionLabel(value: string): string {
   return known[key] ?? value.replace(/p$/i, '')
 }
 
-function matchesCategory(
-  t: Template,
-  category: (typeof CATEGORIES)[number]['id'],
-): boolean {
-  if (category === 'all') return true
-  if (category === 'shoe') {
-    return /靴|鞋|履/.test(t.title) || t.tags.some((x) => /鞋|靴/.test(x))
-  }
-  if (category === 'apparel') {
-    return t.tags.includes('穿搭') || /穿|装|衣|搭/.test(t.title)
-  }
-  return t.tags.includes('家居') || /家居|室内/.test(t.title)
-}
-
 export default function VideogenPage(_props: ModulePageProps) {
   const { token, requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
@@ -219,19 +181,12 @@ export default function VideogenPage(_props: ModulePageProps) {
   const [videoAsset, setVideoAsset] = useState<MediaRef | null>(null)
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('shoe')
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [templates, setTemplates] = useState<Template[]>([])
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('featured')
-  const [category, setCategory] =
-    useState<(typeof CATEGORIES)[number]['id']>('all')
-  const [tplQuery, setTplQuery] = useState('')
   const [selectedTpl, setSelectedTpl] = useState<Template | null>(null)
-  const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
   const [quickId, setQuickId] = useState<string | null>('swap')
   const [pending, setPending] = useState(false)
   const submitIdempotencyKey = useRef<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
-  const [loadingTpl, setLoadingTpl] = useState(false)
 
   const selectedModel = useMemo(
     () => catalogModels.find((m) => m.id === modelId) ?? null,
@@ -284,33 +239,6 @@ export default function VideogenPage(_props: ModulePageProps) {
     return () => controller.dispose()
   }, [onError, token])
 
-  const loadTemplates = useCallback(async () => {
-    setLoadingTpl(true)
-    try {
-      // Guest gets system templates only; authed gets project list (A12).
-      const page = await fetchTemplates(token, {
-        q: tplQuery || undefined,
-        pageSize: 50,
-      })
-      setTemplates(
-        page.items.filter((t) => t.kind === 'video' || t.moduleId === 'videogen'),
-      )
-      setError((prev) => (prev === RECOVERING_MESSAGE ? prev : null))
-    } catch (err) {
-      if (err instanceof ApiClientError && err.isUnauthorized) {
-        setTemplates([])
-        return
-      }
-      setError(onError(err))
-    } finally {
-      setLoadingTpl(false)
-    }
-  }, [token, onError, tplQuery])
-
-  useEffect(() => {
-    void loadTemplates()
-  }, [loadTemplates])
-
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
     setResolution(defaultVideoResolution(videoCaps))
@@ -323,15 +251,6 @@ export default function VideogenPage(_props: ModulePageProps) {
     if (!modeNeedsApparel(mode)) setApparelAssets([])
     if (!modeNeedsFace(mode)) setFaceAssets([])
   }, [mode])
-
-  const filteredTemplates = useMemo(() => {
-    const activeTab = TABS.find((t) => t.id === tab)
-    return templates.filter((t) => {
-      if (tab === 'fav') return favorites.has(t.id)
-      if (activeTab?.tag && !t.tags.includes(activeTab.tag)) return false
-      return matchesCategory(t, category)
-    })
-  }, [templates, tab, category, favorites])
 
   const openPicker = (slot: MediaPickerSlot) => {
     // Action gate (A12): browse free; opening picker requires login.
@@ -401,15 +320,6 @@ export default function VideogenPage(_props: ModulePageProps) {
     // Bind preview video only — do not inject「做同款：标题」into userPrompt.
     setPrompt('')
     setError(null)
-  }
-
-  const toggleFavorite = (id: string) => {
-    setFavorites((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   }
 
   const onGenerate = async (e?: FormEvent) => {
@@ -776,110 +686,10 @@ export default function VideogenPage(_props: ModulePageProps) {
           })}
         </nav>
 
-        <div className={styles.galleryHead}>
-          <div className={styles.galleryTabs} role="tablist" aria-label="模板库">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                className={cx(styles.gTab, tab === t.id && styles.gTabOn)}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div className={styles.galleryTools}>
-            <IconButton
-              icon={Refresh}
-              aria-label="刷新"
-              onClick={() => void loadTemplates()}
-            />
-            <Badge tone="neutral">
-              {loadingTpl ? '加载中…' : `${filteredTemplates.length}`}
-            </Badge>
-            <div className={styles.search}>
-              <SearchField
-                value={tplQuery}
-                onChange={(e) => setTplQuery(e.target.value)}
-                placeholder="搜索模板"
-                aria-label="搜索模板"
-                onClear={() => setTplQuery('')}
-              />
-            </div>
-            <Select
-              value={category}
-              onChange={(e) =>
-                setCategory(
-                  e.target.value as (typeof CATEGORIES)[number]['id'],
-                )
-              }
-              aria-label="类目"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
-
-        {loadingTpl ? (
-          <p className={styles.empty} role="status">
-            正在载入模板…
-          </p>
-        ) : filteredTemplates.length === 0 ? (
-          <p className={styles.empty} role="status">
-            {tab === 'fav'
-              ? '暂无收藏'
-              : tplQuery.trim()
-                ? '没有匹配的模板'
-                : '暂无模板'}
-          </p>
-        ) : (
-          <MediaWall
-            aria-label="视频模板"
-            items={videogenTemplateWallItems(
-              filteredTemplates,
-              selectedTpl?.id,
-            )}
-            onItemClick={(item) => {
-              const tpl = filteredTemplates.find((t) => t.id === item.id)
-              if (tpl) applyTemplate(tpl)
-            }}
-            renderActions={(item) => {
-              const fav = favorites.has(item.id)
-              const tpl = filteredTemplates.find((t) => t.id === item.id)
-              if (!tpl) return null
-              return (
-                <>
-                  <button
-                    type="button"
-                    className={mediaWallAct.act}
-                    onClick={() => applyTemplate(tpl)}
-                  >
-                    做同款
-                  </button>
-                  <button
-                    type="button"
-                    className={cx(
-                      mediaWallAct.act,
-                      mediaWallAct.ghost,
-                      fav && mediaWallAct.on,
-                    )}
-                    aria-label={fav ? '取消收藏' : '收藏'}
-                    onClick={() => toggleFavorite(item.id)}
-                  >
-                    {fav ? '已藏' : '收藏'}
-                  </button>
-                </>
-              )
-            }}
-          />
-        )}
+        <VideoTemplateWall
+          selectedId={selectedTpl?.id}
+          onApply={applyTemplate}
+        />
       </div>
 
       <MediaPickerDrawer

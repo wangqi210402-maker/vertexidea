@@ -835,6 +835,18 @@ export async function registerRoutes(
     return sendSuccess(reply, data, req.requestId)
   })
 
+  /** Shared system video templates for the videogen wall — guest-readable (A12). */
+  app.get(ApiPath.catalogVideoTemplates, async (req, reply) => {
+    const q = req.query as Record<string, string | undefined>
+    const data = await ctx.templates.listSharedVideoCatalog({
+      q: q.q,
+      category: q.category,
+      page: q.page ? Number(q.page) : undefined,
+      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+    })
+    return sendSuccess(reply, data, req.requestId)
+  })
+
   app.get(ApiPath.jobs, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const q = req.query as Record<string, string | undefined>

@@ -27,6 +27,7 @@ import {
   type ProductSetDetail,
   type ProductSetListResponse,
   type Template,
+  type VideoTemplateCatalogResponse,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
 
@@ -268,6 +269,28 @@ export function fetchProductSets(
   const qs = search.toString()
   return apiFetch<ProductSetListResponse>(
     `${ApiPath.catalogProductSets}${qs ? `?${qs}` : ''}`,
+    { method: 'GET', token: token ?? undefined },
+  )
+}
+
+/** Shared system video templates for the videogen wall (guest-readable). */
+export function fetchVideoTemplateCatalog(
+  token?: string | null,
+  opts: {
+    q?: string
+    category?: string
+    page?: number
+    pageSize?: number
+  } = {},
+): Promise<VideoTemplateCatalogResponse> {
+  const search = new URLSearchParams()
+  if (opts.q) search.set('q', opts.q)
+  if (opts.category) search.set('category', opts.category)
+  if (opts.page) search.set('page', String(opts.page))
+  if (opts.pageSize) search.set('pageSize', String(opts.pageSize))
+  const qs = search.toString()
+  return apiFetch<VideoTemplateCatalogResponse>(
+    `${ApiPath.catalogVideoTemplates}${qs ? `?${qs}` : ''}`,
     { method: 'GET', token: token ?? undefined },
   )
 }
