@@ -369,28 +369,37 @@ async function maybeFinish(deps: Deps, expected: number): Promise<void> {
   await publish(deps, RealtimeEventType.JobProgress, { progress })
   if (done < expected) return
 
-  const claimed = await deps.db
-    .update(jobs)
-    .set({
-      status: 'succeeded',
-      progress: 100,
-      providerKey: 'apimart',
-      providerRef: 'apimart',
-      updatedAt: new Date(),
-    })
-    .where(and(eq(jobs.id, deps.payload.jobId), inArray(jobs.status, [...ACTIVE])))
-    .returning({ id: jobs.id })
-  if (!claimed[0]) return
-
   const ledger = jobLedgerLabels(deps.payload.module, deps.payload.feature)
-  await deps.wallet.commitJobDebit({
-    orgId: deps.payload.orgId,
-    userId: deps.payload.userId,
-    cost: deps.payload.costPoints,
-    jobId: deps.payload.jobId,
-    reason: ledger.projectName,
-    category: ledger.category,
-  })
+  const charged = await deps.wallet.commitJobDebit(
+    {
+      orgId: deps.payload.orgId,
+      userId: deps.payload.userId,
+      cost: deps.payload.costPoints,
+      jobId: deps.payload.jobId,
+      reason: ledger.projectName,
+      category: ledger.category,
+    },
+    async (tx) => {
+      const claimed = await tx
+        .update(jobs)
+        .set({
+          status: 'succeeded',
+          progress: 100,
+          providerKey: 'apimart',
+          providerRef: 'apimart',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(jobs.id, deps.payload.jobId),
+            inArray(jobs.status, [...ACTIVE]),
+          ),
+        )
+        .returning({ id: jobs.id })
+      return Boolean(claimed[0])
+    },
+  )
+  if (!charged) return
   const stored = await deps.db
     .select({ id: jobOutputs.id })
     .from(jobOutputs)

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   JobTimelinePhase,
@@ -136,11 +136,14 @@ export async function processJob(deps: {
         ? await executeGenerationPipeline(deps, publish)
         : await executeViaProvider(deps, publish)
 
-    const outputIds: string[] = []
+    const preparedOutputs: Array<{
+      id: string
+      thumbObjectKey: string | null
+      out: (typeof result.outputs)[number]
+    }> = []
     let persisted = false
     for (const out of result.outputs) {
       const id = out.id || newId('out')
-      outputIds.push(id)
       let thumbObjectKey: string | null = null
       if (out.objectKey && deps.objects) {
         if (out.kind === 'image') {
@@ -153,23 +156,69 @@ export async function processJob(deps: {
           )
         }
       }
-      await db.insert(jobOutputs).values({
-        id,
-        jobId,
-        kind: out.kind,
-        // Keep url (may be signed or data:) as display fallback when API
-        // process cannot re-sign (e.g. MemoryObjectStore is per-process).
-        url: out.url ?? null,
-        objectKey: out.objectKey ?? null,
-        thumbObjectKey,
-        bucket: out.bucket ?? null,
-        mimeType: out.mimeType ?? null,
-        width: out.width ?? null,
-        height: out.height ?? null,
-        durationMs: out.durationMs ?? null,
-        meta: out.meta ?? null,
-      })
       if (out.objectKey) persisted = true
+      preparedOutputs.push({ out, id, thumbObjectKey })
+    }
+
+    const ledger = jobLedgerLabels(payload.module, payload.feature)
+    // Status, output rows, and the point debit commit together. A debit
+    // failure rolls the success back so settleQueueFailedJob can still
+    // release the reserve.
+    const charged = await wallet.commitJobDebit(
+      {
+        orgId,
+        userId,
+        cost: costPoints,
+        jobId,
+        reason: ledger.projectName,
+        category: ledger.category,
+      },
+      async (tx) => {
+        const claimed = await tx
+          .update(jobs)
+          .set({
+            status: 'succeeded',
+            progress: 100,
+            providerKey:
+              payload.module === 'effectgen' || payload.module === 'videogen'
+                ? 'apimart'
+                : (providers.get(payload.providerKey).key ?? null),
+            providerRef: result.providerRef ?? null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(jobs.id, jobId),
+              inArray(jobs.status, ['queued', 'running']),
+            ),
+          )
+          .returning({ id: jobs.id })
+        if (!claimed[0]) return false
+        for (const item of preparedOutputs) {
+          await tx.insert(jobOutputs).values({
+            id: item.id,
+            jobId,
+            kind: item.out.kind,
+            // Keep url (may be signed or data:) as display fallback when API
+            // process cannot re-sign (e.g. MemoryObjectStore is per-process).
+            url: item.out.url ?? null,
+            objectKey: item.out.objectKey ?? null,
+            thumbObjectKey: item.thumbObjectKey,
+            bucket: item.out.bucket ?? null,
+            mimeType: item.out.mimeType ?? null,
+            width: item.out.width ?? null,
+            height: item.out.height ?? null,
+            durationMs: item.out.durationMs ?? null,
+            meta: item.out.meta ?? null,
+          })
+        }
+        return true
+      },
+    )
+    if (!charged) {
+      await forgetJobHot(deps)
+      await clearOpenRuntime(redis, jobId)
+      return
     }
     if (persisted) {
       await rememberTimeline(db, {
@@ -180,33 +229,11 @@ export async function processJob(deps: {
       })
     }
 
-    await db
-      .update(jobs)
-      .set({
-        status: 'succeeded',
-        progress: 100,
-        providerKey:
-          payload.module === 'effectgen' || payload.module === 'videogen'
-            ? 'apimart'
-            : (providers.get(payload.providerKey).key ?? null),
-        providerRef: result.providerRef ?? null,
-        updatedAt: new Date(),
-      })
-      .where(eq(jobs.id, jobId))
     await forgetJobHot(deps)
     await clearOpenRuntime(redis, jobId)
-
-    const ledger = jobLedgerLabels(payload.module, payload.feature)
-    await wallet.commitJobDebit({
-      orgId,
-      userId,
-      cost: costPoints,
-      jobId,
-      reason: ledger.projectName,
-      category: ledger.category,
+    await publish(RealtimeEventType.JobSucceeded, {
+      outputIds: preparedOutputs.map((item) => item.id),
     })
-
-    await publish(RealtimeEventType.JobSucceeded, { outputIds })
     await rememberTimeline(db, {
       jobId,
       step: JobTimelineStep.NotifiedUi,
