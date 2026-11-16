@@ -16,7 +16,7 @@ import {
   defaultVideoResolution,
   isApimartSeedance25ModelKey,
   parseVideoCapabilities,
-  videoDurationOptions,
+  videoDurationRange,
 } from '@vertexidea/shared'
 import {
   Dialog,
@@ -25,6 +25,7 @@ import {
   Layers,
   Page,
   Select,
+  Slider,
   Sparkles,
   Upload,
   User,
@@ -174,6 +175,8 @@ export default function VideogenPage({
   const [aspect, setAspect] = useState('')
   const [resolution, setResolution] = useState('')
   const [duration, setDuration] = useState<number | ''>('')
+  /** Last positive seconds, kept while「自动」is on so the rail can restore. */
+  const durationHoldRef = useRef(5)
   const [generateAudio, setGenerateAudio] = useState(false)
   const [shoeAssets, setShoeAssets] = useState<MediaRef[]>([])
   const [refAssets, setRefAssets] = useState<MediaRef[]>([])
@@ -201,7 +204,8 @@ export default function VideogenPage({
   )
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
-  const durationOpts = videoDurationOptions(videoCaps)
+  const durationRange = videoDurationRange(videoCaps)
+  const durationAuto = videoCaps.durationAuto === true
   const audioCapable = videoCaps.generateAudio === true
   const refMax = creativeVideogenRefMax(videoCaps)
   const seedanceEdit = Boolean(
@@ -248,7 +252,11 @@ export default function VideogenPage({
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
     setResolution(defaultVideoResolution(videoCaps))
-    setDuration(defaultVideoDuration(videoCaps) ?? '')
+    const nextDuration = defaultVideoDuration(videoCaps) ?? ''
+    if (typeof nextDuration === 'number' && nextDuration > 0) {
+      durationHoldRef.current = nextDuration
+    }
+    setDuration(nextDuration)
     setGenerateAudio(
       audioCapable ? videoCaps.defaultGenerateAudio !== false : false,
     )
@@ -357,6 +365,7 @@ export default function VideogenPage({
       setError('该模板暂无可用预览视频')
       return
     }
+    if (isCreative) navigate(`/${module.id}/generate`)
     setSelectedTpl(tpl)
     setVideoAsset(ref)
     setQuickId('swap')
@@ -722,25 +731,58 @@ export default function VideogenPage({
                       ))}
                     </Select>
                   ) : null}
-                  {isCreative && durationOpts.length > 0 ? (
-                    <Select
-                      id="videogen-duration"
-                      className={styles.footSelect}
-                      value={duration === '' ? '' : String(duration)}
-                      disabled={!modelId}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        setDuration(v === '' ? '' : Number(v))
-                      }}
-                      aria-label="时长"
-                      placement="top"
-                    >
-                      {durationOpts.map((d) => (
-                        <option key={d} value={d}>
-                          {formatDurationOptionLabel(d)}
-                        </option>
-                      ))}
-                    </Select>
+                  {isCreative && durationRange ? (
+                    <div className={styles.durationTrack}>
+                      <Slider
+                        id="videogen-duration"
+                        aria-label="时长"
+                        min={durationRange.min}
+                        max={durationRange.max}
+                        step={durationRange.step}
+                        value={
+                          typeof duration === 'number' && duration > 0
+                            ? duration
+                            : durationHoldRef.current
+                        }
+                        disabled={!modelId || duration === -1}
+                        valueLabel={
+                          duration === -1
+                            ? '自动'
+                            : formatDurationOptionLabel(
+                                typeof duration === 'number' && duration > 0
+                                  ? duration
+                                  : durationRange.min,
+                              )
+                        }
+                        onValueChange={(v) => {
+                          durationHoldRef.current = v
+                          setDuration(v)
+                        }}
+                      />
+                      {durationAuto ? (
+                        <button
+                          type="button"
+                          className={cx(
+                            styles.chip,
+                            duration === -1 && styles.chipOn,
+                          )}
+                          disabled={!modelId}
+                          aria-pressed={duration === -1}
+                          onClick={() => {
+                            if (duration === -1) {
+                              setDuration(durationHoldRef.current)
+                              return
+                            }
+                            if (typeof duration === 'number' && duration > 0) {
+                              durationHoldRef.current = duration
+                            }
+                            setDuration(-1)
+                          }}
+                        >
+                          自动
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {audioCapable ? (
                     <button
@@ -834,12 +876,10 @@ export default function VideogenPage({
           })}
         </nav>
 
-        {isCreative ? null : (
-          <VideoTemplateWall
-            selectedId={selectedTpl?.id}
-            onApply={applyTemplate}
-          />
-        )}
+        <VideoTemplateWall
+          selectedId={selectedTpl?.id}
+          onApply={applyTemplate}
+        />
       </div>
 
       <MediaPickerDrawer
