@@ -8,6 +8,7 @@ import { createAsset, createTemplate } from '../../api/resources'
 import {
   VIDEO_POSTER_ERROR,
   captureVideoPoster,
+  measureVideoDurationSec,
 } from '../../lib/video-poster'
 import { runUploadJob } from '../products/transfer/transfer-upload-queue'
 import { VIDEO_CATEGORY_OPTIONS } from './videoCategories'
@@ -45,6 +46,9 @@ export async function createVideoTemplate(
   const category = assertCategory(input.category)
 
   const onProgress = input.onProgress
+
+  onProgress?.('读取片长…')
+  const durationSec = await measureVideoDurationSec(input.videoFile)
 
   let coverFile = input.coverFile ?? null
   if (!coverFile) {
@@ -88,6 +92,9 @@ export async function createVideoTemplate(
           sizeBytes: file.size,
           objectKey: result.objectKey,
           tags: ['template', kind],
+          ...(kind === 'video' && durationSec != null
+            ? { durationMs: durationSec * 1000 }
+            : {}),
         },
         crypto.randomUUID(),
       )
@@ -103,6 +110,11 @@ export async function createVideoTemplate(
     throw new Error(VIDEO_POSTER_ERROR)
   }
 
+  const tags = [category]
+  if (durationSec != null && durationSec >= 1) {
+    tags.push(`dur:${durationSec}`)
+  }
+
   onProgress?.('创建模板…')
   return createTemplate(
     input.token,
@@ -111,7 +123,7 @@ export async function createVideoTemplate(
       kind: 'video',
       moduleId: 'videogen',
       featureId: 'showcase',
-      tags: [category],
+      tags,
       previewVideoUrl: videoAsset.url,
       thumbUrl:
         displayCompactThumbUrl({ thumbUrl: coverAsset.thumbUrl }),

@@ -44,6 +44,49 @@ function revokeIfBlobUrl(url: string, owned: boolean) {
 }
 
 /**
+ * Read media duration in whole seconds from a local File (browser only).
+ * Returns null when unavailable (SSR, decode failure, or non-finite duration).
+ */
+export async function measureVideoDurationSec(
+  source: File,
+  timeoutMs = 15_000,
+): Promise<number | null> {
+  if (typeof document === 'undefined') return null
+  const url = URL.createObjectURL(source)
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'metadata'
+  video.setAttribute('playsinline', '')
+
+  try {
+    return await new Promise<number | null>((resolve) => {
+      let settled = false
+      const finish = (value: number | null) => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        resolve(value)
+      }
+      const timer = window.setTimeout(() => finish(null), timeoutMs)
+      video.onloadedmetadata = () => {
+        const d = video.duration
+        if (!Number.isFinite(d) || d < 1) {
+          finish(null)
+          return
+        }
+        finish(Math.round(d))
+      }
+      video.onerror = () => finish(null)
+      video.src = url
+      video.load()
+    })
+  } finally {
+    revokeIfBlobUrl(url, true)
+  }
+}
+
+/**
  * Capture a still from a video File / object URL via canvas.
  * Browser-only — throws VIDEO_POSTER_ERROR on timeout / decode / empty frame.
  */
