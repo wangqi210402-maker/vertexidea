@@ -38,6 +38,7 @@ export class WalletService {
   /**
    * Commit reserved points into PG ledger (job success).
    * Assumes Redis reserve already held `cost`.
+   * Locks the wallet row so two jobs finishing together cannot drop a debit.
    */
   async commitJobDebit(params: {
     orgId: string
@@ -53,6 +54,7 @@ export class WalletService {
         .select()
         .from(wallets)
         .where(eq(wallets.orgId, params.orgId))
+        .for('update')
         .limit(1)
       if (!w) throw AppError.internal('钱包缺失')
       if (w.pointsBalance < cost) {
@@ -99,6 +101,7 @@ export class WalletService {
   /**
    * Admin credit/debit against org wallet (positive or negative integer delta).
    * Enforces non-negative balance via DB check + precheck.
+   * Locks the wallet row so overlapping adjustments cannot drop one of them.
    */
   async adminAdjustPoints(params: {
     orgId: string
@@ -118,6 +121,7 @@ export class WalletService {
         .select()
         .from(wallets)
         .where(eq(wallets.orgId, params.orgId))
+        .for('update')
         .limit(1)
       if (!w) throw AppError.notFound('未找到钱包')
       const next = w.pointsBalance + delta
