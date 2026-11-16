@@ -177,7 +177,7 @@ export default function VideogenPage({
   const [resolution, setResolution] = useState('')
   const [duration, setDuration] = useState<number | ''>('')
   const [durationOpen, setDurationOpen] = useState(false)
-  /** Last positive seconds, kept while「自动」is on so the rail can restore. */
+  /** Last positive seconds, used when the model has no default yet. */
   const durationHoldRef = useRef(5)
   const durationPopRef = useRef<HTMLDivElement | null>(null)
   const [generateAudio, setGenerateAudio] = useState(false)
@@ -208,7 +208,10 @@ export default function VideogenPage({
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
   const durationRange = videoDurationRange(videoCaps)
-  const durationAuto = videoCaps.durationAuto === true
+  const creativeDurationSec =
+    typeof duration === 'number' && duration > 0
+      ? duration
+      : (durationRange?.min ?? durationHoldRef.current)
   const audioCapable = videoCaps.generateAudio === true
   const refMax = creativeVideogenRefMax(videoCaps)
   const seedanceEdit = Boolean(
@@ -255,7 +258,11 @@ export default function VideogenPage({
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
     setResolution(defaultVideoResolution(videoCaps))
-    const nextDuration = defaultVideoDuration(videoCaps) ?? ''
+    const picked = defaultVideoDuration(videoCaps)
+    const nextDuration =
+      picked != null && picked > 0
+        ? picked
+        : (videoDurationRange(videoCaps)?.min ?? '')
     if (typeof nextDuration === 'number' && nextDuration > 0) {
       durationHoldRef.current = nextDuration
     }
@@ -436,7 +443,10 @@ export default function VideogenPage({
               modelId,
               aspect: aspect || undefined,
               resolution: resolution || undefined,
-              duration: typeof duration === 'number' ? duration : undefined,
+              duration:
+                typeof duration === 'number' && duration > 0
+                  ? duration
+                  : undefined,
               generateAudio: audioCapable ? generateAudio : undefined,
               refImageUrls,
               ...(sourceLabels ? { sourceLabels } : {}),
@@ -766,15 +776,7 @@ export default function VideogenPage({
                         aria-label="时长"
                         onClick={() => setDurationOpen((open) => !open)}
                       >
-                        <span>
-                          {duration === -1
-                            ? '自动'
-                            : formatDurationOptionLabel(
-                                typeof duration === 'number' && duration > 0
-                                  ? duration
-                                  : durationRange.min,
-                              )}
-                        </span>
+                        <span>{formatDurationOptionLabel(creativeDurationSec)}</span>
                         <ChevronDown size={14} />
                       </button>
                       {durationOpen ? (
@@ -790,54 +792,17 @@ export default function VideogenPage({
                               min={durationRange.min}
                               max={durationRange.max}
                               step={durationRange.step}
-                              value={
-                                typeof duration === 'number' && duration > 0
-                                  ? duration
-                                  : durationHoldRef.current
-                              }
-                              disabled={!modelId || duration === -1}
-                              valueLabel={
-                                duration === -1
-                                  ? '自动'
-                                  : formatDurationOptionLabel(
-                                      typeof duration === 'number' &&
-                                        duration > 0
-                                        ? duration
-                                        : durationRange.min,
-                                    )
-                              }
+                              value={creativeDurationSec}
+                              disabled={!modelId}
+                              valueLabel={formatDurationOptionLabel(
+                                creativeDurationSec,
+                              )}
                               onValueChange={(v) => {
                                 durationHoldRef.current = v
                                 setDuration(v)
                               }}
                             />
                           </div>
-                          {durationAuto ? (
-                            <button
-                              type="button"
-                              className={cx(
-                                styles.chip,
-                                duration === -1 && styles.chipOn,
-                              )}
-                              disabled={!modelId}
-                              aria-pressed={duration === -1}
-                              onClick={() => {
-                                if (duration === -1) {
-                                  setDuration(durationHoldRef.current)
-                                  return
-                                }
-                                if (
-                                  typeof duration === 'number' &&
-                                  duration > 0
-                                ) {
-                                  durationHoldRef.current = duration
-                                }
-                                setDuration(-1)
-                              }}
-                            >
-                              自动
-                            </button>
-                          ) : null}
                         </div>
                       ) : null}
                     </div>
