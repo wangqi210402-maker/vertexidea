@@ -170,6 +170,36 @@ describe('queue terminal failure', () => {
     )
   })
 
+  it('sends the DeepSeek translation to the user when one is bound', async () => {
+    const { bindFailureLocalizer } = await import(
+      '../modules/jobs/error-localize.js'
+    )
+    const { db, sets } = fakeDb({
+      id: JOB_ID,
+      orgId: 'org_1',
+      projectId: 'prj_1',
+      userId: 'usr_1',
+      costPoints: 20,
+      status: 'running',
+    })
+    bindFailureLocalizer(async () => '提示词或上传内容违反了平台规则。')
+    try {
+      const result = await settleQueueFailedJob({
+        db,
+        wallet: { rollbackJobReserve: async () => {} },
+        jobId: JOB_ID,
+        reason: 'The warning prompt or uploaded images violated the rules.',
+      })
+      expect(result).toBe('settled')
+      expect(sets[0]).toMatchObject({
+        status: 'failed',
+        errorMessage: '提示词或上传内容违反了平台规则。',
+      })
+    } finally {
+      bindFailureLocalizer(null)
+    }
+  })
+
   it('does not release quota when the row is already terminal', async () => {
     const { db } = fakeDb({
       id: JOB_ID,

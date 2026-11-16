@@ -10,6 +10,7 @@ import type { Db } from '../../../infra/pg.js'
 import { HotResource, type ReadCache } from '../../../infra/read-cache.js'
 import type { WalletService } from '../../billing/wallet-service.js'
 import type { SseHub } from '../../realtime/sse-hub.js'
+import { localizeFailureForUser } from '../error-localize.js'
 import { clearInflight } from './inflight.js'
 import { forgetJobLive } from './live.js'
 import { rememberTimeline } from './timeline.js'
@@ -104,10 +105,15 @@ export async function settleQueueFailedJob(deps: {
   jobId: string
   reason: string
 }): Promise<SettleQueueFailureResult> {
-  const errorMessage = queueTerminalFailureMessage(deps.reason)
+  const base = queueTerminalFailureMessage(deps.reason)
+  const errorMessage = await localizeFailureForUser(base)
   const updated = await deps.db
     .update(jobs)
-    .set(failedStatusPatch(deps.reason))
+    .set({
+      status: 'failed',
+      errorMessage,
+      updatedAt: new Date(),
+    })
     .where(
       and(eq(jobs.id, deps.jobId), inArray(jobs.status, [...ACTIVE_STATUSES])),
     )
@@ -149,6 +155,7 @@ export async function settleQueueFailedJob(deps: {
     step: JobTimelineStep.Failed,
     phase: JobTimelinePhase.Failed,
     message: errorMessage,
+    detail: errorMessage === base ? null : { source: base },
   })
 
   if (deps.hot) {

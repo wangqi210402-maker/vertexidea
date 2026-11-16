@@ -39,6 +39,12 @@ import { seedDemoTenant } from '../modules/tenancy/seed.js'
 import { createObjectStoreReady } from '../infra/object-store.js'
 import { processJob } from './job.processor.js'
 import { drainWorker } from './drain.js'
+import {
+  bindFailureLocalizer,
+  createTranslationMemory,
+  localizeFailureMessage,
+} from '../modules/jobs/error-localize.js'
+import { createDeepseekErrorTranslator } from '../modules/jobs/error-translate-deepseek.js'
 
 async function main(): Promise<void> {
   const config = loadConfig()
@@ -72,6 +78,12 @@ async function main(): Promise<void> {
     proxies,
   )
   channelHolder.svc = channels
+  bindFailureLocalizer((message) =>
+    localizeFailureMessage(message, {
+      memory: createTranslationMemory(pg.db, redis),
+      translate: createDeepseekErrorTranslator(channels),
+    }),
+  )
   const providers = createProviderRegistry({ objects, channels, adapters })
 
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
@@ -211,6 +223,7 @@ async function main(): Promise<void> {
   const shutdown = async () => {
     if (shuttingDown) return
     shuttingDown = true
+    bindFailureLocalizer(null)
     clearInterval(reconcileTimer)
     clearInterval(heartbeat)
     await redis.del(WORKER_HEARTBEAT_KEY).catch(() => undefined)

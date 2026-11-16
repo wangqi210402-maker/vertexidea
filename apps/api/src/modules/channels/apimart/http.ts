@@ -1,5 +1,6 @@
 import { extractTaskId } from '../debug-shared.js'
 import { fetchViaProxy } from '../egress/proxy-fetch.js'
+import { upstreamErrorDetail } from '../upstream-error.js'
 
 export type ApimartHttpConfig = {
   baseUrl: string
@@ -29,6 +30,17 @@ async function apimartFetch(
   )
 }
 
+async function apimartHttpError(res: Response, what: string): Promise<Error> {
+  let detail: string | null = null
+  try {
+    detail = upstreamErrorDetail(await res.text())
+  } catch {
+    detail = null
+  }
+  const head = `apimart ${what} ${res.status}`
+  return new Error(detail ? `${head}: ${detail}` : head)
+}
+
 /** OpenAI-style chat — Shore-aligned path. */
 export async function chatCompletions(
   cfg: ApimartHttpConfig,
@@ -42,9 +54,7 @@ export async function chatCompletions(
     body: JSON.stringify({ ...body, stream: false }),
     signal: opts?.signal,
   })
-  if (!res.ok) {
-    throw new Error(`apimart chat ${res.status}`)
-  }
+  if (!res.ok) throw await apimartHttpError(res, 'chat')
   return res.json()
 }
 
@@ -57,9 +67,7 @@ export async function imageGenerations(
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    throw new Error(`apimart images ${res.status}`)
-  }
+  if (!res.ok) throw await apimartHttpError(res, 'images')
   return res.json()
 }
 
@@ -72,9 +80,7 @@ export async function videoGenerations(
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    throw new Error(`apimart videos ${res.status}`)
-  }
+  if (!res.ok) throw await apimartHttpError(res, 'videos')
   return res.json()
 }
 
@@ -86,9 +92,7 @@ export async function getTask(
     cfg,
     `/v1/tasks/${encodeURIComponent(taskId)}?language=zh`,
   )
-  if (!res.ok) {
-    throw new Error(`apimart task ${res.status}`)
-  }
+  if (!res.ok) throw await apimartHttpError(res, 'task')
   return res.json()
 }
 
