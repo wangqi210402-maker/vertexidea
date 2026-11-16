@@ -15,10 +15,13 @@ import {
   defaultVideoDuration,
   defaultVideoResolution,
   isApimartSeedance25ModelKey,
+  isApimartWan30ModelKey,
   parseVideoCapabilities,
   videoDurationRange,
+  WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
 } from '@vertexidea/shared'
 import {
+  Button,
   ChevronDown,
   Dialog,
   Expand,
@@ -58,6 +61,7 @@ import { useApiGuard } from '../../hooks/useApiGuard'
 import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
 import { VideoTemplateWall } from './gallery/VideoTemplateWall'
+import { templateDurationSec } from './templates/template-duration'
 import styles from './videogen.module.css'
 
 type VideoMode =
@@ -122,6 +126,11 @@ const HERO_CREATIVE = {
   title: '创意成片，参数直出',
   sub: '选模型、调画幅与时长，输入描述即可生成。不做换鞋包装，按模型本身的能力出片。',
 } as const
+
+function wanReferenceTooLongMessage(sec: number): string {
+  const limit = WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC
+  return `参考视频约 ${sec} 秒，超过 Wan 3.0 的 ${limit} 秒上限。请裁剪到 ${limit} 秒以内后再上传，或改用 Seedance 2.5。`
+}
 
 function formatDurationOptionLabel(seconds: number): string {
   if (seconds === -1) return '自动'
@@ -196,6 +205,8 @@ export default function VideogenPage({
   const composerFocusRef = useRef<HTMLDivElement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
+  const [wanLimitOpen, setWanLimitOpen] = useState(false)
+  const wanLimitKeyRef = useRef('')
 
   const selectedModel = useMemo(
     () => catalogModels.find((m) => m.id === modelId) ?? null,
@@ -217,6 +228,24 @@ export default function VideogenPage({
   const seedanceEdit = Boolean(
     selectedModel && isApimartSeedance25ModelKey(selectedModel.modelKey),
   )
+  const wan30 = Boolean(
+    selectedModel && isApimartWan30ModelKey(selectedModel.modelKey),
+  )
+  const seedanceModel = useMemo(
+    () =>
+      catalogModels.find((m) => isApimartSeedance25ModelKey(m.modelKey)) ??
+      null,
+    [catalogModels],
+  )
+  const measuredSec =
+    videoAsset?.durationMs && videoAsset.durationMs > 0
+      ? Math.max(1, Math.round(videoAsset.durationMs / 1000))
+      : undefined
+  const wanRefTooLong =
+    !isCreative &&
+    wan30 &&
+    measuredSec != null &&
+    measuredSec > WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC
   const hero = isCreative ? HERO_CREATIVE : HERO
 
   useEffect(() => {
@@ -294,6 +323,23 @@ export default function VideogenPage({
       document.removeEventListener('keydown', onKey)
     }
   }, [durationOpen])
+
+  useEffect(() => {
+    if (!wanRefTooLong || measuredSec == null) {
+      wanLimitKeyRef.current = ''
+      setWanLimitOpen(false)
+      setError((prev) =>
+        prev != null && prev.includes('超过 Wan 3.0 的') ? null : prev,
+      )
+      return
+    }
+    const message = wanReferenceTooLongMessage(measuredSec)
+    setError(message)
+    const key = `${modelId}:${videoAsset?.id ?? ''}:${measuredSec}`
+    if (wanLimitKeyRef.current === key) return
+    wanLimitKeyRef.current = key
+    setWanLimitOpen(true)
+  }, [wanRefTooLong, measuredSec, modelId, videoAsset?.id])
 
   const openPicker = (slot: MediaPickerSlot) => {
     // Action gate (A12): browse free; opening picker requires login.
@@ -395,7 +441,10 @@ export default function VideogenPage({
     }
     if (isCreative) navigate(`/${module.id}/generate`)
     setSelectedTpl(tpl)
-    setVideoAsset(ref)
+    const durSec = templateDurationSec(tpl)
+    setVideoAsset(
+      durSec != null ? { ...ref, durationMs: durSec * 1000 } : ref,
+    )
     setQuickId('swap')
     setMode('shoe')
     // Bind preview video only — do not inject「做同款：标题」into userPrompt.
@@ -472,6 +521,11 @@ export default function VideogenPage({
     const apparelImageUrls = mediaUrls(apparelAssets)
     const faceImageUrls = mediaUrls(faceAssets)
     const videoUrl = videoAsset?.url?.trim() ?? ''
+    if (wanRefTooLong && measuredSec != null) {
+      setError(wanReferenceTooLongMessage(measuredSec))
+      setWanLimitOpen(true)
+      return
+    }
     if (shoeImageUrls.length < 1) {
       setError('请至少上传一张鞋子图')
       return
@@ -590,10 +644,6 @@ export default function VideogenPage({
           ? new Set(apparelAssets.map((a) => a.id))
           : new Set(faceAssets.map((a) => a.id))
 
-  const measuredSec =
-    videoAsset?.durationMs && videoAsset.durationMs > 0
-      ? Math.max(1, Math.round(videoAsset.durationMs / 1000))
-      : undefined
   const costLabel = selectedModel
     ? channelQuoteLabel(selectedModel, {
         resolution: resolution || undefined,
@@ -722,29 +772,23 @@ export default function VideogenPage({
                   ) : (
                     <span className={styles.chip}>无可用模型</span>
                   )}
-                  {isCreative || !seedanceEdit ? (
-                    aspectOptions.length > 0 ? (
-                      <Select
-                        id="videogen-aspect"
-                        className={styles.footSelect}
-                        value={aspect}
-                        disabled={!modelId}
-                        onChange={(e) => setAspect(e.target.value)}
-                        aria-label="画幅"
-                        placement="top"
-                      >
-                        {aspectOptions.map((a) => (
-                          <option key={a} value={a}>
-                            {formatAspectLabel(a)}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : null
-                  ) : (
-                    <span className={styles.chip} title="Seedance 视频编辑">
-                      编辑模式：时长跟随源视频 · 画幅自适应
-                    </span>
-                  )}
+                  {(isCreative || !seedanceEdit) && aspectOptions.length > 0 ? (
+                    <Select
+                      id="videogen-aspect"
+                      className={styles.footSelect}
+                      value={aspect}
+                      disabled={!modelId}
+                      onChange={(e) => setAspect(e.target.value)}
+                      aria-label="画幅"
+                      placement="top"
+                    >
+                      {aspectOptions.map((a) => (
+                        <option key={a} value={a}>
+                          {formatAspectLabel(a)}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
                   {resolutionOptions.length > 0 ? (
                     <Select
                       id="videogen-resolution"
@@ -851,6 +895,34 @@ export default function VideogenPage({
             </form>
           </div>
         </div>
+
+        <Dialog
+          open={wanLimitOpen}
+          size="sm"
+          title="参考视频超过 15 秒"
+          description={
+            measuredSec != null ? wanReferenceTooLongMessage(measuredSec) : undefined
+          }
+          onClose={() => setWanLimitOpen(false)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setWanLimitOpen(false)}>
+                我去裁剪
+              </Button>
+              {seedanceModel ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setModelId(seedanceModel.id)
+                    setWanLimitOpen(false)
+                  }}
+                >
+                  改用 Seedance 2.5
+                </Button>
+              ) : null}
+            </>
+          }
+        />
 
         <Dialog
           open={promptOpen}
