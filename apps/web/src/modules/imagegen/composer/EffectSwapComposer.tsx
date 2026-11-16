@@ -61,7 +61,6 @@ type Props = {
 
 /** Slot content for vertex.replace — fills ComposerShell without own outer frame. */
 export function effectSwapComposerSlots({
-  product,
   effectSelection,
   productAssets,
   modelAssets,
@@ -86,7 +85,6 @@ export function effectSwapComposerSlots({
   onResolutionChange,
   onSwapModeChange,
 }: Props): ComposerSlots {
-  const { locks } = product
   const smart = swapMode === 'smart'
   const referenceCount = smart
     ? productAssets.length +
@@ -174,12 +172,28 @@ export function effectSwapComposerSlots({
         role="group"
         aria-label="顶点替换参数"
       >
-        <span className={styles.chip} aria-label="产品">
-          {product.displayName}
-        </span>
-        <span className={styles.chip} aria-label="画幅">
-          {locks.ratioLocked ? '自动' : locks.ratio}
-        </span>
+        <div
+          className={styles.swapModeGroup}
+          role="radiogroup"
+          aria-label="换装模式"
+        >
+          {SWAP_MODE_OPTIONS.map((opt) => {
+            const on = swapMode === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={cx(styles.chip, on && styles.chipOn)}
+                disabled={pending}
+                onClick={() => onSwapModeChange(opt.value)}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
         <Select
           id="effect-swap-resolution"
           className={styles.footSelect}
@@ -191,22 +205,6 @@ export function effectSwapComposerSlots({
           {RESOLUTION_OPTIONS.map((r) => (
             <option key={r} value={r}>
               {r}
-            </option>
-          ))}
-        </Select>
-        <Select
-          id="effect-swap-mode"
-          className={cx(styles.footSelect, styles.footSelectSwap)}
-          value={swapMode}
-          onChange={(e) =>
-            onSwapModeChange(e.target.value as EffectgenSwapMode)
-          }
-          aria-label="换装模式"
-          placement="top"
-        >
-          {SWAP_MODE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
             </option>
           ))}
         </Select>

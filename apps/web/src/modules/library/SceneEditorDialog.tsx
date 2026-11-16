@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import type { LibrarySceneDetail } from '@vertexidea/shared'
 import { Button, Dialog, Field, Input } from '@vertexidea/ui'
 import {
@@ -24,6 +24,7 @@ type Props = {
   editing?: LibrarySceneDetail | null
   onOpenChange: (open: boolean) => void
   onSaved?: (scene: LibrarySceneDetail) => void
+  onFailed?: (message: string) => void
   onCategoriesChanged?: () => void
 }
 
@@ -33,15 +34,16 @@ export function SceneEditorDialog({
   editing = null,
   onOpenChange,
   onSaved,
+  onFailed,
   onCategoriesChanged,
 }: Props) {
   const formId = useId()
+  const submitLock = useRef(false)
   const { runUpload } = useMediaUpload()
   const angles = useAngleImages()
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
   const [categoryId, setCategoryId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [alertMessage, setAlertMessage] = useState<string | null>(null)
   const [seenOpen, setSeenOpen] = useState(open)
 
@@ -53,7 +55,7 @@ export function SceneEditorDialog({
       setCategoryId(editing?.categoryId ?? null)
       if (editing) angles.setFromExisting(draftsFromSceneMedia(editing.media))
       else angles.clear()
-      setBusy(false)
+      submitLock.current = false
       setAlertMessage(null)
     } else {
       angles.clear()
@@ -65,6 +67,7 @@ export function SceneEditorDialog({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (submitLock.current) return
     const trimmed = name.trim()
     if (!trimmed) {
       setAlertMessage('请填写场景名称')
@@ -75,18 +78,28 @@ export function SceneEditorDialog({
       return
     }
 
-    setBusy(true)
+    const draft = {
+      name: trimmed,
+      notes: notes.trim() || null,
+      categoryId,
+      images: angles.images.slice(),
+      dirty: angles.dirty || !editing,
+      editing,
+    }
     setAlertMessage(null)
+    submitLock.current = true
+    onOpenChange(false)
+
+    let scene: LibrarySceneDetail | null = null
     try {
-      let scene: LibrarySceneDetail
-      if (editing) {
+      if (draft.editing) {
         scene = await updateLibraryScene(
           token,
-          editing.id,
+          draft.editing.id,
           {
-            name: trimmed,
-            notes: notes.trim() || null,
-            categoryId,
+            name: draft.name,
+            notes: draft.notes,
+            categoryId: draft.categoryId,
           },
           crypto.randomUUID(),
         )
@@ -94,9 +107,9 @@ export function SceneEditorDialog({
         scene = await createLibraryScene(
           token,
           {
-            name: trimmed,
-            notes: notes.trim() || null,
-            categoryId,
+            name: draft.name,
+            notes: draft.notes,
+            categoryId: draft.categoryId,
           },
           crypto.randomUUID(),
         )
@@ -104,15 +117,15 @@ export function SceneEditorDialog({
 
       const resolved = await resolveAngleKeys({
         token,
-        label: `上传场景「${trimmed}」`,
-        images: angles.images,
-        dirty: angles.dirty || !editing,
+        label: `上传场景「${draft.name}」`,
+        images: draft.images,
+        dirty: draft.dirty,
         scope: { kind: 'scene', entityId: scene.id },
         runUpload,
       })
       if (!resolved.ok) {
-        setAlertMessage(resolved.error)
-        setBusy(false)
+        await onSaved?.(scene)
+        onFailed?.(resolved.error)
         return
       }
       if (!resolved.skipped) {
@@ -124,12 +137,10 @@ export function SceneEditorDialog({
         )
       }
 
-      onSaved?.(scene)
-      onOpenChange(false)
+      await onSaved?.(scene)
     } catch (err) {
-      setAlertMessage(err instanceof Error ? err.message : '保存失败')
-    } finally {
-      setBusy(false)
+      if (scene) await onSaved?.(scene)
+      onFailed?.(err instanceof Error ? err.message : '保存失败')
     }
   }
 
@@ -146,7 +157,7 @@ export function SceneEditorDialog({
         className={styles.editorForm}
         onSubmit={onSubmit}
         onPaste={createAnglePasteHandler({
-          enabled: !busy && angles.canAdd,
+          enabled: angles.canAdd,
           onAddFiles: angles.addFiles,
         })}
       >
@@ -156,7 +167,6 @@ export function SceneEditorDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="如：白墙棚拍 / 街景夜景"
-            disabled={busy}
             required
           />
         </Field>
@@ -166,7 +176,6 @@ export function SceneEditorDialog({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="可选"
-            disabled={busy}
           />
         </Field>
 
@@ -175,7 +184,6 @@ export function SceneEditorDialog({
           kind="scene"
           formId={formId}
           value={categoryId}
-          disabled={busy}
           onChange={setCategoryId}
           onCategoriesChanged={onCategoriesChanged}
         />
@@ -184,7 +192,6 @@ export function SceneEditorDialog({
           images={angles.images}
           canAdd={angles.canAdd}
           max={angles.max}
-          disabled={busy}
           onAddFiles={angles.addFiles}
           onReplaceAt={angles.replaceAt}
           onRemoveAt={angles.removeAt}
@@ -196,14 +203,11 @@ export function SceneEditorDialog({
           <Button
             type="button"
             variant="ghost"
-            disabled={busy}
             onClick={() => onOpenChange(false)}
           >
             取消
           </Button>
-          <Button type="submit" disabled={busy}>
-            {busy ? '保存中…' : editing ? '保存' : '登记'}
-          </Button>
+          <Button type="submit">{editing ? '保存' : '登记'}</Button>
         </div>
       </form>
     </Dialog>

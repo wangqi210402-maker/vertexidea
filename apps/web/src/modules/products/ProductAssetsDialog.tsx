@@ -71,7 +71,7 @@ export function ProductAssetsDialog({
   const [detail, setDetail] = useState<ProductDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'add' | 'delete' | 'rename' | 'primary' | null>(
+  const [busy, setBusy] = useState<'delete' | 'rename' | 'primary' | null>(
     null,
   )
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -152,63 +152,69 @@ export function ProductAssetsDialog({
     onChanged?.(next)
   }
 
-  async function handleAdd(files: File[]) {
+  function handleAdd(files: File[]) {
     if (!detail || !token) return
     const images = files.filter(isUploadImage)
     if (images.length === 0) {
       onError?.('请选择图片文件')
       return
     }
-    setBusy('add')
-    try {
-      const angles: ProductAssetAngle[] = [
-        'hero',
-        'side',
-        'heel',
-        'toe',
-        'detail',
-        'sole',
-        'pair',
-        'other',
-      ]
-      const start = detail.assets.length
-      const uploaded: {
-        objectKey: string
-        thumbObjectKey?: string | null
-        label: string
-        angle: ProductAssetAngle
-        isPrimary: boolean
-        sortOrder: number
-      }[] = []
-      const { failures } = await runUploadJob({
-        token,
-        label: detail.sku || detail.name,
-        files: images,
-        onUploaded: ({ objectKey, thumbObjectKey, index }) => {
-          const angle = angles[(start + index) % angles.length]!
-          uploaded.push({
-            objectKey,
-            thumbObjectKey,
-            label: defaultTitleForAngle(angle, start + index),
-            angle,
-            isPrimary: false,
-            sortOrder: start + index,
-          })
-        },
-      })
-      if (uploaded.length === 0) throw new Error(failures[0] || '上传失败')
-      const next = await addProductAssets(
-        token,
-        detail.id,
-        { assets: uploaded },
-        crypto.randomUUID(),
-      )
-      applyDetail(next)
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : '添加失败')
-    } finally {
-      setBusy(null)
-    }
+    const productId = detail.id
+    const start = detail.assets.length
+    const label = detail.sku || detail.name
+    const authToken = token
+    const notify = onChanged
+    const fail = onError
+    const angles: ProductAssetAngle[] = [
+      'hero',
+      'side',
+      'heel',
+      'toe',
+      'detail',
+      'sole',
+      'pair',
+      'other',
+    ]
+    onOpenChange(false)
+
+    void (async () => {
+      try {
+        const uploaded: {
+          objectKey: string
+          thumbObjectKey?: string | null
+          label: string
+          angle: ProductAssetAngle
+          isPrimary: boolean
+          sortOrder: number
+        }[] = []
+        const { failures } = await runUploadJob({
+          token: authToken,
+          label,
+          files: images,
+          onUploaded: ({ objectKey, thumbObjectKey, index }) => {
+            const angle = angles[(start + index) % angles.length]!
+            uploaded.push({
+              objectKey,
+              thumbObjectKey,
+              label: defaultTitleForAngle(angle, start + index),
+              angle,
+              isPrimary: false,
+              sortOrder: start + index,
+            })
+          },
+        })
+        if (uploaded.length === 0) throw new Error(failures[0] || '上传失败')
+        const next = await addProductAssets(
+          authToken,
+          productId,
+          { assets: uploaded },
+          crypto.randomUUID(),
+        )
+        notify?.(next)
+      } catch (err) {
+        fail?.(err instanceof Error ? err.message : '添加失败')
+      }
+    })()
   }
 
   async function handleDelete(asset: ProductDetailAsset) {

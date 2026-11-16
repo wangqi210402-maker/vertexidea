@@ -92,6 +92,23 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     ])
   })
 
+  it('counts model-studio stills from count', () => {
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'model-studio',
+        input: { count: 3 },
+      }),
+    ).toBe(3)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'model-studio',
+        input: {},
+      }),
+    ).toBe(2)
+  })
+
   it('counts model-white as two stills per round', () => {
     expect(
       resolveExpectedOutputCount({

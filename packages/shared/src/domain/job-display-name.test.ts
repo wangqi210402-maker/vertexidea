@@ -17,6 +17,7 @@ describe('jobDisplayName', () => {
     expect(jobDisplayName('effectgen', 'effect')).toBe('商品替换')
     expect(jobDisplayName('imagegen', 'one-to-one-replace')).toBe('商品替换')
     expect(jobDisplayName('effectgen', 'model-white')).toBe('白底模特')
+    expect(jobDisplayName('effectgen', 'model-studio')).toBe('虚拟模特')
     expect(jobDisplayName('imagegen', 'bg-replace')).toBe('白底模特')
     expect(jobDisplayName('effectgen', 'white-bg')).toBe('白底图')
     expect(jobDisplayName('imagegen', 'white-bg')).toBe('白底图')

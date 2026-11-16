@@ -4,6 +4,7 @@ import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
+  VERTEX_MODEL_STUDIO_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
@@ -13,6 +14,7 @@ import {
   creativeRefMax,
   creativeVideogenRefMax,
   effectReplaceBillableCount,
+  modelStudioBillableCount,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
   isModuleId,
@@ -24,6 +26,7 @@ import {
   parseEffectgenJobInput,
   parseImageCapabilities,
   parseVideoCapabilities,
+  parseModelStudioJobInput,
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   parseVideogenJobInput,
@@ -234,6 +237,9 @@ export class JobService {
       }
       if (product.code === VERTEX_MODEL_WHITE_CODE) {
         return points * modelWhiteBillablePoseCount(body.input)
+      }
+      if (product.code === VERTEX_MODEL_STUDIO_CODE) {
+        return points * modelStudioBillableCount(body.input)
       }
       if (product.code === VERTEX_REPLACE_CODE) {
         return points * effectReplaceBillableCount(body.input)
@@ -592,6 +598,27 @@ export class JobService {
         if (err instanceof AppError) throw err
         throw AppError.validation(
           err instanceof Error ? err.message : '白底模特参数无效',
+        )
+      }
+    } else if (body.module === 'effectgen' && body.feature === 'model-studio') {
+      try {
+        const parsed = parseModelStudioJobInput({
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+          feature: 'model-studio',
+        })
+        rawInput = {
+          ...parsed,
+          channelId: 'apimart',
+          modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : '虚拟模特参数无效',
         )
       }
     } else if (body.module === 'effectgen' && body.feature === 'white-bg') {

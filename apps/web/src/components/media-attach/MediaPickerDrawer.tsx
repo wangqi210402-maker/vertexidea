@@ -68,7 +68,7 @@ import {
 } from '../../modules/models/catalogCache'
 import { getSessionToken } from '../../auth/session'
 import { SignedMediaImg } from '../SignedMediaImg'
-import { uploadImageWithPreview } from '../../lib/upload-with-preview'
+import { runUploadJob } from '../../modules/products/transfer/transfer-upload-queue'
 import {
   MEDIA_PICKER_TITLE,
   isImagePickerSlot,
@@ -284,8 +284,6 @@ export function MediaPickerDrawer({
   const uploadTargetRef = useRef<UploadTarget>('slot')
   const [tab, setTab] = useState<TabId>('upload')
   const [dragOver, setDragOver] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
 
   const [productQ, setProductQ] = useState('')
@@ -384,7 +382,6 @@ export function MediaPickerDrawer({
     setSubjectUpload(null)
     setAssetKind(slot === 'garment' ? 'garments' : 'models')
     setLocalError(null)
-    setUploadProgress(null)
     setActiveProduct(null)
     setActiveTemplate(null)
     setPickedShotIds(new Set())
@@ -864,84 +861,65 @@ export function MediaPickerDrawer({
       setLocalError(imageMode ? '请选择图片文件' : '请选择视频文件')
       return
     }
-    let truncateHint: string | null = null
     if (!multi && list.length > 1) {
       list = list.slice(0, 1)
-      truncateHint =
-        target === 'model' || target === 'garment' || target === 'scene'
-          ? '一次一张，已保留第一张'
-          : slot === 'effect'
-            ? '效果图只能上传 1 张，已保留第一张'
-            : !imageMode
-              ? '参考视频一次只能上传一个'
-              : '该槽位只能上传 1 张，已保留第一张'
     } else if (target === 'slot' && pickCap != null && list.length > pickCap) {
       if (pickCap === 0) {
         setLocalError('参考图已达当前模型上限，请先移除后再添加')
         return
       }
       list = list.slice(0, pickCap)
-      truncateHint = `当前模型最多再选 ${pickCap} 张，已截取前 ${pickCap} 张`
     }
 
-    setUploading(true)
-    setLocalError(truncateHint)
-    const created: MediaRef[] = []
+    let authToken: string
     try {
-      const token = requireToken()
-      for (let i = 0; i < list.length; i++) {
-        const file = list[i]!
-        setUploadProgress(`上传中 ${i + 1}/${list.length}…`)
-        const uploaded = await uploadImageWithPreview(
-          token,
-          file,
-          imageMode ? 'image' : 'video',
-          {
-            withPreview: imageMode,
-            onProgress: (p) => {
-              setUploadProgress(
-                `上传中 ${i + 1}/${list.length} · ${p.percent}%`,
-              )
-            },
-          },
-        )
+      authToken = requireToken()
+    } catch {
+      return
+    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
+
+    const page = target === 'slot' || target === 'scene' ? undefined : target
+    const kind = imageMode ? 'image' : 'video'
+    const accepted = list.slice()
+    const pickedSlot = slot
+    const pick = onPick
+    const label =
+      accepted.length === 1
+        ? accepted[0]!.name
+        : `${MEDIA_PICKER_TITLE[pickedSlot].replace(/^选择/, '')} ${accepted.length} 个`
+    setSubjectUpload(null)
+    setDragOver(false)
+    onClose()
+
+    void runUploadJob({
+      token: authToken,
+      label,
+      files: accepted,
+      kind,
+      withPreview: kind === 'image',
+      onUploaded: async (result) => {
+        const file = result.file
         const asset = await createAsset(
-          token,
+          authToken,
           {
             name: file.name,
-            kind: imageMode ? 'image' : 'video',
-            mimeType: uploaded.contentType,
-            sizeBytes: uploaded.sizeBytes,
-            objectKey: uploaded.objectKey,
-            thumbObjectKey: uploaded.thumbObjectKey,
-            tags: ['upload', slot],
+            kind,
+            mimeType:
+              file.type || (kind === 'image' ? 'image/jpeg' : 'video/mp4'),
+            sizeBytes: file.size,
+            objectKey: result.objectKey,
+            thumbObjectKey: result.thumbObjectKey,
+            tags: ['upload', pickedSlot],
           },
           crypto.randomUUID(),
         )
-        created.push(assetToMediaRef(asset, 'upload'))
-      }
-      if (created.length > 0) {
-        onPick(
-          created,
-          target === 'slot' || target === 'scene' ? undefined : target,
-        )
-        if (target !== 'slot') setSubjectUpload(null)
-        if (!multi) onClose()
-      }
-      setUploadProgress(
-        created.length > 0 ? `已添加 ${created.length} 个文件` : null,
-      )
-    } catch (err) {
-      setLocalError(onError(err))
-      setUploadProgress(null)
-    } finally {
-      setUploading(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    }
+        pick([assetToMediaRef(asset, 'upload')], page)
+      },
+    })
   }
 
   const openFilePicker = (target: UploadTarget) => {
-    if (uploading) return
     uploadTargetRef.current = target
     const input = fileInputRef.current
     if (!input) return
@@ -957,7 +935,6 @@ export function MediaPickerDrawer({
   const onDrop = (e: DragEvent, target: UploadTarget) => {
     e.preventDefault()
     setDragOver(false)
-    if (uploading) return
     uploadTargetRef.current = target
     if (e.dataTransfer.files?.length) void uploadFiles(e.dataTransfer.files, target)
   }
@@ -1276,21 +1253,12 @@ export function MediaPickerDrawer({
           </span>
           <div className={styles.dropzoneCopy}>
             <p className={styles.dropzoneTitle}>
-              {uploading
-                ? '上传中…'
-                : dragOver
-                  ? '松开以上传'
-                  : '点击或拖拽图片到此处'}
+              {dragOver ? '松开以上传' : '点击或拖拽图片到此处'}
             </p>
             <p className={styles.dropzoneHint}>支持 JPG / PNG / WEBP，一次一张</p>
           </div>
-          {!uploading ? (
-            <span className={styles.dropzoneAction}>选择图片</span>
-          ) : null}
+          <span className={styles.dropzoneAction}>选择图片</span>
         </div>
-        {uploadProgress ? (
-          <p className={styles.uploadStatus}>{uploadProgress}</p>
-        ) : null}
         {localError ? <p className={styles.uploadError}>{localError}</p> : null}
       </Dialog>
     </div>
@@ -1411,7 +1379,6 @@ export function MediaPickerDrawer({
             accept={accept}
             multiple={allowMultiple}
             onChange={onFileChange}
-            disabled={uploading}
           />
 
           {tab === 'upload' ? (
@@ -1446,15 +1413,13 @@ export function MediaPickerDrawer({
                 </span>
                 <div className={styles.dropzoneCopy}>
                   <p className={styles.dropzoneTitle}>
-                    {uploading
-                      ? '上传中…'
-                      : dragOver
-                        ? imageMode
-                          ? '松开以上传图片'
-                          : '松开以上传视频'
-                        : imageMode
-                          ? '点击或拖拽图片到此处'
-                          : '点击或拖拽视频到此处'}
+                    {dragOver
+                      ? imageMode
+                        ? '松开以上传图片'
+                        : '松开以上传视频'
+                      : imageMode
+                        ? '点击或拖拽图片到此处'
+                        : '点击或拖拽视频到此处'}
                   </p>
                   <p className={styles.dropzoneHint}>
                     {imageMode
@@ -1464,15 +1429,10 @@ export function MediaPickerDrawer({
                       : '支持常见视频格式；一次仅一个参考视频'}
                   </p>
                 </div>
-                {!uploading ? (
-                  <span className={styles.dropzoneAction}>
-                    {imageMode ? '选择图片' : '选择视频'}
-                  </span>
-                ) : null}
+                <span className={styles.dropzoneAction}>
+                  {imageMode ? '选择图片' : '选择视频'}
+                </span>
               </div>
-              {uploadProgress ? (
-                <p className={styles.uploadStatus}>{uploadProgress}</p>
-              ) : null}
             </div>
           ) : null}
 
@@ -1658,7 +1618,6 @@ export function MediaPickerDrawer({
                   aria-label="上传场景图"
                   onClick={() => {
                     setLocalError(null)
-                    setUploadProgress(null)
                     setDragOver(false)
                     setSubjectUpload('scene')
                   }}
@@ -1727,7 +1686,6 @@ export function MediaPickerDrawer({
                     aria-label={tab === 'model' ? '上传模特图' : '上传服装图'}
                     onClick={() => {
                       setLocalError(null)
-                      setUploadProgress(null)
                       setDragOver(false)
                       setSubjectUpload(tab)
                     }}

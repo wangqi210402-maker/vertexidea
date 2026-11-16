@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  VERTEX_MODEL_STUDIO_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
@@ -52,5 +53,20 @@ describe('vertex-products registry', () => {
     expect(getVertexProductForJob('effectgen', 'model-white')?.locks).toMatchObject(
       { ratio: '2:3', count: 2 },
     )
+  })
+
+  it('resolves 虚拟模特 by pipeline and library entry', () => {
+    expect(resolveProductCodeForJob('effectgen', 'model-studio')).toBe(
+      VERTEX_MODEL_STUDIO_CODE,
+    )
+    expect(resolveProductCodeForJob('library', 'model-studio')).toBe(
+      VERTEX_MODEL_STUDIO_CODE,
+    )
+    expect(getVertexProduct(VERTEX_MODEL_STUDIO_CODE)?.displayName).toBe(
+      '虚拟模特',
+    )
+    expect(
+      getVertexProductForJob('effectgen', 'model-studio')?.locks,
+    ).toMatchObject({ ratio: '2:3', count: 2 })
   })
 })

@@ -194,6 +194,13 @@
   padding-top: 4px;
 }
 
+.swapModeGroup {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -349,16 +356,6 @@
   min-width: 0;
   width: auto;
   max-width: 12rem;
-}
-
-/* Mockup-style pale-green selected row for 换装模式 */
-.footSelectSwap [role='option'][aria-selected='true'] {
-  background: color-mix(in srgb, #7cb98a 22%, #fff);
-  font-weight: 600;
-}
-
-.footSelectSwap [role='option'][aria-selected='true'] svg {
-  color: #3d8f55;
 }
 
 .footSelect button {

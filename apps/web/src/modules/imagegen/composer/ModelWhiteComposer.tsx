@@ -40,7 +40,6 @@ type Props = {
 
 /** White-background model stills: product + model, optional garment. */
 export function modelWhiteComposerSlots({
-  product,
   productAssets,
   identity,
   fullbody,
@@ -127,12 +126,6 @@ export function modelWhiteComposerSlots({
     ),
     foot: (
       <div className={styles.composerFoot} role="group" aria-label="白底模特参数">
-        <span className={styles.chip} aria-label="产品">
-          {product.displayName}
-        </span>
-        <span className={styles.chip} aria-label="画幅">
-          2:3
-        </span>
         <Select
           id="model-white-resolution"
           className={styles.footSelect}

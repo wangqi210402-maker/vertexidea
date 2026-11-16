@@ -26,6 +26,10 @@ describe('jobLedgerLabels', () => {
       projectName: '白底模特',
       category: '顶点创想',
     })
+    expect(jobLedgerLabels('effectgen', 'model-studio')).toEqual({
+      projectName: '虚拟模特',
+      category: '顶点创想',
+    })
     expect(jobLedgerLabels('imagegen', 'bg-replace')).toEqual({
       projectName: '白底模特',
       category: '顶点创想',

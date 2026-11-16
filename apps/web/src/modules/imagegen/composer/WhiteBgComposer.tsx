@@ -34,7 +34,6 @@ type Props = {
 
 /** Same-model white-background composer. Fills ComposerShell, no outer frame. */
 export function whiteBgComposerSlots({
-  product,
   assets,
   prompt,
   onPromptChange,
@@ -87,12 +86,6 @@ export function whiteBgComposerSlots({
     foot: (
       <div className={styles.composerFoot} role="group" aria-label="白底图参数">
         <AngleViewPicker angles={angles} onToggle={onToggleAngle} />
-        <span className={styles.chip} aria-label="产品">
-          {product.displayName}
-        </span>
-        <span className={styles.chip} aria-label="画幅">
-          1:1
-        </span>
         <Select
           id="white-bg-resolution"
           className={styles.footSelect}

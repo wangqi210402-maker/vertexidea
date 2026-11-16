@@ -642,6 +642,7 @@ export default function ModelsPage(_props: ModulePageProps) {
         defaultCategory={tag}
         onOpenChange={setCreateVideoOpen}
         onCreated={(tpl) => void onVideoTemplateCreated(tpl)}
+        onFailed={(message) => setError(message)}
       />
 
       <Drawer

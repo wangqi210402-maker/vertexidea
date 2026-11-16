@@ -555,9 +555,8 @@ export default function LibraryPage(_props: ModulePageProps) {
           setEditorOpen(open)
           if (!open) setEditingModel(null)
         }}
-        onSaved={() => {
-          void reload()
-        }}
+        onSaved={() => reload()}
+        onFailed={(message) => setError(message)}
         onCategoriesChanged={() => {
           void reload()
         }}
@@ -574,6 +573,7 @@ export default function LibraryPage(_props: ModulePageProps) {
         onSaved={() => {
           void reload()
         }}
+        onFailed={(message) => setError(message)}
         onCategoriesChanged={() => {
           void reload()
         }}
@@ -590,6 +590,7 @@ export default function LibraryPage(_props: ModulePageProps) {
         onSaved={() => {
           void reload()
         }}
+        onFailed={(message) => setError(message)}
         onCategoriesChanged={() => {
           void reload()
         }}

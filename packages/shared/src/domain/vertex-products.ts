@@ -22,7 +22,11 @@ export const VERTEX_PRODUCT_CATEGORY_LABEL: Record<
 
 export type VertexBillMode = 'product'
 
-export type VertexComposerKind = 'effect_swap' | 'white_bg' | 'model_white'
+export type VertexComposerKind =
+  | 'effect_swap'
+  | 'white_bg'
+  | 'model_white'
+  | 'model_studio'
 
 export type VertexProductLocks = {
   ratio: string
@@ -62,6 +66,9 @@ export const VERTEX_WHITE_BG_CODE = 'vertex.white-bg' as const
 
 /** First-party product: 白底模特 → one shoe recognition, stand + sit. Price is per pose. */
 export const VERTEX_MODEL_WHITE_CODE = 'vertex.model-white' as const
+
+/** First-party product: 虚拟模特 → text-to-image model design. Price is per still. */
+export const VERTEX_MODEL_STUDIO_CODE = 'vertex.model-studio' as const
 
 export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
   {
@@ -110,6 +117,22 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       count: 2,
     },
     uiEntry: { module: 'imagegen', feature: 'bg-replace' },
+    defaultPoints: 40,
+  },
+  {
+    code: VERTEX_MODEL_STUDIO_CODE,
+    category: VertexProductCategory.VertexImagine,
+    displayName: '虚拟模特',
+    billMode: 'product',
+    pipeline: { module: 'effectgen', feature: 'model-studio' },
+    composer: 'model_studio',
+    locks: {
+      ratio: '2:3',
+      ratioLocked: true,
+      defaultResolution: '2K',
+      count: 2,
+    },
+    uiEntry: { module: 'library', feature: 'model-studio' },
     defaultPoints: 40,
   },
 ] as const

@@ -21,7 +21,6 @@ export type CreateVideoTemplateInput = {
   videoFile: File
   /** User-provided cover; when absent, first-frame poster is generated. */
   coverFile?: File | null
-  onProgress?: (message: string) => void
 }
 
 function assertCategory(category: string): string {
@@ -45,14 +44,10 @@ export async function createVideoTemplate(
   if (!input.videoFile) throw new Error('请上传预览视频')
   const category = assertCategory(input.category)
 
-  const onProgress = input.onProgress
-
-  onProgress?.('读取片长…')
   const durationSec = await measureVideoDurationSec(input.videoFile)
 
   let coverFile = input.coverFile ?? null
   if (!coverFile) {
-    onProgress?.('生成封面…')
     try {
       coverFile = await captureVideoPoster(input.videoFile)
     } catch (err) {
@@ -64,7 +59,6 @@ export async function createVideoTemplate(
     }
   }
 
-  onProgress?.('上传中…')
   const files = [input.videoFile, coverFile]
   const fileKinds: AssetKind[] = ['video', 'image']
   const assets: (Asset | undefined)[] = Array.from({ length: files.length })
@@ -78,11 +72,6 @@ export async function createVideoTemplate(
     onUploaded: async (result) => {
       const kind = fileKinds[result.index]!
       const file = files[result.index]!
-      onProgress?.(
-        kind === 'video'
-          ? `上传预览视频… ${result.index + 1}/${files.length}`
-          : `上传封面… ${result.index + 1}/${files.length}`,
-      )
       assets[result.index] = await createAsset(
         input.token,
         {
@@ -115,7 +104,6 @@ export async function createVideoTemplate(
     tags.push(`dur:${durationSec}`)
   }
 
-  onProgress?.('创建模板…')
   return createTemplate(
     input.token,
     {

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Template } from '@vertexidea/shared'
 import {
   Button,
@@ -24,6 +24,7 @@ type Props = {
   defaultCategory?: string
   onOpenChange: (open: boolean) => void
   onCreated?: (tpl: Template) => void
+  onFailed?: (message: string) => void
 }
 
 type MediaDraft = {
@@ -49,16 +50,16 @@ export function CreateVideoTemplateDialog({
   defaultCategory,
   onOpenChange,
   onCreated,
+  onFailed,
 }: Props) {
   const formId = useId()
+  const submitLock = useRef(false)
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<Exclude<VideoCategoryId, ''>>(
     '产品展示',
   )
   const [video, setVideo] = useState<MediaDraft | null>(null)
   const [cover, setCover] = useState<MediaDraft | null>(null)
-  const [pending, setPending] = useState(false)
-  const [progress, setProgress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [seenOpen, setSeenOpen] = useState(open)
 
@@ -70,6 +71,7 @@ export function CreateVideoTemplateDialog({
         VIDEO_CATEGORY_OPTIONS.some((c) => c.id === defaultCategory)
           ? (defaultCategory as Exclude<VideoCategoryId, ''>)
           : '产品展示'
+      submitLock.current = false
       setTitle('')
       setCategory(pref)
       setVideo((prev) => {
@@ -80,8 +82,6 @@ export function CreateVideoTemplateDialog({
         revokeDraft(prev)
         return null
       })
-      setPending(false)
-      setProgress(null)
       setError(null)
     } else {
       setVideo((prev) => {
@@ -113,6 +113,7 @@ export function CreateVideoTemplateDialog({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (submitLock.current) return
     if (!title.trim()) {
       setError('请填写标题')
       return
@@ -130,58 +131,49 @@ export function CreateVideoTemplateDialog({
       return
     }
 
-    setPending(true)
+    const videoFile = video.file
+    const coverFile = cover?.file ?? null
+    const trimmed = title.trim()
+    const chosenCategory = category
+    const notify = onCreated
+    const fail = onFailed
     setError(null)
+    submitLock.current = true
+    onOpenChange(false)
+
     try {
       const tpl = await createVideoTemplate({
         token,
-        title: title.trim(),
-        category,
-        videoFile: video.file,
-        coverFile: cover?.file ?? null,
-        onProgress: setProgress,
+        title: trimmed,
+        category: chosenCategory,
+        videoFile,
+        coverFile,
       })
-
-      revokeDraft(video)
-      revokeDraft(cover)
-      setVideo(null)
-      setCover(null)
-      onOpenChange(false)
-      onCreated?.(tpl)
+      notify?.(tpl)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '创建视频模板失败')
-    } finally {
-      setPending(false)
-      setProgress(null)
+      fail?.(err instanceof Error ? err.message : '创建视频模板失败')
     }
   }
 
-  const canSubmit =
-    !pending && Boolean(title.trim()) && Boolean(category) && Boolean(video)
+  const canSubmit = Boolean(title.trim()) && Boolean(category) && Boolean(video)
 
   return (
     <Dialog
       open={open}
       title="新建视频模板"
       description="上传预览视频，归入分类后出现在「我的」；未传封面时自动取首帧"
-      onClose={() => !pending && onOpenChange(false)}
+      onClose={() => onOpenChange(false)}
       size="md"
       footer={
         <>
           <span className={styles.createFootMeta}>
-            {progress
-              ? progress
-              : video
-                ? cover
-                  ? '已选视频与封面'
-                  : '已选预览视频（将自动取首帧作封面）'
-                : '请上传预览视频'}
+            {video
+              ? cover
+                ? '已选视频与封面'
+                : '已选预览视频（将自动取首帧作封面）'
+              : '请上传预览视频'}
           </span>
-          <Button
-            variant="ghost"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             取消
           </Button>
           <Button
@@ -195,7 +187,7 @@ export function CreateVideoTemplateDialog({
               formEl?.requestSubmit()
             }}
           >
-            {pending ? '创建中…' : '确认创建'}
+            确认创建
           </Button>
         </>
       }
@@ -212,7 +204,6 @@ export function CreateVideoTemplateDialog({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="例如：白鞋上脚展示"
             autoFocus
-            disabled={pending}
           />
         </Field>
 
@@ -222,7 +213,6 @@ export function CreateVideoTemplateDialog({
             className={styles.createGroupSelect}
             aria-label="视频分类"
             value={category}
-            disabled={pending}
             placement="bottom"
             onChange={(e) =>
               setCategory(e.target.value as Exclude<VideoCategoryId, ''>)
@@ -241,7 +231,7 @@ export function CreateVideoTemplateDialog({
           <MediaDropzone
             accept={VIDEO_ACCEPT}
             kind="video"
-            disabled={pending}
+            disabled={false}
             hasFile={Boolean(video)}
             title="拖入预览视频到此处"
             hint="支持 MP4 / WebM，单个文件"
@@ -264,11 +254,7 @@ export function CreateVideoTemplateDialog({
                 playsInline
                 controls
               />
-              <Button
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setVideoFile(null)}
-              >
+              <Button variant="ghost" onClick={() => setVideoFile(null)}>
                 移除视频
               </Button>
             </div>
@@ -280,7 +266,7 @@ export function CreateVideoTemplateDialog({
           <MediaDropzone
             accept={IMAGE_ACCEPT}
             kind="image"
-            disabled={pending}
+            disabled={false}
             hasFile={Boolean(cover)}
             title="拖入封面图到此处"
             hint="支持 JPG / PNG / WebP；不传则自动取视频首帧作封面"
@@ -301,11 +287,7 @@ export function CreateVideoTemplateDialog({
                 alt=""
                 className={styles.createMediaCover}
               />
-              <Button
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setCoverFile(null)}
-              >
+              <Button variant="ghost" onClick={() => setCoverFile(null)}>
                 移除封面
               </Button>
             </div>

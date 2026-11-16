@@ -410,6 +410,27 @@ export {
   parseModelWhiteJobInput,
 } from './model-white.js'
 export type {
+  ModelStudioResolution,
+  ModelStudioRegion,
+  ModelStudioAge,
+  ModelStudioHairStyle,
+  ModelStudioHairColor,
+  ModelStudioDressLength,
+  ModelStudioGarment,
+  ModelStudioColor,
+  ModelStudioBody,
+  ModelStudioConstraints,
+  ModelStudioJobInput,
+} from './model-studio.js'
+export {
+  MODEL_STUDIO_COUNT_MIN,
+  MODEL_STUDIO_COUNT_MAX,
+  MODEL_STUDIO_DEFAULT_COUNT,
+  parseModelStudioZhText,
+  modelStudioBillableCount,
+  parseModelStudioJobInput,
+} from './model-studio.js'
+export type {
   VertexBillMode,
   VertexComposerKind,
   VertexProductLocks,
@@ -423,6 +444,7 @@ export {
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
   VERTEX_MODEL_WHITE_CODE,
+  VERTEX_MODEL_STUDIO_CODE,
   VERTEX_PRODUCTS,
   getVertexProduct,
   listVertexProductsByCategory,
