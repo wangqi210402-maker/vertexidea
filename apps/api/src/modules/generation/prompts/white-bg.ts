@@ -40,16 +40,17 @@ export function buildWhiteBgRecognitionPrompt(
   const note = userPrompt?.trim()
     ? `\n\n【用户补充需求】\n${userPrompt.trim()}\n若补充说明指定了颜色或质感基准图，以该说明为准，STATUS 必须是 ok，并在 COLOR / PRIMARY 里落实。与「只能是同一型号、不能脑补没拍到的结构」冲突时，以硬约束为准。`
     : ''
-  return `你在为电商白底图整理同一双鞋的结构档案。${last}都是这一只鞋的商品图（不同角度或细节），不是多款鞋，也不是场景图。
+  return `你在为电商白底图整理同一双鞋的结构档案。${last}都是这一只鞋的商品图（不同角度或细节），不是多款鞋，也不是场景图。这是一次性任务，不能再问用户选色。
 
 硬约束：
-- 全部图片必须是同一个型号。鞋头、跟型、品类、装饰扣对不上，就是多个型号。同一型号的不同颜色不是多款。
+- 全部图片必须是同一个型号。鞋头、跟型、品类、装饰扣对不上，就是多个型号。
 - 只写画面里实际看得到的结构。没拍到的鞋底、跟底、内里、五金、车线、拼缝，一个都不要猜，也不要写「通常会有」。
-- 颜色只取自商品图。出现多种颜色且没有【用户补充需求】指定要哪一个色时，不要自己挑。
-- 图1是默认取色和质感基准。若另一张更清晰地代表目标色和材质，PRIMARY 用那张的序号（从 1 开始）。
+- 目标色默认以图1为准。没有【用户补充需求】时 PRIMARY=1，COLOR / COLOR_NAME / MATERIAL 取自图1；不要因为其它角度深浅、反光、阴影不同就拒绝出档。
+- 拼色鞋取鞋面主色（一块主色），不要当成多款色。
+- 仅当【用户补充需求】明确指定颜色或基准图时，才改 PRIMARY / COLOR；否则禁止自行换色、也禁止以「多色」为由拒绝。
 
 只按下面的纯文本返回，不要 JSON，不要 Markdown，不要解释：
-STATUS=ok 或 multi_model 或 multi_color 或 cannot
+STATUS=ok 或 multi_model 或 cannot
 PRIMARY=图片序号
 COLOR=#RRGGBB
 COLOR_NAME=颜色和材质的短称呼
@@ -57,11 +58,11 @@ MATERIAL=贯穿全部角度的质感关键词
 STRUCTURE=这一款实际可见的鞋型、跟型、面材、装饰、内里、大底。一句到三句。
 
 STATUS 含义：
-- ok：能确认是同一型号，且目标色唯一（或用户已指定）。
+- ok：能确认是同一型号，并已给出目标色（默认图1）。
 - multi_model：明显不是同一双鞋。
-- multi_color：同一型号有多种颜色，且用户没有指定要哪一个。
 - cannot：图太糊、没有鞋、或无法可靠描述结构。
-multi_model、multi_color、cannot 时，仍输出上述字段，STRUCTURE 写看不清的原因。${note}`
+不要返回 multi_color。若仍看到色差，按图1出 ok。
+multi_model、cannot 时，仍输出上述字段，STRUCTURE 写看不清的原因。${note}`
 }
 
 const STATUS_SET = new Set(['ok', 'multi_model', 'multi_color', 'cannot'])
@@ -91,16 +92,15 @@ export function parseWhiteBgRecognition(
   if (status === 'multi_model') {
     throw new Error('商品图里有多个型号，请只保留同一双鞋的图片后再提交')
   }
-  if (status === 'multi_color') {
-    throw new Error('同一型号有多种颜色，请在补充说明里写明要哪一个颜色')
-  }
   if (status === 'cannot') {
     throw new Error('无法从商品图确认同一双鞋的结构，请换更清晰的同款图片')
   }
+  // Legacy models may still emit multi_color. Product path is single-shot:
+  // default to 图1 / provided COLOR instead of asking the user to clarify.
 
   const colorHex = field(text, 'COLOR') ?? ''
   if (!/^#[0-9a-f]{6}$/i.test(colorHex)) {
-    throw new Error('识图没有给出有效的目标色，请在补充说明里写明颜色')
+    throw new Error('识图没有给出有效的目标色，请换更清晰的同款图片后重试')
   }
   const structureAt = text.search(/^STRUCTURE=/m)
   const structure =

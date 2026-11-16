@@ -73,7 +73,7 @@ export function whiteBgComposerSlots({
           data-prompt
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
-          placeholder={`选填。一次只放同一型号，图1为取色基准，最多 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张。每次按勾选角度出齐；多种颜色时写明要哪一个，例如：只要黑色；质感照图2。`}
+          placeholder={`选填。一次只放同一型号，默认按图1取色，最多 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张。每次按勾选角度出齐。可写覆盖说明，例如：质感照图2。`}
           aria-label="白底图补充说明（选填）"
         />
         {overLimit ? (
