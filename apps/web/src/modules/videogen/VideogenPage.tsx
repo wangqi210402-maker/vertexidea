@@ -22,10 +22,8 @@ import {
   Dialog,
   Expand,
   IconButton,
-  Image,
   Layers,
   Page,
-  Plus,
   Select,
   Sparkles,
   Upload,
@@ -104,37 +102,12 @@ const QUICK = [
     prompt: '',
   },
   {
-    id: 'scenes',
-    label: '场景同款',
-    hint: '模板一键成片',
-    icon: Image,
-    prompt: '按所选场景模板生成同款鞋类营销短视频，节奏紧凑。',
-    mode: 'shoe' as VideoMode,
-  },
-  {
-    id: 'batch',
-    label: '批量成片',
-    hint: '统一画幅时长',
-    icon: Plus,
-    prompt: '同一分镜批量出片：统一画幅与时长，保留商品主体清晰。',
-    mode: 'shoe' as VideoMode,
-  },
-  {
     id: 'selling',
     label: '营销视频',
     hint: '钩子到卖点',
     icon: Zap,
     prompt: '开场钩子 → 多角度特写 → 上脚对比 → 收口引导下单。',
     mode: 'shoe_apparel' as VideoMode,
-  },
-  {
-    id: 'talking',
-    label: '口播成片',
-    hint: '真人出镜口播',
-    icon: User,
-    prompt: '真人出镜口播主卖点，景别中近，字幕跟读。',
-    mode: 'shoe_face' as VideoMode,
-    beta: true,
   },
 ] as const
 
@@ -853,12 +826,7 @@ export default function VideogenPage({
                   <Icon size={16} />
                 </span>
                 <span className={styles.wfMeta}>
-                  <span className={styles.wfLabel}>
-                    {q.label}
-                    {'beta' in q && q.beta ? (
-                      <span className={styles.wfBeta}>内测</span>
-                    ) : null}
-                  </span>
+                  <span className={styles.wfLabel}>{q.label}</span>
                   <span className={styles.wfHint}>{q.hint}</span>
                 </span>
               </button>

@@ -420,17 +420,6 @@
   color: rgb(255 255 255 / 0.64);
 }
 
-.wfBeta {
-  margin-left: 4px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--vi-fg-mute);
-}
-
-.wfOn .wfBeta {
-  color: rgb(255 255 255 / 0.55);
-}
-
 .galleryHead {
   display: flex;
   align-items: flex-end;
