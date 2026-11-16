@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   whiteBgAngleBullId,
+  whiteBgAngleBullIdCandidates,
   whiteBgFanoutPresence,
 } from './white-bg-fanout.js'
 
@@ -21,10 +22,23 @@ describe('whiteBgFanoutPresence', () => {
 })
 
 describe('whiteBgAngleBullId', () => {
-  it('keeps the database job id, angle, and round in the queue id', () => {
-    expect(whiteBgAngleBullId('job_1', 'sole')).toBe('job_1:white-bg:sole:r1')
-    expect(whiteBgAngleBullId('job_1', 'sole', 3)).toBe(
-      'job_1:white-bg:sole:r3',
+  it('keeps the database job id, angle, and round without colons', () => {
+    expect(whiteBgAngleBullId('job_1', 'sole')).toBe(
+      'job_1__white-bg__sole__r1',
     )
+    expect(whiteBgAngleBullId('job_1', 'sole', 3)).toBe(
+      'job_1__white-bg__sole__r3',
+    )
+    expect(whiteBgAngleBullId('job_1', 'sole', 3).includes(':')).toBe(false)
+  })
+})
+
+describe('whiteBgAngleBullIdCandidates', () => {
+  it('lists the new id first, then legacy colon forms', () => {
+    expect(whiteBgAngleBullIdCandidates('job_1', 'sole', 2)).toEqual([
+      'job_1__white-bg__sole__r2',
+      'job_1:white-bg:sole:r2',
+      'job_1:white-bg:sole',
+    ])
   })
 })

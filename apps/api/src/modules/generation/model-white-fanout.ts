@@ -3,6 +3,7 @@ import {
   type ModelWhitePoseId,
 } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
+import { bullCustomJobId } from '../jobs/bull-custom-id.js'
 import type { QueuePresence } from '../jobs/inflight.js'
 import type { WhiteBgDossier } from './prompts/white-bg.js'
 
@@ -23,7 +24,20 @@ export function modelWhiteDossierKey(jobId: string): string {
 }
 
 export function modelWhitePoseBullId(jobId: string, pose: string): string {
-  return `${jobId}:model-white:${pose}`
+  return bullCustomJobId(jobId, 'model-white', pose)
+}
+
+/**
+ * Lookup / remove only. New id first, then the colon form that may still sit
+ * in the queue across a deploy. Never pass these to `queue.add`.
+ */
+export function modelWhitePoseBullIdCandidates(
+  jobId: string,
+  pose: string,
+): string[] {
+  const next = modelWhitePoseBullId(jobId, pose)
+  const legacy = `${jobId}:model-white:${pose}`
+  return next === legacy ? [next] : [next, legacy]
 }
 
 export function modelWhiteFanoutPresence(

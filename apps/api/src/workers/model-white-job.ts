@@ -29,6 +29,7 @@ import {
   deleteModelWhitePrepared,
   loadModelWhitePrepared,
   modelWhitePoseBullId,
+  modelWhitePoseBullIdCandidates,
   saveModelWhitePrepared,
 } from '../modules/generation/model-white-fanout.js'
 import {
@@ -142,10 +143,15 @@ async function failModelWhite(deps: Deps, err: unknown): Promise<void> {
   if (deps.queue) {
     await Promise.all(
       MODEL_WHITE_POSE_IDS.map(async (pose) => {
-        try {
-          await deps.queue!.remove(modelWhitePoseBullId(deps.payload.jobId, pose))
-        } catch {
-          /* active or already gone */
+        for (const id of modelWhitePoseBullIdCandidates(
+          deps.payload.jobId,
+          pose,
+        )) {
+          try {
+            await deps.queue!.remove(id)
+          } catch {
+            /* active or already gone */
+          }
         }
       }),
     )

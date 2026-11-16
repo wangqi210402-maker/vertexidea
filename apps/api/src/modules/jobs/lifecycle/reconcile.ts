@@ -10,11 +10,11 @@ import type { SseHub } from '../../realtime/sse-hub.js'
 import {
   loadModelWhitePrepared,
   modelWhiteFanoutPresence,
-  modelWhitePoseBullId,
+  modelWhitePoseBullIdCandidates,
 } from '../../generation/model-white-fanout.js'
 import {
   loadWhiteBgPrepared,
-  whiteBgAngleBullId,
+  whiteBgAngleBullIdCandidates,
   whiteBgFanoutPresence,
 } from '../../generation/white-bg-fanout.js'
 import type { JobQueuePayload } from '../job-service.js'
@@ -66,10 +66,15 @@ async function inspectPresence(
     )
     const states = await Promise.all(
       slots.map(async (slot) => {
-        const child = await Job.fromId(
-          deps.queue,
-          whiteBgAngleBullId(jobId, slot.angle, slot.round),
-        )
+        let child: Job | undefined
+        for (const id of whiteBgAngleBullIdCandidates(
+          jobId,
+          slot.angle,
+          slot.round,
+        )) {
+          child = await Job.fromId(deps.queue, id)
+          if (child) break
+        }
         if (!child) return 'absent' as const
         return queuePresence(await child.getState())
       }),
@@ -84,10 +89,11 @@ async function inspectPresence(
   if (modelPrepared && modelPrepared.poses.length > 0) {
     const states = await Promise.all(
       modelPrepared.poses.map(async (pose) => {
-        const child = await Job.fromId(
-          deps.queue,
-          modelWhitePoseBullId(jobId, pose),
-        )
+        let child: Job | undefined
+        for (const id of modelWhitePoseBullIdCandidates(jobId, pose)) {
+          child = await Job.fromId(deps.queue, id)
+          if (child) break
+        }
         if (!child) return 'absent' as const
         return queuePresence(await child.getState())
       }),

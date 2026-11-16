@@ -30,6 +30,7 @@ import {
   loadWhiteBgPrepared,
   saveWhiteBgPrepared,
   whiteBgAngleBullId,
+  whiteBgAngleBullIdCandidates,
 } from '../modules/generation/white-bg-fanout.js'
 import {
   recognizeWhiteBg,
@@ -163,12 +164,16 @@ async function failWhiteBg(
   if (deps.queue) {
     await Promise.all(
       slots.map(async (slot) => {
-        try {
-          await deps.queue!.remove(
-            whiteBgAngleBullId(deps.payload.jobId, slot.angle, slot.round),
-          )
-        } catch {
-          /* active or already gone */
+        for (const id of whiteBgAngleBullIdCandidates(
+          deps.payload.jobId,
+          slot.angle,
+          slot.round,
+        )) {
+          try {
+            await deps.queue!.remove(id)
+          } catch {
+            /* active or already gone */
+          }
         }
       }),
     )

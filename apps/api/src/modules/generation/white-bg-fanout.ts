@@ -1,5 +1,6 @@
 import { isWhiteBgAngleId, type WhiteBgAngleId } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
+import { bullCustomJobId } from '../jobs/bull-custom-id.js'
 import type { QueuePresence } from '../jobs/inflight.js'
 import type { WhiteBgDossier } from './prompts/white-bg.js'
 
@@ -25,7 +26,23 @@ export function whiteBgAngleBullId(
   round = 1,
 ): string {
   const r = Number.isFinite(round) && round >= 1 ? Math.trunc(round) : 1
-  return `${jobId}:white-bg:${angle}:r${r}`
+  return bullCustomJobId(jobId, 'white-bg', angle, `r${r}`)
+}
+
+/**
+ * Lookup / remove only. New id first, then pre-`__` colon forms that may still
+ * sit in the queue across a deploy. Never pass these to `queue.add`.
+ */
+export function whiteBgAngleBullIdCandidates(
+  jobId: string,
+  angle: string,
+  round = 1,
+): string[] {
+  const r = Number.isFinite(round) && round >= 1 ? Math.trunc(round) : 1
+  const next = whiteBgAngleBullId(jobId, angle, r)
+  const legacyRound = `${jobId}:white-bg:${angle}:r${r}`
+  const legacyAngle = `${jobId}:white-bg:${angle}`
+  return [...new Set([next, legacyRound, legacyAngle])]
 }
 
 /**
