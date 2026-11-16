@@ -185,6 +185,8 @@ export default function VideogenPage(_props: ModulePageProps) {
   const [quickId, setQuickId] = useState<string | null>('swap')
   const [pending, setPending] = useState(false)
   const submitIdempotencyKey = useRef<string | null>(null)
+  /** Hero + composer — scroll target after 做同款 (viewportMain scrolls, not window). */
+  const composerFocusRef = useRef<HTMLDivElement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
 
@@ -296,6 +298,29 @@ export default function VideogenPage(_props: ModulePageProps) {
     setFaceAssets((prev) => (id ? prev.filter((a) => a.id !== id) : []))
   }
 
+  const focusComposer = useCallback(() => {
+    // Shell scrolls inside Viewport.viewportMain — window.scrollTo is a no-op.
+    requestAnimationFrame(() => {
+      const el = composerFocusRef.current
+      if (!el) return
+      let node: HTMLElement | null = el.parentElement
+      while (node) {
+        const { overflowY } = getComputedStyle(node)
+        if (
+          (overflowY === 'auto' ||
+            overflowY === 'scroll' ||
+            overflowY === 'overlay') &&
+          node.scrollHeight > node.clientHeight + 1
+        ) {
+          node.scrollTo({ top: 0, behavior: 'smooth' })
+          return
+        }
+        node = node.parentElement
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [])
+
   const applyQuick = (id: string) => {
     const q = QUICK.find((x) => x.id === id)
     if (!q) return
@@ -317,9 +342,11 @@ export default function VideogenPage(_props: ModulePageProps) {
     setSelectedTpl(tpl)
     setVideoAsset(ref)
     setQuickId('swap')
+    setMode('shoe')
     // Bind preview video only — do not inject「做同款：标题」into userPrompt.
     setPrompt('')
     setError(null)
+    focusComposer()
   }
 
   const onGenerate = async (e?: FormEvent) => {
@@ -463,195 +490,198 @@ export default function VideogenPage(_props: ModulePageProps) {
   return (
     <Page data-nav-enter="fade-drift" data-nav-exit="fade-drift">
       <div className={styles.root}>
-        <header className={styles.hero}>
-          <h1 className={styles.heroTitle}>{HERO.title}</h1>
-          <p className={styles.heroSub}>{HERO.sub}</p>
-        </header>
+        <div ref={composerFocusRef}>
+          <header className={styles.hero}>
+            <h1 className={styles.heroTitle}>{HERO.title}</h1>
+            <p className={styles.heroSub}>{HERO.sub}</p>
+          </header>
 
-        <div className={styles.composerWrap}>
-          <form
-            className={styles.composer}
-            onSubmit={(e) => void onGenerate(e)}
-          >
-            <IconButton
-              className={styles.promptExpand}
-              icon={Expand}
-              aria-label="放大查看提示词"
-              onClick={() => setPromptOpen(true)}
-            />
-            <div className={styles.composerMain}>
-              <div className={styles.attachStrip} aria-label="参考素材">
-                <MediaAttachSlot
-                  label="鞋子"
-                  icon={Upload}
-                  assets={shoeAssets}
-                  onOpen={() => openPicker('shoe')}
-                  onRemove={(id) => removeRefAsset('shoe', id)}
-                />
-                {showApparelSlot ? (
-                  <MediaAttachSlot
-                    label="衣服"
-                    icon={Layers}
-                    assets={apparelAssets}
-                    onOpen={() => openPicker('apparel')}
-                    onRemove={(id) => removeRefAsset('apparel', id)}
-                  />
-                ) : null}
-                {showFaceSlot ? (
-                  <MediaAttachSlot
-                    label="模特人脸"
-                    icon={User}
-                    assets={faceAssets}
-                    onOpen={() => openPicker('face')}
-                    onRemove={(id) => removeRefAsset('face', id)}
-                  />
-                ) : null}
-                <MediaAttachSlot
-                  label="视频"
-                  icon={Video}
-                  assets={videoAsset ? [videoAsset] : []}
-                  onOpen={() => openPicker('video')}
-                  onRemove={() => removeRefAsset('video')}
-                  onDurationMs={(_id, durationMs) => {
-                    setVideoAsset((prev) => {
-                      if (!prev || prev.durationMs === durationMs) return prev
-                      return { ...prev, durationMs }
-                    })
-                  }}
-                  single
-                  video
-                />
-              </div>
-
-              <textarea
-                className={styles.prompt}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
-                rows={3}
-                aria-label="用户需求（可选）"
+          <div className={styles.composerWrap}>
+            <form
+              className={styles.composer}
+              onSubmit={(e) => void onGenerate(e)}
+            >
+              <IconButton
+                className={styles.promptExpand}
+                icon={Expand}
+                aria-label="放大查看提示词"
+                onClick={() => setPromptOpen(true)}
               />
-              <div
-                className={styles.composerFoot}
-                role="group"
-                aria-label="生成参数"
-              >
-                {catalogModels.length > 0 ? (
-                  <Select
-                    id="videogen-model"
-                    className={styles.footSelect}
-                    value={modelId}
-                    onChange={(e) => setModelId(e.target.value)}
-                    aria-label="视频模型"
-                    placement="top"
-                  >
-                    {catalogModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {catalogModels.length > 1 &&
-                        catalogModels.some(
-                          (o) => o.id !== m.id && o.label === m.label,
-                        )
-                          ? `${m.channelTitle} · ${m.label}`
-                          : m.label}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <span className={styles.chip}>无可用模型</span>
-                )}
-                {seedanceEdit ? (
-                  <span className={styles.chip} title="Seedance 视频编辑">
-                    编辑模式：时长跟随源视频 · 画幅自适应
-                  </span>
-                ) : aspectOptions.length > 0 ? (
-                  <Select
-                    id="videogen-aspect"
-                    className={styles.footSelect}
-                    value={aspect}
-                    disabled={!modelId}
-                    onChange={(e) => setAspect(e.target.value)}
-                    aria-label="画幅"
-                    placement="top"
-                  >
-                    {aspectOptions.map((a) => (
-                      <option key={a} value={a}>
-                        {formatAspectLabel(a)}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                {resolutionOptions.length > 0 ? (
-                  <Select
-                    id="videogen-resolution"
-                    className={styles.footSelect}
-                    value={resolution}
-                    disabled={!modelId}
-                    onChange={(e) => setResolution(e.target.value)}
-                    aria-label="分辨率"
-                    placement="top"
-                  >
-                    {resolutionOptions.map((r) => (
-                      <option key={r} value={r}>
-                        {formatResolutionLabel(r)}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                {audioCapable ? (
-                  <button
-                    type="button"
-                    className={cx(styles.chip, generateAudio && styles.chipOn)}
-                    disabled={!modelId}
-                    aria-pressed={generateAudio}
-                    aria-label={generateAudio ? '开声音' : '静音'}
-                    onClick={() => setGenerateAudio((v) => !v)}
-                  >
-                    {generateAudio ? '声音' : '静音'}
-                  </button>
-                ) : null}
-                <Select
-                  id="videogen-mode"
-                  className={styles.footSelect}
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as VideoMode)}
-                  aria-label="成片模式"
-                  placement="top"
+              <div className={styles.composerMain}>
+                <div className={styles.attachStrip} aria-label="参考素材">
+                  <MediaAttachSlot
+                    label="鞋子"
+                    icon={Upload}
+                    assets={shoeAssets}
+                    onOpen={() => openPicker('shoe')}
+                    onRemove={(id) => removeRefAsset('shoe', id)}
+                  />
+                  {showApparelSlot ? (
+                    <MediaAttachSlot
+                      label="衣服"
+                      icon={Layers}
+                      assets={apparelAssets}
+                      onOpen={() => openPicker('apparel')}
+                      onRemove={(id) => removeRefAsset('apparel', id)}
+                    />
+                  ) : null}
+                  {showFaceSlot ? (
+                    <MediaAttachSlot
+                      label="模特人脸"
+                      icon={User}
+                      assets={faceAssets}
+                      onOpen={() => openPicker('face')}
+                      onRemove={(id) => removeRefAsset('face', id)}
+                    />
+                  ) : null}
+                  <MediaAttachSlot
+                    label="视频"
+                    icon={Video}
+                    assets={videoAsset ? [videoAsset] : []}
+                    onOpen={() => openPicker('video')}
+                    onRemove={() => removeRefAsset('video')}
+                    onDurationMs={(_id, durationMs) => {
+                      setVideoAsset((prev) => {
+                        if (!prev || prev.durationMs === durationMs) return prev
+                        return { ...prev, durationMs }
+                      })
+                    }}
+                    single
+                    video
+                  />
+                </div>
+
+                <textarea
+                  className={styles.prompt}
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
+                  rows={3}
+                  aria-label="用户需求（可选）"
+                />
+                <div
+                  className={styles.composerFoot}
+                  role="group"
+                  aria-label="生成参数"
                 >
-                  {MODE_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {MODE_LABEL[m]}
-                    </option>
-                  ))}
-                </Select>
-                <div className={styles.footRight}>
-                  <span className={styles.cost}>{costLabel}</span>
-                  <button
-                    type="submit"
-                    className={styles.go}
-                    disabled={pending || !modelId}
+                  {catalogModels.length > 0 ? (
+                    <Select
+                      id="videogen-model"
+                      className={styles.footSelect}
+                      value={modelId}
+                      onChange={(e) => setModelId(e.target.value)}
+                      aria-label="视频模型"
+                      placement="top"
+                    >
+                      {catalogModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {catalogModels.length > 1 &&
+                          catalogModels.some(
+                            (o) => o.id !== m.id && o.label === m.label,
+                          )
+                            ? `${m.channelTitle} · ${m.label}`
+                            : m.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <span className={styles.chip}>无可用模型</span>
+                  )}
+                  {seedanceEdit ? (
+                    <span className={styles.chip} title="Seedance 视频编辑">
+                      编辑模式：时长跟随源视频 · 画幅自适应
+                    </span>
+                  ) : aspectOptions.length > 0 ? (
+                    <Select
+                      id="videogen-aspect"
+                      className={styles.footSelect}
+                      value={aspect}
+                      disabled={!modelId}
+                      onChange={(e) => setAspect(e.target.value)}
+                      aria-label="画幅"
+                      placement="top"
+                    >
+                      {aspectOptions.map((a) => (
+                        <option key={a} value={a}>
+                          {formatAspectLabel(a)}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
+                  {resolutionOptions.length > 0 ? (
+                    <Select
+                      id="videogen-resolution"
+                      className={styles.footSelect}
+                      value={resolution}
+                      disabled={!modelId}
+                      onChange={(e) => setResolution(e.target.value)}
+                      aria-label="分辨率"
+                      placement="top"
+                    >
+                      {resolutionOptions.map((r) => (
+                        <option key={r} value={r}>
+                          {formatResolutionLabel(r)}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
+                  {audioCapable ? (
+                    <button
+                      type="button"
+                      className={cx(styles.chip, generateAudio && styles.chipOn)}
+                      disabled={!modelId}
+                      aria-pressed={generateAudio}
+                      aria-label={generateAudio ? '开声音' : '静音'}
+                      onClick={() => setGenerateAudio((v) => !v)}
+                    >
+                      {generateAudio ? '声音' : '静音'}
+                    </button>
+                  ) : null}
+                  <Select
+                    id="videogen-mode"
+                    className={styles.footSelect}
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as VideoMode)}
+                    aria-label="成片模式"
+                    placement="top"
                   >
-                    <Sparkles size={15} />
-                    {pending ? '提交中…' : '开始生成'}
-                  </button>
+                    {MODE_OPTIONS.map((m) => (
+                      <option key={m} value={m}>
+                        {MODE_LABEL[m]}
+                      </option>
+                    ))}
+                  </Select>
+                  <div className={styles.footRight}>
+                    <span className={styles.cost}>{costLabel}</span>
+                    <button
+                      type="submit"
+                      className={styles.go}
+                      disabled={pending || !modelId}
+                    >
+                      <Sparkles size={15} />
+                      {pending ? '提交中…' : '开始生成'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </form>
-          <Dialog
-            open={promptOpen}
-            size="lg"
-            title="提示词"
-            onClose={() => setPromptOpen(false)}
-          >
-            <textarea
-              className={styles.promptDialog}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
-              aria-label="提示词"
-            />
-          </Dialog>
+            </form>
+          </div>
         </div>
+
+        <Dialog
+          open={promptOpen}
+          size="lg"
+          title="提示词"
+          onClose={() => setPromptOpen(false)}
+        >
+          <textarea
+            className={styles.promptDialog}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
+            aria-label="提示词"
+          />
+        </Dialog>
 
         {error ? (
           <p className={cx(styles.flash, styles.flashErr)}>{error}</p>
