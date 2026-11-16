@@ -1,6 +1,7 @@
 [Unit]
 Description=Vertexidea API
-After=network-online.target docker.service
+After=network-online.target docker.service vertexidea-api.socket
+Requires=vertexidea-api.socket
 Wants=network-online.target
 
 [Service]
@@ -10,7 +11,7 @@ Environment=RELEASE_FILE=/opt/vertexidea/current/release.json
 ExecStart=/usr/local/bin/node --env-file=/opt/vertexidea/deploy/.env /opt/vertexidea/current/apps/api/node_modules/tsx/dist/cli.mjs src/main.ts
 Restart=on-failure
 RestartSec=3
-TimeoutStopSec=120
+TimeoutStopSec=15
 NoNewPrivileges=true
 
 [Install]

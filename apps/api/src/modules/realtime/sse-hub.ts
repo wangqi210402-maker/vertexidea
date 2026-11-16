@@ -46,7 +46,23 @@ export class SseHub {
     this.started = true
   }
 
+  /** End live responses so `server.close()` is not stuck on SSE. */
+  disconnectClients(): void {
+    for (const set of this.subs.values()) {
+      for (const sub of set) {
+        const raw = sub.reply.raw
+        try {
+          if (!raw.writableEnded) raw.end()
+        } catch {
+          raw.destroy()
+        }
+      }
+    }
+    this.subs.clear()
+  }
+
   async stop(): Promise<void> {
+    this.disconnectClients()
     if (this.subscriber) {
       await this.subscriber.quit()
       this.subscriber = null

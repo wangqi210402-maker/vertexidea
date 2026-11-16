@@ -36,7 +36,7 @@ bash deploy/remote-publish.sh
 
 1. Writes the same stamp to `release.json` (and `current/release.json` when present)
 2. Builds with `VITE_APP_RELEASE=<that stamp>`
-3. Restarts api/worker and asserts API release + dist stamp match
+3. Restarts api/worker and asserts API release + dist stamp match. `restart-api.sh` keeps `vertexidea-api.socket` listening on `127.0.0.1:3001`, so a publish does not answer connection refused while the process restarts. The first publish that installs the socket SIGKILLs the old process once to hand the port over.
 
 Confirm live `deploy/.env` has `SEED_ON_BOOT=false` (gitignored; `push-shoes` does not overwrite it). Channel/proxy Admin settings live in Postgres — boot seed must not re-run on every publish.
 

@@ -1,21 +1,40 @@
 import { loadConfig } from './config/env.js'
 import { buildApp } from './app.js'
+import { resolveListenTarget } from './infra/listen.js'
+import { finishClose, SHUTDOWN_DEADLINE_MS } from './infra/shutdown.js'
 
 async function main(): Promise<void> {
   const config = loadConfig()
   const { app, close } = await buildApp(config)
 
-  const shutdown = async (signal: string) => {
+  const shutdown = (signal: string) => {
     app.log.info({ signal }, 'shutting down')
-    await close()
-    process.exit(0)
+    const deadline = setTimeout(() => {
+      app.log.warn('shutdown deadline reached')
+      process.exit(0)
+    }, SHUTDOWN_DEADLINE_MS)
+    deadline.unref()
+    void finishClose(app.server, close())
+      .catch((err: unknown) => {
+        app.log.error({ err }, 'shutdown error')
+      })
+      .finally(() => {
+        clearTimeout(deadline)
+        process.exit(0)
+      })
   }
-  process.on('SIGINT', () => void shutdown('SIGINT'))
-  process.on('SIGTERM', () => void shutdown('SIGTERM'))
+  process.once('SIGINT', () => shutdown('SIGINT'))
+  process.once('SIGTERM', () => shutdown('SIGTERM'))
 
-  await app.listen({ host: config.HOST, port: config.PORT })
+  const target = resolveListenTarget(process.env, process.pid, {
+    host: config.HOST,
+    port: config.PORT,
+  })
+  await app.listen(target)
   app.log.info(
-    { host: config.HOST, port: config.PORT },
+    'fd' in target
+      ? { fd: target.fd, host: target.host }
+      : { host: target.host, port: target.port },
     'Vertexidea API listening',
   )
 }

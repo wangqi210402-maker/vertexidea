@@ -45,7 +45,8 @@ fi
 
 systemctl stop "$WORKER_UNIT" || true
 systemctl start "$WORKER_UNIT"
-systemctl restart "$API_UNIT"
+sed -i 's/\r$//' deploy/restart-api.sh
+bash deploy/restart-api.sh "$ROOT"
 
 ok=0
 for _ in $(seq 1 12); do

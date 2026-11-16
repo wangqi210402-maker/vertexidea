@@ -30,6 +30,9 @@ install_units() {
   local release="$1"
   sed "s/\r$//" "$release/deploy/vertexidea-api.service" > /etc/systemd/system/vertexidea-api.service
   sed "s/\r$//" "$release/deploy/vertexidea-worker.service" > /etc/systemd/system/vertexidea-worker.service
+  if [ -f "$release/deploy/vertexidea-api.socket" ]; then
+    sed "s/\r$//" "$release/deploy/vertexidea-api.socket" > /etc/systemd/system/vertexidea-api.socket
+  fi
   systemctl daemon-reload
 }
 
@@ -48,6 +51,9 @@ backup_runtime() {
   mkdir -p /run/vertexidea-update
   cp -a /etc/systemd/system/vertexidea-api.service /run/vertexidea-update/api.service 2>/dev/null || true
   cp -a /etc/systemd/system/vertexidea-worker.service /run/vertexidea-update/worker.service 2>/dev/null || true
+  rm -f /run/vertexidea-update/api.socket /run/vertexidea-update/api.socket.conf
+  cp -a /etc/systemd/system/vertexidea-api.socket /run/vertexidea-update/api.socket 2>/dev/null || true
+  cp -a /etc/systemd/system/vertexidea-api.service.d/socket.conf /run/vertexidea-update/api.socket.conf 2>/dev/null || true
   cp -a /etc/nginx/sites-available/app.vertexidea.com /run/vertexidea-update/nginx.conf 2>/dev/null || true
 }
 
@@ -63,6 +69,17 @@ restore_runtime() {
   fi
   if [ -f /run/vertexidea-update/worker.service ]; then
     cp -a /run/vertexidea-update/worker.service /etc/systemd/system/vertexidea-worker.service
+  fi
+  if [ -f /run/vertexidea-update/api.socket ]; then
+    cp -a /run/vertexidea-update/api.socket /etc/systemd/system/vertexidea-api.socket
+    if [ -f /run/vertexidea-update/api.socket.conf ]; then
+      mkdir -p /etc/systemd/system/vertexidea-api.service.d
+      cp -a /run/vertexidea-update/api.socket.conf /etc/systemd/system/vertexidea-api.service.d/socket.conf
+    fi
+  else
+    systemctl stop vertexidea-api.socket || true
+    systemctl disable vertexidea-api.socket || true
+    rm -f /etc/systemd/system/vertexidea-api.service.d/socket.conf
   fi
   systemctl daemon-reload
   systemctl restart "$WORKER_UNIT" || true
@@ -98,7 +115,8 @@ activate() {
   install_units "$release"
   systemctl stop "$WORKER_UNIT" || true
   systemctl start "$WORKER_UNIT"
-  systemctl restart "$API_UNIT"
+  sed -i 's/\r$//' "$release/deploy/restart-api.sh"
+  bash "$release/deploy/restart-api.sh" "$release"
   if ! wait_healthy; then
     echo "health check failed; restoring ${previous:-previous units}" >&2
     restore_runtime "$previous"

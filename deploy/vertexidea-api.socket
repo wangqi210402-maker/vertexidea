@@ -1,0 +1,12 @@
+[Unit]
+Description=Vertexidea API listen socket
+
+[Socket]
+# Owns 127.0.0.1:3001 across API restarts. Do not add PartOf=vertexidea-api.service.
+ListenStream=127.0.0.1:3001
+NoDelay=true
+Backlog=4096
+Service=vertexidea-api.service
+
+[Install]
+WantedBy=sockets.target

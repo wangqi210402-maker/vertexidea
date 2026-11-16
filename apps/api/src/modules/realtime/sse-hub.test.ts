@@ -87,6 +87,7 @@ class MemoryRedis {
 
 function mockReply() {
   const chunks: string[] = []
+  let ended = false
   const raw = {
     writeHead: () => undefined,
     write: (chunk: string) => {
@@ -95,6 +96,14 @@ function mockReply() {
     },
     on: () => undefined,
     off: () => undefined,
+    writableEnded: false,
+    end: () => {
+      ended = true
+      raw.writableEnded = true
+    },
+    destroy: () => {
+      ended = true
+    },
   }
   return {
     reply: {
@@ -103,6 +112,7 @@ function mockReply() {
     } as unknown as import('fastify').FastifyReply,
     chunks,
     text: () => chunks.join(''),
+    ended: () => ended,
   }
 }
 
@@ -220,5 +230,13 @@ describe('SseHub Redis stream catch-up', () => {
 
   it('exports default buffer bound', () => {
     expect(SSE_BUFFER_MAXLEN).toBeGreaterThan(0)
+  })
+
+  it('stop ends open SSE responses so shutdown is not blocked', async () => {
+    const channel = hub.channelForJob('job_stop')
+    const { reply, ended } = mockReply()
+    await hub.subscribe(channel, reply)
+    await hub.stop()
+    expect(ended()).toBe(true)
   })
 })
