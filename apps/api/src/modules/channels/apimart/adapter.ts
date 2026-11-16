@@ -1,8 +1,11 @@
 import {
   CREATIVE_OUTPUT_COUNT_MAX,
   assertCreativeInputImageBudget,
+  assertCreativeVideogenImageBudget,
   collectCreativeRefImageUrls,
+  collectCreativeVideogenRefImageUrls,
   creativeRefMax,
+  creativeVideogenRefMax,
   isApimartSeedance25ModelKey,
   isApimartWan30ModelKey,
   parseImageCapabilities,
@@ -340,9 +343,18 @@ export function createApimartAdapter(
         videoBody.audio = wire.generateAudio
       }
 
+      const creativeRefUrls = collectCreativeVideogenRefImageUrls(
+        input as Record<string, unknown>,
+      )
+      const maxVideoRefs = creativeVideogenRefMax(caps)
+      assertCreativeVideogenImageBudget(creativeRefUrls, maxVideoRefs)
       const refImages = [
         ...asMediaRefs(input.referenceImages, 'reference_image'),
         ...asMediaRefs(input.images, 'reference_image'),
+        ...creativeRefUrls.map((url) => ({
+          url,
+          role: 'reference_image',
+        })),
       ]
       const refVideos = [
         ...asMediaRefs(input.referenceVideos, 'reference_video'),

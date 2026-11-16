@@ -34,7 +34,7 @@ export function getPipeline(
   if (!found) {
     throw new Error(
       moduleId === 'videogen'
-        ? `videogen 未知 feature=${feature}（支持: generate）`
+        ? `videogen 未知 feature=${feature}（支持: generate；creative 走模型直出）`
         : `effectgen 未知 feature=${feature}（支持: effect | boots | white-bg | model-white）`,
     )
   }

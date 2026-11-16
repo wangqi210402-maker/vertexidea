@@ -130,11 +130,14 @@ export async function processJob(deps: {
   })
   await publish(RealtimeEventType.JobProgress, { progress: 1 })
 
+  const usePipeline =
+    payload.module === 'effectgen' ||
+    (payload.module === 'videogen' && payload.feature !== 'creative')
+
   try {
-    const result =
-      payload.module === 'effectgen' || payload.module === 'videogen'
-        ? await executeGenerationPipeline(deps, publish)
-        : await executeViaProvider(deps, publish)
+    const result = usePipeline
+      ? await executeGenerationPipeline(deps, publish)
+      : await executeViaProvider(deps, publish)
 
     const preparedOutputs: Array<{
       id: string
@@ -179,10 +182,9 @@ export async function processJob(deps: {
           .set({
             status: 'succeeded',
             progress: 100,
-            providerKey:
-              payload.module === 'effectgen' || payload.module === 'videogen'
-                ? 'apimart'
-                : (providers.get(payload.providerKey).key ?? null),
+            providerKey: usePipeline
+              ? 'apimart'
+              : (providers.get(payload.providerKey).key ?? null),
             providerRef: result.providerRef ?? null,
             updatedAt: new Date(),
           })

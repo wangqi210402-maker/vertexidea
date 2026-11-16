@@ -6,13 +6,17 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { CatalogModel, Template } from '@vertexidea/shared'
 import {
   collectSourceLabels,
+  creativeVideogenRefMax,
   defaultVideoAspectRatio,
+  defaultVideoDuration,
   defaultVideoResolution,
   isApimartSeedance25ModelKey,
   parseVideoCapabilities,
+  videoDurationOptions,
 } from '@vertexidea/shared'
 import {
   Dialog,
@@ -93,6 +97,13 @@ const QUICK = [
     mode: 'shoe' as VideoMode,
   },
   {
+    id: 'creative',
+    label: '创意成片',
+    hint: '模型参数直出',
+    icon: Sparkles,
+    prompt: '',
+  },
+  {
     id: 'scenes',
     label: '场景同款',
     hint: '模板一键成片',
@@ -132,6 +143,16 @@ const HERO = {
   sub: '顶点创想为电商女鞋短视频而生——上传鞋子图或参考片，描述运镜、节奏与卖点即可成片。',
 } as const
 
+const HERO_CREATIVE = {
+  title: '创意成片，参数直出',
+  sub: '选模型、调画幅与时长，输入描述即可生成。不做换鞋包装，按模型本身的能力出片。',
+} as const
+
+function formatDurationOptionLabel(seconds: number): string {
+  if (seconds === -1) return '自动'
+  return `${seconds} 秒`
+}
+
 /** Display-only Chinese labels; wire values stay catalog enums. */
 function formatAspectLabel(value: string): string {
   const key = value.trim().toLowerCase()
@@ -162,7 +183,12 @@ function formatResolutionLabel(value: string): string {
   return known[key] ?? value.replace(/p$/i, '')
 }
 
-export default function VideogenPage(_props: ModulePageProps) {
+export default function VideogenPage({
+  module,
+  featureId,
+}: ModulePageProps) {
+  const navigate = useNavigate()
+  const isCreative = featureId === 'creative'
   const { token, requireToken, onError } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
@@ -174,8 +200,10 @@ export default function VideogenPage(_props: ModulePageProps) {
   const [modelId, setModelId] = useState('')
   const [aspect, setAspect] = useState('')
   const [resolution, setResolution] = useState('')
+  const [duration, setDuration] = useState<number | ''>('')
   const [generateAudio, setGenerateAudio] = useState(false)
   const [shoeAssets, setShoeAssets] = useState<MediaRef[]>([])
+  const [refAssets, setRefAssets] = useState<MediaRef[]>([])
   const [apparelAssets, setApparelAssets] = useState<MediaRef[]>([])
   const [faceAssets, setFaceAssets] = useState<MediaRef[]>([])
   const [videoAsset, setVideoAsset] = useState<MediaRef | null>(null)
@@ -200,14 +228,17 @@ export default function VideogenPage(_props: ModulePageProps) {
   )
   const aspectOptions = videoCaps.aspectRatios ?? []
   const resolutionOptions = videoCaps.resolutions ?? []
+  const durationOpts = videoDurationOptions(videoCaps)
   const audioCapable = videoCaps.generateAudio === true
+  const refMax = creativeVideogenRefMax(videoCaps)
   const seedanceEdit = Boolean(
     selectedModel && isApimartSeedance25ModelKey(selectedModel.modelKey),
   )
+  const hero = isCreative ? HERO_CREATIVE : HERO
 
   useEffect(() => {
-    if (seedanceEdit) setAspect('adaptive')
-  }, [seedanceEdit, modelId])
+    if (!isCreative && seedanceEdit) setAspect('adaptive')
+  }, [isCreative, seedanceEdit, modelId])
 
   const loadCatalogBody = useCallback(async () => {
     const page = await fetchCatalogModels(token, 'video')
@@ -244,6 +275,7 @@ export default function VideogenPage(_props: ModulePageProps) {
   useEffect(() => {
     setAspect(defaultVideoAspectRatio(videoCaps))
     setResolution(defaultVideoResolution(videoCaps))
+    setDuration(defaultVideoDuration(videoCaps) ?? '')
     setGenerateAudio(
       audioCapable ? videoCaps.defaultGenerateAudio !== false : false,
     )
@@ -273,6 +305,10 @@ export default function VideogenPage(_props: ModulePageProps) {
     }
     const merge = (prev: MediaRef[]) =>
       refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
+    if (pickSlot === 'ref') {
+      setRefAssets((prev) => merge(prev).slice(0, refMax))
+      return
+    }
     if (pickSlot === 'shoe') setShoeAssets(merge)
     else if (pickSlot === 'apparel') setApparelAssets(merge)
     else setFaceAssets(merge)
@@ -281,6 +317,10 @@ export default function VideogenPage(_props: ModulePageProps) {
   const removeRefAsset = (slot: MediaPickerSlot, id?: string) => {
     if (slot === 'video') {
       setVideoAsset(null)
+      return
+    }
+    if (slot === 'ref') {
+      setRefAssets((prev) => (id ? prev.filter((a) => a.id !== id) : []))
       return
     }
     if (slot === 'shoe') {
@@ -322,8 +362,13 @@ export default function VideogenPage(_props: ModulePageProps) {
   }, [])
 
   const applyQuick = (id: string) => {
+    if (id === 'creative') {
+      navigate(`/${module.id}/creative`)
+      return
+    }
+    if (isCreative) navigate(`/${module.id}/generate`)
     const q = QUICK.find((x) => x.id === id)
-    if (!q) return
+    if (!q || !('mode' in q)) return
     setQuickId(id)
     setMode(q.mode)
     if (id === 'swap') {
@@ -356,6 +401,60 @@ export default function VideogenPage(_props: ModulePageProps) {
       setError('暂无可用视频模型（请检查通道密钥与模型开关）')
       return
     }
+
+    if (isCreative) {
+      const creativePrompt = prompt.trim()
+      if (!creativePrompt) {
+        setError('请描述你要的视频')
+        return
+      }
+      const refImageUrls = mediaUrls(refAssets)
+      if (refImageUrls.length > refMax) {
+        setError(
+          `参考图合计 ${refImageUrls.length} 张，超过当前视频模型上限 ${refMax} 张`,
+        )
+        return
+      }
+      setPending(true)
+      setError(null)
+      setOk(null)
+      const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+      submitIdempotencyKey.current = idemKey
+      try {
+        const token = requireToken()
+        const sourceLabels = collectSourceLabels(refAssets)
+        const job = await createJob(
+          token,
+          {
+            module: 'videogen',
+            feature: 'creative',
+            input: {
+              prompt: creativePrompt,
+              modelId,
+              aspect: aspect || undefined,
+              resolution: resolution || undefined,
+              duration: typeof duration === 'number' ? duration : undefined,
+              generateAudio: audioCapable ? generateAudio : undefined,
+              refImageUrls,
+              ...(sourceLabels ? { sourceLabels } : {}),
+            },
+          },
+          idemKey,
+        )
+        submitIdempotencyKey.current = null
+        jobsQueue?.notifyJobCreated(submitOriginFromEvent(e))
+        setOk(
+          `任务 ${job.id} 已排队 · 预期 ${job.expectedOutputCount} 个产出 · 预估 ${job.costPoints} 积分`,
+        )
+        void refreshMe()
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
     const shoeImageUrls = mediaUrls(shoeAssets)
     const apparelImageUrls = mediaUrls(apparelAssets)
     const faceImageUrls = mediaUrls(faceAssets)
@@ -470,7 +569,9 @@ export default function VideogenPage(_props: ModulePageProps) {
       ? videoAsset
         ? new Set([videoAsset.id])
         : new Set<string>()
-      : pickSlot === 'shoe'
+      : pickSlot === 'ref'
+        ? new Set(refAssets.map((a) => a.id))
+        : pickSlot === 'shoe'
         ? new Set(shoeAssets.map((a) => a.id))
         : pickSlot === 'apparel'
           ? new Set(apparelAssets.map((a) => a.id))
@@ -483,7 +584,11 @@ export default function VideogenPage(_props: ModulePageProps) {
   const costLabel = selectedModel
     ? channelQuoteLabel(selectedModel, {
         resolution: resolution || undefined,
-        durationSec: measuredSec,
+        durationSec: isCreative
+          ? typeof duration === 'number' && duration > 0
+            ? duration
+            : undefined
+          : measuredSec,
       })
     : '—'
 
@@ -492,8 +597,8 @@ export default function VideogenPage(_props: ModulePageProps) {
       <div className={styles.root}>
         <div ref={composerFocusRef}>
           <header className={styles.hero}>
-            <h1 className={styles.heroTitle}>{HERO.title}</h1>
-            <p className={styles.heroSub}>{HERO.sub}</p>
+            <h1 className={styles.heroTitle}>{hero.title}</h1>
+            <p className={styles.heroSub}>{hero.sub}</p>
           </header>
 
           <div className={styles.composerWrap}>
@@ -508,56 +613,73 @@ export default function VideogenPage(_props: ModulePageProps) {
                 onClick={() => setPromptOpen(true)}
               />
               <div className={styles.composerMain}>
-                <div className={styles.attachStrip} aria-label="参考素材">
-                  <MediaAttachSlot
-                    label="鞋子"
-                    icon={Upload}
-                    assets={shoeAssets}
-                    onOpen={() => openPicker('shoe')}
-                    onRemove={(id) => removeRefAsset('shoe', id)}
-                  />
-                  {showApparelSlot ? (
+                {isCreative ? (
+                  <div className={styles.attachStrip} aria-label="参考素材">
                     <MediaAttachSlot
-                      label="衣服"
-                      icon={Layers}
-                      assets={apparelAssets}
-                      onOpen={() => openPicker('apparel')}
-                      onRemove={(id) => removeRefAsset('apparel', id)}
+                      label="参考图"
+                      icon={Upload}
+                      assets={refAssets}
+                      onOpen={() => openPicker('ref')}
+                      onRemove={(id) => removeRefAsset('ref', id)}
+                      max={refMax}
                     />
-                  ) : null}
-                  {showFaceSlot ? (
+                  </div>
+                ) : (
+                  <div className={styles.attachStrip} aria-label="参考素材">
                     <MediaAttachSlot
-                      label="模特人脸"
-                      icon={User}
-                      assets={faceAssets}
-                      onOpen={() => openPicker('face')}
-                      onRemove={(id) => removeRefAsset('face', id)}
+                      label="鞋子"
+                      icon={Upload}
+                      assets={shoeAssets}
+                      onOpen={() => openPicker('shoe')}
+                      onRemove={(id) => removeRefAsset('shoe', id)}
                     />
-                  ) : null}
-                  <MediaAttachSlot
-                    label="视频"
-                    icon={Video}
-                    assets={videoAsset ? [videoAsset] : []}
-                    onOpen={() => openPicker('video')}
-                    onRemove={() => removeRefAsset('video')}
-                    onDurationMs={(_id, durationMs) => {
-                      setVideoAsset((prev) => {
-                        if (!prev || prev.durationMs === durationMs) return prev
-                        return { ...prev, durationMs }
-                      })
-                    }}
-                    single
-                    video
-                  />
-                </div>
+                    {showApparelSlot ? (
+                      <MediaAttachSlot
+                        label="衣服"
+                        icon={Layers}
+                        assets={apparelAssets}
+                        onOpen={() => openPicker('apparel')}
+                        onRemove={(id) => removeRefAsset('apparel', id)}
+                      />
+                    ) : null}
+                    {showFaceSlot ? (
+                      <MediaAttachSlot
+                        label="模特人脸"
+                        icon={User}
+                        assets={faceAssets}
+                        onOpen={() => openPicker('face')}
+                        onRemove={(id) => removeRefAsset('face', id)}
+                      />
+                    ) : null}
+                    <MediaAttachSlot
+                      label="视频"
+                      icon={Video}
+                      assets={videoAsset ? [videoAsset] : []}
+                      onOpen={() => openPicker('video')}
+                      onRemove={() => removeRefAsset('video')}
+                      onDurationMs={(_id, durationMs) => {
+                        setVideoAsset((prev) => {
+                          if (!prev || prev.durationMs === durationMs) return prev
+                          return { ...prev, durationMs }
+                        })
+                      }}
+                      single
+                      video
+                    />
+                  </div>
+                )}
 
                 <textarea
                   className={styles.prompt}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
+                  placeholder={
+                    isCreative
+                      ? '描述你要的视频，可上传参考图，或纯文生视频…'
+                      : '可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…'
+                  }
                   rows={3}
-                  aria-label="用户需求（可选）"
+                  aria-label={isCreative ? '创意描述' : '用户需求（可选）'}
                 />
                 <div
                   className={styles.composerFoot}
@@ -587,27 +709,29 @@ export default function VideogenPage(_props: ModulePageProps) {
                   ) : (
                     <span className={styles.chip}>无可用模型</span>
                   )}
-                  {seedanceEdit ? (
+                  {isCreative || !seedanceEdit ? (
+                    aspectOptions.length > 0 ? (
+                      <Select
+                        id="videogen-aspect"
+                        className={styles.footSelect}
+                        value={aspect}
+                        disabled={!modelId}
+                        onChange={(e) => setAspect(e.target.value)}
+                        aria-label="画幅"
+                        placement="top"
+                      >
+                        {aspectOptions.map((a) => (
+                          <option key={a} value={a}>
+                            {formatAspectLabel(a)}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : null
+                  ) : (
                     <span className={styles.chip} title="Seedance 视频编辑">
                       编辑模式：时长跟随源视频 · 画幅自适应
                     </span>
-                  ) : aspectOptions.length > 0 ? (
-                    <Select
-                      id="videogen-aspect"
-                      className={styles.footSelect}
-                      value={aspect}
-                      disabled={!modelId}
-                      onChange={(e) => setAspect(e.target.value)}
-                      aria-label="画幅"
-                      placement="top"
-                    >
-                      {aspectOptions.map((a) => (
-                        <option key={a} value={a}>
-                          {formatAspectLabel(a)}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : null}
+                  )}
                   {resolutionOptions.length > 0 ? (
                     <Select
                       id="videogen-resolution"
@@ -625,6 +749,26 @@ export default function VideogenPage(_props: ModulePageProps) {
                       ))}
                     </Select>
                   ) : null}
+                  {isCreative && durationOpts.length > 0 ? (
+                    <Select
+                      id="videogen-duration"
+                      className={styles.footSelect}
+                      value={duration === '' ? '' : String(duration)}
+                      disabled={!modelId}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setDuration(v === '' ? '' : Number(v))
+                      }}
+                      aria-label="时长"
+                      placement="top"
+                    >
+                      {durationOpts.map((d) => (
+                        <option key={d} value={d}>
+                          {formatDurationOptionLabel(d)}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
                   {audioCapable ? (
                     <button
                       type="button"
@@ -637,20 +781,22 @@ export default function VideogenPage(_props: ModulePageProps) {
                       {generateAudio ? '声音' : '静音'}
                     </button>
                   ) : null}
-                  <Select
-                    id="videogen-mode"
-                    className={styles.footSelect}
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as VideoMode)}
-                    aria-label="成片模式"
-                    placement="top"
-                  >
-                    {MODE_OPTIONS.map((m) => (
-                      <option key={m} value={m}>
-                        {MODE_LABEL[m]}
-                      </option>
-                    ))}
-                  </Select>
+                  {isCreative ? null : (
+                    <Select
+                      id="videogen-mode"
+                      className={styles.footSelect}
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as VideoMode)}
+                      aria-label="成片模式"
+                      placement="top"
+                    >
+                      {MODE_OPTIONS.map((m) => (
+                        <option key={m} value={m}>
+                          {MODE_LABEL[m]}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
                   <div className={styles.footRight}>
                     <span className={styles.cost}>{costLabel}</span>
                     <button
@@ -678,8 +824,12 @@ export default function VideogenPage(_props: ModulePageProps) {
             className={styles.promptDialog}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…"
-            aria-label="提示词"
+              placeholder={
+                isCreative
+                  ? '描述你要的视频，可上传参考图，或纯文生视频…'
+                  : '可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…'
+              }
+              aria-label="提示词"
           />
         </Dialog>
 
@@ -691,7 +841,7 @@ export default function VideogenPage(_props: ModulePageProps) {
         <nav className={styles.workflows} aria-label="视频工作流">
           {QUICK.map((q) => {
             const Icon = q.icon
-            const on = quickId === q.id
+            const on = isCreative ? q.id === 'creative' : quickId === q.id
             return (
               <button
                 key={q.id}
@@ -716,10 +866,12 @@ export default function VideogenPage(_props: ModulePageProps) {
           })}
         </nav>
 
-        <VideoTemplateWall
-          selectedId={selectedTpl?.id}
-          onApply={applyTemplate}
-        />
+        {isCreative ? null : (
+          <VideoTemplateWall
+            selectedId={selectedTpl?.id}
+            onApply={applyTemplate}
+          />
+        )}
       </div>
 
       <MediaPickerDrawer

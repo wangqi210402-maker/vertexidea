@@ -349,6 +349,13 @@ export {
   parseVideogenJobInput,
   resolveVideogenReferenceDurationSec,
 } from './videogen.js'
+export type { CreativeVideogenJobInput } from './videogen-creative.js'
+export {
+  creativeVideogenRefMax,
+  assertCreativeVideogenImageBudget,
+  parseCreativeVideogenJobInput,
+  collectCreativeVideogenRefImageUrls,
+} from './videogen-creative.js'
 export type {
   GenerationPipelineId,
   GenerationPipelineMeta,

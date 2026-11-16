@@ -45,6 +45,7 @@ const FEATURE_PROJECT: Record<string, string> = {
   'imagegen/selling': '卖点合图',
   'imagegen/one-to-one-replace': '商品替换',
   'videogen/generate': '视频生成',
+  'videogen/creative': '创意成片',
   'replicate/generate': '复刻生成',
   'effectgen/effect': '效果图',
   'effectgen/boots': '靴筒效果',

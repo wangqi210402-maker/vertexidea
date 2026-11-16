@@ -23,6 +23,7 @@ describe('jobDisplayName', () => {
     expect(jobDisplayName('imagegen', 'creative')).toBe('创意生图')
     expect(jobDisplayName('imagegen', 'product-set')).toBe('商品套图')
     expect(jobDisplayName('videogen', 'generate')).toBe('视频生成')
+    expect(jobDisplayName('videogen', 'creative')).toBe('创意成片')
     expect(jobDisplayName('replicate', 'generate')).toBe('复刻生成')
     expect(jobDisplayName('effectgen', 'boots')).toBe('靴筒效果')
   })

@@ -45,6 +45,10 @@ describe('jobLedgerLabels', () => {
       projectName: '视频生成',
       category: '视频生成',
     })
+    expect(jobLedgerLabels('videogen', 'creative')).toEqual({
+      projectName: '创意成片',
+      category: '视频生成',
+    })
   })
 })
 

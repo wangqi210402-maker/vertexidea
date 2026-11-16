@@ -8,8 +8,10 @@ import {
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
   assertCreativeInputImageBudget,
+  assertCreativeVideogenImageBudget,
   creativeBillableCount,
   creativeRefMax,
+  creativeVideogenRefMax,
   effectReplaceBillableCount,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
@@ -18,8 +20,10 @@ import {
   JobRole,
   normalizeJobCreateInput,
   parseCreativeImagegenJobInput,
+  parseCreativeVideogenJobInput,
   parseEffectgenJobInput,
   parseImageCapabilities,
+  parseVideoCapabilities,
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   parseVideogenJobInput,
@@ -638,7 +642,17 @@ export class JobService {
         )
       }
     }
-    if (body.module === 'videogen') {
+    if (body.module === 'videogen' && body.feature === 'creative') {
+      try {
+        const parsed = parseCreativeVideogenJobInput(rawInput)
+        rawInput = parsed
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : '创意成片参数无效',
+        )
+      }
+    } else if (body.module === 'videogen') {
       try {
         const parsed = parseVideogenJobInput({
           ...(typeof body.input === 'object' &&
@@ -705,6 +719,26 @@ export class JobService {
           )
           try {
             assertCreativeInputImageBudget(input.refImageUrls ?? [], max)
+          } catch (err) {
+            throw AppError.validation(
+              err instanceof Error ? err.message : '参考图超过模型上限',
+            )
+          }
+        }
+        if (
+          body.module === 'videogen' &&
+          body.feature === 'creative' &&
+          route.modelId
+        ) {
+          const executed = await this.channels.resolveExecuteModel({
+            channelId: route.channelId,
+            modelId: route.modelId,
+          })
+          const max = creativeVideogenRefMax(
+            parseVideoCapabilities(executed.capabilities),
+          )
+          try {
+            assertCreativeVideogenImageBudget(input.refImageUrls ?? [], max)
           } catch (err) {
             throw AppError.validation(
               err instanceof Error ? err.message : '参考图超过模型上限',

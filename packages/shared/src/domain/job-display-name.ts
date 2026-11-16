@@ -21,6 +21,7 @@ const FEATURE_NAME: Record<string, string> = {
   'imagegen/product-set': '商品套图',
   'imagegen/selling': '卖点合图',
   'videogen/generate': '视频生成',
+  'videogen/creative': '创意成片',
   'replicate/generate': '复刻生成',
   'replicate/pack': '数据包',
   'replicate/product': '新产品',
