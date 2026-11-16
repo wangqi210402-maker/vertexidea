@@ -19,6 +19,7 @@ import {
   videoDurationRange,
 } from '@vertexidea/shared'
 import {
+  ChevronDown,
   Dialog,
   Expand,
   IconButton,
@@ -175,8 +176,10 @@ export default function VideogenPage({
   const [aspect, setAspect] = useState('')
   const [resolution, setResolution] = useState('')
   const [duration, setDuration] = useState<number | ''>('')
+  const [durationOpen, setDurationOpen] = useState(false)
   /** Last positive seconds, kept while「自动」is on so the rail can restore. */
   const durationHoldRef = useRef(5)
+  const durationPopRef = useRef<HTMLDivElement | null>(null)
   const [generateAudio, setGenerateAudio] = useState(false)
   const [shoeAssets, setShoeAssets] = useState<MediaRef[]>([])
   const [refAssets, setRefAssets] = useState<MediaRef[]>([])
@@ -266,6 +269,24 @@ export default function VideogenPage({
     if (!modeNeedsApparel(mode)) setApparelAssets([])
     if (!modeNeedsFace(mode)) setFaceAssets([])
   }, [mode])
+
+  useEffect(() => {
+    if (!durationOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (!durationPopRef.current?.contains(e.target as Node)) {
+        setDurationOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDurationOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [durationOpen])
 
   const openPicker = (slot: MediaPickerSlot) => {
     // Action gate (A12): browse free; opening picker requires login.
@@ -732,55 +753,92 @@ export default function VideogenPage({
                     </Select>
                   ) : null}
                   {isCreative && durationRange ? (
-                    <div className={styles.durationTrack}>
-                      <Slider
-                        id="videogen-duration"
+                    <div className={styles.durationPop} ref={durationPopRef}>
+                      <button
+                        type="button"
+                        className={cx(
+                          styles.durationTrigger,
+                          durationOpen && styles.durationTriggerOn,
+                        )}
+                        disabled={!modelId}
+                        aria-haspopup="dialog"
+                        aria-expanded={durationOpen}
                         aria-label="时长"
-                        min={durationRange.min}
-                        max={durationRange.max}
-                        step={durationRange.step}
-                        value={
-                          typeof duration === 'number' && duration > 0
-                            ? duration
-                            : durationHoldRef.current
-                        }
-                        disabled={!modelId || duration === -1}
-                        valueLabel={
-                          duration === -1
+                        onClick={() => setDurationOpen((open) => !open)}
+                      >
+                        <span>
+                          {duration === -1
                             ? '自动'
                             : formatDurationOptionLabel(
                                 typeof duration === 'number' && duration > 0
                                   ? duration
                                   : durationRange.min,
-                              )
-                        }
-                        onValueChange={(v) => {
-                          durationHoldRef.current = v
-                          setDuration(v)
-                        }}
-                      />
-                      {durationAuto ? (
-                        <button
-                          type="button"
-                          className={cx(
-                            styles.chip,
-                            duration === -1 && styles.chipOn,
-                          )}
-                          disabled={!modelId}
-                          aria-pressed={duration === -1}
-                          onClick={() => {
-                            if (duration === -1) {
-                              setDuration(durationHoldRef.current)
-                              return
-                            }
-                            if (typeof duration === 'number' && duration > 0) {
-                              durationHoldRef.current = duration
-                            }
-                            setDuration(-1)
-                          }}
+                              )}
+                        </span>
+                        <ChevronDown size={14} />
+                      </button>
+                      {durationOpen ? (
+                        <div
+                          className={styles.durationPanel}
+                          role="dialog"
+                          aria-label="时长"
                         >
-                          自动
-                        </button>
+                          <div className={styles.durationTrack}>
+                            <Slider
+                              id="videogen-duration"
+                              aria-label="时长滑轨"
+                              min={durationRange.min}
+                              max={durationRange.max}
+                              step={durationRange.step}
+                              value={
+                                typeof duration === 'number' && duration > 0
+                                  ? duration
+                                  : durationHoldRef.current
+                              }
+                              disabled={!modelId || duration === -1}
+                              valueLabel={
+                                duration === -1
+                                  ? '自动'
+                                  : formatDurationOptionLabel(
+                                      typeof duration === 'number' &&
+                                        duration > 0
+                                        ? duration
+                                        : durationRange.min,
+                                    )
+                              }
+                              onValueChange={(v) => {
+                                durationHoldRef.current = v
+                                setDuration(v)
+                              }}
+                            />
+                          </div>
+                          {durationAuto ? (
+                            <button
+                              type="button"
+                              className={cx(
+                                styles.chip,
+                                duration === -1 && styles.chipOn,
+                              )}
+                              disabled={!modelId}
+                              aria-pressed={duration === -1}
+                              onClick={() => {
+                                if (duration === -1) {
+                                  setDuration(durationHoldRef.current)
+                                  return
+                                }
+                                if (
+                                  typeof duration === 'number' &&
+                                  duration > 0
+                                ) {
+                                  durationHoldRef.current = duration
+                                }
+                                setDuration(-1)
+                              }}
+                            >
+                              自动
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   ) : null}

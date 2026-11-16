@@ -258,14 +258,72 @@
   background: color-mix(in srgb, var(--vi-accent) 8%, var(--vi-surface));
 }
 
-.durationTrack {
+.durationPop {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.durationTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-full);
+  background: #fafbfc;
+  color: var(--vi-fg-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.durationTrigger:hover:not(:disabled) {
+  border-color: var(--vi-line-strong);
+  color: var(--vi-fg);
+}
+
+.durationTrigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.durationTrigger svg {
+  color: var(--vi-fg-mute);
+  transition: transform 0.15s ease;
+}
+
+.durationTriggerOn {
+  border-color: var(--vi-line-strong);
+  color: var(--vi-fg);
+}
+
+.durationTriggerOn svg {
+  transform: rotate(180deg);
+  color: var(--vi-fg);
+}
+
+.durationPanel {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  bottom: calc(100% + 6px);
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1 1 220px;
-  min-width: 180px;
-  max-width: 320px;
-  height: 32px;
+  gap: 10px;
+  width: 248px;
+  padding: 10px 12px;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface);
+  box-shadow:
+    0 -1px 0 rgb(255 255 255 / 0.85) inset,
+    0 -14px 36px rgb(11 12 15 / 0.12);
+}
+
+.durationTrack {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
 }
 
 .footSelect {
