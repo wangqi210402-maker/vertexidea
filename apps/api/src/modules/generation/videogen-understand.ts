@@ -175,9 +175,12 @@ async function understandViaQixing(
 export async function understandVideogenWithFallback(
   input: VideogenUnderstandInput,
   labels: string[],
+  onAttempt?: (attempt: number, total: number) => Promise<void> | void,
 ): Promise<VideogenReverseResult & { modelId: string; provider: string }> {
   const errors: string[] = []
-  for (const attempt of ATTEMPTS) {
+  for (let index = 0; index < ATTEMPTS.length; index += 1) {
+    const attempt = ATTEMPTS[index]!
+    await onAttempt?.(index + 1, ATTEMPTS.length)
     try {
       const raw =
         attempt.provider === 'apimart'

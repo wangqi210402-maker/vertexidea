@@ -258,6 +258,12 @@
   background: color-mix(in srgb, var(--vi-accent) 8%, var(--vi-surface));
 }
 
+.modeSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .durationPop {
   position: relative;
   flex: 0 0 auto;

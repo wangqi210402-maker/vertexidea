@@ -100,6 +100,15 @@ describe('timelineStepFromPipelineMessage', () => {
     expect(timelineStepFromPipelineMessage('reverse')).toBe(
       JobTimelineStep.Reverse,
     )
+    expect(timelineStepFromPipelineMessage('反推中')).toBe(
+      JobTimelineStep.Reverse,
+    )
+    expect(timelineStepFromPipelineMessage('反推重试 2/3')).toBe(
+      JobTimelineStep.Reverse,
+    )
+    expect(timelineStepFromPipelineMessage('读取参考视频')).toBe(
+      JobTimelineStep.Reverse,
+    )
     expect(timelineStepFromPipelineMessage('submitting')).toBe(
       JobTimelineStep.UpstreamSubmit,
     )

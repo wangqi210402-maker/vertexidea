@@ -25,8 +25,9 @@ describe('buildVideogenReverseUserText', () => {
       userPrompt: '强调鞋头反光',
       partLabels: ['以下为 @图片1（鞋子参考）'],
     })
-    expect(text).toContain('【用户需求】')
+    expect(text).toContain('【用户补充需求】')
     expect(text).toContain('强调鞋头反光')
+    expect(text).toContain('必须写进成片提示词')
     expect(text).toContain('对齐 11')
   })
 
@@ -70,6 +71,30 @@ describe('buildVideogenReverseSystemPrompt', () => {
     expect(prompt).toContain('衣服参考图槽位')
     expect(prompt).toContain('不要继承视频里的原鞋、原装与原脸')
     expect(prompt).toContain('生成一条9秒')
+  })
+
+  it('writes only the uploaded scene slot and keeps the rest on the video', () => {
+    const prompt = buildVideogenReverseSystemPrompt({
+      slots: { shoe: false, apparel: false, model: false, background: true },
+      durationSec: 8,
+      slotLegend: '@图片1：场景参考（1 张）。\n@视频1：参考视频。',
+    })
+    expect(prompt).toContain('场景参考图槽位')
+    expect(prompt).toContain('本任务不换鞋')
+    expect(prompt).toContain('本任务不换装')
+    expect(prompt).toContain('本任务不换脸')
+    expect(prompt).not.toContain('鞋子参考图槽位')
+  })
+
+  it('keeps a shoe-only swap from inventing apparel or a new person', () => {
+    const prompt = buildVideogenReverseSystemPrompt({
+      slots: { shoe: true, apparel: false, model: false, background: false },
+      durationSec: 6,
+      slotLegend: '@图片1：鞋子参考（1 张）。',
+    })
+    expect(prompt).toContain('鞋子参考图槽位')
+    expect(prompt).toContain('不换装、不换脸')
+    expect(prompt).toContain('本任务不换背景')
   })
 })
 

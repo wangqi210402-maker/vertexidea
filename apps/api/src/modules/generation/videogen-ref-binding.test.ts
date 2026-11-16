@@ -46,4 +46,37 @@ describe('buildVideogenRefBinding', () => {
     expect(binding.slotLegend).not.toContain('衣服')
     expect(binding.slotLegend).not.toContain('人脸')
   })
+
+  it('smart scene-only omits shoe, apparel, and model tokens', () => {
+    const binding = buildVideogenRefBinding({
+      mode: 'smart',
+      shoeUrls: [],
+      backgroundUrls: ['bg1'],
+      videoUrls: ['v1'],
+    })
+    expect(binding.images.map((i) => i.role)).toEqual(['background'])
+    expect(binding.images[0]?.token).toBe('@图片1')
+    expect(binding.slotLegend).toContain('场景参考')
+    expect(binding.slotLegend).not.toContain('鞋子')
+    expect(binding.slotLegend).not.toContain('衣服')
+    expect(binding.slotLegend).not.toContain('模特')
+    expect(binding.videos[0]?.token).toBe('@视频1')
+  })
+
+  it('smart shoe-only legend names the shoe and the reference video', () => {
+    const binding = buildVideogenRefBinding({
+      mode: 'smart',
+      shoeUrls: ['s1'],
+      apparelUrls: [],
+      faceUrls: [],
+      backgroundUrls: [],
+      videoUrls: ['v1'],
+    })
+    expect(binding.images.map((i) => i.role)).toEqual(['shoe'])
+    expect(binding.slotLegend).toContain('@图片1')
+    expect(binding.slotLegend).toContain('@视频1')
+    expect(binding.slotLegend).not.toContain('衣服')
+    expect(binding.slotLegend).not.toContain('模特')
+    expect(binding.slotLegend).not.toContain('场景参考')
+  })
 })

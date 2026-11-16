@@ -43,7 +43,7 @@ export function assertSeedance25ReferenceVideoDuration(input: {
  */
 export function toApimartSeedanceEditPrompt(input: {
   prompt: string
-  mode: 'shoe' | 'shoe_face' | 'shoe_apparel' | 'shoe_apparel_face'
+  mode: 'shoe' | 'shoe_face' | 'shoe_apparel' | 'shoe_apparel_face' | 'smart'
 }): string {
   const body = input.prompt.trim()
   const hasEditIntent =
@@ -53,6 +53,21 @@ export function toApimartSeedanceEditPrompt(input: {
   const shoeClause = '将@视频1中的鞋子替换为鞋类参考图（@图片）的鞋款外观'
   let faceClause = ''
   let apparelClause = ''
+  if (input.mode === 'smart') {
+    const lead =
+      '编辑视频：按同一次调用里已经给出的参考图，只替换对应槽位，其余跟随@视频1。'
+    if (!hasEditIntent) {
+      return body ? `${lead}\n\n${body}` : lead
+    }
+    const stripped = body.replace(
+      /^生成一条\s*\d+(?:\.\d+)?\s*秒[、，,\s]*/u,
+      '',
+    )
+    if (!/编辑视频/u.test(stripped)) {
+      return `${lead}\n\n${stripped}`
+    }
+    return stripped
+  }
   if (input.mode === 'shoe_face' || input.mode === 'shoe_apparel_face') {
     faceClause = '；人物外貌替换为对应人脸参考图'
   }

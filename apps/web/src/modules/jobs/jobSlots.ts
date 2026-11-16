@@ -338,6 +338,7 @@ function buildProgressThumbSlots(job: Job): ThumbSlot[] {
         isVideo,
         failBadge: null,
         failLabel: null,
+        hint: videoJob ? (progress < 50 ? '反推中' : '生成中') : null,
       }
     }
 

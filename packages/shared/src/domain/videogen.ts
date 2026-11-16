@@ -13,6 +13,7 @@ export const VIDEOGEN_MODES = [
   'shoe_face',
   'shoe_apparel',
   'shoe_apparel_face',
+  'smart',
 ] as const
 
 export type VideogenMode = (typeof VIDEOGEN_MODES)[number]
@@ -21,9 +22,9 @@ export type VideogenJobInput = {
   mode: VideogenMode
   /** Routable video catalog model id (Wan / Seedance). */
   modelId: string
-  /** Shoe refs (https or data:). At least one. */
+  /** Shoe refs (https or data:). Required except smart mode. */
   shoeImageUrls: string[]
-  /** Apparel refs when mode includes clothing. */
+  /** Apparel refs when mode includes clothing, or when smart uploaded them. */
   apparelImageUrls?: string[]
   /** Face refs when mode includes face (https for reverse; Seedance may swap to asset://). */
   faceImageUrls?: string[]
@@ -32,6 +33,8 @@ export type VideogenJobInput = {
    * Seedance ensure uses these; local upload bypass is rejected.
    */
   faceLibrarySlots?: Array<{ modelId: string; slotId: string }>
+  /** Scene stills. Smart mode replaces the background when these are present. */
+  backgroundImageUrls?: string[]
   /** Reference template video URL. */
   videoUrl: string
   /** Optional user needs — fed to Gemini user message, not required. */
@@ -54,6 +57,7 @@ export type VideogenJobInput = {
   shoeAssetIds?: string[]
   apparelAssetIds?: string[]
   faceAssetIds?: string[]
+  backgroundAssetIds?: string[]
   videoAssetId?: string
   /** Shoe images that have a SKU. Display only — workers do not read it. */
   sourceLabels?: JobSourceLabel[]
@@ -147,20 +151,36 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
   const o = raw as Record<string, unknown>
 
   if (!isVideogenMode(o.mode)) {
-    throw new Error('videogen mode 无效（换鞋 / 换鞋换脸 / 换鞋换服装 / 换鞋换服装换脸）')
+    throw new Error(
+      'videogen mode 无效（换鞋 / 换鞋换脸 / 换鞋换服装 / 换鞋换服装换脸 / 智能替换）',
+    )
   }
   const mode = o.mode
+  const smart = mode === 'smart'
 
   const modelId = typeof o.modelId === 'string' ? o.modelId.trim() : ''
   if (!modelId) throw new Error('请选择视频模型')
 
   const shoeImageUrls = asUrlList(o.shoeImageUrls, 'shoeImageUrls')
-  if (shoeImageUrls.length < 1) {
-    throw new Error('请至少上传一张鞋子图')
-  }
-
   const apparelImageUrls = asUrlList(o.apparelImageUrls, 'apparelImageUrls')
   const faceImageUrls = asUrlList(o.faceImageUrls, 'faceImageUrls')
+  const backgroundImageUrls = asUrlList(
+    o.backgroundImageUrls,
+    'backgroundImageUrls',
+  )
+  if (!smart && shoeImageUrls.length < 1) {
+    throw new Error('请至少上传一张鞋子图')
+  }
+  if (
+    smart &&
+    shoeImageUrls.length +
+      apparelImageUrls.length +
+      faceImageUrls.length +
+      backgroundImageUrls.length <
+      1
+  ) {
+    throw new Error('请至少上传鞋子、模特、服装、场景中的一类')
+  }
 
   if (videogenNeedsApparel(mode) && apparelImageUrls.length < 1) {
     throw new Error('当前模式需要至少一张衣服图')
@@ -224,6 +244,10 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
       apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
     faceImageUrls: faceImageUrls.length > 0 ? faceImageUrls : undefined,
     faceLibrarySlots,
+    backgroundImageUrls:
+      smart && backgroundImageUrls.length > 0
+        ? backgroundImageUrls
+        : undefined,
     videoUrl,
     userPrompt,
     aspect:
@@ -240,6 +264,7 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
     shoeAssetIds: asOptionalIdList(o.shoeAssetIds),
     apparelAssetIds: asOptionalIdList(o.apparelAssetIds),
     faceAssetIds: asOptionalIdList(o.faceAssetIds),
+    backgroundAssetIds: asOptionalIdList(o.backgroundAssetIds),
     videoAssetId:
       typeof o.videoAssetId === 'string' && o.videoAssetId.trim()
         ? o.videoAssetId.trim()

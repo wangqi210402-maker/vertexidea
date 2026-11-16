@@ -121,6 +121,41 @@ describe('parseVideogenJobInput', () => {
     expect(parsed.duration).toBeUndefined()
     expect(parsed.referenceDurationMs).toBeUndefined()
   })
+
+  it('accepts smart mode with only a scene and a reference video', () => {
+    const parsed = parseVideogenJobInput({
+      mode: 'smart',
+      modelId: 'mdl_wan',
+      shoeImageUrls: [],
+      backgroundImageUrls: ['https://cdn.example/scene.png'],
+      videoUrl: 'https://cdn.example/ref.mp4',
+    })
+    expect(parsed.mode).toBe('smart')
+    expect(parsed.shoeImageUrls).toEqual([])
+    expect(parsed.backgroundImageUrls).toEqual(['https://cdn.example/scene.png'])
+    expect(parsed.apparelImageUrls).toBeUndefined()
+    expect(parsed.faceImageUrls).toBeUndefined()
+  })
+
+  it('rejects smart mode when every replace slot is empty', () => {
+    expect(() =>
+      parseVideogenJobInput({
+        mode: 'smart',
+        modelId: 'mdl_wan',
+        videoUrl: 'https://cdn.example/ref.mp4',
+      }),
+    ).toThrow(/至少上传鞋子、模特、服装、场景/)
+  })
+
+  it('still rejects shoe mode without a shoe image', () => {
+    expect(() =>
+      parseVideogenJobInput({
+        mode: 'shoe',
+        modelId: 'mdl_wan',
+        videoUrl: 'https://cdn.example/ref.mp4',
+      }),
+    ).toThrow(/鞋子图/)
+  })
 })
 
 describe('resolveVideogenReferenceDurationSec', () => {

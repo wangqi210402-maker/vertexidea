@@ -109,6 +109,13 @@ export function timelineStepFromPipelineMessage(
     default:
       if (key.startsWith('angle')) return JobTimelineStep.AngleRender
       if (key.startsWith('pose')) return JobTimelineStep.PoseRender
+      if (
+        key.includes('反推') ||
+        key === '读取参考视频' ||
+        key === '提示词已写好'
+      ) {
+        return JobTimelineStep.Reverse
+      }
       return key
   }
 }

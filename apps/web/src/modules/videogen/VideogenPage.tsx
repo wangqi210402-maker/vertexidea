@@ -25,6 +25,7 @@ import {
   ChevronDown,
   Dialog,
   Expand,
+  Grid,
   IconButton,
   Layers,
   Page,
@@ -34,7 +35,6 @@ import {
   Upload,
   User,
   Video,
-  Zap,
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels } from '../../api/catalog'
@@ -64,33 +64,6 @@ import { VideoTemplateWall } from './gallery/VideoTemplateWall'
 import { templateDurationSec } from './templates/template-duration'
 import styles from './videogen.module.css'
 
-type VideoMode =
-  | 'shoe'
-  | 'shoe_face'
-  | 'shoe_apparel'
-  | 'shoe_apparel_face'
-
-const MODE_LABEL: Record<VideoMode, string> = {
-  shoe: '虚拟换鞋',
-  shoe_apparel: '虚拟换装',
-  shoe_face: '虚拟试穿',
-  shoe_apparel_face: '虚拟换装',
-}
-
-const MODE_OPTIONS: VideoMode[] = [
-  'shoe',
-  'shoe_apparel',
-  'shoe_face',
-]
-
-function modeNeedsApparel(mode: VideoMode): boolean {
-  return mode === 'shoe_apparel' || mode === 'shoe_apparel_face'
-}
-
-function modeNeedsFace(mode: VideoMode): boolean {
-  return mode === 'shoe_face' || mode === 'shoe_apparel_face'
-}
-
 const QUICK = [
   {
     id: 'swap',
@@ -98,7 +71,6 @@ const QUICK = [
     hint: '参考片换鞋面',
     icon: Video,
     prompt: '',
-    mode: 'shoe' as VideoMode,
   },
   {
     id: 'creative',
@@ -106,14 +78,6 @@ const QUICK = [
     hint: '模型参数直出',
     icon: Sparkles,
     prompt: '',
-  },
-  {
-    id: 'selling',
-    label: '营销视频',
-    hint: '钩子到卖点',
-    icon: Zap,
-    prompt: '开场钩子 → 多角度特写 → 上脚对比 → 收口引导下单。',
-    mode: 'shoe_apparel' as VideoMode,
   },
 ] as const
 
@@ -179,7 +143,7 @@ export default function VideogenPage({
 
   const [prompt, setPrompt] = useState('')
   const [promptOpen, setPromptOpen] = useState(false)
-  const [mode, setMode] = useState<VideoMode>('shoe')
+  const [replaceMode, setReplaceMode] = useState<'shoe' | 'smart'>('shoe')
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([])
   const [modelId, setModelId] = useState('')
   const [aspect, setAspect] = useState('')
@@ -194,6 +158,7 @@ export default function VideogenPage({
   const [refAssets, setRefAssets] = useState<MediaRef[]>([])
   const [apparelAssets, setApparelAssets] = useState<MediaRef[]>([])
   const [faceAssets, setFaceAssets] = useState<MediaRef[]>([])
+  const [backgroundAssets, setBackgroundAssets] = useState<MediaRef[]>([])
   const [videoAsset, setVideoAsset] = useState<MediaRef | null>(null)
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('shoe')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -302,11 +267,6 @@ export default function VideogenPage({
   }, [modelId, videoCaps, audioCapable])
 
   useEffect(() => {
-    if (!modeNeedsApparel(mode)) setApparelAssets([])
-    if (!modeNeedsFace(mode)) setFaceAssets([])
-  }, [mode])
-
-  useEffect(() => {
     if (!durationOpen) return
     const onDoc = (e: MouseEvent) => {
       if (!durationPopRef.current?.contains(e.target as Node)) {
@@ -364,8 +324,23 @@ export default function VideogenPage({
       setRefAssets((prev) => merge(prev).slice(0, refMax))
       return
     }
-    if (pickSlot === 'shoe') setShoeAssets(merge)
-    else if (pickSlot === 'apparel') setApparelAssets(merge)
+    if (pickSlot === 'shoe') {
+      setShoeAssets(merge)
+      return
+    }
+    if (pickSlot === 'model') {
+      setFaceAssets(refs.slice(0, 1))
+      return
+    }
+    if (pickSlot === 'garment') {
+      setApparelAssets(refs.slice(0, 1))
+      return
+    }
+    if (pickSlot === 'effectBackground') {
+      setBackgroundAssets(merge)
+      return
+    }
+    if (pickSlot === 'apparel') setApparelAssets(merge)
     else setFaceAssets(merge)
   }
 
@@ -384,8 +359,14 @@ export default function VideogenPage({
       )
       return
     }
-    if (slot === 'apparel') {
+    if (slot === 'apparel' || slot === 'garment') {
       setApparelAssets((prev) =>
+        id ? prev.filter((a) => a.id !== id) : [],
+      )
+      return
+    }
+    if (slot === 'effectBackground') {
+      setBackgroundAssets((prev) =>
         id ? prev.filter((a) => a.id !== id) : [],
       )
       return
@@ -422,15 +403,9 @@ export default function VideogenPage({
       return
     }
     if (isCreative) navigate(`/${module.id}/generate`)
-    const q = QUICK.find((x) => x.id === id)
-    if (!q || !('mode' in q)) return
     setQuickId(id)
-    setMode(q.mode)
-    if (id === 'swap') {
-      setPrompt('')
-      return
-    }
-    setPrompt(q.prompt)
+    setReplaceMode('shoe')
+    setPrompt('')
   }
 
   const applyTemplate = (tpl: Template) => {
@@ -446,7 +421,7 @@ export default function VideogenPage({
       durSec != null ? { ...ref, durationMs: durSec * 1000 } : ref,
     )
     setQuickId('swap')
-    setMode('shoe')
+    setReplaceMode('shoe')
     // Bind preview video only — do not inject「做同款：标题」into userPrompt.
     setPrompt('')
     setError(null)
@@ -520,35 +495,41 @@ export default function VideogenPage({
     const shoeImageUrls = mediaUrls(shoeAssets)
     const apparelImageUrls = mediaUrls(apparelAssets)
     const faceImageUrls = mediaUrls(faceAssets)
+    const backgroundImageUrls = mediaUrls(backgroundAssets)
     const videoUrl = videoAsset?.url?.trim() ?? ''
     if (wanRefTooLong && measuredSec != null) {
       setError(wanReferenceTooLongMessage(measuredSec))
       setWanLimitOpen(true)
       return
     }
-    if (shoeImageUrls.length < 1) {
-      setError('请至少上传一张鞋子图')
-      return
-    }
     if (!videoUrl) {
       setError('请上传参考视频')
       return
     }
-    if (modeNeedsApparel(mode) && apparelImageUrls.length < 1) {
-      setError('当前模式需要至少一张衣服图')
-      return
-    }
-    if (modeNeedsFace(mode) && faceImageUrls.length < 1) {
-      setError('当前模式需要至少一张人脸图（从模特库选择）')
+    const smart = replaceMode === 'smart'
+    if (!smart && shoeImageUrls.length < 1) {
+      setError('请至少上传一张鞋子图')
       return
     }
     if (
-      modeNeedsFace(mode) &&
+      smart &&
+      shoeImageUrls.length +
+        apparelImageUrls.length +
+        faceImageUrls.length +
+        backgroundImageUrls.length <
+        1
+    ) {
+      setError('请至少上传鞋子、模特、服装、场景中的一类')
+      return
+    }
+    if (
+      smart &&
+      seedanceEdit &&
       faceAssets.some(
         (a) => a.source !== 'library-model' || !a.libraryModelId?.trim(),
       )
     ) {
-      setError('人脸必须从模特库选择，不能本地上传绕过')
+      setError('Seedance 换模特必须从模特库选择')
       return
     }
     const faceLibrarySlots = faceAssets
@@ -560,6 +541,7 @@ export default function VideogenPage({
     const shoeAssetIds = catalogAssetIds(shoeAssets)
     const apparelAssetIds = catalogAssetIds(apparelAssets)
     const faceAssetIds = catalogAssetIds(faceAssets)
+    const backgroundAssetIds = catalogAssetIds(backgroundAssets)
     const videoAssetId =
       videoAsset &&
       (videoAsset.source === 'upload' || videoAsset.source === 'asset')
@@ -579,25 +561,38 @@ export default function VideogenPage({
     try {
       const token = requireToken()
       const userPrompt = prompt.trim() || undefined
-      const sourceLabels = collectSourceLabels(shoeAssets)
+      const sourceLabels = collectSourceLabels([
+        ...shoeAssets,
+        ...faceAssets,
+        ...apparelAssets,
+        ...backgroundAssets,
+      ])
       const job = await createJob(
         token,
         {
           module: 'videogen',
           feature: 'generate',
           input: {
-            mode,
+            mode: smart ? 'smart' : 'shoe',
             modelId,
             shoeImageUrls,
             apparelImageUrls:
-              apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
+              smart && apparelImageUrls.length > 0
+                ? apparelImageUrls
+                : undefined,
             faceImageUrls:
-              faceImageUrls.length > 0 ? faceImageUrls : undefined,
+              smart && faceImageUrls.length > 0 ? faceImageUrls : undefined,
+            backgroundImageUrls:
+              smart && backgroundImageUrls.length > 0
+                ? backgroundImageUrls
+                : undefined,
             faceLibrarySlots:
-              faceLibrarySlots.length > 0 ? faceLibrarySlots : undefined,
+              smart && faceLibrarySlots.length > 0
+                ? faceLibrarySlots
+                : undefined,
             videoUrl,
             userPrompt,
-            aspect: seedanceEdit ? 'adaptive' : aspect || undefined,
+            aspect: 'adaptive',
             resolution: resolution || undefined,
             referenceDurationMs,
             generateAudio: audioCapable ? generateAudio : undefined,
@@ -607,6 +602,8 @@ export default function VideogenPage({
               apparelAssetIds.length > 0 ? apparelAssetIds : undefined,
             faceAssetIds:
               faceAssetIds.length > 0 ? faceAssetIds : undefined,
+            backgroundAssetIds:
+              backgroundAssetIds.length > 0 ? backgroundAssetIds : undefined,
             videoAssetId,
             ...(sourceLabels ? { sourceLabels } : {}),
             templateId: selectedTpl?.id ?? null,
@@ -628,9 +625,6 @@ export default function VideogenPage({
     }
   }
 
-  const showApparelSlot = modeNeedsApparel(mode)
-  const showFaceSlot = modeNeedsFace(mode)
-
   const selectedInPicker =
     pickSlot === 'video'
       ? videoAsset
@@ -639,10 +633,12 @@ export default function VideogenPage({
       : pickSlot === 'ref'
         ? new Set(refAssets.map((a) => a.id))
         : pickSlot === 'shoe'
-        ? new Set(shoeAssets.map((a) => a.id))
-        : pickSlot === 'apparel'
-          ? new Set(apparelAssets.map((a) => a.id))
-          : new Set(faceAssets.map((a) => a.id))
+          ? new Set(shoeAssets.map((a) => a.id))
+          : pickSlot === 'garment' || pickSlot === 'apparel'
+            ? new Set(apparelAssets.map((a) => a.id))
+            : pickSlot === 'effectBackground'
+              ? new Set(backgroundAssets.map((a) => a.id))
+              : new Set(faceAssets.map((a) => a.id))
 
   const costLabel = selectedModel
     ? channelQuoteLabel(selectedModel, {
@@ -696,23 +692,34 @@ export default function VideogenPage({
                       onOpen={() => openPicker('shoe')}
                       onRemove={(id) => removeRefAsset('shoe', id)}
                     />
-                    {showApparelSlot ? (
-                      <MediaAttachSlot
-                        label="衣服"
-                        icon={Layers}
-                        assets={apparelAssets}
-                        onOpen={() => openPicker('apparel')}
-                        onRemove={(id) => removeRefAsset('apparel', id)}
-                      />
-                    ) : null}
-                    {showFaceSlot ? (
-                      <MediaAttachSlot
-                        label="模特人脸"
-                        icon={User}
-                        assets={faceAssets}
-                        onOpen={() => openPicker('face')}
-                        onRemove={(id) => removeRefAsset('face', id)}
-                      />
+                    {replaceMode === 'smart' ? (
+                      <>
+                        <MediaAttachSlot
+                          label="模特"
+                          icon={User}
+                          assets={faceAssets}
+                          onOpen={() => openPicker('model')}
+                          onRemove={(id) => removeRefAsset('model', id)}
+                          single
+                        />
+                        <MediaAttachSlot
+                          label="服装"
+                          icon={Layers}
+                          assets={apparelAssets}
+                          onOpen={() => openPicker('garment')}
+                          onRemove={(id) => removeRefAsset('garment', id)}
+                          single
+                        />
+                        <MediaAttachSlot
+                          label="场景"
+                          icon={Grid}
+                          assets={backgroundAssets}
+                          onOpen={() => openPicker('effectBackground')}
+                          onRemove={(id) =>
+                            removeRefAsset('effectBackground', id)
+                          }
+                        />
+                      </>
                     ) : null}
                     <MediaAttachSlot
                       label="视频"
@@ -739,7 +746,9 @@ export default function VideogenPage({
                   placeholder={
                     isCreative
                       ? '描述你要的视频，可上传参考图，或纯文生视频…'
-                      : '可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…'
+                      : replaceMode === 'smart'
+                        ? '选填补充需求。鞋子、模特、服装、场景都可选，上传哪一类就替换哪一类。'
+                        : '选填补充需求。上传鞋子图，替换参考视频里的鞋。'
                   }
                   rows={3}
                   aria-label={isCreative ? '创意描述' : '用户需求（可选）'}
@@ -772,7 +781,7 @@ export default function VideogenPage({
                   ) : (
                     <span className={styles.chip}>无可用模型</span>
                   )}
-                  {(isCreative || !seedanceEdit) && aspectOptions.length > 0 ? (
+                  {isCreative && aspectOptions.length > 0 ? (
                     <Select
                       id="videogen-aspect"
                       className={styles.footSelect}
@@ -864,20 +873,30 @@ export default function VideogenPage({
                     </button>
                   ) : null}
                   {isCreative ? null : (
-                    <Select
-                      id="videogen-mode"
-                      className={styles.footSelect}
-                      value={mode}
-                      onChange={(e) => setMode(e.target.value as VideoMode)}
-                      aria-label="成片模式"
-                      placement="top"
-                    >
-                      {MODE_OPTIONS.map((m) => (
-                        <option key={m} value={m}>
-                          {MODE_LABEL[m]}
-                        </option>
-                      ))}
-                    </Select>
+                    <div className={styles.modeSwitch} role="group" aria-label="替换方式">
+                      <button
+                        type="button"
+                        className={cx(
+                          styles.chip,
+                          replaceMode === 'shoe' && styles.chipOn,
+                        )}
+                        aria-pressed={replaceMode === 'shoe'}
+                        onClick={() => setReplaceMode('shoe')}
+                      >
+                        换鞋
+                      </button>
+                      <button
+                        type="button"
+                        className={cx(
+                          styles.chip,
+                          replaceMode === 'smart' && styles.chipOn,
+                        )}
+                        aria-pressed={replaceMode === 'smart'}
+                        onClick={() => setReplaceMode('smart')}
+                      >
+                        智能替换
+                      </button>
+                    </div>
                   )}
                   <div className={styles.footRight}>
                     <span className={styles.cost}>{costLabel}</span>
@@ -937,7 +956,9 @@ export default function VideogenPage({
               placeholder={
                 isCreative
                   ? '描述你要的视频，可上传参考图，或纯文生视频…'
-                  : '可选：补充卖点、口播或风格偏好（不填则按参考视频反推）…'
+                  : replaceMode === 'smart'
+                    ? '选填补充需求。鞋子、模特、服装、场景都可选，上传哪一类就替换哪一类。'
+                    : '选填补充需求。上传鞋子图，替换参考视频里的鞋。'
               }
               aria-label="提示词"
           />

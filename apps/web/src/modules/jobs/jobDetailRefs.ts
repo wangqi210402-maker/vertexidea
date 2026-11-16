@@ -218,6 +218,7 @@ export function extractJobDetailRefs(
       pushUrlList(out, v.shoeImageUrls, '鞋')
       pushUrlList(out, v.apparelImageUrls, '服装')
       pushUrlList(out, v.faceImageUrls, '模特')
+      pushUrlList(out, v.backgroundImageUrls, '场景')
       pushUrl(out, v.videoUrl, '参考视频', 'video')
       return out
     } catch {

@@ -1,11 +1,13 @@
 import type { VideogenMode } from '@vertexidea/shared'
 
+export type VideogenImageRole = 'shoe' | 'apparel' | 'face' | 'background'
+
 export type VideogenMediaRef = {
   url: string
   kind: 'image' | 'video'
   /** 1-based index within kind (@图片N or @视频N). */
   index: number
-  role: 'shoe' | 'apparel' | 'face' | 'video'
+  role: VideogenImageRole | 'video'
   /** Prompt token e.g. `@图片3`. */
   token: string
 }
@@ -28,7 +30,7 @@ function rangeLabel(start: number, count: number, prefix: string): string {
 
 function roleLine(
   tokenRange: string,
-  role: 'shoe' | 'apparel' | 'face' | 'video',
+  role: VideogenImageRole,
   count: number,
 ): string {
   if (role === 'shoe') {
@@ -38,20 +40,29 @@ function roleLine(
     return `${tokenRange}：衣服参考（${count} 张）。只继承服装版型、材质、配色与穿搭气质；不代表多套衣服。`
   }
   if (role === 'face') {
-    return `${tokenRange}：人脸参考（${count} 张）。只继承人物外貌与五官气质；不代表多个人。`
+    return `${tokenRange}：模特参考（${count} 张）。只继承人物外貌与五官气质；不带入图里的鞋、衣服和背景。`
   }
-  return `${tokenRange}：模板参考视频（${count} 条）。只继承运镜、节奏、时长与场景空间氛围；不继承视频中将被替换的鞋款。场景跟参考视频。`
+  return `${tokenRange}：场景参考（${count} 张）。只继承空间、光线与环境。`
+}
+
+function roleLabel(role: VideogenImageRole): string {
+  if (role === 'shoe') return '鞋子参考'
+  if (role === 'apparel') return '衣服参考'
+  if (role === 'face') return '模特参考'
+  return '场景参考'
 }
 
 /**
- * Build ordered multimodal refs + Chinese slot legend from actual upload counts.
- * Order: shoe → apparel → face → video (continuous @图片N, then @视频N).
+ * Build ordered multimodal refs + Chinese slot legend from actual uploads.
+ * Order: shoe → apparel → model → background → video.
+ * Empty groups are omitted. Smart mode does not require a shoe.
  */
 export function buildVideogenRefBinding(input: {
   mode: VideogenMode
   shoeUrls: string[]
   apparelUrls?: string[]
   faceUrls?: string[]
+  backgroundUrls?: string[]
   videoUrls: string[]
 }): VideogenRefBinding {
   const shoeUrls = input.shoeUrls.map((u) => u.trim()).filter(Boolean)
@@ -59,10 +70,14 @@ export function buildVideogenRefBinding(input: {
     .map((u) => u.trim())
     .filter(Boolean)
   const faceUrls = (input.faceUrls ?? []).map((u) => u.trim()).filter(Boolean)
+  const backgroundUrls = (input.backgroundUrls ?? [])
+    .map((u) => u.trim())
+    .filter(Boolean)
   const videoUrls = input.videoUrls.map((u) => u.trim()).filter(Boolean)
+  const smart = input.mode === 'smart'
 
-  if (shoeUrls.length < 1) throw new Error('缺少鞋子参考图')
   if (videoUrls.length < 1) throw new Error('缺少参考视频')
+  if (!smart && shoeUrls.length < 1) throw new Error('缺少鞋子参考图')
 
   const images: VideogenMediaRef[] = []
   const videos: VideogenMediaRef[] = []
@@ -71,10 +86,7 @@ export function buildVideogenRefBinding(input: {
 
   let imageIndex = 1
 
-  const pushGroup = (
-    urls: string[],
-    role: 'shoe' | 'apparel' | 'face',
-  ): void => {
+  const pushGroup = (urls: string[], role: VideogenImageRole): void => {
     if (urls.length === 0) return
     const start = imageIndex
     for (const url of urls) {
@@ -87,14 +99,27 @@ export function buildVideogenRefBinding(input: {
     legendParts.push(roleLine(tokenRange, role, urls.length))
   }
 
-  pushGroup(shoeUrls, 'shoe')
-  if (input.mode === 'shoe_apparel' || input.mode === 'shoe_apparel_face') {
-    if (apparelUrls.length < 1) throw new Error('当前模式缺少衣服参考图')
-    pushGroup(apparelUrls, 'apparel')
+  const includeApparel =
+    smart ||
+    input.mode === 'shoe_apparel' ||
+    input.mode === 'shoe_apparel_face'
+  const includeFace =
+    smart || input.mode === 'shoe_face' || input.mode === 'shoe_apparel_face'
+
+  if (!smart && includeApparel && apparelUrls.length < 1) {
+    throw new Error('当前模式缺少衣服参考图')
   }
-  if (input.mode === 'shoe_face' || input.mode === 'shoe_apparel_face') {
-    if (faceUrls.length < 1) throw new Error('当前模式缺少人脸参考图')
-    pushGroup(faceUrls, 'face')
+  if (!smart && includeFace && faceUrls.length < 1) {
+    throw new Error('当前模式缺少人脸参考图')
+  }
+
+  pushGroup(shoeUrls, 'shoe')
+  if (includeApparel) pushGroup(apparelUrls, 'apparel')
+  if (includeFace) pushGroup(faceUrls, 'face')
+  if (smart) pushGroup(backgroundUrls, 'background')
+
+  if (images.length < 1) {
+    throw new Error('请至少上传鞋子、模特、服装、场景中的一类')
   }
 
   let videoIndex = 1
@@ -107,15 +132,21 @@ export function buildVideogenRefBinding(input: {
       role: 'video',
       token,
     })
-    userPartLabels.push(`以下为 ${token}（模板参考视频）`)
+    userPartLabels.push(`以下为 ${token}（参考视频）`)
     videoIndex += 1
   }
   const videoRange = rangeLabel(1, videoUrls.length, '@视频')
+  const replaced: string[] = []
+  if (images.some((img) => img.role === 'shoe')) replaced.push('鞋款')
+  if (images.some((img) => img.role === 'apparel')) replaced.push('服装')
+  if (images.some((img) => img.role === 'face')) replaced.push('人物')
+  const hasBackground = images.some((img) => img.role === 'background')
   legendParts.push(
-    `${videoRange}：模板参考视频。只继承运镜、节奏、时长与场景空间氛围；不继承将被替换的鞋款` +
-      (input.mode.includes('apparel') ? '、服装' : '') +
-      (input.mode.includes('face') ? '、人脸' : '') +
-      '。场景跟参考视频。',
+    `${videoRange}：参考视频，是待编辑的成片。只继承运镜、节奏、时长` +
+      (hasBackground ? '' : '与场景空间氛围') +
+      `；不继承将被替换的${replaced.join('、') || '内容'}。` +
+      (hasBackground ? '场景以场景参考图为准。' : '场景跟参考视频。') +
+      '图例里没有的槽位跟随这条参考视频，不得编造。',
   )
 
   return {
@@ -125,10 +156,4 @@ export function buildVideogenRefBinding(input: {
     slotLegend: legendParts.join('\n'),
     userPartLabels,
   }
-}
-
-function roleLabel(role: 'shoe' | 'apparel' | 'face'): string {
-  if (role === 'shoe') return '鞋子参考'
-  if (role === 'apparel') return '衣服参考'
-  return '人脸参考'
 }

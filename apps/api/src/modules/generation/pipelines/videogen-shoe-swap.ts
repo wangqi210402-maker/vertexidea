@@ -36,6 +36,7 @@ import {
   buildVideogenReverseSystemPrompt,
   buildVideogenReverseUserText,
   normalizeVideogenPromptDurations,
+  videogenReverseSlotsFromRoles,
 } from '../prompts/videogen-reverse.js'
 import { probeHttpVideoDurationSec } from '../videogen-duration.js'
 import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
@@ -167,6 +168,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       shoeUrls: input.shoeImageUrls,
       apparelUrls: input.apparelImageUrls,
       faceUrls: input.faceImageUrls,
+      backgroundUrls: input.backgroundImageUrls,
       videoUrls: [input.videoUrl],
     })
 
@@ -217,6 +219,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
 
     const systemPrompt = buildVideogenReverseSystemPrompt({
       mode: input.mode,
+      slots: videogenReverseSlotsFromRoles(binding.images.map((img) => img.role)),
       durationSec,
       slotLegend: binding.slotLegend,
     })
@@ -226,7 +229,16 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       partLabels: binding.userPartLabels,
     })
 
-    await ctx.onEvent({ type: 'progress', progress: 12, message: '反推中' })
+    await ctx.onEvent({
+      type: 'progress',
+      progress: 18,
+      message: '读取参考视频',
+    })
+    await ctx.onEvent({
+      type: 'progress',
+      progress: 28,
+      message: '反推提示词',
+    })
     const apimart = await resolveApimartCfg(ctx)
     await ctx.channels.assertRoutable({
       channelId: 'apimart',
@@ -254,7 +266,20 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
         qixing,
       },
       binding.userPartLabels,
+      async (attempt, total) => {
+        if (attempt <= 1) return
+        await ctx.onEvent({
+          type: 'progress',
+          progress: Math.min(44, 28 + (attempt - 1) * 4),
+          message: `反推重试 ${attempt}/${total}`,
+        })
+      },
     )
+    await ctx.onEvent({
+      type: 'progress',
+      progress: 48,
+      message: '提示词已写好',
+    })
 
     const wan30 = isApimartWan30ModelKey(modelKey)
     const seedance25 = isApimartSeedance25ModelKey(modelKey)
@@ -332,7 +357,10 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
 
     // Seedance face slots must be asset:// (model library private-avatar).
     let seedanceImageUrls = refImages.map((i) => i.url)
-    if (seedance25 && input.faceLibrarySlots && input.faceLibrarySlots.length > 0) {
+    if (seedance25 && refImages.some((img) => img.role === 'face')) {
+      if (!input.faceLibrarySlots || input.faceLibrarySlots.length < 1) {
+        throw new Error('Seedance 换模特必须从模特库选择')
+      }
       if (!ctx.db) {
         throw new Error('Seedance 人像认证缺少数据库上下文')
       }
