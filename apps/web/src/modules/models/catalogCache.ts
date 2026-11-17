@@ -24,8 +24,8 @@ export type CatalogCacheKey =
 
 type Entry<T> = { at: number; data: T }
 
-const LIST_PREFIX = 'vi.catalog.v1.'
-const DETAIL_PREFIX = 'vi.catalog.detail.v1.'
+const LIST_PREFIX = 'vi.catalog.v2.'
+const DETAIL_PREFIX = 'vi.catalog.detail.v2.'
 const DETAIL_TTL_MS = IMAGE_SETS_TTL_MS
 
 const store = new Map<CatalogCacheKey, Entry<unknown>>()

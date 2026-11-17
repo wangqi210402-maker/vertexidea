@@ -1,4 +1,8 @@
-import { displayCompactThumbUrl, type Template } from '@vertexidea/shared'
+import {
+  displayCompactThumbUrl,
+  mediaObjectPinKey,
+  type Template,
+} from '@vertexidea/shared'
 import {
   CATALOG_WALL_ASPECT,
   type MediaWallItem,
@@ -37,6 +41,7 @@ export function videoTemplateWallItems(
     id: tpl.id,
     title: tpl.title,
     thumbUrl: displayCompactThumbUrl({ thumbUrl: tpl.thumbUrl }),
+    thumbObjectKey: mediaObjectPinKey(tpl.thumbUrl),
     previewVideoUrl: tpl.previewVideoUrl ?? null,
     mediaKind: 'video' as const,
     aspectRatio: VIDEO_WALL_ASPECT,

@@ -14,6 +14,8 @@ import { SignedMediaImg } from './SignedMediaImg'
 
 /** Hung thumbnail: give up this attempt and try again. Above observed TOS p99 (~4s). */
 const THUMB_STALL_MS = 12_000
+/** A denied or missing object must not remount the tile forever. */
+const MAX_THUMB_ATTEMPTS = 3
 
 function thumbRetryDelayMs(attempt: number): number {
   return Math.min(16_000, 500 * 2 ** Math.min(Math.max(attempt, 0), 5))
@@ -192,6 +194,7 @@ function MediaWallCard({
 
   const scheduleRetry = useEffectEvent((delay: number) => {
     if (loadedRef.current || retryTimer.current != null) return
+    if (attempt >= MAX_THUMB_ATTEMPTS) return
     forgetSignedMediaUrl(item.thumbObjectKey)
     retryTimer.current = window.setTimeout(() => {
       retryTimer.current = null

@@ -15,15 +15,57 @@ export function normalizeCatalogPublicBase(
 }
 
 /**
- * Public catalog URL when anonymous GET works.
- * `CATALOG_MEDIA_PUBLIC=false` forces the windowed signature even if a base is set.
+ * Public catalog URL only when anonymous GET is explicitly enabled.
+ * A configured base is not permission to drop the signature. Unset stays signed.
  */
 export function resolveCatalogPublicBase(input: {
   templateMediaPublicBase?: string | null
   catalogMediaPublic?: boolean
 }): string | null {
-  if (input.catalogMediaPublic === false) return null
+  if (input.catalogMediaPublic !== true) return null
   return normalizeCatalogPublicBase(input.templateMediaPublicBase)
+}
+
+/**
+ * Logical object key for an unsigned URL stored under the media base.
+ * Already-signed URLs and anything outside that base are left alone.
+ */
+export function unsignedObjectKeyFromMediaUrl(
+  publicBase: string | null | undefined,
+  url: string | null | undefined,
+): string | null {
+  const raw = typeof url === 'string' ? url.trim() : ''
+  if (!raw || raw.startsWith('/') || raw.startsWith('data:') || raw.startsWith('blob:')) {
+    return null
+  }
+  const base = normalizeCatalogPublicBase(publicBase)
+  if (!base) return null
+  let parsed: URL
+  let baseUrl: URL
+  try {
+    parsed = new URL(raw)
+    baseUrl = new URL(base.endsWith('/') ? base : `${base}/`)
+  } catch {
+    return null
+  }
+  if (
+    parsed.searchParams.has('X-Amz-Signature') ||
+    parsed.searchParams.has('X-Tos-Signature')
+  ) {
+    return null
+  }
+  if (parsed.origin !== baseUrl.origin) return null
+  const segments = (path: string) =>
+    path
+      .split('/')
+      .filter((seg) => seg.length > 0)
+      .map((seg) => decodeURIComponent(seg))
+  const basePath = segments(baseUrl.pathname).join('/')
+  const fullPath = segments(parsed.pathname).join('/')
+  if (fullPath !== basePath && !fullPath.startsWith(`${basePath}/`)) return null
+  const key = fullPath.slice(basePath.length).replace(/^\//, '')
+  if (!key || key.includes('..')) return null
+  return key
 }
 
 /** `{publicBase}/{objectKey}` with encoded segments and no query string. */

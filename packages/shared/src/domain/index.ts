@@ -178,6 +178,7 @@ export {
 export {
   CATALOG_IMAGE_KEY_PREFIX,
   isCatalogImageKey,
+  mediaObjectPinKey,
   signedMediaPinKey,
 } from './catalog-media.js'
 export type {

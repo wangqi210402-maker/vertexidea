@@ -59,9 +59,9 @@ const envSchema = z.object({
    */
   TEMPLATE_MEDIA_PUBLIC_BASE: z.string().optional(),
   /**
-   * `false`: aicgy catalog images use a 7-day window-aligned signature
-   * even when TEMPLATE_MEDIA_PUBLIC_BASE is set (bucket refused public-read).
-   * Unset: a base yields a stable public URL; no base yields the windowed signature.
+   * `true` only after anonymous GET on the catalog prefix succeeds.
+   * Unset and `false` keep the 7-day windowed signature. A public base
+   * alone must not drop the signature.
    */
   CATALOG_MEDIA_PUBLIC: z
     .enum(['true', 'false'])

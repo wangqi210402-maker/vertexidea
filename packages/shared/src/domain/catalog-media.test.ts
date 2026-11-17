@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isCatalogImageKey, signedMediaPinKey } from './catalog-media.js'
+import {
+  isCatalogImageKey,
+  mediaObjectPinKey,
+  signedMediaPinKey,
+} from './catalog-media.js'
 
 describe('catalog media keys', () => {
   it('treats aicgy/image as the public pack', () => {
@@ -9,11 +13,29 @@ describe('catalog media keys', () => {
     expect(isCatalogImageKey(null)).toBe(false)
   })
 
-  it('does not pin catalog keys and keeps tenant keys', () => {
-    expect(signedMediaPinKey('aicgy/image/平底鞋/s1/1.thumb.webp')).toBeNull()
+  it('pins catalog keys and tenant keys', () => {
+    expect(signedMediaPinKey('aicgy/image/平底鞋/s1/1.thumb.webp')).toBe(
+      'aicgy/image/平底鞋/s1/1.thumb.webp',
+    )
     expect(signedMediaPinKey('  org/proj/assets/a.jpg ')).toBe(
       'org/proj/assets/a.jpg',
     )
     expect(signedMediaPinKey(null)).toBeNull()
+    expect(signedMediaPinKey('  ')).toBeNull()
+  })
+
+  it('pins a media URL by its object path, ignoring the signature', () => {
+    expect(
+      mediaObjectPinKey(
+        'https://cdn.example/vertexidea/dev/templates/video/V043.webp?X-Amz-Signature=abc',
+      ),
+    ).toBe('templates/video/V043.webp')
+    expect(
+      mediaObjectPinKey(
+        `https://cdn.example/dev/aicgy/image/${encodeURIComponent('平底鞋')}/s1/1.thumb.webp`,
+      ),
+    ).toBe('aicgy/image/平底鞋/s1/1.thumb.webp')
+    expect(mediaObjectPinKey('https://cdn.example/other/a.webp')).toBeNull()
+    expect(mediaObjectPinKey(null)).toBeNull()
   })
 })

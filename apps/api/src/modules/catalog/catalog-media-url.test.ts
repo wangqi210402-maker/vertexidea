@@ -5,6 +5,7 @@ import {
   catalogPublicUrl,
   catalogSignWindow,
   resolveCatalogPublicBase,
+  unsignedObjectKeyFromMediaUrl,
 } from './catalog-media-url.js'
 
 describe('catalog public URL', () => {
@@ -26,12 +27,18 @@ describe('catalog public URL', () => {
     ).toThrow(/aicgy\/image/)
   })
 
-  it('uses the template base unless public catalog reads are turned off', () => {
+  it('serves the template base only when public catalog reads are explicit', () => {
     expect(
       resolveCatalogPublicBase({
         templateMediaPublicBase: 'https://cdn.example/dev/',
+        catalogMediaPublic: true,
       }),
     ).toBe('https://cdn.example/dev')
+    expect(
+      resolveCatalogPublicBase({
+        templateMediaPublicBase: 'https://cdn.example/dev',
+      }),
+    ).toBeNull()
     expect(
       resolveCatalogPublicBase({
         templateMediaPublicBase: 'https://cdn.example/dev',
@@ -39,6 +46,32 @@ describe('catalog public URL', () => {
       }),
     ).toBeNull()
     expect(resolveCatalogPublicBase({})).toBeNull()
+  })
+
+  it('recovers a logical key from an unsigned media URL and leaves signed URLs', () => {
+    const base = 'https://cdn.example/vertexidea/dev'
+    expect(
+      unsignedObjectKeyFromMediaUrl(
+        base,
+        `${base}/templates/video/V043.webp`,
+      ),
+    ).toBe('templates/video/V043.webp')
+    expect(
+      unsignedObjectKeyFromMediaUrl(
+        `${base}/`,
+        `${base}/aicgy/image/${encodeURIComponent('平底鞋')}/s1/1.thumb.webp`,
+      ),
+    ).toBe('aicgy/image/平底鞋/s1/1.thumb.webp')
+    expect(
+      unsignedObjectKeyFromMediaUrl(
+        base,
+        `${base}/templates/video/V043.webp?X-Amz-Signature=abc`,
+      ),
+    ).toBeNull()
+    expect(
+      unsignedObjectKeyFromMediaUrl(base, 'https://other.example/a.webp'),
+    ).toBeNull()
+    expect(unsignedObjectKeyFromMediaUrl(base, '/mock/a.webp')).toBeNull()
   })
 })
 

@@ -12,6 +12,7 @@ import {
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
+import type { ObjectStorePort } from '../../infra/object-store.js'
 import { RedisEntitySearch } from '../../infra/search-index.js'
 import {
   HotResource,
@@ -19,6 +20,11 @@ import {
   type ReadCache,
 } from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
+import {
+  CATALOG_SIGNED_CACHE_CONTROL,
+  catalogSignWindow,
+  unsignedObjectKeyFromMediaUrl,
+} from './catalog-media-url.js'
 
 const CATALOG_TYPE = 'templates'
 
@@ -27,7 +33,33 @@ export class TemplateService {
     private readonly db: Db,
     private readonly search: RedisEntitySearch,
     private readonly hot: ReadCache,
+    private readonly objects: ObjectStorePort | null = null,
+    /** Host prefix used only to recognize stored unsigned URLs. Never served as-is. */
+    private readonly mediaBase: string | null = null,
   ) {}
+
+  private async signStoredUrl(url: string | null): Promise<string | null> {
+    if (!url || !this.mediaBase || !this.objects?.getWindowedSignedUrl) return url
+    const key = unsignedObjectKeyFromMediaUrl(this.mediaBase, url)
+    if (!key) return url
+    const window = catalogSignWindow()
+    return this.objects.getWindowedSignedUrl(key, {
+      signingDate: window.signingDate,
+      expiresInSec: window.expiresInSec,
+      cacheControl: CATALOG_SIGNED_CACHE_CONTROL,
+    })
+  }
+
+  private async present(
+    row: typeof templates.$inferSelect,
+  ): Promise<Template> {
+    const dto = toDto(row)
+    const [thumbUrl, previewVideoUrl] = await Promise.all([
+      this.signStoredUrl(dto.thumbUrl ?? null),
+      this.signStoredUrl(dto.previewVideoUrl ?? null),
+    ])
+    return { ...dto, thumbUrl, previewVideoUrl }
+  }
 
   private hotRead<T>(
     auth: AuthContext,
@@ -93,7 +125,7 @@ export class TemplateService {
     const total = deduped.length
     const slice = deduped.slice((page - 1) * pageSize, page * pageSize)
     return {
-      items: slice.map(toDto),
+      items: await Promise.all(slice.map((row) => this.present(row))),
       page,
       pageSize,
       total,
@@ -143,7 +175,7 @@ export class TemplateService {
       .where(and(eq(templates.id, id), eq(templates.origin, 'system')))
       .limit(1)
     if (!row) throw AppError.notFound('模板不存在')
-    return toDto(row)
+    return this.present(row)
   }
 
   async list(
@@ -212,7 +244,7 @@ export class TemplateService {
     const total = rows.length
     const slice = rows.slice((page - 1) * pageSize, page * pageSize)
     return {
-      items: slice.map(toDto),
+      items: await Promise.all(slice.map((row) => this.present(row))),
       page,
       pageSize,
       total,
@@ -248,7 +280,7 @@ export class TemplateService {
       )
       .limit(1)
     if (!row) return null
-    return toDto(row)
+    return this.present(row)
   }
 
   async create(

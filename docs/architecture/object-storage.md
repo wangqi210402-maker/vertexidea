@@ -57,10 +57,10 @@ Physical (bucket): `{S3_OBJECT_PREFIX}/{logicalKey}` when prefix is set (shared 
 | | Catalog `aicgy/image/…` | Tenant `{orgId}/{projectId}/…` |
 |---|---|---|
 | What | Product-set covers, scene thumbs, full scene images, and any system cover stored in that public pack | Job outputs, assets, user image sets, workbench thumbs |
-| URL | `{TEMPLATE_MEDIA_PUBLIC_BASE}/{objectKey}` with no `X-Amz-*`, when that base is set and `CATALOG_MEDIA_PUBLIC` is not `false` | Signed GET. TTL is `SIGNED_URL_TTL_SEC` (default 900s) |
-| Object headers | `Cache-Control: public, max-age=31536000, immutable`, `Content-Disposition: inline`, and `public-read` **only** on this prefix. `apps/api/scripts/upload-aicgy-templates-to-tos.mjs` writes them on upload and stamps objects already in the bucket | Private. No public ACL |
-| If the bucket refuses public ACL | Do not fall back to a 15-minute signature. Set `CATALOG_MEDIA_PUBLIC=false`. The API signs one 7-day URL per object, with the signing time aligned to that window, and `ResponseCacheControl: private, max-age=604800` | Unchanged |
-| Browser | Use the URL as returned. Do not pin it | Pin the signed URL in `localStorage` until 60s before it expires. A list refetch must not change `<img src>` while the pin is fresh. A failed load drops the pin |
+| URL | 7-day window-aligned signature (`ResponseCacheControl: private, max-age=604800`). Unsigned `{TEMPLATE_MEDIA_PUBLIC_BASE}/{objectKey}` only when `CATALOG_MEDIA_PUBLIC=true` | Signed GET. TTL is `SIGNED_URL_TTL_SEC` (default 900s) |
+| Object headers | Private. Do not require `public-read`. The windowed GET sets `Cache-Control: private, max-age=604800` | Private. No public ACL |
+| Stored template media | Rows may still hold the unsigned base URL. The read path signs `templates/video/…` with the same 7-day window. It does not rewrite the row | Unchanged |
+| Browser | Pin the signed URL by object key until 60s before it expires. The browser HTTP cache holds the bytes for that URL. A list refetch checks catalog state and must not change `<img src>` while the pin is fresh. A failed load drops the pin | Same pin. A failed load drops the pin |
 
 The 45s Redis hot-read keeps a list DTO fresh. It is not the image-byte cache. See `docs/architecture/read-cache.md`.
 
