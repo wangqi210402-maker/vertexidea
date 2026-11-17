@@ -20,6 +20,14 @@ export const ApiPath = {
   meEmailCode: `${API_BASE}/me/email/code`,
   meEmail: `${API_BASE}/me/email`,
   mePointsLedger: `${API_BASE}/me/points-ledger`,
+  wallet: `${API_BASE}/wallet`,
+  walletRecharges: `${API_BASE}/wallet/recharges`,
+  walletRecharge: (id: string) => `${API_BASE}/wallet/recharges/${id}`,
+  walletRechargeCancel: (id: string) =>
+    `${API_BASE}/wallet/recharges/${id}/cancel`,
+  /** Provider callback. Signature-verified, not a browser session. */
+  payAlipayNotify: `${API_BASE}/pay/alipay/notify`,
+  payWechatNotify: `${API_BASE}/pay/wechat/notify`,
   notifications: `${API_BASE}/notifications`,
   notificationRead: (id: string) => `${API_BASE}/notifications/${id}/read`,
   notificationsReadAll: `${API_BASE}/notifications/read-all`,
@@ -92,6 +100,7 @@ export const ApiPath = {
   systemRelease: `${API_BASE}/system/release`,
   adminOverview: `${API_BASE}/admin/overview`,
   adminSystemStatus: `${API_BASE}/admin/system/status`,
+  adminPay: `${API_BASE}/admin/pay`,
   adminMail: `${API_BASE}/admin/mail`,
   adminSms: `${API_BASE}/admin/sms`,
   adminMailTest: `${API_BASE}/admin/mail/test`,

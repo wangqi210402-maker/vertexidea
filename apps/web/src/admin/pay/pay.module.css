@@ -1,0 +1,94 @@
+.form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.channels {
+  display: grid;
+  gap: 8px;
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r-xs);
+  background: var(--vi-surface);
+  color: var(--vi-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.channel:hover {
+  border-color: color-mix(in srgb, var(--vi-accent) 28%, var(--vi-line));
+  background: var(--vi-accent-soft);
+}
+
+.channelName,
+.channelMeta,
+.channelState {
+  display: block;
+}
+
+.channelName {
+  font-weight: 600;
+}
+
+.channelMeta,
+.channelState {
+  margin-top: 4px;
+  color: var(--vi-fg-mute);
+  font-size: var(--vi-font-meta);
+  line-height: 1.5;
+}
+
+.channelState {
+  flex: none;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.ready {
+  color: var(--vi-fg);
+}
+
+.secretMeta,
+.note,
+.ok,
+.err {
+  margin: 0;
+  font-size: var(--vi-font-meta);
+  line-height: 1.5;
+}
+
+.secretMeta,
+.note {
+  color: var(--vi-fg-mute);
+}
+
+.ok {
+  color: var(--vi-fg);
+}
+
+.err {
+  color: var(--vi-danger);
+}
+
+.pem {
+  min-height: 96px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--vi-font-meta);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

@@ -1,17 +1,5 @@
 import type { ComponentType } from 'react'
-import {
-  Copy,
-  Folder,
-  HelpCircle,
-  Home,
-  Image,
-  Layers,
-  List,
-  Package,
-  User,
-  Video,
-  type IconProps,
-} from '@vertexidea/ui'
+import { Copy, Folder, HelpCircle, Home, Image, Layers, List, Package, User, Video, Wallet, type IconProps } from '@vertexidea/ui'
 
 const ICON_MAP: Record<string, ComponentType<IconProps>> = {
   home: Home,
@@ -23,6 +11,7 @@ const ICON_MAP: Record<string, ComponentType<IconProps>> = {
   folder: Folder,
   list: List,
   user: User,
+  wallet: Wallet,
   help: HelpCircle,
 }
 

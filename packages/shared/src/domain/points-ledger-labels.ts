@@ -34,6 +34,13 @@ const LEGACY_CATEGORY: Record<string, string> = {
   effectgen: '顶点创想',
   replicate: '商品复刻',
   job: '任务',
+  credit: '入账',
+  debit: '消耗',
+}
+
+/** Legacy reasons written by an older seed. */
+const LEGACY_REASON: Record<string, string> = {
+  'Seed trial points': '试用积分',
 }
 
 /** Prefer `module/feature` keys; fall back to bare feature id. */
@@ -103,8 +110,9 @@ export function formatPointsLedgerEntry(entry: PointsLedgerEntry): JobLedgerLabe
     return jobLedgerLabels(legacy[1]!, legacy[2]!)
   }
 
+  const reason = entry.reason.trim()
   return {
-    projectName: entry.reason.trim() || '—',
+    projectName: LEGACY_REASON[reason] ?? (reason || '—'),
     category: LEGACY_CATEGORY[entry.category] ?? entry.category,
   }
 }

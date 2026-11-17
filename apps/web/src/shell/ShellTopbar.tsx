@@ -28,7 +28,7 @@ export function ShellTopbar() {
             type="button"
             className={styles.credits}
             onClick={() => {
-              void navigate('/profile')
+              void navigate('/wallet')
             }}
             aria-label={`积分余额 ${points}`}
           >

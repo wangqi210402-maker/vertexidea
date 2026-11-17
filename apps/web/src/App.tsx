@@ -18,6 +18,9 @@ import { PricingPage } from './admin/channels/PricingPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { SystemPage } from './admin/SystemPage'
 import { MailSettingsPage } from './admin/mail/MailSettingsPage'
+import { PaySettingsPage } from './admin/pay/PaySettingsPage'
+import { AlipaySettingsPage } from './admin/pay/AlipaySettingsPage'
+import { WechatSettingsPage } from './admin/pay/WechatSettingsPage'
 import { SmsSettingsPage } from './admin/sms/SmsSettingsPage'
 import { RootLayout } from './shell/RootLayout'
 import { ReleaseProvider } from './shell/release/ReleaseProvider'
@@ -45,6 +48,9 @@ export function App() {
           <Route path="debug" element={<ChannelDebugPage />} />
           <Route path="proxies" element={<ProxiesPage />} />
           <Route path="system" element={<SystemPage />} />
+          <Route path="recharge" element={<PaySettingsPage />} />
+          <Route path="recharge/alipay" element={<AlipaySettingsPage />} />
+          <Route path="recharge/wechat" element={<WechatSettingsPage />} />
           <Route path="mail" element={<MailSettingsPage />} />
           <Route path="sms" element={<SmsSettingsPage />} />
           <Route

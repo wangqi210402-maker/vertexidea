@@ -16,6 +16,7 @@ import {
   Sidebar,
   User,
   Viewport,
+  Wallet,
   Zap,
   type SidebarNavGroup,
 } from '@vertexidea/ui'
@@ -62,6 +63,7 @@ const NAV: SidebarNavGroup[] = [
     label: '系统',
     items: [
       { id: 'system', label: '系统管理', icon: Settings },
+      { id: 'recharge', label: '充值', icon: Wallet },
       { id: 'mail', label: '邮件', icon: Mail },
       { id: 'sms', label: '短信', icon: Bell },
     ],
@@ -95,6 +97,18 @@ const TITLES: Record<string, { title: string; description: string }> = {
     title: '系统管理',
     description: '进程、依赖与任务队列',
   },
+  recharge: {
+    title: '充值',
+    description: '回调地址，以及支付宝、微信支付各自的商户资料',
+  },
+  'recharge/alipay': {
+    title: '支付宝',
+    description: '当面付收款码所需的应用资料',
+  },
+  'recharge/wechat': {
+    title: '微信支付',
+    description: 'Native 收款码所需的商户资料',
+  },
   mail: {
     title: '邮件',
     description: '注册与登录验证码的 SMTP',
@@ -123,7 +137,9 @@ export function AdminLayout() {
     items: group.items.map((item) => {
       const to = item.id === 'overview' ? '/admin' : `/admin/${item.id}`
       const active =
-        item.id === 'overview' ? key === '' : key === item.id
+        item.id === 'overview'
+          ? key === ''
+          : key === item.id || key.startsWith(`${item.id}/`)
       return {
         ...item,
         active,

@@ -12,6 +12,7 @@ export const ModuleId = {
   Library: 'library',
   Assets: 'assets',
   Jobs: 'jobs',
+  Wallet: 'wallet',
   Profile: 'profile',
   Help: 'help',
 } as const

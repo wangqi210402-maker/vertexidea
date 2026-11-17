@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useId,
   useRef,
@@ -7,26 +6,17 @@ import {
   type FormEvent,
 } from 'react'
 import {
-  formatPointsLedgerEntry,
   assertPasswordCharset,
   normalizeCnMobile,
   stripHan,
-  type PointsLedgerEntry,
-  type PointsLedgerKind,
 } from '@vertexidea/shared'
 import {
   Avatar,
   Button,
-  ChevronLeft,
-  ChevronRight,
-  Chip,
-  Download,
   Field,
-  IconButton,
   Image,
   Input,
   Page,
-  Select,
 } from '@vertexidea/ui'
 import {
   bindEmail,
@@ -34,7 +24,6 @@ import {
   challengeCurrentEmail,
   challengeCurrentPhone,
   changePassword,
-  fetchPointsLedger,
   sendNewEmailCode,
   sendNewPhoneCode,
   updateMe,
@@ -43,43 +32,11 @@ import {
 } from '../../api/me'
 import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
-import { formatDate, formatDateTime, formatDateTimeShort } from '../../lib/datetime'
+import { formatDate } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
 import styles from './profile.module.css'
 
-const PAGE_SIZE = 8
-
 type ModalKind = 'phone' | 'email' | 'password' | null
-type RangeDays = 0 | 7 | 30
-
-function formatAmt(delta: number): string {
-  const abs = Math.abs(delta).toLocaleString('zh-CN')
-  return delta > 0 ? `+${abs}` : `−${abs}`
-}
-
-function exportCsv(rows: PointsLedgerEntry[]): void {
-  const header = ['时间', '项目名称', '扣费类目', '变动', '余额']
-  const lines = rows.map((r) => {
-    const label = formatPointsLedgerEntry(r)
-    return [
-      formatDateTime(r.createdAt),
-      label.projectName,
-      label.category,
-      String(r.delta),
-      String(r.balanceAfter),
-    ]
-      .map((cell) => `"${cell.replaceAll('"', '""')}"`)
-      .join(',')
-  })
-  const csv = `\uFEFF${[header.join(','), ...lines].join('\n')}`
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `points-ledger-${formatDate(new Date().toISOString())}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
-}
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -92,7 +49,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export default function ProfilePage(_props: ModulePageProps) {
   const { user, setUser, logout } = useAuth()
-  const { token, requireToken, onError } = useApiGuard()
+  const { requireToken, onError } = useApiGuard()
   const avatarInputId = useId()
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -117,13 +74,6 @@ export default function ProfilePage(_props: ModulePageProps) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-
-  const [kind, setKind] = useState<PointsLedgerKind>('all')
-  const [rangeDays, setRangeDays] = useState<RangeDays>(0)
-  const [page, setPage] = useState(1)
-  const [ledger, setLedger] = useState<PointsLedgerEntry[]>([])
-  const [total, setTotal] = useState(0)
-  const [ledgerLoading, setLedgerLoading] = useState(true)
 
   const [pending, setPending] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -169,37 +119,6 @@ export default function ProfilePage(_props: ModulePageProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [modal])
 
-  const loadLedger = useCallback(async () => {
-    setLedgerLoading(true)
-    setError(null)
-    // Guest preview: empty ledger, do not open LoginGate on passive load.
-    if (!token) {
-      setLedger([])
-      setTotal(0)
-      setLedgerLoading(false)
-      return
-    }
-    try {
-      const result = await fetchPointsLedger(token, {
-        page,
-        pageSize: PAGE_SIZE,
-        kind,
-        rangeDays: rangeDays || undefined,
-      })
-      setLedger(result.items)
-      setTotal(result.total)
-    } catch (err) {
-      setError(onError(err))
-      setLedger([])
-      setTotal(0)
-    } finally {
-      setLedgerLoading(false)
-    }
-  }, [token, onError, page, kind, rangeDays])
-
-  useEffect(() => {
-    void loadLedger()
-  }, [loadLedger])
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setPending(key)
@@ -428,35 +347,11 @@ export default function ProfilePage(_props: ModulePageProps) {
     })
   }
 
-  const onExport = () => {
-    void run('export', async () => {
-      const token = requireToken()
-      const result = await fetchPointsLedger(token, {
-        page: 1,
-        pageSize: 100,
-        kind,
-        rangeDays: rangeDays || undefined,
-      })
-      if (result.items.length === 0) {
-        setError('当前筛选下没有可导出的记录')
-        return
-      }
-      exportCsv(result.items)
-      setMessage(`已导出 ${result.items.length} 条`)
-    })
-  }
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const kindOptions: { id: PointsLedgerKind; label: string }[] = [
-    { id: 'all', label: '全部' },
-    { id: 'credit', label: '充值' },
-    { id: 'debit', label: '消耗' },
-  ]
 
   return (
     <Page
       title="个人中心"
-      description="账号信息与积分明细"
+      description="账号信息"
       data-nav-enter="fade"
       data-nav-exit="fade"
     >
@@ -601,119 +496,12 @@ export default function ProfilePage(_props: ModulePageProps) {
               <dd className={styles.cellValue}>{formatDate(user?.planExpiresAt)}</dd>
             </div>
             <div className={styles.cell}>
-              <dt className={styles.cellLabel}>剩余积分</dt>
-              <dd className={`${styles.cellValue} ${styles.cellAccent}`}>
-                {(user?.pointsBalance ?? 0).toLocaleString('zh-CN')}
-              </dd>
-            </div>
-            <div className={styles.cell}>
               <dt className={styles.cellLabel}>注册时间</dt>
               <dd className={styles.cellValue}>{formatDate(user?.createdAt)}</dd>
             </div>
           </dl>
         </section>
 
-        <section className={styles.panel}>
-          <div className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>积分明细</h2>
-          </div>
-
-          <div className={styles.tools}>
-            {kindOptions.map((opt) => (
-              <Chip
-                key={opt.id}
-                active={kind === opt.id}
-                onClick={() => {
-                  setKind(opt.id)
-                  setPage(1)
-                }}
-              >
-                {opt.label}
-              </Chip>
-            ))}
-            <Select
-              aria-label="时间范围"
-              value={String(rangeDays)}
-              onChange={(e) => {
-                setRangeDays(Number(e.target.value) as RangeDays)
-                setPage(1)
-              }}
-            >
-              <option value="0">全部时间</option>
-              <option value="7">近 7 天</option>
-              <option value="30">近 30 天</option>
-            </Select>
-            <span className={styles.toolsGrow} />
-            <Button
-              size="sm"
-              disabled={pending === 'export'}
-              onClick={onExport}
-              leadingIcon={<Download size={14} />}
-            >
-              {pending === 'export' ? '导出中…' : '导出账单'}
-            </Button>
-          </div>
-
-          {ledgerLoading ? (
-            <div className={styles.stateBlock}>加载中…</div>
-          ) : ledger.length === 0 ? (
-            <div className={styles.empty}>这个条件下没有记录</div>
-          ) : (
-            <div className={styles.ledger}>
-              <div className={styles.ledgerHead} aria-hidden>
-                <span>项目名称</span>
-                <span>扣费类目</span>
-                <span>变动</span>
-              </div>
-              {ledger.map((row) => {
-                const label = formatPointsLedgerEntry(row)
-                return (
-                  <div key={row.id} className={styles.ledgerRow}>
-                    <div className={styles.ledgerMain}>
-                      <strong className={styles.ledgerProject}>
-                        {label.projectName}
-                      </strong>
-                      <span className={styles.ledgerMeta}>
-                        {formatDateTimeShort(row.createdAt)}
-                      </span>
-                    </div>
-                    <span className={styles.ledgerCategory}>
-                      {label.category}
-                    </span>
-                    <span
-                      className={`${styles.amt} ${row.delta > 0 ? styles.amtUp : ''}`}
-                    >
-                      {formatAmt(row.delta)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          <div className={styles.pager}>
-            <span>
-              共 {total} 条 · 第 {page} / {totalPages} 页
-            </span>
-            <div className={styles.pagerBtns}>
-              <IconButton
-                icon={ChevronLeft}
-                aria-label="上一页"
-                disabled={page <= 1 || ledgerLoading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              />
-              <Button size="sm" variant="ghost" disabled>
-                {page}
-              </Button>
-              <IconButton
-                icon={ChevronRight}
-                aria-label="下一页"
-                disabled={page >= totalPages || ledgerLoading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              />
-            </div>
-          </div>
-        </section>
       </div>
 
       {modal === 'phone' ? (

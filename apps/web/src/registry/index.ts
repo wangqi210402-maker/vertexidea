@@ -12,6 +12,7 @@ import { libraryManifest } from '../modules/library/module.manifest'
 import { modelsManifest } from '../modules/models/module.manifest'
 import { productsManifest } from '../modules/products/module.manifest'
 import { profileManifest } from '../modules/profile/module.manifest'
+import { walletManifest } from '../modules/wallet/module.manifest'
 import { replicateManifest } from '../modules/replicate/module.manifest'
 import { videogenManifest } from '../modules/videogen/module.manifest'
 import { workbenchManifest } from '../modules/workbench/module.manifest'
@@ -36,6 +37,7 @@ export const moduleRegistry: ModuleRegistry = [
   libraryManifest,
   assetsManifest,
   jobsManifest,
+  walletManifest,
   profileManifest,
   helpManifest,
 ]
@@ -78,6 +80,10 @@ export const registeredModules: readonly RegisteredModule[] = [
   {
     manifest: jobsManifest,
     load: () => import('../modules/jobs/JobsPage'),
+  },
+  {
+    manifest: walletManifest,
+    load: () => import('../modules/wallet/WalletPage'),
   },
   {
     manifest: profileManifest,

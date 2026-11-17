@@ -13,6 +13,9 @@ import { createObjectStoreReady } from './infra/object-store.js'
 import { requestId } from './infra/ids.js'
 import { AuthService } from './modules/identity/auth-service.js'
 import { WalletService } from './modules/billing/wallet-service.js'
+import { RechargeService } from './modules/billing/recharge-service.js'
+import { payMaterialFromConfig } from './modules/billing/pay/gateways.js'
+import { PaySettingsService } from './modules/billing/pay/pay-settings-service.js'
 import {
   JobService,
   JOB_QUEUE_NAME,
@@ -83,6 +86,12 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const search = new RedisEntitySearch(redis)
   const auth = new AuthService(pg.db, redis, config.SESSION_SECRET)
   const wallet = new WalletService(pg.db, redis)
+  const paySettings = new PaySettingsService(
+    pg.db,
+    config.SESSION_SECRET,
+    payMaterialFromConfig(config),
+  )
+  const recharge = new RechargeService(pg.db, redis, () => paySettings.gateways())
   const pricing = new PricingService(pg.db)
   const productPricing = new ProductPricingService(pg.db)
   const mail = new MailSettingsService(
@@ -215,6 +224,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     search,
     auth,
     wallet,
+    recharge,
+    paySettings,
     jobs,
     products,
     assets,
@@ -376,8 +387,14 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   }, INFLIGHT_SCAN_MS)
   lifecycleTimer.unref()
 
+  const payTimer = setInterval(() => {
+    void recharge.sweep().catch((err) => console.error('[pay] sweep', err))
+  }, 10_000)
+  payTimer.unref()
+
   const close = async () => {
     clearInterval(lifecycleTimer)
+    clearInterval(payTimer)
     stopStatusHistory()
     await sse.stop()
     await jobQueue.close()

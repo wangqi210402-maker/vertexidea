@@ -17,12 +17,14 @@
     "@vertexidea/shared": "workspace:*",
     "@vertexidea/ui": "workspace:*",
     "jszip": "^3.10.2",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.1"
   },
   "devDependencies": {
     "@types/jszip": "^3.4.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@typescript-eslint/parser": "^8.18.0",

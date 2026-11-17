@@ -70,6 +70,19 @@ describe('formatPointsLedgerEntry', () => {
     ).toEqual({ projectName: '顶点替换', category: '顶点创想' })
   })
 
+  it('maps legacy credit rows into Chinese', () => {
+    expect(
+      formatPointsLedgerEntry({
+        id: 'led_seed',
+        delta: 12800,
+        balanceAfter: 12800,
+        reason: 'Seed trial points',
+        category: 'credit',
+        createdAt: '2026-11-06T09:37:00.000Z',
+      }),
+    ).toEqual({ projectName: '试用积分', category: '入账' })
+  })
+
   it('keeps already-friendly rows and maps legacy category keys', () => {
     expect(
       formatPointsLedgerEntry({

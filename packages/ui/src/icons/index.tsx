@@ -315,3 +315,20 @@ export const Expand = createIcon(
   </>,
   'Expand',
 );
+
+export const Wallet = createIcon(
+  <>
+    <rect x="3" y="6" width="18" height="13" rx="2" />
+    <path d="M3 10h18" />
+    <path d="M16 14.5h2" />
+  </>,
+  'Wallet',
+);
+
+export const QrCode = createIcon(
+  <>
+    <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" />
+    <path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM16 16h2v2h-2z" />
+  </>,
+  'QrCode',
+);

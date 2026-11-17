@@ -87,6 +87,20 @@ const envSchema = z.object({
    * Smaller than WORKER_CONCURRENCY so media waits on the NIC in a short queue.
    */
   MEDIA_INGEST_CONCURRENCY: z.coerce.number().int().positive().default(4),
+  /** Public origin for Alipay / WeChat callbacks, no trailing slash. */
+  PAY_NOTIFY_BASE: z.string().optional(),
+  ALIPAY_APP_ID: z.string().optional(),
+  ALIPAY_PRIVATE_KEY: z.string().optional(),
+  ALIPAY_PUBLIC_KEY: z.string().optional(),
+  ALIPAY_GATEWAY: z.string().optional(),
+  WECHAT_APP_ID: z.string().optional(),
+  WECHAT_MCH_ID: z.string().optional(),
+  WECHAT_MCH_SERIAL: z.string().optional(),
+  WECHAT_PRIVATE_KEY: z.string().optional(),
+  WECHAT_PLATFORM_SERIAL: z.string().optional(),
+  WECHAT_PLATFORM_CERT: z.string().optional(),
+  WECHAT_API_V3_KEY: z.string().optional(),
+  WECHAT_API_BASE: z.string().optional(),
 }).superRefine((val, ctx) => {
   if (val.MAIL_DELIVER === 'relay') {
     if (!val.MAIL_RELAY_URL?.trim()) {

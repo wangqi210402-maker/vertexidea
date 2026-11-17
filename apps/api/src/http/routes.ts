@@ -59,6 +59,7 @@ import {
   maskCnMobile,
   normalizeCnMobile,
   type UpdateAdminMailSettings,
+  type UpdateAdminPaySettings,
   type AdminMailTestRequest,
   type AdminSmsSettings,
   isSmsDeliverMode,
@@ -123,6 +124,7 @@ import {
 import { isPlausibleEmail, normalizeEmail } from '../modules/mail/email.js'
 import { requireCnMobile } from '../modules/sms/phone.js'
 import { isUniqueViolation } from '../infra/pg-errors.js'
+import { registerWalletRoutes } from './wallet-routes.js'
 
 export async function registerRoutes(
   app: FastifyInstance,
@@ -705,11 +707,13 @@ export async function registerRoutes(
       page?: string
       pageSize?: string
       kind?: string
+      rangeDays?: string
     }
     const page = await ctx.wallet.listLedger(auth.orgId, auth.userId, {
       page: q.page ? Number(q.page) : undefined,
       pageSize: q.pageSize ? Number(q.pageSize) : undefined,
       kind: q.kind,
+      rangeDays: q.rangeDays ? Number(q.rangeDays) : undefined,
     })
     return sendSuccess(reply, page, req.requestId)
   })
@@ -1966,6 +1970,29 @@ export async function registerRoutes(
     return sendSuccess(reply, status, req.requestId)
   })
 
+  app.get(ApiPath.adminPay, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const settings = await ctx.paySettings.getPublic()
+    return sendSuccess(reply, settings, req.requestId)
+  })
+
+  app.put(ApiPath.adminPay, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    if (auth.role !== 'admin') throw AppError.forbidden()
+    const idemKey = requireIdempotencyKey(req)
+    const body = req.body as UpdateAdminPaySettings
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      auth.userId,
+      'PUT /admin/pay',
+      idemKey,
+      req.requestId,
+      () => ctx.paySettings.update(body),
+    )
+    return reply.status(played.status).send(played.body)
+  })
+
   app.get(ApiPath.adminMail, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
@@ -2574,6 +2601,8 @@ export async function registerRoutes(
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
     return reply.status(200).send(envelope)
   })
+
+  await registerWalletRoutes(app, ctx)
 }
 
 function sanitizeDownloadFilename(raw: string): string {

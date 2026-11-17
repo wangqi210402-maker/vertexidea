@@ -1,4 +1,4 @@
-import { eq, desc } from 'drizzle-orm'
+import { and, count, desc, eq, gt, gte, lt } from 'drizzle-orm'
 import { wallets, pointsLedger } from '@vertexidea/db'
 import type { PointsLedgerEntry } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
@@ -179,33 +179,50 @@ export class WalletService {
   async listLedger(
     orgId: string,
     userId: string,
-    options?: { page?: number; pageSize?: number; kind?: string },
+    options?: {
+      page?: number
+      pageSize?: number
+      kind?: string
+      rangeDays?: number
+    },
   ): Promise<{
     items: PointsLedgerEntry[]
     page: number
     pageSize: number
     total: number
   }> {
-    const page = Math.max(1, options?.page ?? 1)
-    const pageSize = Math.min(100, Math.max(1, options?.pageSize ?? 20))
+    const page = Math.max(1, Math.floor(options?.page ?? 1) || 1)
+    const pageSize = Math.min(100, Math.max(1, Math.floor(options?.pageSize ?? 20) || 20))
+    const filters = [
+      eq(pointsLedger.orgId, orgId),
+      eq(pointsLedger.userId, userId),
+    ]
+    if (options?.kind === 'credit') filters.push(gt(pointsLedger.delta, 0))
+    else if (options?.kind === 'debit') filters.push(lt(pointsLedger.delta, 0))
+    const rangeDays = Math.min(
+      366,
+      Math.max(0, Math.floor(options?.rangeDays ?? 0) || 0),
+    )
+    if (rangeDays > 0) {
+      filters.push(
+        gte(pointsLedger.createdAt, new Date(Date.now() - rangeDays * 86_400_000)),
+      )
+    }
+    const where = and(...filters)
+    const [counted] = await this.db
+      .select({ total: count() })
+      .from(pointsLedger)
+      .where(where)
+    const total = Number(counted?.total ?? 0)
     const rows = await this.db
       .select()
       .from(pointsLedger)
-      .where(eq(pointsLedger.userId, userId))
+      .where(where)
       .orderBy(desc(pointsLedger.createdAt))
-
-    let filtered = rows.filter((r) => r.orgId === orgId)
-    if (options?.kind === 'credit') {
-      filtered = filtered.filter((r) => r.delta > 0)
-    } else if (options?.kind === 'debit') {
-      filtered = filtered.filter((r) => r.delta < 0)
-    }
-
-    const total = filtered.length
-    const start = (page - 1) * pageSize
-    const slice = filtered.slice(start, start + pageSize)
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
     return {
-      items: slice.map((r) => ({
+      items: rows.map((r) => ({
         id: r.id,
         delta: r.delta,
         balanceAfter: r.balanceAfter,

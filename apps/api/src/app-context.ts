@@ -7,6 +7,8 @@ import type { RedisEntitySearch } from './infra/search-index.js'
 import type { ObjectStorePort } from './infra/object-store.js'
 import type { AuthService } from './modules/identity/auth-service.js'
 import type { WalletService } from './modules/billing/wallet-service.js'
+import type { RechargeService } from './modules/billing/recharge-service.js'
+import type { PaySettingsService } from './modules/billing/pay/pay-settings-service.js'
 import type { JobService, JobQueuePayload } from './modules/jobs/job-service.js'
 import type { ProductService } from './modules/catalog/product-service.js'
 import type { AssetService } from './modules/catalog/asset-service.js'
@@ -38,6 +40,8 @@ export type AppContext = {
   search: RedisEntitySearch
   auth: AuthService
   wallet: WalletService
+  recharge: RechargeService
+  paySettings: PaySettingsService
   jobs: JobService
   products: ProductService
   assets: AssetService

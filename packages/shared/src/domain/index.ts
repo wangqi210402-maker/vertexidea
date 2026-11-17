@@ -20,6 +20,42 @@ export {
   EXPORT_IMAGE_FORMATS,
   isExportImageFormat,
 } from './me.js'
+export type {
+  PayChannel,
+  RechargeOrderStatus,
+  RechargePack,
+  PayChannelOffer,
+  RechargeOrder,
+  CreateRechargeRequest,
+  RechargeOrderListFilter,
+  WalletHome,
+  AdminPaySettings,
+  UpdateAdminPaySettings,
+} from './wallet.js'
+export {
+  PAY_CHANNELS,
+  RECHARGE_ORDER_STATUSES,
+  POINTS_PER_YUAN,
+  RECHARGE_MIN_YUAN,
+  RECHARGE_MAX_YUAN,
+  RECHARGE_PACK_YUAN,
+  RECHARGE_TTL_MS,
+  PAY_CHANNEL_TITLE,
+  PAY_CHANNEL_SCAN,
+  RECHARGE_STATUS_LABEL,
+  isPayChannel,
+  parsePayChannel,
+  channelClosedMessage,
+  rechargePacks,
+  parseRechargeYuan,
+  pointsForYuan,
+  fenToYuanString,
+  yuanStringToFen,
+  paymentAmountMatches,
+  isRechargeOrderId,
+  rechargeOrderPayable,
+  presentRechargeOrder,
+} from './wallet.js'
 export type { JobLedgerLabels } from './points-ledger-labels.js'
 export {
   jobLedgerLabels,

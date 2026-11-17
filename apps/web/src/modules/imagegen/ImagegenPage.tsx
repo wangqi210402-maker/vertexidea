@@ -104,8 +104,8 @@ const WORKFLOWS: {
   },
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
-  { id: 'bg-replace', label: '白底模特', hint: '一次两张', icon: Layers },
-  { id: 'white-bg', label: '白底图', hint: '默认 1 次', icon: Image },
+  { id: 'bg-replace', label: '白底模特', hint: '站姿 + 坐姿', icon: Layers },
+  { id: 'white-bg', label: '白底图', hint: '按角度出齐', icon: Image },
 ]
 
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
