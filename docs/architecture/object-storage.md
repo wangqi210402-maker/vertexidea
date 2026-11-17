@@ -8,14 +8,15 @@ Status: **required** for FE–BE cutover. Image/video bytes live in **S3-compati
 |---|---|
 | Bytes (PNG/JPEG/MP4/…) | TOS / MinIO (private bucket) |
 | Metadata | `assets`, `job_outputs` rows |
-| Display URL | Short-lived **signed GET** issued by `apps/api` — **browser loads TOS/CDN directly** |
+| Display URL | Browser loads TOS/CDN directly. Tenant objects use a short-lived **signed GET**. Catalog images under `aicgy/image/` use a stable URL (below) |
 | Upload | Browser **presigned PUT** to TOS (API only mints URL); optional same-origin PUT proxy on CORS failure |
 | Credentials | API/worker env only — never web / `VITE_*` |
 
 ### Hard rule (display)
 
 ```
-API signs GET → browser GETs TOS/CDN
+tenant:  API signs GET → browser GETs TOS/CDN
+catalog: API returns a stable URL → browser GETs TOS/CDN
 ```
 
 Image bytes must **not** transit `apps/api` for display. No “TOS → server → webpage” proxy for `<img>`.
@@ -51,7 +52,19 @@ Logical (DB):
 
 Physical (bucket): `{S3_OBJECT_PREFIX}/{logicalKey}` when prefix is set (shared shore bucket).
 
-Buckets are private. DTO `url` is a signed GET (TTL via `SIGNED_URL_TTL_SEC`, default 900s). A hot-read hit returns that same signed DTO, so the browser keeps using the URL it already has. The hot entry expires before the signature (`docs/architecture/read-cache.md`). A cold load is what mints a new signature.
+### Catalog images and tenant objects
+
+| | Catalog `aicgy/image/…` | Tenant `{orgId}/{projectId}/…` |
+|---|---|---|
+| What | Product-set covers, scene thumbs, full scene images, and any system cover stored in that public pack | Job outputs, assets, user image sets, workbench thumbs |
+| URL | `{TEMPLATE_MEDIA_PUBLIC_BASE}/{objectKey}` with no `X-Amz-*`, when that base is set and `CATALOG_MEDIA_PUBLIC` is not `false` | Signed GET. TTL is `SIGNED_URL_TTL_SEC` (default 900s) |
+| Object headers | `Cache-Control: public, max-age=31536000, immutable`, `Content-Disposition: inline`, and `public-read` **only** on this prefix. `apps/api/scripts/upload-aicgy-templates-to-tos.mjs` writes them on upload and stamps objects already in the bucket | Private. No public ACL |
+| If the bucket refuses public ACL | Do not fall back to a 15-minute signature. Set `CATALOG_MEDIA_PUBLIC=false`. The API signs one 7-day URL per object, with the signing time aligned to that window, and `ResponseCacheControl: private, max-age=604800` | Unchanged |
+| Browser | Use the URL as returned. Do not pin it | Pin the signed URL in `localStorage` until 60s before it expires. A list refetch must not change `<img src>` while the pin is fresh. A failed load drops the pin |
+
+The 45s Redis hot-read keeps a list DTO fresh. It is not the image-byte cache. See `docs/architecture/read-cache.md`.
+
+Tenant buckets stay private. A cold load mints a new tenant signature. The browser pin, not the hot entry, is what keeps that image URL stable until the signature is about to expire.
 
 ## Shared TOS bucket (shore)
 

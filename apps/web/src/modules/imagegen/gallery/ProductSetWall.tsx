@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   displayCompactThumbUrl,
+  signedMediaPinKey,
   type ProductSetDetail as ProductSetDetailDto,
   type ProductSetScene,
 } from '@vertexidea/shared'
@@ -39,6 +40,7 @@ export function ProductSetWall({ onConfirmScenes }: Props) {
         id: `${set.group}/${set.id}`,
         title: set.name,
         thumbUrl: displayCompactThumbUrl({ coverUrl: set.coverUrl }),
+        thumbObjectKey: signedMediaPinKey(set.coverKey),
         meta: `${set.group} · ${set.count} 张`,
       })),
     [wall.sets],

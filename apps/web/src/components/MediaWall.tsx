@@ -6,10 +6,35 @@ import {
   type ReactNode,
 } from 'react'
 import { Check, cx } from '@vertexidea/ui'
+import { forgetSignedMediaUrl } from '../lib/signed-url-cache'
 import styles from './media-wall.module.css'
 import { previewGate } from './preview-gate'
 import { previewMediaCache } from './preview-media-cache'
 import { SignedMediaImg } from './SignedMediaImg'
+
+/** Hung thumbnail: give up this attempt and try again. Above observed TOS p99 (~4s). */
+const THUMB_STALL_MS = 12_000
+
+function thumbRetryDelayMs(attempt: number): number {
+  return Math.min(16_000, 500 * 2 ** Math.min(Math.max(attempt, 0), 5))
+}
+
+/** Scrollport that actually moves these cards. Viewport root misses nested overflow. */
+function nearestScrollRoot(el: HTMLElement): Element | null {
+  let node = el.parentElement
+  while (node && node !== document.documentElement) {
+    const style = getComputedStyle(node)
+    const mode = style.overflowY === 'visible' ? style.overflow : style.overflowY
+    if (
+      (mode === 'auto' || mode === 'scroll' || mode === 'overlay') &&
+      node.scrollHeight > node.clientHeight + 1
+    ) {
+      return node
+    }
+    node = node.parentElement
+  }
+  return null
+}
 
 const SPAN_RATIOS = ['3 / 4', '9 / 16', '4 / 5', '1 / 1', '3 / 5'] as const
 const HOVER_DEBOUNCE_MS = 80
@@ -86,6 +111,11 @@ function MediaWallCard({
   const hasActs = Boolean(actions)
   const previewUrl = item.previewVideoUrl?.trim() || ''
   const hostRef = useRef<HTMLDivElement>(null)
+  const mediaRef = useRef<HTMLDivElement>(null)
+  const loadedRef = useRef(false)
+  const retryTimer = useRef<number | null>(null)
+  const [near, setNear] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [playing, setPlaying] = useState(false)
   const badgePlacement = item.badgePlacement ?? 'end'
@@ -133,12 +163,49 @@ function MediaWallCard({
   useEffect(() => {
     return () => {
       if (enterTimer.current) clearTimeout(enterTimer.current)
+      if (retryTimer.current != null) window.clearTimeout(retryTimer.current)
       if (previewUrl) {
         previewGate.release(item.id)
         previewMediaCache.releasePlay(previewUrl)
       }
     }
   }, [item.id, previewUrl])
+
+  // Native loading=lazy never fetches an absolutely positioned img inside
+  // overflow:hidden (Edge leaves the placeholder up). Watch the sized box.
+  useEffect(() => {
+    const el = mediaRef.current
+    if (!el) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true)
+      },
+      { root: nearestScrollRoot(el), rootMargin: '800px 0px', threshold: 0 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  const scheduleRetry = useEffectEvent((delay: number) => {
+    if (loadedRef.current || retryTimer.current != null) return
+    forgetSignedMediaUrl(item.thumbObjectKey)
+    retryTimer.current = window.setTimeout(() => {
+      retryTimer.current = null
+      if (loadedRef.current) return
+      loadedRef.current = false
+      setAttempt((n) => n + 1)
+    }, delay)
+  })
+
+  useEffect(() => {
+    if (!near) return
+    const stall = window.setTimeout(() => scheduleRetry(0), THUMB_STALL_MS)
+    return () => window.clearTimeout(stall)
+  }, [near, attempt])
 
   const onEnter = () => {
     if (!previewUrl || prefersReducedMotion()) return
@@ -170,19 +237,25 @@ function MediaWallCard({
       onPointerLeave={onLeave}
     >
       <div
+        ref={mediaRef}
         className={styles.media}
         style={{
           aspectRatio: item.aspectRatio ?? wallAspectRatio(item.id),
         }}
       >
-        {item.thumbUrl || item.thumbObjectKey ? (
+        {near && (item.thumbUrl || item.thumbObjectKey) ? (
           <SignedMediaImg
+            key={attempt}
             objectKey={item.thumbObjectKey}
             src={item.thumbUrl}
             alt=""
-            loading="lazy"
+            loading="eager"
             className={cx(styles.mediaImg, playing && styles.mediaImgDim)}
             fallback={<span className={styles.ph} />}
+            onLoad={() => {
+              loadedRef.current = true
+            }}
+            onError={() => scheduleRetry(thumbRetryDelayMs(attempt))}
           />
         ) : (
           <span className={styles.ph} />

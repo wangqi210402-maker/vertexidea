@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import {
   clearSignedUrlCache,
+  forgetSignedMediaUrl,
   isSignedUrlFresh,
   parseSignedUrlExpiryMs,
+  reloadSignedUrlCache,
   resolveSignedMediaUrl,
   signedUrlCacheSize,
 } from './signed-url-cache.js'
@@ -77,9 +79,63 @@ describe('resolveSignedMediaUrl', () => {
     assert.equal(resolveSignedMediaUrl('org/a.jpg', next, nearExpiry), next)
   })
 
+  it('forget drops a pinned url so the next signature is used', () => {
+    const t0 = Date.UTC(2024, 0, 1, 12, 0, 0)
+    const first = amzUrl('20240101T120000Z', 900, 'sig1')
+    const second = amzUrl('20240101T120100Z', 900, 'sig2')
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', first, t0), first)
+    forgetSignedMediaUrl('org/a.jpg')
+    assert.equal(resolveSignedMediaUrl('org/a.jpg', second, t0 + 1_000), second)
+  })
+
   it('does not memo data urls into object-key map as signed', () => {
     const data = 'data:image/png;base64,aaa'
     assert.equal(resolveSignedMediaUrl('org/a.jpg', data), data)
     assert.equal(signedUrlCacheSize(), 0)
+  })
+
+  it('keeps the pin across a reload until the signature is near expiry', () => {
+    const mem = new Map<string, string>()
+    const previous = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => mem.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          mem.set(key, value)
+        },
+        removeItem: (key: string) => {
+          mem.delete(key)
+        },
+      },
+    })
+    try {
+      clearSignedUrlCache()
+      const t0 = Date.UTC(2024, 0, 1, 12, 0, 0)
+      const first = amzUrl('20240101T120000Z', 900, 'sig1')
+      const second = amzUrl('20240101T120100Z', 900, 'sig2')
+      assert.equal(resolveSignedMediaUrl('org/a.jpg', first, t0), first)
+      assert.equal(mem.has('vi.signed-url.v1'), true)
+
+      reloadSignedUrlCache()
+      assert.equal(signedUrlCacheSize(), 0)
+      assert.equal(
+        resolveSignedMediaUrl('org/a.jpg', second, t0 + 1_000),
+        first,
+      )
+
+      forgetSignedMediaUrl('org/a.jpg')
+      reloadSignedUrlCache()
+      assert.equal(
+        resolveSignedMediaUrl('org/a.jpg', second, t0 + 2_000),
+        second,
+      )
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: previous,
+      })
+      clearSignedUrlCache()
+    }
   })
 })

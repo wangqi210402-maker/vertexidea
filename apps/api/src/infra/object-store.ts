@@ -28,6 +28,14 @@ export type ObjectStorePort = {
   /** True when the logical key exists (HeadObject). */
   exists?(key: string): Promise<boolean>
   getSignedUrl(key: string, expiresInSec?: number): Promise<string>
+  /**
+   * Same URL for every caller inside one signing window.
+   * Used for catalog objects when anonymous GET is unavailable.
+   */
+  getWindowedSignedUrl?(
+    key: string,
+    opts: { signingDate: Date; expiresInSec: number; cacheControl: string },
+  ): Promise<string>
   presignPut(input: {
     key: string
     contentType: string
@@ -202,6 +210,21 @@ export class S3ObjectStore implements ObjectStorePort {
     return getSignedUrl(this.signClient, cmd, { expiresIn: expiresInSec })
   }
 
+  async getWindowedSignedUrl(
+    key: string,
+    opts: { signingDate: Date; expiresInSec: number; cacheControl: string },
+  ): Promise<string> {
+    const cmd = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: this.toPhysical(key),
+      ResponseCacheControl: opts.cacheControl,
+    })
+    return getSignedUrl(this.signClient, cmd, {
+      expiresIn: opts.expiresInSec,
+      signingDate: opts.signingDate,
+    })
+  }
+
   async presignPut(input: {
     key: string
     contentType: string
@@ -269,6 +292,13 @@ export class MemoryObjectStore implements ObjectStorePort {
     const obj = this.objects.get(key)
     if (!obj) throw new Error(`object not found: ${key}`)
     return `data:${obj.contentType};base64,${obj.body.toString('base64')}`
+  }
+
+  async getWindowedSignedUrl(
+    key: string,
+    _opts: { signingDate: Date; expiresInSec: number; cacheControl: string },
+  ): Promise<string> {
+    return this.getSignedUrl(key)
   }
 
   async presignPut(input: {

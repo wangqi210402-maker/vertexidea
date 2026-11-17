@@ -175,6 +175,11 @@ export {
   displayCompactThumbUrl,
   displayFullUrl,
 } from './media-thumb.js'
+export {
+  CATALOG_IMAGE_KEY_PREFIX,
+  isCatalogImageKey,
+  signedMediaPinKey,
+} from './catalog-media.js'
 export type {
   ChannelId,
   ModelModality,

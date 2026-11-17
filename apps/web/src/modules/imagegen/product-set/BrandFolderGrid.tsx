@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { signedMediaPinKey } from '@vertexidea/shared'
 import { Check, Download, Minus, Trash, cx } from '@vertexidea/ui'
 import { SignedMediaImg } from '../../../components/SignedMediaImg'
 import styles from '../imagegen.module.css'
@@ -22,7 +23,7 @@ type Props<T extends { id: string }> = {
   onToggleFolder: (ids: string[], selected: boolean) => void
   renderItem: (item: T) => ReactNode
   coverOf: (item: T) => string
-  /** Object key for cover SignedMediaImg (stabilizes re-signed URLs). */
+  /** Object key for cover SignedMediaImg. Catalog keys are not pinned. */
   objectKeyOf?: (item: T) => string | null | undefined
   /** Folder caption count; defaults to items.length (use sceneCount for 套图 stubs). */
   countOf?: (item: T) => number
@@ -139,7 +140,7 @@ export function BrandFolderGrid<T extends { id: string }>({
             >
               {cover ? (
                 <SignedMediaImg
-                  objectKey={coverKey}
+                  objectKey={signedMediaPinKey(coverKey)}
                   src={cover}
                   alt=""
                   loading="lazy"

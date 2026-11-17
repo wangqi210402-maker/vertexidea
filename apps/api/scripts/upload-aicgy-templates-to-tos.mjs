@@ -3,12 +3,19 @@
  *
  * Usage (repo root):
  *   node --env-file=deploy/.env scripts/upload-aicgy-templates-to-tos.mjs
- *   AICGY_UPLOAD_ONLY=thumbs|all  AICGY_SKIP_EXISTING=1
+ *   AICGY_UPLOAD_ONLY=thumbs|all  AICGY_SKIP_EXISTING=1  AICGY_STAMP_HEADERS=1
+ *
+ * Objects under aicgy/image/ are written with a year-long public cache,
+ * Content-Disposition inline, and public-read. Existing objects get that
+ * metadata once (CopyObject). AICGY_STAMP_HEADERS=1 repeats the stamp.
+ * If the bucket refuses the ACL, the upload continues private and the API
+ * must set CATALOG_MEDIA_PUBLIC=false.
  */
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  CopyObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -34,6 +41,10 @@ const packRoot = path.join(root, 'assets', 'aicgy-templates', 'image')
 
 const ONLY = (process.env.AICGY_UPLOAD_ONLY || 'all').toLowerCase()
 const SKIP_EXISTING = process.env.AICGY_SKIP_EXISTING !== '0'
+/** Restamp Cache-Control / inline / public-read even when those headers already match. */
+const STAMP_HEADERS = process.env.AICGY_STAMP_HEADERS === '1'
+const CACHE_CONTROL = 'public, max-age=31536000, immutable'
+const CONTENT_DISPOSITION = 'inline'
 const CONCURRENCY = Math.max(
   1,
   Math.min(64, Number(process.env.AICGY_CONCURRENCY || 12) || 12),
@@ -164,32 +175,111 @@ async function main() {
     responseChecksumValidation: 'WHEN_REQUIRED',
   })
 
-  async function exists(key) {
-    try {
-      await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
-      return true
-    } catch {
-      return false
+  let publicAclOk = true
+
+  function isAclRejected(err) {
+    const name =
+      err && typeof err === 'object' && 'name' in err ? String(err.name) : ''
+    const msg = err instanceof Error ? err.message : String(err)
+    return /AccessControlListNotSupported|InvalidArgument|NotImplemented|AccessDenied|ACL|public-read|canned/i.test(
+      `${name} ${msg}`,
+    )
+  }
+
+  function copySource(key) {
+    return `${bucket}/${key
+      .split('/')
+      .map((part) => encodeURIComponent(part))
+      .join('/')}`
+  }
+
+  /**
+   * `build(withAcl)` must be safe to call twice (fresh body each time).
+   * A refused public ACL does not fail the object; later objects stay private.
+   */
+  async function sendWithAcl(build) {
+    if (!publicAclOk) {
+      await client.send(build(false))
+      return
     }
+    try {
+      await client.send(build(true))
+    } catch (err) {
+      if (!isAclRejected(err)) throw err
+      try {
+        await client.send(build(false))
+      } catch {
+        throw err
+      }
+      if (publicAclOk) {
+        publicAclOk = false
+        console.warn(
+          'public-read ACL refused for aicgy/image; objects stay private. Set CATALOG_MEDIA_PUBLIC=false so the API uses a 7-day stable signature instead of a public URL.',
+        )
+      }
+    }
+  }
+
+  async function headObject(key) {
+    try {
+      return await client.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      )
+    } catch {
+      return null
+    }
+  }
+
+  function headersLookStable(head) {
+    return (
+      head?.CacheControl === CACHE_CONTROL &&
+      String(head?.ContentDisposition || '')
+        .toLowerCase()
+        .includes('inline')
+    )
+  }
+
+  async function stampObject(key, contentType) {
+    await sendWithAcl(
+      (withAcl) =>
+        new CopyObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          CopySource: copySource(key),
+          MetadataDirective: 'REPLACE',
+          ContentType: contentType,
+          CacheControl: CACHE_CONTROL,
+          ContentDisposition: CONTENT_DISPOSITION,
+          ...(withAcl ? { ACL: 'public-read' } : {}),
+        }),
+    )
   }
 
   async function putFile(logicalKey, absPath) {
     const Key = physicalKey(prefix, logicalKey)
-    if (SKIP_EXISTING && (await exists(Key))) {
-      return { key: logicalKey, skipped: true }
-    }
-    const Body = createReadStream(absPath)
     const ContentType = contentTypeFor(absPath)
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key,
-        Body,
-        ContentType,
-        ContentLength: statSync(absPath).size,
-      }),
+    const head = await headObject(Key)
+    if (head && SKIP_EXISTING) {
+      if (headersLookStable(head) && !STAMP_HEADERS) {
+        return { key: logicalKey, skipped: true, stamped: false }
+      }
+      await stampObject(Key, head.ContentType || ContentType)
+      return { key: logicalKey, skipped: false, stamped: true }
+    }
+    await sendWithAcl(
+      (withAcl) =>
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key,
+          Body: createReadStream(absPath),
+          ContentType,
+          ContentLength: statSync(absPath).size,
+          CacheControl: CACHE_CONTROL,
+          ContentDisposition: CONTENT_DISPOSITION,
+          ...(withAcl ? { ACL: 'public-read' } : {}),
+        }),
     )
-    return { key: logicalKey, skipped: false }
+    return { key: logicalKey, skipped: false, stamped: false }
   }
 
   const groups = listGroups()
@@ -233,13 +323,17 @@ async function main() {
     const indexLogical = 'aicgy/image/index.json'
     const indexBody = Buffer.from(JSON.stringify(index), 'utf8')
     const indexKey = physicalKey(prefix, indexLogical)
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: indexKey,
-        Body: indexBody,
-        ContentType: 'application/json',
-      }),
+    await sendWithAcl(
+      (withAcl) =>
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: indexKey,
+          Body: indexBody,
+          ContentType: 'application/json',
+          CacheControl: CACHE_CONTROL,
+          ContentDisposition: CONTENT_DISPOSITION,
+          ...(withAcl ? { ACL: 'public-read' } : {}),
+        }),
     )
     return indexLogical
   }
@@ -248,8 +342,9 @@ async function main() {
   const indexKeyEarly = await putIndex()
   console.log(`index_ready ${indexKeyEarly} sets=${index.sets.length}`)
 
-  let uploaded = 1
+  let uploaded = 0
   let skipped = 0
+  let stamped = 0
   let failed = 0
   let reported = 0
 
@@ -271,7 +366,8 @@ async function main() {
   await runPool(jobs, CONCURRENCY, async (job) => {
     try {
       const r = await putFile(job.logical, job.absPath)
-      if (r.skipped) skipped += 1
+      if (r.stamped) stamped += 1
+      else if (r.skipped) skipped += 1
       else uploaded += 1
     } catch (err) {
       failed += 1
@@ -280,11 +376,11 @@ async function main() {
         err instanceof Error ? err.message : err,
       )
     }
-    const done = uploaded + skipped
+    const done = uploaded + skipped + stamped
     if (done - reported >= 50) {
       reported = done
       console.log(
-        `progress uploaded=${uploaded} skipped=${skipped} failed=${failed}`,
+        `progress uploaded=${uploaded} stamped=${stamped} skipped=${skipped} failed=${failed}`,
       )
     }
   })
@@ -298,8 +394,10 @@ async function main() {
         groups: groups.length,
         sets: index.sets.length,
         uploaded,
+        stamped,
         skipped,
         failed,
+        publicRead: publicAclOk,
         indexKey: indexKeyEarly,
       },
       null,

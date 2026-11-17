@@ -25,7 +25,7 @@ Notification hot keys are per user in the org, because notification rows are not
 
 ## TTL
 
-The envelope's `exp` is the logical expiry. The Redis key lives longer by a short grace window, so a logically expired entry can still be returned while one refresh runs. Logical TTL is 45s plus up to 20% jitter, and the whole Redis lifetime stays below `SIGNED_URL_TTL_SEC`. A cached list therefore keeps the same signed image URL until that entry expires. The browser does not refetch those bytes just because the user opened the library again.
+The envelope's `exp` is the logical expiry. The Redis key lives longer by a short grace window, so a logically expired entry can still be returned while one refresh runs. Logical TTL is 45s plus up to 20% jitter, and the whole Redis lifetime stays below `SIGNED_URL_TTL_SEC`. That lifetime is how long the list DTO stays hot. It does not decide how long image bytes stay in the browser. Catalog images under `aicgy/image/` are a stable URL (`docs/architecture/object-storage.md`). Tenant images stay on a short signature; the browser keeps that signature until it is about to expire, so opening the library again does not swap `<img src>` while the signature is still fresh.
 
 A missing id is stored as `data: null` for about 20s (穿透 / penetration). The same id does not hit Postgres again. An id that is empty, too long, or outside `[A-Za-z0-9_-]` is rejected before it is cached. A loader that throws is not cached.
 

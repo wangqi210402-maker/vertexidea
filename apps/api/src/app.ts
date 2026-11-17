@@ -29,6 +29,7 @@ import {
   UploadService,
   UPLOAD_MAX_BYTES,
 } from './modules/catalog/upload-service.js'
+import { resolveCatalogPublicBase } from './modules/catalog/catalog-media-url.js'
 import { ProductSetCatalogService } from './modules/catalog/product-set-catalog-service.js'
 import { ImageSetService } from './modules/catalog/image-set-service.js'
 import { seedBuiltinLibraryModels } from './modules/library/builtin-models.js'
@@ -166,7 +167,10 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   const uploads = new UploadService(objects)
   const productSets = new ProductSetCatalogService(
     objects,
-    config.SIGNED_URL_TTL_SEC,
+    resolveCatalogPublicBase({
+      templateMediaPublicBase: config.TEMPLATE_MEDIA_PUBLIC_BASE,
+      catalogMediaPublic: config.CATALOG_MEDIA_PUBLIC,
+    }),
   )
   const imageSets = new ImageSetService(
     pg.db,

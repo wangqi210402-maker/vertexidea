@@ -1,11 +1,17 @@
-import type {
-  ProductSetDetail,
-  ProductSetListResponse,
-  ProductSetSummary,
+import {
+  isCatalogImageKey,
+  type ProductSetDetail,
+  type ProductSetListResponse,
+  type ProductSetSummary,
 } from '@vertexidea/shared'
 import { AppError } from '../../http/errors.js'
 import { mapPool } from '../../infra/map-pool.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
+import {
+  CATALOG_SIGNED_CACHE_CONTROL,
+  catalogPublicUrl,
+  catalogSignWindow,
+} from './catalog-media-url.js'
 
 const INDEX_KEY = 'aicgy/image/index.json'
 const CACHE_TTL_MS = 60_000
@@ -38,8 +44,31 @@ export class ProductSetCatalogService {
 
   constructor(
     private readonly objects: ObjectStorePort,
-    private readonly signedTtlSec: number,
+    /** Stable `{base}/{key}` when set. Otherwise a 7-day window-aligned signature. */
+    private readonly publicBase: string | null,
   ) {}
+
+  /**
+   * Cover, scene thumb, and full scene image in the public pack.
+   * Never a 15-minute signature.
+   */
+  private async urlFor(key: string | null | undefined): Promise<string | null> {
+    const trimmed = typeof key === 'string' ? key.trim() : ''
+    if (!trimmed) return null
+    if (!isCatalogImageKey(trimmed)) {
+      throw new Error('catalog URL requires an aicgy/image key')
+    }
+    if (this.publicBase) return catalogPublicUrl(this.publicBase, trimmed)
+    if (!this.objects.getWindowedSignedUrl) {
+      throw new Error('object store has no windowed catalog signature')
+    }
+    const window = catalogSignWindow()
+    return this.objects.getWindowedSignedUrl(trimmed, {
+      signingDate: window.signingDate,
+      expiresInSec: window.expiresInSec,
+      cacheControl: CATALOG_SIGNED_CACHE_CONTROL,
+    })
+  }
 
   private async loadIndex(): Promise<IndexDoc> {
     const now = Date.now()
@@ -87,10 +116,7 @@ export class ProductSetCatalogService {
         let coverUrl: string | null = null
         if (s.coverKey) {
           try {
-            coverUrl = await this.objects.getSignedUrl(
-              s.coverKey,
-              this.signedTtlSec,
-            )
+            coverUrl = await this.urlFor(s.coverKey)
           } catch {
             coverUrl = null
           }
@@ -125,10 +151,7 @@ export class ProductSetCatalogService {
     let coverUrl: string | null = null
     if (s.coverKey) {
       try {
-        coverUrl = await this.objects.getSignedUrl(
-          s.coverKey,
-          this.signedTtlSec,
-        )
+        coverUrl = await this.urlFor(s.coverKey)
       } catch {
         coverUrl = null
       }
@@ -136,11 +159,9 @@ export class ProductSetCatalogService {
 
     const scenes = await mapPool(s.scenes, SIGN_CONCURRENCY, async (sc) => {
       const imageKey = sc.imageKey ?? null
+      const thumbUrl = await this.urlFor(sc.thumbKey)
+      if (!thumbUrl) throw new Error('套图场景缺少缩略图')
       if (preview) {
-        const thumbUrl = await this.objects.getSignedUrl(
-          sc.thumbKey,
-          this.signedTtlSec,
-        )
         return {
           name: sc.name,
           thumbUrl,
@@ -150,14 +171,9 @@ export class ProductSetCatalogService {
         }
       }
 
-      const [thumbUrl, imageUrl] = await Promise.all([
-        this.objects.getSignedUrl(sc.thumbKey, this.signedTtlSec),
-        imageKey
-          ? this.objects
-              .getSignedUrl(imageKey, this.signedTtlSec)
-              .catch(() => null)
-          : Promise.resolve(null),
-      ])
+      const imageUrl = imageKey
+        ? await this.urlFor(imageKey).catch(() => null)
+        : null
       return {
         name: sc.name,
         thumbUrl,

@@ -10,6 +10,7 @@ import {
 import {
   displayCompactThumbUrl,
   getVertexProduct,
+  signedMediaPinKey,
   VERTEX_REPLACE_CODE,
   type ImageSetGroup,
 } from '@vertexidea/shared'
@@ -169,7 +170,7 @@ function PickCard({
     >
       <span className={styles.psPickMedia}>
         <SignedMediaImg
-          objectKey={objectKey}
+          objectKey={signedMediaPinKey(objectKey)}
           src={thumbUrl}
           alt=""
           loading="lazy"
