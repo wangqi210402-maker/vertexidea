@@ -37,6 +37,7 @@ import {
 import { encodeWorkerHeartbeat } from '../modules/system/process-sample.js'
 import { seedDemoTenant } from '../modules/tenancy/seed.js'
 import { createObjectStoreReady } from '../infra/object-store.js'
+import { LibraryService } from '../modules/library/library-service.js'
 import { processJob } from './job.processor.js'
 import { drainWorker } from './drain.js'
 import {
@@ -85,6 +86,12 @@ async function main(): Promise<void> {
     }),
   )
   const providers = createProviderRegistry({ objects, channels, adapters })
+  const library = new LibraryService(
+    pg.db,
+    objects,
+    config.SIGNED_URL_TTL_SEC,
+    hot,
+  )
 
   const sse = new SseHub(redis, () => createRedis(config.REDIS_URL))
   await sse.start()
@@ -110,6 +117,7 @@ async function main(): Promise<void> {
         payload: bullJob.data,
         objects,
         channels,
+        library,
         hot,
         queue,
       })

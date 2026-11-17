@@ -6,6 +6,7 @@ import {
   RealtimeEventType,
   jobLedgerLabels,
   parseEffectgenJobInput,
+  parseModelStudioJobInput,
   parseModelWhiteJobInput,
   parseVideogenJobInput,
   parseWhiteBgJobInput,
@@ -22,6 +23,7 @@ import { withMediaIngest } from '../infra/media-ingest.js'
 import type { ObjectStorePort } from '../infra/object-store.js'
 import type { WalletService } from '../modules/billing/wallet-service.js'
 import type { ChannelService } from '../modules/channels/catalog/channel-service.js'
+import type { LibraryService } from '../modules/library/library-service.js'
 import { getPipeline } from '../modules/generation/index.js'
 import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
@@ -38,6 +40,10 @@ import {
   settleQueueFailedJob,
 } from '../modules/jobs/lifecycle/index.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
+import {
+  processModelStudioRecognize,
+  processModelStudioStill,
+} from './model-studio-job.js'
 import {
   processModelWhitePose,
   processModelWhiteRecognize,
@@ -65,6 +71,8 @@ export async function processJob(deps: {
   objects?: ObjectStorePort
   /** Required for effectgen channel runtime (DeepSeek + APIMart). */
   channels?: ChannelService
+  /** Writes finished virtual models into the library. */
+  library?: LibraryService
   /** Drops job and workbench hot keys after a terminal status write. */
   hot: ReadCache
   /** Required for white-bg fan-out: enqueue and cancel per-angle messages. */
@@ -90,6 +98,14 @@ export async function processJob(deps: {
     deps.payload.modelWhite?.phase === 'pose'
   ) {
     await processModelWhitePose(deps)
+    return
+  }
+  if (deps.payload.feature === 'model-studio') {
+    if (deps.payload.modelStudio?.phase === 'still') {
+      await processModelStudioStill(deps)
+    } else {
+      await processModelStudioRecognize(deps)
+    }
     return
   }
   const { db, wallet, providers, sse, payload, redis } = deps
@@ -322,6 +338,7 @@ async function executeGenerationPipeline(
     payload: JobQueuePayload
     objects?: ObjectStorePort
     channels?: ChannelService
+    library?: LibraryService
     redis: Redis
   },
   publish: (
@@ -329,7 +346,7 @@ async function executeGenerationPipeline(
     data: JobProgressPayload | JobSucceededPayload | JobFailedPayload,
   ) => Promise<void>,
 ): Promise<ProviderExecuteResult> {
-  const { db, payload, objects, channels, redis } = deps
+  const { db, payload, objects, channels, library, redis } = deps
   if (!objects || !channels) {
     throw new Error(
       `${payload.module} pipeline requires objects + channels in worker`,
@@ -343,7 +360,9 @@ async function executeGenerationPipeline(
         ? parseWhiteBgJobInput(payload.input)
         : payload.feature === 'model-white'
           ? parseModelWhiteJobInput(payload.input)
-          : parseEffectgenJobInput(payload.input)
+          : payload.feature === 'model-studio'
+            ? parseModelStudioJobInput(payload.input)
+            : parseEffectgenJobInput(payload.input)
 
   const feature =
     payload.module === 'videogen'
@@ -364,7 +383,8 @@ async function executeGenerationPipeline(
     input:
       payload.module === 'videogen' ||
       payload.feature === 'white-bg' ||
-      payload.feature === 'model-white'
+      payload.feature === 'model-white' ||
+      payload.feature === 'model-studio'
         ? input
         : {
             ...(input as ReturnType<typeof parseEffectgenJobInput>),
@@ -374,6 +394,7 @@ async function executeGenerationPipeline(
     providerKey: payload.providerKey,
     objects,
     channels,
+    library,
     db,
     onEvent: async (ev) => {
       if (ev.message) {

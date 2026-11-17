@@ -160,7 +160,7 @@ export function ModelEditorDialog({
   const description = editing
     ? '上传参考图并填写名称，即可登记到模特库'
     : showGenerate
-      ? '描述可选、以描述为主；参数作补充，DeepSeek 写提示词后出图，再勾选身份与全身入库'
+      ? '左边写要求，右边定张数。提交后关闭窗口，进度在任务中心，完成后各自收入模特库'
       : '上传一张清晰参考图，填写名称与分类即可登记'
 
   const dialogFooter = showGenerate
@@ -195,7 +195,9 @@ export function ModelEditorDialog({
   return (
     <Dialog
       open={open}
-      onClose={() => onOpenChange(false)}
+      onClose={() => {
+        onOpenChange(false)
+      }}
       title={editing ? '编辑模特' : '新建模特'}
       description={description}
       size="lg"
@@ -243,11 +245,9 @@ export function ModelEditorDialog({
             onNameChange={setName}
             onCategoryChange={setCategoryId}
             onCategoriesChanged={onCategoriesChanged}
-            onSaved={(model) => {
-              onSaved?.(model)
+            onCancel={() => {
               onOpenChange(false)
             }}
-            onCancel={() => onOpenChange(false)}
             onFooterChange={setGenerateFooter}
           />
         </div>

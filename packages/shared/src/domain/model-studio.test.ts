@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MODEL_STUDIO_DEFAULT_COUNT,
   modelStudioBillableCount,
+  modelStudioLibraryName,
   parseModelStudioJobInput,
   parseModelStudioZhText,
 } from './model-studio.js'
@@ -86,6 +87,18 @@ describe('parseModelStudioJobInput', () => {
     expect(() =>
       parseModelStudioJobInput({ feature: 'model-white' }),
     ).toThrow(/model-studio/)
+  })
+})
+
+describe('modelStudioLibraryName', () => {
+  it('names each still when the user leaves the name empty', () => {
+    expect(modelStudioLibraryName(undefined, '林晚', 0, 2)).toBe('林晚')
+    expect(modelStudioLibraryName('  ', '苏澄', 1, 2)).toBe('苏澄')
+  })
+
+  it('uses the typed name for a single still and a prefix for a batch', () => {
+    expect(modelStudioLibraryName('春季', '林晚', 0, 1)).toBe('春季')
+    expect(modelStudioLibraryName('春季', '林晚', 0, 2)).toBe('春季 · 林晚')
   })
 })
 

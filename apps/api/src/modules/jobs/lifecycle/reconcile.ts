@@ -1,23 +1,18 @@
 import { Job, type Queue } from 'bullmq'
 import { eq } from 'drizzle-orm'
 import { jobs } from '@vertexidea/db'
-import { whiteBgDeliverySlots } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
 import type { Db } from '../../../infra/pg.js'
 import type { ReadCache } from '../../../infra/read-cache.js'
 import type { WalletService } from '../../billing/wallet-service.js'
 import type { SseHub } from '../../realtime/sse-hub.js'
-import {
-  loadModelWhitePrepared,
-  modelWhiteFanoutPresence,
-  modelWhitePoseBullIdCandidates,
-} from '../../generation/model-white-fanout.js'
-import {
-  loadWhiteBgPrepared,
-  whiteBgAngleBullIdCandidates,
-  whiteBgFanoutPresence,
-} from '../../generation/white-bg-fanout.js'
 import type { JobQueuePayload } from '../job-service.js'
+import {
+  fanoutChildIdGroups,
+  fanoutDispatchBullId,
+  overlayFanoutPresence,
+  resolveFanoutPresence,
+} from './fanout-presence.js'
 import {
   clearInflight,
   listInflightIds,
@@ -53,62 +48,61 @@ async function readHeartbeatAgeMs(
   return Math.max(0, now - parsed.at)
 }
 
+async function childQueuePresence(
+  deps: ReconcileTickDeps,
+  idGroups: string[][],
+): Promise<QueuePresence | null> {
+  if (idGroups.length === 0) return null
+  const states = await Promise.all(
+    idGroups.map(async (ids) => {
+      let child: Job | undefined
+      for (const id of ids) {
+        child = await Job.fromId(deps.queue, id)
+        if (child) break
+      }
+      if (!child) return 'absent' as const
+      return queuePresence(await child.getState())
+    }),
+  )
+  return overlayFanoutPresence(states)
+}
+
+async function loadQueueMessage(
+  deps: ReconcileTickDeps,
+  jobId: string,
+  dispatchId: string | null,
+): Promise<Job | undefined> {
+  const ids = dispatchId ? [jobId, dispatchId] : [jobId]
+  let finished: Job | undefined
+  for (const id of ids) {
+    const bull = await Job.fromId(deps.queue, id)
+    if (!bull) continue
+    const state = queuePresence(await bull.getState())
+    if (
+      state === 'active' ||
+      state === 'waiting' ||
+      state === 'delayed' ||
+      state === 'paused'
+    ) {
+      return bull
+    }
+    finished ??= bull
+  }
+  return finished
+}
+
 async function inspectPresence(
   deps: ReconcileTickDeps,
   jobId: string,
   now: number,
 ): Promise<{ presence: QueuePresence; ageMs: number | null; pgStatus: string }> {
-  const prepared = await loadWhiteBgPrepared(deps.redis, jobId)
-  if (prepared && prepared.angles.length > 0) {
-    const slots = whiteBgDeliverySlots(
-      prepared.angles,
-      prepared.rounds ?? 1,
-    )
-    const states = await Promise.all(
-      slots.map(async (slot) => {
-        let child: Job | undefined
-        for (const id of whiteBgAngleBullIdCandidates(
-          jobId,
-          slot.angle,
-          slot.round,
-        )) {
-          child = await Job.fromId(deps.queue, id)
-          if (child) break
-        }
-        if (!child) return 'absent' as const
-        return queuePresence(await child.getState())
-      }),
-    )
-    const childPresence = whiteBgFanoutPresence(states)
-    if (childPresence) {
-      return { presence: childPresence, ageMs: null, pgStatus: 'queued' }
-    }
-  }
-
-  const modelPrepared = await loadModelWhitePrepared(deps.redis, jobId)
-  if (modelPrepared && modelPrepared.poses.length > 0) {
-    const states = await Promise.all(
-      modelPrepared.poses.map(async (pose) => {
-        let child: Job | undefined
-        for (const id of modelWhitePoseBullIdCandidates(jobId, pose)) {
-          child = await Job.fromId(deps.queue, id)
-          if (child) break
-        }
-        if (!child) return 'absent' as const
-        return queuePresence(await child.getState())
-      }),
-    )
-    const childPresence = modelWhiteFanoutPresence(states)
-    if (childPresence) {
-      return { presence: childPresence, ageMs: null, pgStatus: 'queued' }
-    }
-  }
-
   const [row] = await deps.db
     .select({
       updatedAt: jobs.updatedAt,
       status: jobs.status,
       createdAt: jobs.createdAt,
+      feature: jobs.feature,
+      input: jobs.input,
     })
     .from(jobs)
     .where(eq(jobs.id, jobId))
@@ -116,7 +110,19 @@ async function inspectPresence(
 
   const pgStatus = row?.status ?? 'failed'
 
-  const bull = await Job.fromId(deps.queue, jobId)
+  // Fan-out: the dispatch message is allowed to complete. Liveness is the
+  // still messages named by the job row, not a Redis dossier.
+  const groups = row ? fanoutChildIdGroups(row.feature, jobId, row.input) : []
+  const childPresence = await childQueuePresence(deps, groups)
+  if (childPresence) {
+    return { presence: childPresence, ageMs: null, pgStatus }
+  }
+
+  const bull = await loadQueueMessage(
+    deps,
+    jobId,
+    row ? fanoutDispatchBullId(jobId, row.feature) : null,
+  )
   if (!bull) {
     if (
       !row ||
@@ -134,7 +140,22 @@ async function inspectPresence(
     }
   }
 
-  const presence = queuePresence(await bull.getState())
+  let presence = queuePresence(await bull.getState())
+  if (
+    groups.length > 0 &&
+    (presence === 'completed' || presence === 'failed')
+  ) {
+    const again = await childQueuePresence(deps, groups)
+    const finishedAt =
+      typeof bull.finishedOn === 'number' && bull.finishedOn > 0
+        ? bull.finishedOn
+        : now
+    presence = resolveFanoutPresence({
+      child: again,
+      parent: presence,
+      parentFinishedAgeMs: Math.max(0, now - finishedAt),
+    })
+  }
   let ageMs: number | null = null
   if (
     presence === 'waiting' ||

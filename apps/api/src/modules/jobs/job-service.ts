@@ -1,4 +1,5 @@
 import { Queue } from 'bullmq'
+import { fanoutDispatchBullId } from './lifecycle/fanout-presence.js'
 import { eq, desc, and, isNull, asc, inArray } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
@@ -75,6 +76,10 @@ export type ModelWhiteQueueStep =
   | { phase: 'recognize' }
   | { phase: 'pose'; pose: string }
 
+export type ModelStudioQueueStep =
+  | { phase: 'recognize' }
+  | { phase: 'still'; index: number }
+
 export type JobQueuePayload = {
   jobId: string
   orgId: string
@@ -94,6 +99,10 @@ export type JobQueuePayload = {
    * Model-white only. Absent messages still run both poses inside one worker call.
    */
   modelWhite?: ModelWhiteQueueStep
+  /**
+   * Model-studio only. Absent messages still run the whole set inside one worker call.
+   */
+  modelStudio?: ModelStudioQueueStep
 }
 
 const DEFAULT_JOB_COST = 30
@@ -318,9 +327,12 @@ export class JobService {
           ...(body.module === 'effectgen' && body.feature === 'model-white'
             ? { modelWhite: { phase: 'recognize' as const } }
             : {}),
+          ...(body.module === 'effectgen' && body.feature === 'model-studio'
+            ? { modelStudio: { phase: 'recognize' as const } }
+            : {}),
         },
         {
-          jobId: id,
+          jobId: fanoutDispatchBullId(id, body.feature) ?? id,
           removeOnComplete: 1000,
           removeOnFail: 5000,
           attempts: 1,

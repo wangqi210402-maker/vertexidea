@@ -3,6 +3,7 @@ import { Queue } from 'bullmq'
 import { jobs } from '@vertexidea/db'
 import type { Db } from '../../../infra/pg.js'
 import type { JobQueuePayload } from '../job-service.js'
+import { fanoutDispatchBullId } from './fanout-presence.js'
 
 /**
  * The queue record is gone but the job row is still open.
@@ -43,10 +44,13 @@ export async function requeueMissingJob(deps: {
     ...(row.module === 'effectgen' && row.feature === 'model-white'
       ? { modelWhite: { phase: 'recognize' as const } }
       : {}),
+    ...(row.module === 'effectgen' && row.feature === 'model-studio'
+      ? { modelStudio: { phase: 'recognize' as const } }
+      : {}),
   }
   try {
     await deps.queue.add('execute', payload, {
-      jobId: row.id,
+      jobId: fanoutDispatchBullId(row.id, row.feature) ?? row.id,
       removeOnComplete: 1000,
       removeOnFail: 5000,
       attempts: 1,

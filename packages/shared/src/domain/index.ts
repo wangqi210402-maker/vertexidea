@@ -467,9 +467,11 @@ export type {
 export {
   MODEL_STUDIO_COUNT_MIN,
   MODEL_STUDIO_COUNT_MAX,
+  MODEL_STUDIO_PRESET_MAX,
   MODEL_STUDIO_DEFAULT_COUNT,
   parseModelStudioZhText,
   modelStudioBillableCount,
+  modelStudioLibraryName,
   parseModelStudioJobInput,
 } from './model-studio.js'
 export type {

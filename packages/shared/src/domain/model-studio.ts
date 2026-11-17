@@ -4,7 +4,9 @@
  */
 
 export const MODEL_STUDIO_COUNT_MIN = 1
-export const MODEL_STUDIO_COUNT_MAX = 4
+/** One submit. Presets stop at 4; a typed count may go up to this. */
+export const MODEL_STUDIO_COUNT_MAX = 8
+export const MODEL_STUDIO_PRESET_MAX = 4
 export const MODEL_STUDIO_DEFAULT_COUNT = 2
 
 export type ModelStudioResolution = '1K' | '2K' | '4K'
@@ -60,6 +62,9 @@ export type ModelStudioConstraints = {
 
 export type ModelStudioJobInput = {
   feature: 'model-studio'
+  /** Optional series name. Empty means each still is named on its own. */
+  name?: string
+  categoryId?: string | null
   userPrompt?: string
   region?: ModelStudioRegion
   count: number
@@ -235,6 +240,19 @@ function pickOverride<T extends string>(
     : undefined
 }
 
+/** Library row name. One still uses the typed name; a batch keeps it as a prefix. */
+export function modelStudioLibraryName(
+  userName: string | undefined,
+  givenName: string,
+  index: number,
+  total: number,
+): string {
+  const given = givenName.trim() || `模特 ${index + 1}`
+  const base = userName?.trim() ?? ''
+  const raw = !base ? given : total <= 1 ? base : `${base} · ${given}`
+  return raw.length > 128 ? raw.slice(0, 128) : raw
+}
+
 /** Billable still count for product pricing. */
 export function modelStudioBillableCount(input: unknown): number {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -313,9 +331,17 @@ export function parseModelStudioJobInput(raw: unknown): ModelStudioJobInput {
     'green',
   ] as const)
   const body = pickOverride(o.body, ['slim', 'curvy', 'tall'] as const)
+  const nameRaw = typeof o.name === 'string' ? o.name.trim() : ''
+  const name = nameRaw ? nameRaw.slice(0, 128) : undefined
+  const categoryId =
+    typeof o.categoryId === 'string' && o.categoryId.trim()
+      ? o.categoryId.trim()
+      : null
 
   return {
     feature: 'model-studio',
+    ...(name ? { name } : {}),
+    categoryId,
     ...(userPrompt ? { userPrompt } : {}),
     ...(region ? { region } : {}),
     count: asCount(o.count, countFromText),

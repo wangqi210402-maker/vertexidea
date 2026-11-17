@@ -8,27 +8,17 @@ import {
 } from 'react'
 import {
   MODEL_STUDIO_COUNT_MAX,
+  MODEL_STUDIO_COUNT_MIN,
   MODEL_STUDIO_DEFAULT_COUNT,
-  displayCompactThumbUrl,
-  isTerminalJobStatus,
-  jobStatusLabelZh,
-  type Job,
-  type JobOutput,
-  type LibraryModelDetail,
+  MODEL_STUDIO_PRESET_MAX,
   type ModelStudioAge,
   type ModelStudioBody,
   type ModelStudioHairStyle,
   type ModelStudioRegion,
   type ModelStudioResolution,
-  type RegisterLibraryModelSlotRequest,
 } from '@vertexidea/shared'
-import { Button, Field, Input, Select, Upload, cx } from '@vertexidea/ui'
-import { createJob, fetchJob } from '../../api/jobs'
-import {
-  createLibraryModel,
-  putLibraryModelSlots,
-} from '../../api/library'
-import { SignedMediaImg } from '../../components/SignedMediaImg'
+import { Button, Field, Input, Select, cx } from '@vertexidea/ui'
+import { createJob } from '../../api/jobs'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { useJobsQueueOptional } from '../../shell/jobs-queue/JobsQueueContext'
 import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
@@ -75,44 +65,56 @@ type Props = {
   onNameChange: (value: string) => void
   onCategoryChange: (value: string | null) => void
   onCategoriesChanged?: () => void
-  onSaved?: (model: LibraryModelDetail) => void
   onCancel: () => void
   onFooterChange?: (footer: ReactNode | null) => void
 }
 
-function outputThumb(out: JobOutput): string {
+const COUNT_PRESETS = Array.from(
+  { length: MODEL_STUDIO_PRESET_MAX },
+  (_, i) => i + 1,
+)
+
+function namePlan(base: string, total: number): string {
+  const trimmed = base.trim()
+  if (!trimmed) return '提交后关闭窗口。完成后各自起名入库，名字互不相同'
+  if (total <= 1) return `提交后关闭窗口。完成后收入模特库：${trimmed}`
+  return `提交后关闭窗口。完成后以「${trimmed}」为前缀，每人再加一个不同的名字`
+}
+
+function requirementLabel(text: string, kind: 'required' | 'optional') {
   return (
-    displayCompactThumbUrl({ thumbUrl: out.thumbUrl }) ||
-    out.url?.trim() ||
-    ''
+    <>
+      {text}
+      <span className={kind === 'required' ? styles.markRequired : styles.markOptional}>
+        {kind === 'required' ? '必填' : '可选'}
+      </span>
+    </>
   )
 }
 
-function slotsFromSelection(
-  outputs: JobOutput[],
-  identityId: string,
-  fullbodyId: string,
-): RegisterLibraryModelSlotRequest[] | null {
-  const identity = outputs.find((o) => o.id === identityId)
-  const fullbody = outputs.find((o) => o.id === fullbodyId)
-  if (!identity?.objectKey || !fullbody?.objectKey) return null
-  return [
-    {
-      role: 'identity',
-      objectKey: identity.objectKey,
-      thumbObjectKey: identity.thumbObjectKey ?? null,
-      sortOrder: 0,
-    },
-    {
-      role: 'fullbody',
-      objectKey: fullbody.objectKey,
-      thumbObjectKey: fullbody.thumbObjectKey ?? null,
-      sortOrder: 1,
-    },
-  ]
+function missingCountMessage(countMissing: boolean): string | null {
+  if (!countMissing) return null
+  return `张数请填 ${MODEL_STUDIO_COUNT_MIN}–${MODEL_STUDIO_COUNT_MAX} 的整数`
 }
 
-/** Create-only: virtual model design → pick outputs → register library model. */
+function resolveCount(
+  mode: 'preset' | 'custom',
+  preset: number,
+  custom: string,
+): number | null {
+  if (mode === 'preset') {
+    return preset >= MODEL_STUDIO_COUNT_MIN && preset <= MODEL_STUDIO_PRESET_MAX
+      ? preset
+      : null
+  }
+  const text = custom.trim()
+  if (!/^\d+$/.test(text)) return null
+  const n = Number(text)
+  if (n < MODEL_STUDIO_COUNT_MIN || n > MODEL_STUDIO_COUNT_MAX) return null
+  return n
+}
+
+/** Create-only: write the brief, choose a count, save each still as its own model. */
 export function ModelGeneratePanel({
   token,
   open,
@@ -121,7 +123,6 @@ export function ModelGeneratePanel({
   onNameChange,
   onCategoryChange,
   onCategoriesChanged,
-  onSaved,
   onCancel,
   onFooterChange,
 }: Props) {
@@ -129,22 +130,20 @@ export function ModelGeneratePanel({
   const { requireToken, onError } = useApiGuard()
   const jobsQueue = useJobsQueueOptional()
   const idemKeyRef = useRef<string | null>(null)
-  const createActionRef = useRef<() => void>(() => {})
 
   const [userPrompt, setUserPrompt] = useState('')
   const [resolution, setResolution] =
     useState<ModelStudioResolution>('2K')
   const [count, setCount] = useState(MODEL_STUDIO_DEFAULT_COUNT)
+  const [countMode, setCountMode] = useState<'preset' | 'custom'>('preset')
+  const [customCount, setCustomCount] = useState('')
   const [region, setRegion] = useState<'' | ModelStudioRegion>('')
   const [age, setAge] = useState<'' | ModelStudioAge>('')
   const [hairStyle, setHairStyle] = useState<'' | ModelStudioHairStyle>('')
   const [body, setBody] = useState<'' | ModelStudioBody>('')
-  const [job, setJob] = useState<Job | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [alertMessage, setAlertMessage] = useState<string | null>(null)
-  const [identityOutId, setIdentityOutId] = useState<string | null>(null)
-  const [fullbodyOutId, setFullbodyOutId] = useState<string | null>(null)
+  const [checked, setChecked] = useState(false)
   const [seenOpen, setSeenOpen] = useState(open)
 
   if (open !== seenOpen) {
@@ -153,86 +152,57 @@ export function ModelGeneratePanel({
       setUserPrompt('')
       setResolution('2K')
       setCount(MODEL_STUDIO_DEFAULT_COUNT)
+      setCountMode('preset')
+      setCustomCount('')
       setRegion('')
       setAge('')
       setHairStyle('')
       setBody('')
-      setJob(null)
       setSubmitting(false)
-      setSaving(false)
       setAlertMessage(null)
-      setIdentityOutId(null)
-      setFullbodyOutId(null)
+      setChecked(false)
       idemKeyRef.current = null
     }
   }
 
-  useEffect(() => {
-    if (!open || !job?.id) return
-    if (isTerminalJobStatus(job.status)) return
-    let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-
-    const poll = async () => {
-      try {
-        const fresh = await fetchJob(token, job.id)
-        if (cancelled) return
-        setJob(fresh)
-        if (!isTerminalJobStatus(fresh.status)) {
-          timer = setTimeout(() => {
-            void poll()
-          }, 2000)
-        }
-      } catch (err) {
-        if (cancelled) return
-        setAlertMessage(onError(err))
-      }
-    }
-
-    timer = setTimeout(() => {
-      void poll()
-    }, 1500)
-    return () => {
-      cancelled = true
-      if (timer) clearTimeout(timer)
-    }
-  }, [open, job?.id, job?.status, token, onError])
-
-  const busy = submitting || saving
-  const outputs = (job?.outputs ?? []).filter(
-    (o) => o.kind === 'image' && (o.url || o.thumbUrl || o.objectKey),
-  )
-  const jobRunning = Boolean(job && !isTerminalJobStatus(job.status))
-  const canGenerate = !busy && !jobRunning
-  const canCreate =
-    Boolean(identityOutId && fullbodyOutId) &&
-    !busy &&
-    !jobRunning &&
-    outputs.length > 0
+  const resolvedCount = resolveCount(countMode, count, customCount)
+  const formLocked = submitting
+  const countMissing = resolvedCount == null
+  const countError = checked && countMissing
+  const requiredHint = checked ? missingCountMessage(countMissing) : null
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault()
+    if (submitting) return
+    const batch = resolveCount(countMode, count, customCount)
+    if (batch == null) {
+      setChecked(true)
+      setAlertMessage(null)
+      document.getElementById(`${formId}-custom-count`)?.focus()
+      return
+    }
 
     setSubmitting(true)
     setAlertMessage(null)
-    setIdentityOutId(null)
-    setFullbodyOutId(null)
     const origin = submitOriginFromEvent(e)
     const idemKey = idemKeyRef.current ?? crypto.randomUUID()
     idemKeyRef.current = idemKey
     const trimmedPrompt = userPrompt.trim()
+    const trimmedName = name.trim()
 
     try {
       const auth = requireToken()
-      const created = await createJob(
+      await createJob(
         auth,
         {
           module: 'effectgen',
           feature: 'model-studio',
           input: {
             feature: 'model-studio',
+            ...(trimmedName ? { name: trimmedName } : {}),
+            categoryId,
             ...(trimmedPrompt ? { userPrompt: trimmedPrompt } : {}),
-            count,
+            count: batch,
             resolution,
             ...(region ? { region } : {}),
             ...(age ? { age } : {}),
@@ -243,110 +213,39 @@ export function ModelGeneratePanel({
         idemKey,
       )
       idemKeyRef.current = null
-      setJob(created)
       jobsQueue?.notifyJobCreated(origin)
+      onCancel()
     } catch (err) {
       setAlertMessage(onError(err))
-    } finally {
       setSubmitting(false)
     }
   }
 
-  async function onCreateFromSelection() {
-    const trimmed = name.trim()
-    if (!trimmed) {
-      setAlertMessage('请填写模特名称')
-      return
-    }
-    if (!identityOutId || !fullbodyOutId) {
-      setAlertMessage('请各选一张图作为身份与全身')
-      return
-    }
-    const slots = slotsFromSelection(
-      job?.outputs ?? [],
-      identityOutId,
-      fullbodyOutId,
-    )
-    if (!slots) {
-      setAlertMessage('所选输出缺少可用对象键，请等待任务完成或重选')
-      return
-    }
-
-    setSaving(true)
-    setAlertMessage(null)
-    try {
-      const auth = requireToken()
-      let model = await createLibraryModel(
-        auth,
-        {
-          name: trimmed,
-          categoryId,
-        },
-        crypto.randomUUID(),
-      )
-      model = await putLibraryModelSlots(
-        auth,
-        model.id,
-        { slots },
-        crypto.randomUUID(),
-      )
-      onSaved?.(model)
-    } catch (err) {
-      setAlertMessage(onError(err))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  createActionRef.current = () => {
-    void onCreateFromSelection()
-  }
-
   useEffect(() => {
     if (!onFooterChange) return
-    const hasOutputs = outputs.length > 0 && !jobRunning
+    const batchLabel = resolvedCount == null ? '' : String(resolvedCount)
     onFooterChange(
       <>
-        {alertMessage ? (
+        {requiredHint || alertMessage ? (
           <p className={cx(styles.flash, styles.generateFooterFlash)} role="alert">
-            {alertMessage}
+            {requiredHint ?? alertMessage}
           </p>
         ) : null}
         <Button
           type="button"
           variant="ghost"
-          disabled={busy}
+          disabled={submitting}
           onClick={onCancel}
         >
           取消
         </Button>
-        {hasOutputs ? (
-          <Button
-            type="submit"
-            form={formId}
-            variant="ghost"
-            disabled={!canGenerate}
-          >
-            再次生成
-          </Button>
-        ) : null}
-        {canCreate ? (
-          <Button
-            type="button"
-            disabled={!canCreate}
-            onClick={() => createActionRef.current()}
-          >
-            {saving ? '创建中…' : '用所选创建模特'}
-          </Button>
-        ) : (
-          <Button type="submit" form={formId} disabled={!canGenerate}>
-            {submitting
-              ? '提交中…'
-              : jobRunning
-                ? '生成中…'
-                : '按我的要求生成'}
-          </Button>
-        )}
+        <Button type="submit" form={formId} disabled={submitting}>
+          {submitting
+            ? '提交中…'
+            : batchLabel
+              ? `生成 ${batchLabel} 位并入库`
+              : '生成并入库'}
+        </Button>
       </>,
     )
     return () => onFooterChange(null)
@@ -354,37 +253,36 @@ export function ModelGeneratePanel({
     onFooterChange,
     onCancel,
     alertMessage,
-    busy,
-    canCreate,
-    canGenerate,
+    requiredHint,
     formId,
-    saving,
     submitting,
-    jobRunning,
-    outputs.length,
+    resolvedCount,
   ])
 
-  const identityOut = outputs.find((o) => o.id === identityOutId) ?? null
-  const fullbodyOut = outputs.find((o) => o.id === fullbodyOutId) ?? null
+  const plan =
+    resolvedCount == null ? '' : namePlan(name, resolvedCount)
 
   return (
-    <div className={styles.generateLayout}>
-      <form
-        id={formId}
-        className={styles.generateLeft}
-        onSubmit={onGenerate}
-      >
+    <form
+      id={formId}
+      className={styles.generateLayout}
+      onSubmit={onGenerate}
+    >
+      <div className={styles.generateLeft}>
         <section className={styles.generateSection}>
           <p className={styles.uploadSectionLabel}>基本信息</p>
           <div className={styles.generateFields}>
-            <Field label="名称" htmlFor={`${formId}-name`}>
+            <Field
+              label={requirementLabel('名称', 'optional')}
+              htmlFor={`${formId}-name`}
+              hint="留空则每位单独起名。只出 1 张时，填写的名称会直接使用；多张时只作前缀，后面再加各自的名字"
+            >
               <Input
                 id={`${formId}-name`}
                 value={name}
                 onChange={(e) => onNameChange(e.target.value)}
-                placeholder="如：模特 A"
-                disabled={busy}
-                required
+                placeholder="留空则随机起名"
+                disabled={formLocked}
               />
             </Field>
             <LibraryCategoryField
@@ -392,7 +290,8 @@ export function ModelGeneratePanel({
               kind="model"
               formId={`${formId}-gen`}
               value={categoryId}
-              disabled={busy}
+              disabled={formLocked}
+              mark="optional"
               onChange={onCategoryChange}
               onCategoriesChanged={onCategoriesChanged}
             />
@@ -402,9 +301,9 @@ export function ModelGeneratePanel({
         <section className={styles.generateSection}>
           <p className={styles.uploadSectionLabel}>模特设计</p>
           <Field
-            label="描述长相与身材"
+            label={requirementLabel('描述长相与身材', 'optional')}
             htmlFor={`${formId}-prompt`}
-            hint="可选；有描述时以描述为主，下方参数作补充，由 DeepSeek 写生图提示词"
+            hint="写了就以这段为准。没写到的项目才看右边；标成随机的，每一位都会不一样"
           >
             <textarea
               id={`${formId}-prompt`}
@@ -412,23 +311,92 @@ export function ModelGeneratePanel({
               value={userPrompt}
               onChange={(e) => setUserPrompt(e.target.value)}
               placeholder="例：40岁以上的中年女模特 长发 短裙 中国面孔"
-              disabled={busy || jobRunning}
-              rows={3}
+              disabled={formLocked}
+              rows={6}
             />
           </Field>
         </section>
+      </div>
 
-        <section className={styles.generateSection}>
-          <p className={styles.uploadSectionLabel}>生成参数</p>
-          <div className={styles.generateParams} role="group" aria-label="生成参数">
-            <Field label="清晰度" htmlFor={`${formId}-resolution`}>
+      <section className={styles.generateBatch} aria-label="这一批">
+        <div className={styles.generateBatchHead}>
+          <p className={styles.uploadSectionLabel}>这一批</p>
+          <p className={styles.generateBatchLead}>
+            一次出完。每一位都符合要求，但不是同一个人。提交后窗口关闭，进度在任务中心。
+          </p>
+        </div>
+        <div className={styles.countField}>
+          <span className={styles.countLabel} id={`${formId}-count`}>
+            张数
+            <span className={styles.markRequired}>必填</span>
+          </span>
+          <div className={styles.countRow}>
+            <div
+              className={cx(styles.countChoices, countError && styles.countChoicesInvalid)}
+              role="group"
+              aria-labelledby={`${formId}-count`}
+              aria-invalid={countError || undefined}
+            >
+              {COUNT_PRESETS.map((n) => {
+                const on = countMode === 'preset' && count === n
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    className={cx(styles.countChoice, on && styles.countChoiceOn)}
+                    aria-pressed={on}
+                    disabled={formLocked}
+                    onClick={() => {
+                      setCountMode('preset')
+                      setCount(n)
+                    }}
+                  >
+                    {n}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                className={cx(
+                  styles.countChoice,
+                  countMode === 'custom' && styles.countChoiceOn,
+                )}
+                aria-pressed={countMode === 'custom'}
+                disabled={formLocked}
+                onClick={() => setCountMode('custom')}
+              >
+                自定义
+              </button>
+            </div>
+            {countMode === 'custom' ? (
+              <Input
+                id={`${formId}-custom-count`}
+                value={customCount}
+                inputMode="numeric"
+                placeholder={`${MODEL_STUDIO_COUNT_MIN}–${MODEL_STUDIO_COUNT_MAX}`}
+                aria-label={`自定义张数，${MODEL_STUDIO_COUNT_MIN} 到 ${MODEL_STUDIO_COUNT_MAX}`}
+                aria-invalid={countError || undefined}
+                disabled={formLocked}
+                className={cx(styles.countCustom, countError && styles.inputInvalid)}
+                onChange={(e) => setCustomCount(e.target.value.replace(/[^\d]/g, ''))}
+              />
+            ) : null}
+          </div>
+          {countError ? (
+            <p className={styles.fieldError} role="alert">
+              {`请填 ${MODEL_STUDIO_COUNT_MIN}–${MODEL_STUDIO_COUNT_MAX} 的整数`}
+            </p>
+          ) : null}
+        </div>
+        <div className={styles.generateParams} role="group" aria-label="生成参数">
+            <Field label={requirementLabel('清晰度', 'optional')} htmlFor={`${formId}-resolution`}>
               <Select
                 id={`${formId}-resolution`}
                 value={resolution}
                 onChange={(e) =>
                   setResolution(e.target.value as ModelStudioResolution)
                 }
-                disabled={busy || jobRunning}
+                disabled={formLocked}
                 placement="top"
               >
                 {RESOLUTION_OPTIONS.map((item) => (
@@ -438,34 +406,14 @@ export function ModelGeneratePanel({
                 ))}
               </Select>
             </Field>
-            <Field label="张数" htmlFor={`${formId}-count`}>
-              <Select
-                id={`${formId}-count`}
-                value={String(count)}
-                onChange={(e) => setCount(Number(e.target.value))}
-                disabled={busy || jobRunning}
-                placement="top"
-              >
-                {Array.from({ length: MODEL_STUDIO_COUNT_MAX }, (_, i) => {
-                  const n = i + 1
-                  return (
-                    <option key={n} value={n}>
-                      {n} 张
-                    </option>
-                  )
-                })}
-              </Select>
-            </Field>
-          </div>
-          <div className={styles.generateParams}>
-            <Field label="人种" htmlFor={`${formId}-region`}>
+            <Field label={requirementLabel('人种', 'optional')} htmlFor={`${formId}-region`}>
               <Select
                 id={`${formId}-region`}
                 value={region}
                 onChange={(e) =>
                   setRegion(e.target.value as '' | ModelStudioRegion)
                 }
-                disabled={busy || jobRunning}
+                disabled={formLocked}
                 placement="top"
               >
                 {REGION_OPTIONS.map((o) => (
@@ -475,14 +423,14 @@ export function ModelGeneratePanel({
                 ))}
               </Select>
             </Field>
-            <Field label="年龄" htmlFor={`${formId}-age`}>
+            <Field label={requirementLabel('年龄', 'optional')} htmlFor={`${formId}-age`}>
               <Select
                 id={`${formId}-age`}
                 value={age}
                 onChange={(e) =>
                   setAge(e.target.value as '' | ModelStudioAge)
                 }
-                disabled={busy || jobRunning}
+                disabled={formLocked}
                 placement="top"
               >
                 {AGE_OPTIONS.map((o) => (
@@ -492,16 +440,14 @@ export function ModelGeneratePanel({
                 ))}
               </Select>
             </Field>
-          </div>
-          <div className={styles.generateParams}>
-            <Field label="发型" htmlFor={`${formId}-hair`}>
+            <Field label={requirementLabel('发型', 'optional')} htmlFor={`${formId}-hair`}>
               <Select
                 id={`${formId}-hair`}
                 value={hairStyle}
                 onChange={(e) =>
                   setHairStyle(e.target.value as '' | ModelStudioHairStyle)
                 }
-                disabled={busy || jobRunning}
+                disabled={formLocked}
                 placement="top"
               >
                 {HAIR_OPTIONS.map((o) => (
@@ -511,14 +457,14 @@ export function ModelGeneratePanel({
                 ))}
               </Select>
             </Field>
-            <Field label="身材" htmlFor={`${formId}-body`}>
+            <Field label={requirementLabel('身材', 'optional')} htmlFor={`${formId}-body`}>
               <Select
                 id={`${formId}-body`}
                 value={body}
                 onChange={(e) =>
                   setBody(e.target.value as '' | ModelStudioBody)
                 }
-                disabled={busy || jobRunning}
+                disabled={formLocked}
                 placement="top"
               >
                 {BODY_OPTIONS.map((o) => (
@@ -529,174 +475,12 @@ export function ModelGeneratePanel({
               </Select>
             </Field>
           </div>
-        </section>
-      </form>
-
-      <aside className={styles.generateRight}>
-        <div className={styles.generateRightHead}>
-          <div>
-            <p className={styles.uploadSectionLabel}>生成结果</p>
-            <h3 className={styles.generateRightTitle}>虚拟模特成片</h3>
-          </div>
-          {job ? (
-            <span
-              className={cx(
-                styles.generateStatusPill,
-                jobRunning && styles.generateStatusPillRun,
-                (job.status === 'failed' || job.status === 'cancelled') &&
-                  styles.generateStatusPillBad,
-                job.status === 'succeeded' && styles.generateStatusPillOk,
-              )}
-            >
-              {jobStatusLabelZh(job.status)}
-              {typeof job.progress === 'number' && jobRunning
-                ? ` ${Math.round(job.progress)}%`
-                : ''}
-            </span>
-          ) : null}
-        </div>
-
-        {!job ? (
-          <div className={styles.generateStageEmpty}>
-            <div className={styles.generateStageIcon} aria-hidden>
-              <Upload size={20} />
-            </div>
-            <p className={styles.generateStageTitle}>设置参数后开始生成</p>
-            <p className={styles.generateStageHint}>
-              生成棚拍成片后，在此勾选身份图与全身图，再入库为新模特
-            </p>
-            <ul className={styles.generateChecklist}>
-              <li>设定参数</li>
-              <li>等待出图</li>
-              <li>选身份与全身</li>
-            </ul>
-          </div>
-        ) : outputs.length === 0 ? (
-          <div className={styles.generateStageEmpty}>
-            <p className={styles.generateStageTitle}>
-              {jobRunning
-                ? '正在出图…'
-                : job.status === 'failed' || job.status === 'cancelled'
-                  ? '未产出图片'
-                  : '暂无输出'}
-            </p>
-            <p className={styles.generateStageHint}>
-              {jobRunning
-                ? `预计 ${job.expectedOutputCount ?? count} 张，完成后在此勾选入库`
-                : job.errorMessage?.trim() ||
-                  '可调整描述后重新生成'}
-            </p>
-            {jobRunning ? (
-              <div
-                className={styles.generateProgress}
-                role="progressbar"
-                aria-valuenow={Math.round(job.progress ?? 0)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span
-                  className={styles.generateProgressBar}
-                  style={{
-                    width: `${Math.min(100, Math.max(0, job.progress ?? 8))}%`,
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <div className={styles.outputPickSummary}>
-              <div className={styles.outputPickSlot}>
-                <span className={styles.outputPickLabel}>身份</span>
-                {identityOut ? (
-                  <SignedMediaImg
-                    className={styles.outputPickThumb}
-                    objectKey={
-                      identityOut.thumbObjectKey ?? identityOut.objectKey
-                    }
-                    src={outputThumb(identityOut)}
-                    alt=""
-                    fallback={<span className={styles.outputPickGhost} />}
-                  />
-                ) : (
-                  <span className={styles.outputPickGhost}>未选</span>
-                )}
-              </div>
-              <div className={styles.outputPickSlot}>
-                <span className={styles.outputPickLabel}>全身</span>
-                {fullbodyOut ? (
-                  <SignedMediaImg
-                    className={styles.outputPickThumb}
-                    objectKey={
-                      fullbodyOut.thumbObjectKey ?? fullbodyOut.objectKey
-                    }
-                    src={outputThumb(fullbodyOut)}
-                    alt=""
-                    fallback={<span className={styles.outputPickGhost} />}
-                  />
-                ) : (
-                  <span className={styles.outputPickGhost}>未选</span>
-                )}
-              </div>
-            </div>
-
-            <div className={styles.outputGrid} role="list">
-              {outputs.map((out) => {
-                const src = outputThumb(out)
-                const isIdentity = identityOutId === out.id
-                const isFullbody = fullbodyOutId === out.id
-                return (
-                  <div
-                    key={out.id}
-                    className={cx(
-                      styles.outputTile,
-                      (isIdentity || isFullbody) && styles.outputTileOn,
-                    )}
-                    role="listitem"
-                  >
-                    <SignedMediaImg
-                      className={styles.outputImg}
-                      objectKey={out.thumbObjectKey ?? out.objectKey}
-                      src={src}
-                      alt="生成图"
-                      fallback={<span className={styles.outputFallback} />}
-                    />
-                    <div className={styles.outputActions}>
-                      <button
-                        type="button"
-                        className={cx(
-                          styles.outputRoleBtn,
-                          isIdentity && styles.outputRoleBtnOn,
-                        )}
-                        disabled={busy}
-                        aria-pressed={isIdentity}
-                        onClick={() => setIdentityOutId(out.id)}
-                      >
-                        身份
-                      </button>
-                      <button
-                        type="button"
-                        className={cx(
-                          styles.outputRoleBtn,
-                          isFullbody && styles.outputRoleBtnOn,
-                        )}
-                        disabled={busy}
-                        aria-pressed={isFullbody}
-                        onClick={() => setFullbodyOutId(out.id)}
-                      >
-                        全身
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            <p className={styles.generatePickHint}>
-              同一张可同时作为身份与全身；选齐后点底部「用所选创建模特」
-            </p>
-          </>
-        )}
-      </aside>
-    </div>
+        <p className={styles.generateRunNote}>
+          {resolvedCount == null
+            ? `自定义张数请填 ${MODEL_STUDIO_COUNT_MIN}–${MODEL_STUDIO_COUNT_MAX}`
+            : plan}
+        </p>
+      </section>
+    </form>
   )
 }

@@ -13,6 +13,7 @@ type Props = {
   value: string | null
   disabled?: boolean
   formId: string
+  mark?: 'optional' | 'required'
   onChange: (categoryId: string | null) => void
   /** Called after categories list mutates (inline create). */
   onCategoriesChanged?: () => void
@@ -27,6 +28,7 @@ export function LibraryCategoryField({
   value,
   disabled = false,
   formId,
+  mark,
   onChange,
   onCategoriesChanged,
 }: Props) {
@@ -79,7 +81,21 @@ export function LibraryCategoryField({
   }
 
   return (
-    <Field label="分类" htmlFor={`${formId}-category`}>
+    <Field
+      label={
+        mark ? (
+          <>
+            分类
+            <span className={mark === 'required' ? styles.markRequired : styles.markOptional}>
+              {mark === 'required' ? '必填' : '可选'}
+            </span>
+          </>
+        ) : (
+          '分类'
+        )
+      }
+      htmlFor={`${formId}-category`}
+    >
       <Select
         id={`${formId}-category`}
         value={value ?? ''}

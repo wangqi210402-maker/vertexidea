@@ -1,6 +1,5 @@
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
-  parseModelStudioJobInput,
   type ModelStudioJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
@@ -95,13 +94,21 @@ async function runApimartTextImage(params: {
   return { taskId, imageUrl: urls[0]! }
 }
 
-async function renderModelStudioStill(
+export async function prepareModelStudioStills(
+  ctx: GenerationPipelineContext,
+  input: ModelStudioJobInput,
+): Promise<ModelStudioBuiltPrompt[]> {
+  const deepseekCfg = await resolveDeepseekCfg(ctx)
+  return writeModelStudioStillPrompts(input, { cfg: deepseekCfg })
+}
+
+export async function renderModelStudioStill(
   ctx: GenerationPipelineContext,
   input: ModelStudioJobInput,
   built: ModelStudioBuiltPrompt,
   index: number,
-  cfg: ApimartHttpConfig,
 ): Promise<{ output: ProviderOutput; taskId: string }> {
+  const cfg = await resolveApimartCfg(ctx)
   const { taskId, imageUrl } = await runApimartTextImage({
     cfg,
     prompt: built.prompt,
@@ -139,36 +146,7 @@ export const modelStudioPipeline: GenerationPipeline = {
   id: 'model_studio',
   features: ['model-studio'],
 
-  async execute(ctx: GenerationPipelineContext) {
-    const input = parseModelStudioJobInput(ctx.input)
-    const deepseekCfg = await resolveDeepseekCfg(ctx)
-    const cfg = await resolveApimartCfg(ctx)
-
-    await ctx.onEvent({ type: 'progress', progress: 5, message: '撰写提示词' })
-    const stills = await writeModelStudioStillPrompts(input, {
-      cfg: deepseekCfg,
-    })
-
-    const outputs: ProviderOutput[] = []
-    const taskIds: string[] = []
-    for (let index = 0; index < stills.length; index++) {
-      const base = 10 + Math.round((index / stills.length) * 80)
-      await ctx.onEvent({
-        type: 'progress',
-        progress: base,
-        message: `生成第 ${index + 1}/${stills.length} 张`,
-      })
-      const rendered = await renderModelStudioStill(
-        ctx,
-        input,
-        stills[index]!,
-        index,
-        cfg,
-      )
-      outputs.push(rendered.output)
-      taskIds.push(rendered.taskId)
-    }
-    await ctx.onEvent({ type: 'done', progress: 100, outputs })
-    return { outputs, providerRef: `apimart:${taskIds.join(',')}` }
+  async execute(_ctx: GenerationPipelineContext) {
+    throw new Error('虚拟模特按张进入队列，不在单个任务里并发生成')
   },
 }

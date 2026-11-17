@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   LibraryCategory,
   LibraryCategoryKind,
@@ -12,6 +12,7 @@ import {
   fetchLibraryModels,
   fetchLibraryScenes,
 } from '../../api/library'
+import { subscribeUserEvents } from '../../api/realtime'
 import { useApiGuard } from '../../hooks/useApiGuard'
 
 export type LibraryTab = 'models' | 'garments' | 'scenes'
@@ -40,6 +41,7 @@ export function useLibraryCatalog(
   const [error, setError] = useState<string | null>(null)
 
   const kind = tabToCategoryKind(tab)
+  const reloadGen = useRef(0)
 
   const reloadCategories = useCallback(async () => {
     if (!token) {
@@ -50,11 +52,14 @@ export function useLibraryCatalog(
     setCategories(data.items)
   }, [token, kind])
 
-  const reload = useCallback(async () => {
-    setLoading(true)
+  const reload = useCallback(async (mode?: { quiet?: boolean }) => {
+    const quiet = Boolean(mode?.quiet)
+    const gen = ++reloadGen.current
+    if (!quiet) setLoading(true)
     try {
       // Personal library — guest empty (A12); no LoginGate on passive load.
       if (!token) {
+        if (gen !== reloadGen.current) return
         setModels([])
         setGarments([])
         setScenes([])
@@ -72,33 +77,43 @@ export function useLibraryCatalog(
             : undefined,
         uncategorized: categoryFilter === 'uncategorized' ? true : undefined,
       }
-      const [catData] = await Promise.all([
+      const [catData, listed] = await Promise.all([
         fetchLibraryCategories(token, kind),
-        (async () => {
-          if (tab === 'models') {
-            const data = await fetchLibraryModels(token, opts)
-            setModels(data.items)
-          } else if (tab === 'garments') {
-            const data = await fetchLibraryGarments(token, opts)
-            setGarments(data.items)
-          } else {
-            const data = await fetchLibraryScenes(token, opts)
-            setScenes(data.items)
-          }
-        })(),
+        tab === 'models'
+          ? fetchLibraryModels(token, opts)
+          : tab === 'garments'
+            ? fetchLibraryGarments(token, opts)
+            : fetchLibraryScenes(token, opts),
       ])
+      if (gen !== reloadGen.current) return
+      if (tab === 'models') setModels(listed.items as LibraryModelSummary[])
+      else if (tab === 'garments') {
+        setGarments(listed.items as LibraryGarmentSummary[])
+      } else setScenes(listed.items as LibrarySceneSummary[])
       setCategories(catData.items)
       setError(null)
     } catch (err) {
-      setError(onError(err))
+      if (gen !== reloadGen.current) return
+      if (!quiet) setError(onError(err))
     } finally {
-      setLoading(false)
+      if (gen === reloadGen.current && !quiet) setLoading(false)
     }
   }, [token, onError, tab, q, readyOnly, categoryFilter, kind])
 
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    if (!token || tab !== 'models') return
+    const sub = subscribeUserEvents(token, {
+      onEvent(ev) {
+        if (ev.type !== 'job.succeeded') return
+        void reload({ quiet: true })
+      },
+    })
+    return () => sub.close()
+  }, [token, tab, reload])
 
   return {
     models,

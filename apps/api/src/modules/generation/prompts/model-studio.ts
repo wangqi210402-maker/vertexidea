@@ -92,15 +92,24 @@ export function buildModelStudioPromptWriterMessages(
     'Output MUST be a single JSON object only (no markdown fences, no commentary):',
     '{"stills":[{"prompt":"...","label":"...","poseName":"..."}]}',
     `The stills array MUST contain exactly ${count} items.`,
-    'All stills share the same face, body, hair, skin, and outfit identity; only pose / body angle may differ.',
-    'Each prompt is English, cinematic, ecommerce lookbook style, vertical full-body framing of a real living woman.',
+    'Each item is an identity card, not a finished prompt. Use exactly these keys:',
+    '{"label":"林晚","poseName":"重心在左","face":"...","hair":"...","wardrobe":"...","pose":"..."}',
+    'face, hair, wardrobe, and pose are English and concrete. Do not write a generic "beautiful young woman".',
+    'face MUST name face shape, eye shape, nose, lips, and skin undertone. These four cards are what the image model sees first.',
+    count > 1
+      ? 'Each card is a DIFFERENT woman. face and wardrobe must not match any other card. Do not reuse bone structure, eye shape, nose, lip shape, or the same garment and color. A viewer must tell them apart with the face covered.'
+      : 'Write one specific woman, not a generic average face.',
+    'Every card MUST obey the user description and every structured field that is not 随机.',
+    'A field marked 随机 must not collapse to the same choice on every card: vary face, hair color, wardrobe color, and expression across the set.',
+    'Locked fields stay locked. If hair is 长发, every woman has long hair, but the color, parting, and texture still differ.',
+    'pose differs in weight, hands, and shoulder line. Pose is not how you make them different people.',
     'Do NOT include CAMERA / SKIN / BACKGROUND / AVOID boilerplate — the server appends those.',
-    'Each prompt should cover MODEL appearance, WARDROBE, and POSE.',
-    'label: short Chinese tag (e.g. 中国·30s·长发). poseName: short Chinese pose name.',
+    'label: a distinct Chinese given name of 2 to 4 characters, such as 林晚. It is her name, not a description of her face. Every still must use a different label.',
+    'poseName: short Chinese pose name.',
     'PRIORITY: If the user description is non-empty, it is the primary source of truth.',
     'Structured fields only fill gaps the description does not specify, or gently reinforce it.',
     'Never override an explicit detail in the user description when it conflicts with a structured field.',
-    'If the user description is empty, invent a coherent model from the structured fields; randomize any unspecified dimension.',
+    'If the user description is empty, invent a coherent model from the structured fields; randomize any unspecified dimension, differently for each still.',
   ].join('\n')
 
   const user = [
@@ -127,20 +136,77 @@ function stripJsonFence(raw: string): string {
   return (fenced?.[1] ?? t).trim()
 }
 
-function asStill(raw: unknown): ModelStudioBuiltPrompt | null {
+type StillDraft = ModelStudioBuiltPrompt & {
+  face?: string
+  wardrobe?: string
+}
+
+function textField(o: Record<string, unknown>, key: string): string {
+  const value = o[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function identityKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\b(a|an|the|with|and)\b/g, ' ')
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function composeIdentityPrompt(card: {
+  face: string
+  hair: string
+  wardrobe: string
+  pose: string
+}): string {
+  return [
+    `MODEL: ${card.face}.`,
+    `HAIR: ${card.hair}.`,
+    `WARDROBE: ${card.wardrobe}.`,
+    `POSE: ${card.pose}.`,
+  ].join(' ')
+}
+
+function asStill(raw: unknown): StillDraft | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const o = raw as Record<string, unknown>
-  const prompt = typeof o.prompt === 'string' ? o.prompt.trim() : ''
+  const label = textField(o, 'label') || '虚拟模特'
+  const poseName = textField(o, 'poseName') || '棚拍姿势'
+  const face = textField(o, 'face')
+  const hair = textField(o, 'hair')
+  const wardrobe = textField(o, 'wardrobe')
+  const pose = textField(o, 'pose')
+  if (face && hair && wardrobe && pose) {
+    return {
+      prompt: composeIdentityPrompt({ face, hair, wardrobe, pose }),
+      label,
+      poseName,
+      face,
+      wardrobe,
+    }
+  }
+  const prompt = textField(o, 'prompt')
   if (!prompt) return null
-  const label =
-    typeof o.label === 'string' && o.label.trim() ? o.label.trim() : '虚拟模特'
-  const poseName =
-    typeof o.poseName === 'string' && o.poseName.trim()
-      ? o.poseName.trim()
-      : typeof o.pose === 'string' && o.pose.trim()
-        ? o.pose.trim()
-        : '棚拍姿势'
   return { prompt, label, poseName }
+}
+
+function nameKey(value: string): string {
+  return value.replace(/\s+/g, '').trim().toLowerCase()
+}
+
+function assertDistinct(
+  values: string[],
+  message: string,
+  keyOf: (value: string) => string = identityKey,
+): void {
+  const seen = new Set<string>()
+  for (const value of values) {
+    const key = keyOf(value)
+    if (!key || seen.has(key)) throw new Error(message)
+    seen.add(key)
+  }
 }
 
 /**
@@ -179,21 +245,39 @@ export function parseModelStudioWriterResponse(
 
   const stills = rows
     .map(asStill)
-    .filter((s): s is ModelStudioBuiltPrompt => s != null)
+    .filter((s): s is StillDraft => s != null)
 
-  if (stills.length === 0) {
-    throw new Error('DeepSeek 未返回可用的虚拟模特提示词')
+  if (stills.length < count) {
+    throw new Error(
+      `DeepSeek 只返回了 ${stills.length} 位模特，需要 ${count} 位且彼此不同`,
+    )
   }
 
-  if (stills.length >= count) {
-    return stills.slice(0, count)
+  const picked = stills.slice(0, count)
+  assertDistinct(
+    picked.map((still) => still.prompt),
+    'DeepSeek 返回了重复的模特描述',
+  )
+  if (count > 1) {
+    assertDistinct(
+      picked.map((still) => still.label),
+      'DeepSeek 返回了重复的名字',
+      nameKey,
+    )
   }
-
-  // Pad by cycling when the model under-delivers (same identity, reuse poses).
-  const out: ModelStudioBuiltPrompt[] = []
-  for (let i = 0; i < count; i++) {
-    const src = stills[i % stills.length]!
-    out.push({ ...src })
+  if (count > 1 && picked.every((still) => still.face && still.wardrobe)) {
+    assertDistinct(
+      picked.map((still) => still.face ?? ''),
+      'DeepSeek 返回了相同的脸',
+    )
+    assertDistinct(
+      picked.map((still) => still.wardrobe ?? ''),
+      'DeepSeek 返回了相同的衣服',
+    )
   }
-  return out
+  return picked.map(({ prompt, label, poseName }) => ({
+    prompt,
+    label,
+    poseName,
+  }))
 }

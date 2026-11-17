@@ -46,7 +46,7 @@ export async function writeModelStudioStillPrompts(
         model: DEEPSEEK_RECOGNITION_MODEL,
         messages: msgs,
         max_tokens: Math.min(8192, DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS),
-        temperature: 0.7,
+        temperature: input.count > 1 ? 0.9 : 0.4,
       })
       const content = contentFromResponse(payload)
       if (!content) throw new Error('DeepSeek 虚拟模特提示词为空')

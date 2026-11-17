@@ -16,21 +16,28 @@ describe('writeModelStudioStillPrompts', () => {
           JSON.stringify({
             stills: [
               {
-                prompt: 'MODEL: Chinese woman standing',
                 label: '中国·站',
                 poseName: '站姿',
+                face: 'oval Chinese face, almond eyes, straight nose, soft lips, warm undertone',
+                hair: 'long black hair',
+                wardrobe: 'ivory silk dress',
+                pose: 'standing, weight on the left leg',
               },
               {
-                prompt: 'MODEL: Chinese woman sitting',
                 label: '中国·坐',
                 poseName: '坐姿',
+                face: 'square Chinese face, round eyes, low nose, defined lips, neutral undertone',
+                hair: 'short black bob',
+                wardrobe: 'black tailored blazer',
+                pose: 'seated on a white block, ankles crossed',
               },
             ],
           }),
       },
     )
     expect(stills).toHaveLength(2)
-    expect(stills[0]!.prompt).toContain('MODEL: Chinese woman standing')
+    expect(stills[0]!.prompt).toContain('MODEL: oval Chinese face')
+    expect(stills[0]!.prompt).toContain('WARDROBE: ivory silk dress')
     expect(stills[0]!.prompt).toContain('CAMERA:')
     expect(stills[1]!.poseName).toBe('坐姿')
   })

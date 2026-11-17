@@ -414,10 +414,10 @@
 
 .generateLayout {
   display: grid;
-  grid-template-columns: minmax(300px, 1.05fr) minmax(280px, 0.95fr);
+  grid-template-columns: minmax(280px, 1.05fr) minmax(300px, 0.95fr);
   gap: 20px 28px;
   align-items: stretch;
-  min-height: min(54vh, 480px);
+  min-height: 0;
 }
 
 .generateLeft {
@@ -574,6 +574,132 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.generateBatch {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  height: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--vi-line);
+  border-radius: var(--vi-r);
+  background: var(--vi-surface-2);
+}
+
+.generateBatchHead {
+  display: grid;
+  gap: 4px;
+}
+
+.generateBatchLead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--vi-fg-dim);
+}
+
+.countField {
+  display: grid;
+  gap: 8px;
+}
+
+.countLabel {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--vi-fg);
+}
+
+.markRequired,
+.markOptional {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.markRequired {
+  color: var(--vi-fg);
+}
+
+.markOptional {
+  color: var(--vi-fg-mute);
+}
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--vi-danger);
+}
+
+.inputInvalid {
+  border-color: var(--vi-danger);
+}
+
+.countChoicesInvalid {
+  border-color: var(--vi-danger);
+}
+
+.countRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.countChoices {
+  display: inline-flex;
+  border: 1px solid var(--vi-line-strong);
+  border-radius: var(--vi-r-xs);
+  overflow: hidden;
+  background: var(--vi-surface);
+}
+
+.countChoice {
+  height: var(--vi-control-h);
+  min-width: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid var(--vi-line);
+  background: transparent;
+  color: var(--vi-fg-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  appearance: none;
+}
+
+.countChoice:last-child {
+  border-right: 0;
+}
+
+.countChoice:hover:not(:disabled) {
+  color: var(--vi-fg);
+  background: var(--vi-surface-2);
+}
+
+.countChoiceOn,
+.countChoiceOn:hover:not(:disabled) {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+  font-weight: 650;
+}
+
+.countChoice:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.countCustom {
+  width: 92px;
+}
+
+.generateRunNote {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--vi-fg-dim);
 }
 
 .generatePrompt {
