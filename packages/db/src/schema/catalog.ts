@@ -360,6 +360,8 @@ export const libraryModels = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    /** system = skill-pack virtual model; user = created in the library. */
+    origin: varchar('origin', { length: 16 }).notNull().default('user'),
     categoryId: text('category_id').references(() => libraryCategories.id, {
       onDelete: 'set null',
     }),

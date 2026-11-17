@@ -162,6 +162,7 @@ async function ensureBuiltinModel(
     orgId: scope.orgId,
     projectId: scope.projectId,
     userId: scope.userId,
+    origin: 'system',
     code: spec.code,
     name: spec.name,
     notes: '技能包内置虚拟模特',

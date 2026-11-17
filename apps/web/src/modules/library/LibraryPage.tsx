@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  displayCompactThumbUrl,
   displayFullUrl,
   type LibraryGarmentDetail,
   type LibraryGarmentSummary,
@@ -12,7 +11,6 @@ import {
 import {
   Button,
   Chip,
-  Dialog,
   ModalConfirm,
   Page,
   Plus,
@@ -25,9 +23,7 @@ import {
   cx,
 } from '@vertexidea/ui'
 import {
-  deleteLibraryGarment,
   deleteLibraryModel,
-  deleteLibraryScene,
   fetchLibraryGarment,
   fetchLibraryModel,
   fetchLibraryScene,
@@ -64,35 +60,6 @@ const TABS: { id: LibraryTab; label: string }[] = [
   { id: 'garments', label: '服装' },
   { id: 'scenes', label: '场景' },
 ]
-
-/** Ordinary detail hero uses thumb; lightbox uses original. */
-type DetailPreview = { thumb: string; full: string }
-
-function toDetailPreview(row: {
-  thumbUrl?: string | null
-  imageUrl?: string | null
-}): DetailPreview | null {
-  const thumb = displayCompactThumbUrl({ thumbUrl: row.thumbUrl })
-  const full = displayFullUrl({
-    imageUrl: row.imageUrl,
-    thumbUrl: row.thumbUrl,
-  })
-  if (!thumb && !full) return null
-  return { thumb: thumb ?? '', full: full || thumb! }
-}
-
-function coverDetailPreview(row: {
-  coverUrl?: string | null
-  coverFullUrl?: string | null
-}): DetailPreview | null {
-  const thumb = displayCompactThumbUrl({ coverUrl: row.coverUrl })
-  const full = displayFullUrl({
-    coverFullUrl: row.coverFullUrl,
-    coverUrl: row.coverUrl,
-  })
-  if (!thumb && !full) return null
-  return { thumb: thumb ?? '', full: full || thumb! }
-}
 
 function coverLightboxUrl(row: {
   coverUrl?: string | null
@@ -136,22 +103,12 @@ export default function LibraryPage(_props: ModulePageProps) {
   const [editingScene, setEditingScene] = useState<LibrarySceneDetail | null>(
     null,
   )
-  const [detailModel, setDetailModel] = useState<LibraryModelDetail | null>(
-    null,
-  )
-  const [detailGarment, setDetailGarment] =
-    useState<LibraryGarmentDetail | null>(null)
-  const [detailScene, setDetailScene] = useState<LibrarySceneDetail | null>(
-    null,
-  )
-  const [slotPreview, setSlotPreview] = useState<DetailPreview | null>(null)
   const [imagePreview, setImagePreview] = useState<ImagePreview | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<
-    | { kind: 'model'; id: string; name: string }
-    | { kind: 'garment'; id: string; name: string }
-    | { kind: 'scene'; id: string; name: string }
-    | null
-  >(null)
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string
+    name: string
+    fromEditor: boolean
+  } | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
   function openCoverPreview(url: string | null | undefined, alt: string) {
@@ -160,61 +117,12 @@ export default function LibraryPage(_props: ModulePageProps) {
     setImagePreview({ url: src, alt })
   }
 
-  function clearDetails() {
-    setDetailModel(null)
-    setDetailGarment(null)
-    setDetailScene(null)
-  }
-
-  async function openModel(item: LibraryModelSummary) {
-    try {
-      const token = requireToken()
-      const detail = await fetchLibraryModel(token, item.id)
-      setDetailModel(detail)
-      const identity = detail.slots.find((s) => s.role === 'identity')
-      setSlotPreview(
-        (identity ? toDetailPreview(identity) : null) ??
-          coverDetailPreview(detail),
-      )
-      setDetailGarment(null)
-      setDetailScene(null)
-    } catch (err) {
-      setError(onError(err))
-    }
-  }
-
-  async function openGarment(item: LibraryGarmentSummary) {
-    try {
-      const token = requireToken()
-      const detail = await fetchLibraryGarment(token, item.id)
-      setDetailGarment(detail)
-      const primary = detail.media.find((m) => m.role === 'primary')
-      setSlotPreview(
-        (primary ? toDetailPreview(primary) : null) ??
-          coverDetailPreview(detail),
-      )
-      setDetailModel(null)
-      setDetailScene(null)
-    } catch (err) {
-      setError(onError(err))
-    }
-  }
-
-  async function openScene(item: LibrarySceneSummary) {
-    try {
-      const token = requireToken()
-      const detail = await fetchLibraryScene(token, item.id)
-      setDetailScene(detail)
-      const primary = detail.media.find((m) => m.role === 'primary')
-      setSlotPreview(
-        (primary ? toDetailPreview(primary) : null) ??
-          coverDetailPreview(detail),
-      )
-      setDetailModel(null)
-      setDetailGarment(null)
-    } catch (err) {
-      setError(onError(err))
-    }
+  function requestDeleteModel(
+    item: { id: string; name: string },
+    fromEditor = false,
+  ) {
+    setPendingDelete({ id: item.id, name: item.name, fromEditor })
+    if (fromEditor) setEditorOpen(false)
   }
 
   async function editModel(item: LibraryModelSummary) {
@@ -261,19 +169,10 @@ export default function LibraryPage(_props: ModulePageProps) {
     setDeleteBusy(true)
     try {
       const token = requireToken()
-      if (pendingDelete.kind === 'model') {
-        await deleteLibraryModel(token, pendingDelete.id, crypto.randomUUID())
-        if (detailModel?.id === pendingDelete.id) setDetailModel(null)
-      } else if (pendingDelete.kind === 'garment') {
-        await deleteLibraryGarment(
-          token,
-          pendingDelete.id,
-          crypto.randomUUID(),
-        )
-        if (detailGarment?.id === pendingDelete.id) setDetailGarment(null)
-      } else {
-        await deleteLibraryScene(token, pendingDelete.id, crypto.randomUUID())
-        if (detailScene?.id === pendingDelete.id) setDetailScene(null)
+      await deleteLibraryModel(token, pendingDelete.id, crypto.randomUUID())
+      if (editingModel?.id === pendingDelete.id) {
+        setEditingModel(null)
+        setEditorOpen(false)
       }
       setPendingDelete(null)
       await reload()
@@ -282,6 +181,13 @@ export default function LibraryPage(_props: ModulePageProps) {
     } finally {
       setDeleteBusy(false)
     }
+  }
+
+  function cancelDelete() {
+    if (deleteBusy) return
+    const reopen = pendingDelete?.fromEditor === true
+    setPendingDelete(null)
+    if (reopen) setEditorOpen(true)
   }
 
   const items =
@@ -335,7 +241,7 @@ export default function LibraryPage(_props: ModulePageProps) {
                   onClick={() => {
                     setTab(t.id)
                     setCategoryFilter('all')
-                    clearDetails()
+                    setImagePreview(null)
                   }}
                 >
                   {t.label}
@@ -455,24 +361,18 @@ export default function LibraryPage(_props: ModulePageProps) {
             aria-label={wallAriaLabel}
             items={wallItems}
             onItemClick={(item) => {
-              if (tab === 'models') {
-                const row = models.find((m) => m.id === item.id)
-                if (row) void openModel(row)
-                return
-              }
-              if (tab === 'garments') {
-                const row = garments.find((g) => g.id === item.id)
-                if (row) void openGarment(row)
-                return
-              }
-              const row = scenes.find((s) => s.id === item.id)
-              if (row) void openScene(row)
+              const row =
+                tab === 'models'
+                  ? models.find((m) => m.id === item.id)
+                  : tab === 'garments'
+                    ? garments.find((g) => g.id === item.id)
+                    : scenes.find((s) => s.id === item.id)
+              if (row) openCoverPreview(coverLightboxUrl(row), row.name)
             }}
             renderActions={(item) => {
               if (tab === 'models') {
                 const row = models.find((m) => m.id === item.id)
                 if (!row) return null
-                const cover = coverLightboxUrl(row)
                 return (
                   <>
                     <button
@@ -482,65 +382,42 @@ export default function LibraryPage(_props: ModulePageProps) {
                     >
                       编辑
                     </button>
-                    <button
-                      type="button"
-                      className={cx(mediaWallAct.act, mediaWallAct.ghost)}
-                      aria-label="放大预览"
-                      disabled={!cover}
-                      onClick={() => openCoverPreview(cover, row.name)}
-                    >
-                      查看
-                    </button>
+                    {row.deletable ? (
+                      <button
+                        type="button"
+                        className={cx(mediaWallAct.act, mediaWallAct.danger)}
+                        aria-label={`删除模特 ${row.name}`}
+                        onClick={() => requestDeleteModel(row)}
+                      >
+                        <Trash size={14} />
+                      </button>
+                    ) : null}
                   </>
                 )
               }
               if (tab === 'garments') {
                 const row = garments.find((g) => g.id === item.id)
                 if (!row) return null
-                const cover = coverLightboxUrl(row)
                 return (
-                  <>
-                    <button
-                      type="button"
-                      className={mediaWallAct.act}
-                      onClick={() => void editGarment(row)}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      type="button"
-                      className={cx(mediaWallAct.act, mediaWallAct.ghost)}
-                      aria-label="放大预览"
-                      disabled={!cover}
-                      onClick={() => openCoverPreview(cover, row.name)}
-                    >
-                      查看
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className={mediaWallAct.act}
+                    onClick={() => void editGarment(row)}
+                  >
+                    编辑
+                  </button>
                 )
               }
               const row = scenes.find((s) => s.id === item.id)
               if (!row) return null
-              const cover = coverLightboxUrl(row)
               return (
-                <>
-                  <button
-                    type="button"
-                    className={mediaWallAct.act}
-                    onClick={() => void editScene(row)}
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    className={cx(mediaWallAct.act, mediaWallAct.ghost)}
-                    aria-label="放大预览"
-                    disabled={!cover}
-                    onClick={() => openCoverPreview(cover, row.name)}
-                  >
-                    查看
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className={mediaWallAct.act}
+                  onClick={() => void editScene(row)}
+                >
+                  编辑
+                </button>
               )
             }}
           />
@@ -557,6 +434,11 @@ export default function LibraryPage(_props: ModulePageProps) {
         }}
         onSaved={() => reload()}
         onFailed={(message) => setError(message)}
+        onDelete={
+          editingModel?.deletable
+            ? () => requestDeleteModel(editingModel, true)
+            : undefined
+        }
         onCategoriesChanged={() => {
           void reload()
         }}
@@ -613,265 +495,19 @@ export default function LibraryPage(_props: ModulePageProps) {
         }}
       />
 
-      <Dialog
-        open={!!detailModel}
-        onClose={() => setDetailModel(null)}
-        title={detailModel?.name ?? '模特'}
-        size="lg"
-        className={styles.detailDialog}
-        footer={
-          detailModel ? (
-            <div className={styles.detailActions}>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  setPendingDelete({
-                    kind: 'model',
-                    id: detailModel.id,
-                    name: detailModel.name,
-                  })
-                }
-              >
-                <Trash size={16} />
-                删除
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditingModel(detailModel)
-                  setEditorOpen(true)
-                }}
-              >
-                编辑
-              </Button>
-            </div>
-          ) : null
-        }
-      >
-        {detailModel ? (
-          <div className={styles.detail}>
-            {slotPreview ? (
-              <button
-                type="button"
-                className={styles.detailHeroHit}
-                aria-label="放大预览"
-                onClick={() =>
-                  openCoverPreview(slotPreview.full, detailModel.name)
-                }
-              >
-                <img
-                  src={slotPreview.thumb}
-                  alt={detailModel.name}
-                  className={styles.detailHero}
-                />
-              </button>
-            ) : null}
-            <div className={styles.detailMeta}>
-              <span>
-                {detailModel.categoryName?.trim() || '未分类'}
-                {' · '}
-                {detailModel.ready ? '可引用' : '缺图'}
-              </span>
-              {detailModel.notes?.trim() || null}
-            </div>
-            <div className={styles.slotChips}>
-              {detailModel.slots
-                .filter(
-                  (s, i, all) =>
-                    all.findIndex((x) => x.objectKey === s.objectKey) === i,
-                )
-                .map((s, i) => {
-                  const preview = toDetailPreview(s)
-                  return (
-                    <Chip
-                      key={s.id}
-                      active={
-                        !!preview &&
-                        preview.thumb === (slotPreview?.thumb || '')
-                      }
-                      onClick={() => setSlotPreview(preview)}
-                    >
-                      图 {i + 1}
-                    </Chip>
-                  )
-                })}
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={!!detailGarment}
-        onClose={() => setDetailGarment(null)}
-        title={detailGarment?.name ?? '服装'}
-        size="lg"
-        className={styles.detailDialog}
-        footer={
-          detailGarment ? (
-            <div className={styles.detailActions}>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  setPendingDelete({
-                    kind: 'garment',
-                    id: detailGarment.id,
-                    name: detailGarment.name,
-                  })
-                }
-              >
-                <Trash size={16} />
-                删除
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditingGarment(detailGarment)
-                  setEditorOpen(true)
-                }}
-              >
-                编辑
-              </Button>
-            </div>
-          ) : null
-        }
-      >
-        {detailGarment ? (
-          <div className={styles.detail}>
-            {slotPreview ? (
-              <button
-                type="button"
-                className={styles.detailHeroHit}
-                aria-label="放大预览"
-                onClick={() =>
-                  openCoverPreview(slotPreview.full, detailGarment.name)
-                }
-              >
-                <img
-                  src={slotPreview.thumb}
-                  alt={detailGarment.name}
-                  className={styles.detailHero}
-                />
-              </button>
-            ) : null}
-            <div className={styles.detailMeta}>
-              <span>
-                {detailGarment.categoryName?.trim() || '未分类'}
-                {' · '}
-                {detailGarment.ready ? '可引用' : '缺图'}
-              </span>
-              {detailGarment.notes?.trim() || null}
-            </div>
-            <div className={styles.slotChips}>
-              {detailGarment.media.map((m, i) => {
-                const preview = toDetailPreview(m)
-                return (
-                  <Chip
-                    key={m.id}
-                    active={
-                      !!preview && preview.thumb === (slotPreview?.thumb || '')
-                    }
-                    onClick={() => setSlotPreview(preview)}
-                  >
-                    图 {i + 1}
-                  </Chip>
-                )
-              })}
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={!!detailScene}
-        onClose={() => setDetailScene(null)}
-        title={detailScene?.name ?? '场景'}
-        size="lg"
-        className={styles.detailDialog}
-        footer={
-          detailScene ? (
-            <div className={styles.detailActions}>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  setPendingDelete({
-                    kind: 'scene',
-                    id: detailScene.id,
-                    name: detailScene.name,
-                  })
-                }
-              >
-                <Trash size={16} />
-                删除
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditingScene(detailScene)
-                  setEditorOpen(true)
-                }}
-              >
-                编辑
-              </Button>
-            </div>
-          ) : null
-        }
-      >
-        {detailScene ? (
-          <div className={styles.detail}>
-            {slotPreview ? (
-              <button
-                type="button"
-                className={styles.detailHeroHit}
-                aria-label="放大预览"
-                onClick={() =>
-                  openCoverPreview(slotPreview.full, detailScene.name)
-                }
-              >
-                <img
-                  src={slotPreview.thumb}
-                  alt={detailScene.name}
-                  className={styles.detailHero}
-                />
-              </button>
-            ) : null}
-            <div className={styles.detailMeta}>
-              <span>
-                {detailScene.categoryName?.trim() || '未分类'}
-                {' · '}
-                {detailScene.ready ? '可引用' : '缺图'}
-              </span>
-              {detailScene.notes?.trim() || null}
-            </div>
-            <div className={styles.slotChips}>
-              {detailScene.media.map((m, i) => {
-                const preview = toDetailPreview(m)
-                return (
-                  <Chip
-                    key={m.id}
-                    active={
-                      !!preview && preview.thumb === (slotPreview?.thumb || '')
-                    }
-                    onClick={() => setSlotPreview(preview)}
-                  >
-                    图 {i + 1}
-                  </Chip>
-                )
-              })}
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
       <ModalConfirm
         open={!!pendingDelete}
         title="确认删除"
         description={
           pendingDelete
-            ? `删除「${pendingDelete.name}」后不可恢复。`
+            ? `删除「${pendingDelete.name}」后，图片文件会一起去掉，不能恢复。`
             : undefined
         }
         confirmLabel="删除"
         danger
         busy={deleteBusy}
         onConfirm={() => void confirmDelete()}
-        onCancel={() => !deleteBusy && setPendingDelete(null)}
+        onCancel={cancelDelete}
       />
 
       <ImageLightbox

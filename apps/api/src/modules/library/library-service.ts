@@ -59,6 +59,10 @@ import {
 } from '../../infra/read-cache.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import { assertTenantObjectKey } from '../catalog/upload-service.js'
+import {
+  collectLibraryModelObjectKeys,
+  libraryModelAccess,
+} from './library-model-delete.js'
 
 function normalizePage(query: LibraryListQuery | undefined) {
   const page = Math.max(1, Number(query?.page) || DEFAULT_PAGE)
@@ -94,10 +98,12 @@ export class LibraryService {
     variant: unknown,
     load: () => Promise<T>,
     negative = false,
+    perUser = false,
   ): Promise<T> {
     return this.hot.read({
       orgId: auth.orgId,
       projectId: auth.projectId,
+      userId: perUser ? auth.userId : undefined,
       resource: HotResource.library,
       variant,
       signedTtlSec: this.signedTtlSec,
@@ -244,7 +250,7 @@ export class LibraryService {
       page: query.page ?? null,
       pageSize: query.pageSize ?? null,
     }
-    return this.hotRead(auth, key, () => this.listModelsCold(auth, query))
+    return this.hotRead(auth, key, () => this.listModelsCold(auth, query), false, true)
   }
 
   private async listModelsCold(
@@ -287,7 +293,12 @@ export class LibraryService {
     )
     const items = await Promise.all(
       rows.map((row) =>
-        this.toModelListSummary(row, names, readyById.get(row.id) === true),
+        this.toModelListSummary(
+          auth,
+          row,
+          names,
+          readyById.get(row.id) === true,
+        ),
       ),
     )
 
@@ -308,6 +319,7 @@ export class LibraryService {
       { op: 'model', id },
       () => this.getModelCold(auth, id),
       true,
+      true,
     )
   }
 
@@ -319,7 +331,7 @@ export class LibraryService {
     const slots = await this.loadModelSlots(auth, id)
     const names = await this.categoryNameMap(auth)
     return {
-      ...(await this.toModelSummary(row, slots, names)),
+      ...(await this.toModelSummary(auth, row, slots, names)),
       slots,
     }
   }
@@ -346,6 +358,7 @@ export class LibraryService {
       orgId: auth.orgId,
       projectId: auth.projectId,
       userId: auth.userId,
+      origin: 'user',
       categoryId,
       code,
       name,
@@ -409,8 +422,44 @@ export class LibraryService {
   }
 
   async deleteModel(auth: AuthContext, id: string): Promise<void> {
-    await this.requireModel(auth, id)
+    const row = await this.requireModel(auth, id)
+    if (row.origin === 'system') {
+      throw AppError.forbidden('内置模特不能删除')
+    }
+    if (row.userId !== auth.userId) {
+      throw AppError.forbidden('只能删除自己的模特')
+    }
+    const slots = await this.db
+      .select({
+        objectKey: libraryModelSlots.objectKey,
+        thumbObjectKey: libraryModelSlots.thumbObjectKey,
+      })
+      .from(libraryModelSlots)
+      .where(
+        and(
+          eq(libraryModelSlots.modelId, id),
+          eq(libraryModelSlots.orgId, auth.orgId),
+          eq(libraryModelSlots.projectId, auth.projectId),
+        ),
+      )
+    const keys = collectLibraryModelObjectKeys({
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      coverObjectKey: row.coverObjectKey,
+      coverThumbObjectKey: row.coverThumbObjectKey,
+      slots,
+    })
     await this.db.delete(libraryModels).where(eq(libraryModels.id, id))
+    const remove = this.objects.delete?.bind(this.objects)
+    if (remove) {
+      for (const key of keys) {
+        try {
+          await remove(key)
+        } catch {
+          /* object GC is best-effort; the row is already gone */
+        }
+      }
+    }
     await this.dropHot(auth)
   }
 
@@ -1389,6 +1438,7 @@ export class LibraryService {
 
   /** List path: sign cover thumb (+ original for lightbox) — never load every slot. */
   private async toModelListSummary(
+    auth: AuthContext,
     row: typeof libraryModels.$inferSelect,
     names: Map<string, string>,
     ready: boolean,
@@ -1398,6 +1448,7 @@ export class LibraryService {
       coverThumbObjectKey: row.coverThumbObjectKey,
     })
     const categoryId = row.categoryId ?? null
+    const access = libraryModelAccess(row, auth.userId)
     return {
       id: row.id,
       code: row.code,
@@ -1410,6 +1461,8 @@ export class LibraryService {
       categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
       ...covers,
       ready,
+      origin: access.origin,
+      deletable: access.deletable,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     }
@@ -1547,6 +1600,7 @@ export class LibraryService {
   }
 
   private async toModelSummary(
+    auth: AuthContext,
     row: typeof libraryModels.$inferSelect,
     slots: LibraryModelSlot[],
     names: Map<string, string>,
@@ -1573,6 +1627,7 @@ export class LibraryService {
         identity.imageUrl || identity.thumbUrl || covers.coverFullUrl
     }
     const categoryId = row.categoryId ?? null
+    const access = libraryModelAccess(row, auth.userId)
     return {
       id: row.id,
       code: row.code,
@@ -1585,6 +1640,8 @@ export class LibraryService {
       categoryName: categoryId ? (names.get(categoryId) ?? null) : null,
       ...covers,
       ready,
+      origin: access.origin,
+      deletable: access.deletable,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     }

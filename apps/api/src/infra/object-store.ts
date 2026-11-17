@@ -1,5 +1,6 @@
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
@@ -225,6 +226,15 @@ export class S3ObjectStore implements ObjectStorePort {
     })
   }
 
+  async delete(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucket,
+        Key: this.toPhysical(key),
+      }),
+    )
+  }
+
   async presignPut(input: {
     key: string
     contentType: string
@@ -299,6 +309,10 @@ export class MemoryObjectStore implements ObjectStorePort {
     _opts: { signingDate: Date; expiresInSec: number; cacheControl: string },
   ): Promise<string> {
     return this.getSignedUrl(key)
+  }
+
+  async delete(key: string): Promise<void> {
+    this.objects.delete(key)
   }
 
   async presignPut(input: {

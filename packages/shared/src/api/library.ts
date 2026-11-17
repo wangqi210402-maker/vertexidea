@@ -119,6 +119,10 @@ export type LibraryModelSummary = {
   coverThumbObjectKey?: string | null
   /** True when at least one model portrait slot is present. */
   ready: boolean
+  /** system = builtin virtual model; user = created by a member. */
+  origin: 'system' | 'user'
+  /** True only when this viewer created the model and it is not builtin. */
+  deletable: boolean
   createdAt: string
   updatedAt: string
 }

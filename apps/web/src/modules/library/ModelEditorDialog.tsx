@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { LibraryModelDetail } from '@vertexidea/shared'
-import { Button, Dialog, Field, Input, cx } from '@vertexidea/ui'
+import { Button, Dialog, Field, Input, Trash, cx } from '@vertexidea/ui'
 import {
   createLibraryModel,
   putLibraryModelSlots,
@@ -29,6 +29,7 @@ type Props = {
   onOpenChange: (open: boolean) => void
   onSaved?: (model: LibraryModelDetail) => void | Promise<void>
   onFailed?: (message: string) => void
+  onDelete?: () => void
   onCategoriesChanged?: () => void
 }
 
@@ -39,6 +40,7 @@ export function ModelEditorDialog({
   onOpenChange,
   onSaved,
   onFailed,
+  onDelete,
   onCategoriesChanged,
 }: Props) {
   const formId = useId()
@@ -173,6 +175,17 @@ export function ModelEditorDialog({
           >
             取消
           </Button>
+          {editing?.deletable && onDelete ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              <Trash size={16} />
+              删除
+            </Button>
+          ) : null}
           <Button type="submit" form={formId} disabled={busy}>
             {busy ? '保存中…' : editing ? '保存' : '创建'}
           </Button>

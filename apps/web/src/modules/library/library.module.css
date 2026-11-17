@@ -1070,56 +1070,6 @@
   padding-top: 4px;
 }
 
-.detailDialog {
-  width: min(560px, 100%);
-}
-
-.detail {
-  display: grid;
-  gap: 12px;
-}
-
-.detailHeroHit {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--vi-r);
-  background: var(--vi-surface-2);
-  cursor: zoom-in;
-  overflow: hidden;
-}
-
-.detailHero {
-  display: block;
-  width: 100%;
-  max-height: min(52vh, 480px);
-  object-fit: contain;
-  background: transparent;
-}
-
-.detailMeta {
-  display: grid;
-  gap: 4px;
-  font-size: 13px;
-  color: var(--vi-fg-dim);
-}
-
-.slotChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.detailActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
-}
-
 .catChips {
   display: flex;
   flex-wrap: wrap;
