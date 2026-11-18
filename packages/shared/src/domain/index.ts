@@ -267,6 +267,7 @@ export {
 } from './imagegen-creative.js'
 export {
   CAPS_GPT_IMAGE_25,
+  CAPS_GPT_IMAGE_26,
   CAPS_NANO_BANANA_2,
   CAPS_NANO_BANANA_21,
   CAPS_NANO_BANANA_PRO,
@@ -463,6 +464,30 @@ export {
   parseModelWhiteJobInput,
 } from './model-white.js'
 export type {
+  BuyerShowResolution,
+  BuyerShowJobInput,
+  BuyerShowThumbOutput,
+  BuyerShowThumbView,
+} from './buyer-show.js'
+export {
+  BUYER_SHOW_COUNT_MIN,
+  BUYER_SHOW_COUNT_MAX,
+  BUYER_SHOW_COUNT_PRESETS,
+  BUYER_SHOW_DEFAULT_COUNT,
+  BUYER_SHOW_DEFAULT_ASPECT,
+  BUYER_SHOW_AUTO_ASPECT,
+  BUYER_SHOW_ASPECT_RATIOS,
+  BUYER_SHOW_RESOLUTIONS,
+  BUYER_SHOW_GENERATE_PROGRESS,
+  buyerShowAspectLabel,
+  buyerShowWireAspect,
+  buyerShowShotIds,
+  buyerShowThumbViews,
+  buyerShowCount,
+  buyerShowBillableCount,
+  parseBuyerShowJobInput,
+} from './buyer-show.js'
+export type {
   ModelStudioResolution,
   ModelStudioRegion,
   ModelStudioAge,
@@ -502,6 +527,7 @@ export {
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
   VERTEX_MODEL_WHITE_CODE,
+  VERTEX_BUYER_SHOW_CODE,
   VERTEX_MODEL_STUDIO_CODE,
   VERTEX_PRODUCTS,
   getVertexProduct,

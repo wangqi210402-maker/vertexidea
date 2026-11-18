@@ -110,6 +110,30 @@ describe('resolveExpectedOutputCount / normalizeJobCreateInput', () => {
     ).toBe(2)
   })
 
+  it('counts buyer-show as one still per chosen image', () => {
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'buyer-show',
+        input: {},
+      }),
+    ).toBe(4)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'buyer-show',
+        input: { count: 1 },
+      }),
+    ).toBe(1)
+    expect(
+      resolveExpectedOutputCount({
+        module: 'effectgen',
+        feature: 'buyer-show',
+        input: { count: 6 },
+      }),
+    ).toBe(6)
+  })
+
   it('counts model-white as two stills per round', () => {
     expect(
       resolveExpectedOutputCount({

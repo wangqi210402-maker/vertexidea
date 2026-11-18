@@ -1,6 +1,7 @@
 import { EFFECT_OUTPUT_COUNT_MAX } from '../domain/effectgen.js'
 import { CREATIVE_OUTPUT_COUNT_MAX } from '../domain/imagegen-creative.js'
 import { modelStudioBillableCount } from '../domain/model-studio.js'
+import { buyerShowBillableCount } from '../domain/buyer-show.js'
 import { modelWhiteBillablePoseCount } from '../domain/model-white.js'
 import { whiteBgBillableAngleCount } from '../domain/white-bg.js'
 import type { FeatureId, ModuleId } from '../modules/ids.js'
@@ -193,6 +194,9 @@ export function resolveExpectedOutputCount(args: {
   }
   if (args.module === 'effectgen' && args.feature === 'model-white') {
     return modelWhiteBillablePoseCount(bag)
+  }
+  if (args.module === 'effectgen' && args.feature === 'buyer-show') {
+    return buyerShowBillableCount(bag)
   }
   if (args.module === 'effectgen' && args.feature === 'model-studio') {
     return modelStudioBillableCount(bag)

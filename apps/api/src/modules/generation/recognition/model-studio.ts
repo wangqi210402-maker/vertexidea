@@ -13,11 +13,18 @@ import {
   parseModelStudioWriterResponse,
   type ModelStudioBuiltPrompt,
 } from '../prompts/model-studio.js'
+import {
+  assignModelStudioLooks,
+  stampModelStudioLook,
+  userNamedAccessory,
+  userNamedGarment,
+} from '../prompts/model-studio-looks.js'
 
 export type ModelStudioPromptWriterDeps = {
   /** Injected for tests — returns raw DeepSeek assistant text. */
   complete?: (messages: { role: string; content: string }[]) => Promise<string>
   cfg?: DeepseekHttpConfig
+  random?: () => number
 }
 
 function contentFromResponse(data: unknown): string {
@@ -37,7 +44,9 @@ export async function writeModelStudioStillPrompts(
   input: ModelStudioJobInput,
   deps: ModelStudioPromptWriterDeps = {},
 ): Promise<ModelStudioBuiltPrompt[]> {
-  const messages = buildModelStudioPromptWriterMessages(input)
+  const random = deps.random ?? Math.random
+  const looks = assignModelStudioLooks(input.count, random, input.hairStyle)
+  const messages = buildModelStudioPromptWriterMessages(input, looks)
   const complete =
     deps.complete ??
     (async (msgs: { role: string; content: string }[]) => {
@@ -46,7 +55,7 @@ export async function writeModelStudioStillPrompts(
         model: DEEPSEEK_RECOGNITION_MODEL,
         messages: msgs,
         max_tokens: Math.min(8192, DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS),
-        temperature: input.count > 1 ? 0.9 : 0.4,
+        temperature: 0.4,
       })
       const content = contentFromResponse(payload)
       if (!content) throw new Error('DeepSeek 虚拟模特提示词为空')
@@ -54,10 +63,23 @@ export async function writeModelStudioStillPrompts(
     })
 
   const raw = await complete(messages)
-  const cores = parseModelStudioWriterResponse(raw, input.count)
-  const stills = cores.map((s) => ({
+  const cores = parseModelStudioWriterResponse(raw, input.count, random)
+  const keepClothes = userNamedGarment(input.userPrompt)
+  const keepAccessory = userNamedAccessory(input.userPrompt)
+  const stills = cores.map((s, index) => ({
     ...s,
-    prompt: appendModelStudioCommon(s.prompt, input.body, input.region),
+    prompt: appendModelStudioCommon(
+      looks[index]
+        ? stampModelStudioLook(s.prompt, looks[index], {
+            hair: true,
+            wardrobe: !keepClothes,
+            shoes: !keepClothes,
+            accessory: !keepAccessory,
+          })
+        : s.prompt,
+      input.body,
+      input.region,
+    ),
   }))
 
   console.info(

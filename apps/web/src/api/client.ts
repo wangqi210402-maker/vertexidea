@@ -81,8 +81,11 @@ export async function apiFetch<T>(
   try {
     body = (await response.json()) as ApiResponse<T>
   } catch {
+    // 2xx/empty/HTML is a transport glitch, not a domain error. Status 0
+    // is transient so read surfaces can re-fetch instead of sticking the banner.
+    const status = response.status >= 400 ? response.status : 0
     throw new ApiClientError(
-      response.status,
+      status,
       VertexErrorCode.INTERNAL,
       '响应无法解析',
     )

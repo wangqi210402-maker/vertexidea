@@ -8,6 +8,9 @@ import {
   jobCardTitle,
   jobSlotPhase,
   jobStatusLabelZh,
+  buyerShowCount,
+  buyerShowShotIds,
+  buyerShowThumbViews,
   modelWhitePosesForRounds,
   modelWhiteRounds,
   modelWhiteThumbViews,
@@ -147,6 +150,9 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
   if (job.module === 'effectgen' && job.feature === 'model-white') {
     return buildModelWhiteThumbSlots(job)
   }
+  if (job.module === 'effectgen' && job.feature === 'buyer-show') {
+    return buildBuyerShowThumbSlots(job)
+  }
   if (job.tasks && job.tasks.length > 0) {
     return buildTaskThumbSlots(job)
   }
@@ -277,6 +283,66 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
       failBadge: null,
       failLabel: null,
       hint: view.view === 'recognize' ? '识图中' : '生成中',
+    }
+  })
+}
+
+function buyerShowShotsForJob(job: Job): string[] {
+  try {
+    return buyerShowShotIds(buyerShowCount(job.input))
+  } catch {
+    const raw =
+      typeof job.expectedOutputCount === 'number' && job.expectedOutputCount >= 1
+        ? Math.trunc(job.expectedOutputCount)
+        : 1
+    return buyerShowShotIds(Math.min(8, Math.max(1, raw)))
+  }
+}
+
+function buildBuyerShowThumbSlots(job: Job): ThumbSlot[] {
+  const views = buyerShowThumbViews({
+    status: job.status,
+    progress: job.progress,
+    shots: buyerShowShotsForJob(job),
+    outputs: job.outputs,
+  })
+  return views.map((view) => {
+    const output = view.outputId
+      ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
+      : null
+    if (view.view === 'ready' && output?.url) {
+      return {
+        key: output.id,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo: false,
+        failBadge: null,
+        failLabel: null,
+        hint: null,
+      }
+    }
+    if (view.view === 'failed') {
+      return {
+        key: `${job.id}:slot:${view.shot}`,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo: false,
+        failBadge: slotFailBadge(job),
+        failLabel: slotFailLabel(job),
+        hint: null,
+      }
+    }
+    return {
+      key: `${job.id}:slot:${view.shot}`,
+      phase: 'running' as const,
+      fillPct: view.view === 'recognize' ? 18 : 36,
+      output: null,
+      isVideo: false,
+      failBadge: null,
+      failLabel: null,
+      hint: view.view === 'recognize' ? '识别中' : '生成中',
     }
   })
 }

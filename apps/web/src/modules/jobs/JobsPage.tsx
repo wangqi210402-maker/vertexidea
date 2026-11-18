@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   EXPORT_IMAGE_FORMATS,
@@ -29,12 +29,18 @@ import {
   ToolbarRule,
   Video,
 } from '@vertexidea/ui'
+import { ApiClientError } from '../../api/client'
 import { createJob, fetchJob, fetchJobs } from '../../api/jobs'
 import { updateMe } from '../../api/me'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { getSessionToken } from '../../auth/session'
 import { useApiGuard } from '../../hooks/useApiGuard'
+import {
+  createAutoRecoverLoad,
+  RECOVERING_MESSAGE,
+  type AutoRecoverController,
+} from '../../lib/auto-recover-load'
 import { ensureMediaSignPairsUntilThumb } from '../../lib/media-sign-pair'
 import { isSignedUrlFresh } from '../../lib/signed-url-cache'
 import { exportImageExt } from '../../lib/reencode-image'
@@ -436,56 +442,94 @@ export default function JobsPage(_props: ModulePageProps) {
     ? user.exportImageFormat
     : 'jpg'
 
-  const load = useCallback(
-    async (opts?: { silent?: boolean }) => {
-      if (!opts?.silent) setLoading(true)
-      try {
-        // Personal jobs — guest empty (A12); no LoginGate on passive load.
-        if (!token) {
-          setItems([])
-          setError(null)
-          return
-        }
-        const page = await fetchJobs(token, { q, pageSize: 50 })
-        // Replace by server page — never merge/invent client rows.
-        setItems(page.items)
-        setError(null)
-      } catch (err) {
-        setError(onError(err))
-      } finally {
-        if (!opts?.silent) setLoading(false)
-      }
-    },
-    [token, onError, q],
-  )
+  const recoverRef = useRef<AutoRecoverController | null>(null)
+  const loadJobsRef = useRef<() => Promise<void>>(async () => {})
+
+  const loadJobs = useCallback(async () => {
+    if (!token) {
+      setItems([])
+      setError(null)
+      return
+    }
+    const page = await fetchJobs(token, { q, pageSize: 50 })
+    setItems(page.items)
+    setError(null)
+  }, [token, q])
+  loadJobsRef.current = loadJobs
+
+  const reloadJobs = useCallback(async () => {
+    setLoading(true)
+    try {
+      await recoverRef.current?.run()
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     acknowledge()
   }, [acknowledge])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    let cancelled = false
+    setLoading(true)
+    const controller = createAutoRecoverLoad({
+      load: () => loadJobsRef.current(),
+      onDegradedChange: (degraded) => {
+        if (degraded) setError(RECOVERING_MESSAGE)
+        else setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+      },
+    })
+    recoverRef.current = controller
+    void controller
+      .run()
+      .catch((err) => {
+        if (cancelled) return
+        if (err instanceof ApiClientError && err.isUnauthorized) {
+          setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+          setItems([])
+          return
+        }
+        setError(onError(err))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+      controller.dispose()
+      if (recoverRef.current === controller) recoverRef.current = null
+    }
+  }, [onError, token, q])
 
   useEffect(() => {
     if (!token) return
+    let timer: number | null = null
     const sub = subscribeUserEvents(token, {
       onEvent: (ev) => {
         if (
-          ev.type === 'job.progress' ||
-          ev.type === 'job.succeeded' ||
-          ev.type === 'job.failed'
+          ev.type !== 'job.progress' &&
+          ev.type !== 'job.succeeded' &&
+          ev.type !== 'job.failed'
         ) {
-          // Silent refresh avoids full-page flash / duplicate optimistic rows.
-          void load({ silent: true })
-          if (ev.type === 'job.succeeded' || ev.type === 'job.failed') {
-            void refreshMe()
-          }
+          return
+        }
+        if (timer == null) {
+          timer = window.setTimeout(() => {
+            timer = null
+            void recoverRef.current?.run()
+          }, 600)
+        }
+        if (ev.type === 'job.succeeded' || ev.type === 'job.failed') {
+          void refreshMe()
         }
       },
     })
-    return () => sub.close()
-  }, [token, load, refreshMe])
+    return () => {
+      sub.close()
+      if (timer != null) window.clearTimeout(timer)
+    }
+  }, [token, refreshMe])
 
   const kindCounts = useMemo(() => {
     const base = items.filter((j) => matchesStatus(j, status))
@@ -598,7 +642,7 @@ export default function JobsPage(_props: ModulePageProps) {
         )
         notifyJobCreated()
         void refreshMe()
-        void load({ silent: true })
+        void recoverRef.current?.run()
       } catch (err) {
         setError(onError(err))
       } finally {
@@ -606,7 +650,6 @@ export default function JobsPage(_props: ModulePageProps) {
       }
     },
     [
-      load,
       notifyJobCreated,
       onError,
       refreshMe,
@@ -921,7 +964,7 @@ export default function JobsPage(_props: ModulePageProps) {
           <IconButton
             icon={Refresh}
             aria-label="刷新"
-            onClick={() => void load()}
+            onClick={() => void reloadJobs()}
           />
         </div>
       }

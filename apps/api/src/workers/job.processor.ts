@@ -5,6 +5,7 @@ import {
   JobTimelineStep,
   RealtimeEventType,
   jobLedgerLabels,
+  parseBuyerShowJobInput,
   parseEffectgenJobInput,
   parseModelStudioJobInput,
   parseModelWhiteJobInput,
@@ -40,6 +41,10 @@ import {
   settleQueueFailedJob,
 } from '../modules/jobs/lifecycle/index.js'
 import { HotResource, type ReadCache } from '../infra/read-cache.js'
+import {
+  processBuyerShowRecognize,
+  processBuyerShowShot,
+} from './buyer-show-job.js'
 import {
   processModelStudioRecognize,
   processModelStudioStill,
@@ -98,6 +103,20 @@ export async function processJob(deps: {
     deps.payload.modelWhite?.phase === 'pose'
   ) {
     await processModelWhitePose(deps)
+    return
+  }
+  if (
+    deps.payload.feature === 'buyer-show' &&
+    deps.payload.buyerShow?.phase === 'recognize'
+  ) {
+    await processBuyerShowRecognize(deps)
+    return
+  }
+  if (
+    deps.payload.feature === 'buyer-show' &&
+    deps.payload.buyerShow?.phase === 'shot'
+  ) {
+    await processBuyerShowShot(deps)
     return
   }
   if (deps.payload.feature === 'model-studio') {
@@ -360,7 +379,9 @@ async function executeGenerationPipeline(
         ? parseWhiteBgJobInput(payload.input)
         : payload.feature === 'model-white'
           ? parseModelWhiteJobInput(payload.input)
-          : payload.feature === 'model-studio'
+          : payload.feature === 'buyer-show'
+            ? parseBuyerShowJobInput(payload.input)
+            : payload.feature === 'model-studio'
             ? parseModelStudioJobInput(payload.input)
             : parseEffectgenJobInput(payload.input)
 
@@ -384,6 +405,7 @@ async function executeGenerationPipeline(
       payload.module === 'videogen' ||
       payload.feature === 'white-bg' ||
       payload.feature === 'model-white' ||
+      payload.feature === 'buyer-show' ||
       payload.feature === 'model-studio'
         ? input
         : {

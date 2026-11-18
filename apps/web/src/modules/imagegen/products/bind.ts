@@ -1,5 +1,6 @@
 import {
   getVertexProduct,
+  VERTEX_BUYER_SHOW_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
@@ -10,6 +11,7 @@ import {
 const FEATURE_PRODUCT: Record<string, string> = {
   'one-to-one-replace': VERTEX_REPLACE_CODE,
   'bg-replace': VERTEX_MODEL_WHITE_CODE,
+  'buyer-show': VERTEX_BUYER_SHOW_CODE,
   'white-bg': VERTEX_WHITE_BG_CODE,
 }
 

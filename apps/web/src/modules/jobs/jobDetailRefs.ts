@@ -6,6 +6,7 @@ import {
   JobRole,
   displayFullUrl,
   listEffectgenDetailSlots,
+  parseBuyerShowJobInput,
   parseCreativeImagegenJobInput,
   parseEffectgenJobInput,
   parseModelWhiteJobInput,
@@ -256,6 +257,20 @@ export function extractJobDetailRefs(
       pushUrl(out, m.identityImageUrl, '身份')
       pushUrl(out, m.fullbodyImageUrl, '全身')
       pushUrl(out, m.garmentImageUrl, '服装')
+      return out
+    } catch {
+      return harvestGenericUrls(input)
+    }
+  }
+
+  if (module === 'effectgen' && feature === 'buyer-show') {
+    try {
+      const show = parseBuyerShowJobInput(input)
+      const out: DetailRefMedia[] = []
+      pushUrlList(out, show.productImageUrls, '商品')
+      pushUrl(out, show.modelImageUrl, '模特')
+      pushUrl(out, show.garmentImageUrl, '服装')
+      pushUrl(out, show.backgroundImageUrl, '场景')
       return out
     } catch {
       return harvestGenericUrls(input)

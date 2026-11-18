@@ -1,6 +1,7 @@
 import type { ChannelSeed } from '../types.js'
 import {
   CAPS_GPT_IMAGE_25,
+  CAPS_GPT_IMAGE_26,
   CAPS_NANO_BANANA_2,
   CAPS_NANO_BANANA_21,
   CAPS_SEEDANCE_25_APIMART,
@@ -66,12 +67,22 @@ export const APIMART_SEED: ChannelSeed = {
       sort: 40,
     },
     {
+      // docs.apimart.ai GPT-Image-2.6 — speed default
+      modelKey: 'gpt-image-2.6-flare',
+      label: 'GPT Image 2.6 Flare',
+      modality: 'image',
+      defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_26 },
+      sort: 44,
+    },
+    {
+      // Same family. Detail and edit consistency; model-studio uses this key.
       modelKey: 'gpt-image-2.6-sunburst',
       label: 'GPT Image 2.6 Sunburst',
       modality: 'image',
       defaultPoints: 2,
-      capabilities: { ...CAPS_GPT_IMAGE_25 },
-      sort: 45,
+      capabilities: { ...CAPS_GPT_IMAGE_26 },
+      sort: 46,
     },
     {
       modelKey: 'seedream-5-0-pro',

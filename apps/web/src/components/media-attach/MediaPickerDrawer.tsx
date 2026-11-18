@@ -26,7 +26,6 @@ import {
 import {
   Button,
   Check,
-  Dialog,
   ChevronLeft,
   Chip,
   IconButton,
@@ -67,6 +66,9 @@ import {
   type VideoTemplatesCache,
 } from '../../modules/models/catalogCache'
 import { getSessionToken } from '../../auth/session'
+import { GarmentEditorDialog } from '../../modules/library/GarmentEditorDialog'
+import { ModelEditorDialog } from '../../modules/library/ModelEditorDialog'
+import { SceneEditorDialog } from '../../modules/library/SceneEditorDialog'
 import { SignedMediaImg } from '../SignedMediaImg'
 import { runUploadJob } from '../../modules/products/transfer/transfer-upload-queue'
 import {
@@ -91,7 +93,8 @@ type TabId =
   | 'scene'
 type AssetLibraryKind = 'models' | 'garments'
 type PickPage = 'model' | 'garment' | 'scene'
-type UploadTarget = 'slot' | PickPage | 'scene'
+type UploadTarget = 'slot' | PickPage
+type LibraryEditorKind = 'model' | 'garment' | 'scene'
 
 type TemplateSetCard = {
   source: 'private' | 'public'
@@ -203,7 +206,7 @@ type Props = {
   onClose: () => void
   /**
    * Called for each picked ref (upload / asset / product / template).
-   * `page` is set when the pick came from the 模特 or 服装 page.
+   * `page` is set when the pick came from the 模特, 服装, or 场景 page.
    */
   onPick: (refs: MediaRef[], page?: PickPage) => void
   /**
@@ -213,9 +216,13 @@ type Props = {
   maxSelect?: number
   /**
    * Image generation: replace 资产库 with 模特 / 服装 pages.
-   * Each page can upload immediately and quick-pick a template.
+   * Each page registers through the same asset-library editor.
    */
   subjectPages?: boolean
+  /**
+   * Add a 场景 page beside 模特 and 服装. Workflows without a scene slot omit it.
+   */
+  includeScene?: boolean
 }
 
 function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
@@ -279,6 +286,7 @@ export function MediaPickerDrawer({
   onPick,
   maxSelect,
   subjectPages = false,
+  includeScene = false,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<UploadTarget>('slot')
@@ -327,23 +335,30 @@ export function MediaPickerDrawer({
   )
   const [assetScenes, setAssetScenes] = useState<LibrarySceneSummary[]>([])
   const [loadingAssets, setLoadingAssets] = useState(false)
-  const [subjectUpload, setSubjectUpload] = useState<PickPage | null>(null)
+  const [libraryEditor, setLibraryEditor] = useState<LibraryEditorKind | null>(
+    null,
+  )
+  const [editorToken, setEditorToken] = useState('')
 
   const imageMode = isImagePickerSlot(slot)
   /** Videogen face slot = model library only (Seedance avatar gate). */
   const faceModelOnly = slot === 'face'
   const showAssetLibrary = imageMode && !subjectPages && !faceModelOnly
   const showSubjectPages = imageMode && (subjectPages || faceModelOnly)
-  /** Model / garment entry points are the whole dialog — upload lives on those pages. */
+  /** Scene sits with 模特 / 服装 when this workflow has a scene slot. */
+  const showSceneTab = includeScene && showSubjectPages && !faceModelOnly
+  /** Model / garment / scene entry points are the whole dialog. */
   const subjectOnly =
     faceModelOnly ||
     (showSubjectPages &&
       (slot === 'model' ||
         slot === 'garment' ||
         slot === 'effectModel' ||
-        slot === 'effectGarment'))
-  /** Scene subject keeps the local-upload tab; hides product library + model/garment. */
-  const sceneSubject = showSubjectPages && slot === 'effectBackground'
+        slot === 'effectGarment' ||
+        (showSceneTab && slot === 'effectBackground')))
+  /** Legacy scene-only dialog when the caller did not ask for the shared row. */
+  const sceneSubject =
+    showSubjectPages && slot === 'effectBackground' && !showSceneTab
   const libraryKind: 'assets' | 'products' | 'templates' =
     slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
   /** Effect / face are single-pick; shoe/apparel/ref allow multi. */
@@ -379,7 +394,7 @@ export function MediaPickerDrawer({
               : 'upload'
     setTab(startTab)
     uploadTargetRef.current = 'slot'
-    setSubjectUpload(null)
+    setLibraryEditor(null)
     setAssetKind(slot === 'garment' ? 'garments' : 'models')
     setLocalError(null)
     setActiveProduct(null)
@@ -398,15 +413,12 @@ export function MediaPickerDrawer({
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (subjectUpload) {
-        setSubjectUpload(null)
-        return
-      }
+      if (libraryEditor) return
       onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, subjectUpload])
+  }, [open, onClose, libraryEditor])
 
   const loadProducts = useCallback(
     async (q: string) => {
@@ -688,7 +700,7 @@ export function MediaPickerDrawer({
   )
 
   const pickLibraryScene = useCallback(
-    async (summary: LibrarySceneSummary) => {
+    async (summary: LibrarySceneSummary, opts?: { close?: boolean }) => {
       setLocalError(null)
       try {
         if (pickCap === 0) {
@@ -724,8 +736,8 @@ export function MediaPickerDrawer({
           setLocalError('该场景暂无可用主图')
           return
         }
-        onPick(refs)
-        if (!allowMultiple) onClose()
+        onPick(refs, 'scene')
+        if (opts?.close || !allowMultiple) onClose()
       } catch (err) {
         setLocalError(onError(err))
       }
@@ -752,7 +764,7 @@ export function MediaPickerDrawer({
 
   useEffect(() => {
     if (!open || !getSessionToken()) return
-    if (sceneSubject && tab === 'scene') {
+    if ((sceneSubject || showSceneTab) && tab === 'scene') {
       void loadLibraryScenes(subjectQ)
       return
     }
@@ -766,6 +778,7 @@ export function MediaPickerDrawer({
     open,
     tab,
     sceneSubject,
+    showSceneTab,
     showSubjectPages,
     showAssetLibrary,
     assetKind,
@@ -888,7 +901,6 @@ export function MediaPickerDrawer({
       accepted.length === 1
         ? accepted[0]!.name
         : `${MEDIA_PICKER_TITLE[pickedSlot].replace(/^选择/, '')} ${accepted.length} 个`
-    setSubjectUpload(null)
     setDragOver(false)
     onClose()
 
@@ -1089,7 +1101,9 @@ export function MediaPickerDrawer({
       : tab === 'garment'
         ? '选一件服装，或上传一张图片'
         : tab === 'scene'
-          ? '选一张场景图，可多选；也可本地上传'
+          ? showSceneTab
+            ? '选一张场景，或上传一张图片'
+            : '选一张场景图，可多选；也可本地上传'
           : tab === 'assetLibrary'
             ? '从资产库选择模特成套或服装参考'
             : libraryKind === 'assets'
@@ -1203,66 +1217,75 @@ export function MediaPickerDrawer({
       </>
     )
 
-  const uploadDialog = subjectUpload ? (
-    <div className={styles.uploadDialogLayer}>
-      <Dialog
-        open
-        size="sm"
-        title="上传图片"
-        description={
-          subjectUpload === 'model'
-            ? '作为模特图，一次一张'
-            : subjectUpload === 'scene'
-              ? '作为场景图，一次一张'
-              : '作为服装图，一次一张'
-        }
-        onClose={() => {
-          setSubjectUpload(null)
-          setDragOver(false)
-        }}
-      >
-        <div
-          className={cx(
-            styles.dropzone,
-            styles.dropzoneCompact,
-            dragOver && styles.dropzoneDrag,
-          )}
-          role="button"
-          tabIndex={0}
-          aria-label="点击或拖拽上传一张图片"
-          onClick={() => openFilePicker(subjectUpload)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              openFilePicker(subjectUpload)
-            }
+  const openLibraryEditor = (kind: LibraryEditorKind) => {
+    try {
+      setEditorToken(requireToken())
+      setLibraryEditor(kind)
+      setLocalError(null)
+    } catch {
+      /* LoginGate */
+    }
+  }
+
+  const onModelSaved = async (model: LibraryModelDetail) => {
+    await loadAssetLibrary('models', subjectQ)
+    if (!model.ready) return
+    await pickLibraryModel(model, { page: 'model' })
+  }
+
+  const onGarmentSaved = async (garment: LibraryGarmentDetail) => {
+    await loadAssetLibrary('garments', subjectQ)
+    if (!garment.ready) return
+    await pickLibraryGarment(garment, 'garment')
+  }
+
+  const onSceneSaved = async (scene: LibrarySceneDetail) => {
+    await loadLibraryScenes(subjectQ)
+    if (!scene.ready) return
+    await pickLibraryScene(scene, { close: true })
+  }
+
+  const libraryEditors =
+    libraryEditor && editorToken ? (
+      <div className={styles.uploadDialogLayer}>
+        <ModelEditorDialog
+          open={libraryEditor === 'model'}
+          token={editorToken}
+          onOpenChange={(next) => {
+            if (!next) setLibraryEditor(null)
           }}
-          onDragEnter={(e) => {
-            e.preventDefault()
-            setDragOver(true)
+          onSaved={onModelSaved}
+          onFailed={(message) => setLocalError(message)}
+          onCategoriesChanged={() => {
+            void loadAssetLibrary('models', subjectQ)
           }}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragOver(true)
+        />
+        <GarmentEditorDialog
+          open={libraryEditor === 'garment'}
+          token={editorToken}
+          onOpenChange={(next) => {
+            if (!next) setLibraryEditor(null)
           }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => onDrop(e, subjectUpload)}
-        >
-          <span className={styles.dropzoneIconWell} aria-hidden>
-            <Upload size={26} />
-          </span>
-          <div className={styles.dropzoneCopy}>
-            <p className={styles.dropzoneTitle}>
-              {dragOver ? '松开以上传' : '点击或拖拽图片到此处'}
-            </p>
-            <p className={styles.dropzoneHint}>支持 JPG / PNG / WEBP，一次一张</p>
-          </div>
-          <span className={styles.dropzoneAction}>选择图片</span>
-        </div>
-        {localError ? <p className={styles.uploadError}>{localError}</p> : null}
-      </Dialog>
-    </div>
-  ) : null
+          onSaved={onGarmentSaved}
+          onFailed={(message) => setLocalError(message)}
+          onCategoriesChanged={() => {
+            void loadAssetLibrary('garments', subjectQ)
+          }}
+        />
+        <SceneEditorDialog
+          open={libraryEditor === 'scene'}
+          token={editorToken}
+          onOpenChange={(next) => {
+            if (!next) setLibraryEditor(null)
+          }}
+          onSaved={onSceneSaved}
+          onFailed={(message) => setLocalError(message)}
+          onCategoriesChanged={() => {
+            void loadLibraryScenes(subjectQ)
+          }}
+        />
+      </div>
+    ) : null
 
   return (
     <>
@@ -1350,6 +1373,20 @@ export function MediaPickerDrawer({
                     服装
                   </button>
                 ) : null}
+                {showSceneTab ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'scene'}
+                    className={cx(styles.tab, tab === 'scene' && styles.tabOn)}
+                    onClick={() => {
+                      setActiveTemplate(null)
+                      setTab('scene')
+                    }}
+                  >
+                    场景
+                  </button>
+                ) : null}
               </>
             ) : null}
             {showAssetLibrary ? (
@@ -1368,7 +1405,7 @@ export function MediaPickerDrawer({
             ) : null}
           </div>
 
-          {localError && !subjectUpload ? (
+          {localError ? (
             <p className={styles.uploadError}>{localError}</p>
           ) : null}
 
@@ -1608,7 +1645,7 @@ export function MediaPickerDrawer({
             </div>
           ) : null}
 
-          {tab === 'scene' && sceneSubject ? (
+          {tab === 'scene' && (sceneSubject || showSceneTab) ? (
             <div role="tabpanel" className={styles.subjectPanel}>
               <div className={styles.subjectBar}>
                 <p className={styles.subjectLabel}>快速选择场景</p>
@@ -1616,11 +1653,7 @@ export function MediaPickerDrawer({
                   size="sm"
                   leadingIcon={<Upload size={14} />}
                   aria-label="上传场景图"
-                  onClick={() => {
-                    setLocalError(null)
-                    setDragOver(false)
-                    setSubjectUpload('scene')
-                  }}
+                  onClick={() => openLibraryEditor('scene')}
                 >
                   上传
                 </Button>
@@ -1684,11 +1717,9 @@ export function MediaPickerDrawer({
                     size="sm"
                     leadingIcon={<Upload size={14} />}
                     aria-label={tab === 'model' ? '上传模特图' : '上传服装图'}
-                    onClick={() => {
-                      setLocalError(null)
-                      setDragOver(false)
-                      setSubjectUpload(tab)
-                    }}
+                    onClick={() =>
+                      openLibraryEditor(tab === 'model' ? 'model' : 'garment')
+                    }
                   >
                     上传
                   </Button>
@@ -1973,7 +2004,7 @@ export function MediaPickerDrawer({
         <footer className={styles.footer}>{footer}</footer>
       </div>
     </div>
-    {uploadDialog}
+    {libraryEditors}
     </>
   )
 }

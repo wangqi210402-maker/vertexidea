@@ -380,6 +380,11 @@
   box-shadow: var(--vi-focus-ring);
 }
 
+.countField {
+  width: 4.5rem;
+  flex: 0 0 auto;
+}
+
 .footRight {
   margin-left: auto;
   display: flex;

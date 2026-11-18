@@ -34,6 +34,38 @@ export const CAPS_GPT_IMAGE_25: ImageModelCapabilities = {
   maxInputImages: 16,
 }
 
+/**
+ * GPT-Image-2.6 Flare / Sunburst (APIMart).
+ * Size table matches 2.5. Resolutions are lowercase `1k` / `2k` / `4k`.
+ * Up to 16 reference images. `quality` and `complexity` are request fields,
+ * not geometry. The 2.6 docs do not list a seed.
+ */
+export const CAPS_GPT_IMAGE_26: ImageModelCapabilities = {
+  sizeWire: 'aspect_and_resolution',
+  aspectRatios: [
+    'auto',
+    '1:1',
+    '3:2',
+    '2:3',
+    '4:3',
+    '3:4',
+    '5:4',
+    '4:5',
+    '16:9',
+    '9:16',
+    '2:1',
+    '1:2',
+    '21:9',
+    '9:21',
+    '3:1',
+    '1:3',
+  ],
+  defaultAspectRatio: '1:1',
+  resolutions: ['1k', '2k', '4k'],
+  defaultResolution: '1k',
+  maxInputImages: 16,
+}
+
 /** Nano Banana 2 (`gemini-3.1-flash-image-preview`). */
 export const CAPS_NANO_BANANA_2: ImageModelCapabilities = {
   sizeWire: 'aspect_and_resolution',

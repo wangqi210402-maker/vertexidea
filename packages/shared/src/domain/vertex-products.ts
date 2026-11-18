@@ -26,6 +26,7 @@ export type VertexComposerKind =
   | 'effect_swap'
   | 'white_bg'
   | 'model_white'
+  | 'buyer_show'
   | 'model_studio'
 
 export type VertexProductLocks = {
@@ -66,6 +67,9 @@ export const VERTEX_WHITE_BG_CODE = 'vertex.white-bg' as const
 
 /** First-party product: 白底模特 → one shoe recognition, stand + sit. Price is per pose. */
 export const VERTEX_MODEL_WHITE_CODE = 'vertex.model-white' as const
+
+/** First-party product: 买家秀 → one prompt pass, N generated stills. Price is per still. */
+export const VERTEX_BUYER_SHOW_CODE = 'vertex.buyer-show' as const
 
 /** First-party product: 虚拟模特 → text-to-image model design. Price is per still. */
 export const VERTEX_MODEL_STUDIO_CODE = 'vertex.model-studio' as const
@@ -117,6 +121,22 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       count: 2,
     },
     uiEntry: { module: 'imagegen', feature: 'bg-replace' },
+    defaultPoints: 40,
+  },
+  {
+    code: VERTEX_BUYER_SHOW_CODE,
+    category: VertexProductCategory.VertexImagine,
+    displayName: '买家秀',
+    billMode: 'product',
+    pipeline: { module: 'effectgen', feature: 'buyer-show' },
+    composer: 'buyer_show',
+    locks: {
+      ratio: 'auto',
+      ratioLocked: false,
+      defaultResolution: '2K',
+      count: 4,
+    },
+    uiEntry: { module: 'imagegen', feature: 'buyer-show' },
     defaultPoints: 40,
   },
   {

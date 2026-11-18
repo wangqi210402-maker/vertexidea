@@ -7,13 +7,15 @@ import type {
   ModelStudioJobInput,
   ModelStudioRegion,
 } from '@vertexidea/shared'
+import { assignModelStudioNames } from './model-studio-names.js'
+import type { ModelStudioLook } from './model-studio-looks.js'
 
 /** Essential common fragments (from model-studio prompt_common.json). */
 export const MODEL_STUDIO_COMMON = {
   wardrobe_spec:
-    'WARDROBE SPEC (highest priority): keep the outfit named above. It is a current luxury fashion look for a shoe campaign: designed, textured, and styled, never a plain solid-color sheath or slip. Texture, contrast, or a second piece is required, such as lace, a ruffle, sequins, velvet, a peplum, a volume sleeve, or a blouse worn with a skirt. Waist and legs stay readable, and both shoes stay fully visible. STRICTLY AVOID a plain solid dress with no design detail, long trousers that cover the shoe, wide-leg pants to the floor, jeans, floor-length coats, and shapeless oversized clothes.',
+    'WARDROBE SPEC (highest priority): keep the outfit named above — the same cut, color, and texture. Do not replace it with a different garment. It stays a designed fashion look for a shoe campaign, never a plain solid-color sheath. Waist and legs stay readable, and both shoes stay fully visible. STRICTLY AVOID a plain solid dress with no design detail, long trousers that cover the shoe, wide-leg pants to the floor, jeans, floor-length coats, and shapeless oversized clothes.',
   shoes:
-    'SHOES (the product): one pair of high-end luxury shoes, a fine pointed heel or slingback in polished leather, both shoes fully visible from toe to heel, bare ankles, no fabric touching the shoe.',
+    'SHOES (the product): keep the pair named above. Both shoes fully visible from toe to heel, bare ankles, no fabric touching the shoe.',
   camera:
     'CAMERA: follow the POSE above. Full body, both shoes in frame, white seamless studio. The camera may be straight on, or a slight three-quarter, and the model may stand, shift her weight, or take a step. Keep her readable from the front. Not a side profile and not turned away. Soft directional light, neutral white balance, high-end editorial finish. No studio equipment in frame.',
   skin: 'SKIN - cinematic real-human texture: clearly visible natural pores, matte dry finish; absolutely no acne, moles, freckles, plastic or airbrushed skin.',
@@ -119,38 +121,39 @@ function paramLine(
  */
 export function buildModelStudioPromptWriterMessages(
   input: ModelStudioJobInput,
+  looks: readonly ModelStudioLook[] = [],
 ): ModelStudioChatMessage[] {
   const count = input.count
   const userPrompt = input.userPrompt?.trim() ?? ''
   const system = [
     'You write English text-to-image prompts for a photorealistic female fashion lookbook on a pure white studio backdrop.',
-    'Output MUST be a single JSON object only (no markdown fences, no commentary):',
-    '{"stills":[{"prompt":"...","label":"...","poseName":"..."}]}',
+    'Output MUST be a single JSON object only (no markdown fences, no commentary). Use this shape and no other:',
+    '{"stills":[{"label":"1","poseName":"正面站立","hair":"...","wardrobe":"...","shoes":"...","pose":"..."}]}',
     `The stills array MUST contain exactly ${count} items.`,
-    'Each item is an identity card, not a finished prompt. Use exactly these keys:',
-    '{"label":"林晚","poseName":"正面站立","hair":"...","wardrobe":"...","shoes":"...","pose":"..."}',
+    'Each item is an identity card. Use exactly those keys. Do not add a prompt field.',
     'Do NOT describe the face. No eyes, nose, lips, cheeks, jaw, cheekbones, or facial bone structure. The image model chooses the face.',
     'hair, wardrobe, shoes, and pose are English and concrete.',
     'hair is styled for a campaign: soft waves or a finished salon shape, not flat and not unkempt.',
     'Default body, when 身材 is 随机, 苗条, or 高挑: a slim fashion figure seen from the front. Tall, very long legs, a narrow defined waist, a small bust. Not full and not hourglass. Do not describe her face.',
     'Only when 身材 is 丰满, use a fuller bust and hip, still facing the camera. Still do not describe the face.',
-    'wardrobe is one designed fashion look for a luxury-shoe campaign, never a plain solid-color dress. Pick a real combination and name its texture: a silk blouse with volume sleeves and a lace or ruffle skirt; a bustier with a peplum and cropped trousers that stop above the ankle; a sequin or velvet slip with one accessory such as a long scarf. Waist and legs stay readable, and the shoes stay fully visible. Never long trousers that cover the shoe, jeans, a floor-length coat, or a plain sheath with no texture, unless the user description explicitly asks.',
-    'shoes are the product: one pair of high-end pointed heels or slingbacks in polished leather, fully visible, bare ankles. Name the leather, the color, and the toe shape.',
+    'wardrobe, shoes, hair color, and accessories follow the random draw for that still. Write those details into the card. Do not fall back to one default outfit.',
+    'Keep the campaign constraints: waist and legs readable, shoes fully visible. Never long trousers that cover the shoe, jeans, a floor-length coat, or a plain solid-color dress, unless the user description explicitly asks.',
+    'If the user description names a garment or an accessory, follow the description for that part and keep the draw for the rest.',
     'Each card uses a different pose and a different camera. Choose one and do not repeat it: standing relaxed with arms down; one hand on the hip and weight on one leg, a slight three-quarter; one hand in a pocket; a slow step toward the camera with one foot forward. She stays readable from the front. Never a side profile and never turned away. Both shoes stay visible.',
     count > 1
       ? 'Each card is a DIFFERENT woman. Tell them apart by hair, wardrobe color, and shoe design. Do not reuse the same garment or the same shoe.'
       : 'Write one specific look, not a generic outfit.',
     'Every card MUST obey the user description and every structured field that is not 随机.',
-    'A field marked 随机 must not collapse to the same choice on every card: vary hair color, wardrobe color, and shoe design across the set.',
+    'A field marked 随机 must not collapse to the same choice on every card. Hair color, wardrobe, shoes, and accessories follow that still\'s draw.',
     'Locked fields stay locked. If hair is 长发, every woman has long hair, but the color, parting, and texture still differ.',
     'poseName names that pose. Every poseName is different. Pose is not how you make them different people.',
     'Do NOT include CAMERA / SKIN / BACKGROUND / AVOID boilerplate — the server appends those.',
-    'label: a distinct Chinese given name of 2 to 4 characters, such as 林晚. It is her name, not a description of her face. Every still must use a different label.',
+    'label: a short placeholder such as 1, 2, 3. The server assigns the library name. Do not invent a personal name.',
     'poseName: short Chinese pose name.',
     'PRIORITY: If the user description is non-empty, it is the primary source of truth.',
     'Structured fields only fill gaps the description does not specify, or gently reinforce it.',
     'Never override an explicit detail in the user description when it conflicts with a structured field.',
-    'If the user description is empty, invent a coherent model from the structured fields; randomize any unspecified dimension, differently for each still.',
+    'If the user description is empty, follow the random draw for wardrobe, shoes, hair color, and accessories. Invent the pose only, differently for each still.',
   ].join('\n')
 
   const user = [
@@ -163,6 +166,12 @@ export function buildModelStudioPromptWriterMessages(
     paramLine('发型', input.hairStyle, HAIR_ZH),
     paramLine('身材', input.body, BODY_ZH),
     `张数: ${count}`,
+    '',
+    '【本批随机】姓名由服务端指定。下面每条是该位的服装、鞋、发色和饰品，按此写，不要改成同一套默认款。',
+    ...looks.map(
+      (look, index) =>
+        `${index + 1}. wardrobe: ${look.wardrobe}. shoes: ${look.shoes}. hair: ${look.hair}. accessory: ${look.accessory}.`,
+    ),
   ].join('\n')
 
   return [
@@ -171,10 +180,37 @@ export function buildModelStudioPromptWriterMessages(
   ]
 }
 
-function stripJsonFence(raw: string): string {
-  const t = raw.trim()
-  const fenced = t.match(/^```(?:json)?\s*([\s\S]*?)```$/i)
-  return (fenced?.[1] ?? t).trim()
+/** Pull the first JSON object or array out of a fenced or narrated reply. */
+function extractJson(raw: string): string {
+  const trimmed = raw.trim()
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const body = (fenced?.[1] ?? trimmed).trim()
+  const start = body.search(/[{[]/)
+  if (start < 0) return body
+  const stack: string[] = []
+  let inString = false
+  let escaped = false
+  for (let i = start; i < body.length; i++) {
+    const ch = body[i]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      continue
+    }
+    if (ch === '{' || ch === '[') {
+      stack.push(ch === '{' ? '}' : ']')
+      continue
+    }
+    if (ch !== '}' && ch !== ']') continue
+    if (stack.pop() !== ch) return body.slice(start).trim()
+    if (stack.length === 0) return body.slice(start, i + 1)
+  }
+  return body.slice(start).trim()
 }
 
 type StillDraft = ModelStudioBuiltPrompt & {
@@ -237,10 +273,6 @@ function asStill(raw: unknown): StillDraft | null {
   return { prompt, label, poseName }
 }
 
-function nameKey(value: string): string {
-  return value.replace(/\s+/g, '').trim().toLowerCase()
-}
-
 function assertDistinct(
   values: string[],
   message: string,
@@ -261,11 +293,12 @@ function assertDistinct(
 export function parseModelStudioWriterResponse(
   raw: string,
   count: number,
+  random: () => number = Math.random,
 ): ModelStudioBuiltPrompt[] {
   if (!Number.isFinite(count) || count < 1) {
     throw new Error('虚拟模特张数无效')
   }
-  const text = stripJsonFence(raw)
+  const text = extractJson(raw)
   if (!text) throw new Error('DeepSeek 未返回虚拟模特提示词')
 
   let parsed: unknown
@@ -303,13 +336,6 @@ export function parseModelStudioWriterResponse(
     picked.map((still) => still.prompt),
     'DeepSeek 返回了重复的模特描述',
   )
-  if (count > 1) {
-    assertDistinct(
-      picked.map((still) => still.label),
-      'DeepSeek 返回了重复的名字',
-      nameKey,
-    )
-  }
   if (
     count > 1 &&
     picked.every((still) => still.hair && still.wardrobe && still.shoes)
@@ -333,9 +359,10 @@ export function parseModelStudioWriterResponse(
       )
     }
   }
-  return picked.map(({ prompt, label, poseName }) => ({
+  const names = assignModelStudioNames(picked.length, random)
+  return picked.map(({ prompt, poseName }, index) => ({
     prompt,
-    label,
+    label: names[index] ?? `模特 ${index + 1}`,
     poseName,
   }))
 }

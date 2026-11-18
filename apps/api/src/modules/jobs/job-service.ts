@@ -8,6 +8,7 @@ import { jobs, jobOutputs } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
+  VERTEX_BUYER_SHOW_CODE,
   VERTEX_MODEL_STUDIO_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
@@ -19,6 +20,7 @@ import {
   creativeVideogenRefMax,
   effectReplaceBillableCount,
   MODEL_STUDIO_IMAGE_MODEL_KEY,
+  buyerShowBillableCount,
   modelStudioBillableCount,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
@@ -26,6 +28,7 @@ import {
   JOB_BATCH_MAX_UNITS,
   JobRole,
   normalizeJobCreateInput,
+  parseBuyerShowJobInput,
   parseCreativeImagegenJobInput,
   parseCreativeVideogenJobInput,
   parseEffectgenJobInput,
@@ -86,6 +89,10 @@ export type ModelStudioQueueStep =
   | { phase: 'recognize' }
   | { phase: 'still'; index: number }
 
+export type BuyerShowQueueStep =
+  | { phase: 'recognize' }
+  | { phase: 'shot'; shot: string }
+
 export type JobQueuePayload = {
   jobId: string
   orgId: string
@@ -109,6 +116,10 @@ export type JobQueuePayload = {
    * Model-studio only. Absent messages still run the whole set inside one worker call.
    */
   modelStudio?: ModelStudioQueueStep
+  /**
+   * Buyer-show only. Absent messages still run the whole set inside one worker call.
+   */
+  buyerShow?: BuyerShowQueueStep
 }
 
 const DEFAULT_JOB_COST = 30
@@ -253,6 +264,9 @@ export class JobService {
       if (product.code === VERTEX_MODEL_WHITE_CODE) {
         return points * modelWhiteBillablePoseCount(body.input)
       }
+      if (product.code === VERTEX_BUYER_SHOW_CODE) {
+        return points * buyerShowBillableCount(body.input)
+      }
       if (product.code === VERTEX_MODEL_STUDIO_CODE) {
         return points * modelStudioBillableCount(body.input)
       }
@@ -332,6 +346,9 @@ export class JobService {
             : {}),
           ...(body.module === 'effectgen' && body.feature === 'model-white'
             ? { modelWhite: { phase: 'recognize' as const } }
+            : {}),
+          ...(body.module === 'effectgen' && body.feature === 'buyer-show'
+            ? { buyerShow: { phase: 'recognize' as const } }
             : {}),
           ...(body.module === 'effectgen' && body.feature === 'model-studio'
             ? { modelStudio: { phase: 'recognize' as const } }
@@ -593,6 +610,9 @@ export class JobService {
     if (body.module === 'imagegen' && body.feature === 'bg-replace') {
       throw AppError.validation('白底模特请提交 effectgen/model-white')
     }
+    if (body.module === 'imagegen' && body.feature === 'buyer-show') {
+      throw AppError.validation('买家秀请提交 effectgen/buyer-show')
+    }
 
     // effectgen / videogen: validate shape before debit/enqueue.
     // Recognition / reverse must NOT run here — worker only.
@@ -616,6 +636,27 @@ export class JobService {
         if (err instanceof AppError) throw err
         throw AppError.validation(
           err instanceof Error ? err.message : '白底模特参数无效',
+        )
+      }
+    } else if (body.module === 'effectgen' && body.feature === 'buyer-show') {
+      try {
+        const parsed = parseBuyerShowJobInput({
+          ...(typeof body.input === 'object' &&
+          body.input &&
+          !Array.isArray(body.input)
+            ? (body.input as Record<string, unknown>)
+            : {}),
+          feature: 'buyer-show',
+        })
+        rawInput = {
+          ...parsed,
+          channelId: 'apimart',
+          modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err
+        throw AppError.validation(
+          err instanceof Error ? err.message : '买家秀参数无效',
         )
       }
     } else if (body.module === 'effectgen' && body.feature === 'model-studio') {

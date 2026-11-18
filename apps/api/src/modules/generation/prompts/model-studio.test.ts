@@ -4,6 +4,8 @@ import {
   buildModelStudioPromptWriterMessages,
   parseModelStudioWriterResponse,
 } from './model-studio.js'
+import { assignModelStudioNames } from './model-studio-names.js'
+import { assignModelStudioLooks } from './model-studio-looks.js'
 
 describe('buildModelStudioPromptWriterMessages', () => {
   it('marks empty description and random params', () => {
@@ -20,12 +22,13 @@ describe('buildModelStudioPromptWriterMessages', () => {
     expect(messages[0]!.content).toContain('"shoes"')
     expect(messages[0]!.content).toContain('Do NOT describe the face')
     expect(messages[0]!.content).not.toContain('face MUST')
-    expect(messages[0]!.content).toContain('different label')
-    expect(messages[0]!.content).toContain('林晚')
+    expect(messages[0]!.content).toContain('placeholder')
+    expect(messages[0]!.content).not.toContain('林晚')
     expect(messages[0]!.content).toContain('fashion figure')
     expect(messages[0]!.content).toContain('one hand on the hip')
     expect(messages[0]!.content).toContain('slow step')
     expect(messages[0]!.content).toContain('plain solid-color dress')
+    expect(messages[0]!.content).not.toContain('silk blouse')
     expect(messages[0]!.content).toContain('long trousers')
     expect(messages[0]!.content).not.toContain('share the same face')
     expect(messages[1]!.content).toContain('（无）')
@@ -89,6 +92,8 @@ describe('parseModelStudioWriterResponse', () => {
     expect(stills[0]!.prompt).toContain('SHOES: oxblood pointed leather pump')
     expect(stills[1]!.poseName).toBe('重心在右')
     expect(stills[0]!.prompt).not.toBe(stills[1]!.prompt)
+    expect(stills[0]!.label).not.toBe('圆脸')
+    expect(stills[0]!.label[0]).not.toBe(stills[1]!.label[0])
   })
 
   it('accepts fenced JSON and refuses a short or repeated set', () => {
@@ -134,8 +139,7 @@ describe('parseModelStudioWriterResponse', () => {
         2,
       ),
     ).toThrow(/相同的发型/)
-    expect(() =>
-      parseModelStudioWriterResponse(
+    const repeated = parseModelStudioWriterResponse(
         JSON.stringify({
           stills: [
             {
@@ -156,9 +160,30 @@ describe('parseModelStudioWriterResponse', () => {
             },
           ],
         }),
-        2,
-      ),
-    ).toThrow(/重复的名字/)
+      2,
+      () => 0.3,
+    )
+    expect(repeated[0]!.label).not.toBe('林晚')
+    expect(repeated[0]!.label).not.toBe(repeated[1]!.label)
+    expect(repeated[0]!.label[0]).not.toBe(repeated[1]!.label[0])
+  })
+
+  it('reads a JSON object wrapped in a sentence and a fence', () => {
+    const card = {
+      label: '1',
+      poseName: '正面站立',
+      hair: 'long black waves',
+      wardrobe: 'ivory vest and pleated mini',
+      shoes: 'black patent pumps',
+      pose: 'standing with arms down',
+    }
+    const stills = parseModelStudioWriterResponse(
+      `Here is the card:\n\`\`\`json\n${JSON.stringify({ stills: [card] })}\n\`\`\``,
+      1,
+      () => 0.2,
+    )
+    expect(stills).toHaveLength(1)
+    expect(stills[0]!.prompt).toContain('WARDROBE: ivory vest and pleated mini')
   })
 
   it('rejects garbage', () => {
@@ -206,5 +231,32 @@ describe('appendModelStudioCommon', () => {
 
   it('rejects blank core', () => {
     expect(() => appendModelStudioCommon('  ')).toThrow(/为空/)
+  })
+})
+
+describe('assignModelStudioLooks', () => {
+  it('draws different garments for one batch', () => {
+    let n = 0
+    const looks = assignModelStudioLooks(4, () => {
+      n += 1
+      return (n % 9) / 9
+    })
+    expect(new Set(looks.map((look) => look.wardrobe)).size).toBe(4)
+    expect(looks.every((look) => look.accessory.length > 0)).toBe(true)
+  })
+})
+
+describe('assignModelStudioNames', () => {
+  it('gives each still a different surname', () => {
+    let n = 0
+    const names = assignModelStudioNames(8, () => {
+      n += 1
+      return (n % 17) / 17
+    })
+    expect(new Set(names).size).toBe(8)
+    expect(new Set(names.map((name) => name[0])).size).toBe(8)
+    expect(names.every((name) => name.startsWith('林') || name.startsWith('苏'))).toBe(
+      false,
+    )
   })
 })

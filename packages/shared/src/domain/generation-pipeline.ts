@@ -5,6 +5,7 @@ export type GenerationPipelineId =
   | 'stub'
   | 'white_bg'
   | 'model_white'
+  | 'buyer_show'
 
 export type GenerationPipelineMeta = {
   id: GenerationPipelineId
@@ -37,6 +38,12 @@ export const EFFECTGEN_PIPELINE_META: readonly GenerationPipelineMeta[] = [
   {
     id: 'model_white',
     features: ['model-white'],
+    requiresRecognition: true,
+    defaultImageModelKey: 'gemini-nano-banana-2.1',
+  },
+  {
+    id: 'buyer_show',
+    features: ['buyer-show'],
     requiresRecognition: true,
     defaultImageModelKey: 'gemini-nano-banana-2.1',
   },

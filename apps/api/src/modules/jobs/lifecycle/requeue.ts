@@ -44,6 +44,9 @@ export async function requeueMissingJob(deps: {
     ...(row.module === 'effectgen' && row.feature === 'model-white'
       ? { modelWhite: { phase: 'recognize' as const } }
       : {}),
+    ...(row.module === 'effectgen' && row.feature === 'buyer-show'
+      ? { buyerShow: { phase: 'recognize' as const } }
+      : {}),
     ...(row.module === 'effectgen' && row.feature === 'model-studio'
       ? { modelStudio: { phase: 'recognize' as const } }
       : {}),

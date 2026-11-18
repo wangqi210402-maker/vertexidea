@@ -1,3 +1,4 @@
+import { buyerShowPipeline } from './pipelines/buyer-show.js'
 import { effectPipeline } from './pipelines/effect.js'
 import { bootsPipeline } from './pipelines/boots.js'
 import { modelStudioPipeline } from './pipelines/model-studio.js'
@@ -11,6 +12,7 @@ const PIPELINES: readonly GenerationPipeline[] = [
   bootsPipeline,
   whiteBgPipeline,
   modelWhitePipeline,
+  buyerShowPipeline,
   modelStudioPipeline,
   videogenShoeSwapPipeline,
 ]
@@ -37,7 +39,7 @@ export function getPipeline(
     throw new Error(
       moduleId === 'videogen'
         ? `videogen 未知 feature=${feature}（支持: generate；creative 走模型直出）`
-        : `effectgen 未知 feature=${feature}（支持: effect | boots | white-bg | model-white | model-studio）`,
+        : `effectgen 未知 feature=${feature}（支持: effect | boots | white-bg | model-white | buyer-show | model-studio）`,
     )
   }
   return found

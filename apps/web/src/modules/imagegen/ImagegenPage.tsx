@@ -17,6 +17,7 @@ import {
   JOB_MAX_OUTPUTS_PHASE_A,
   WHITE_BG_ANGLE_IDS,
   WHITE_BG_DEFAULT_ROUNDS,
+  buyerShowBillableCount,
   collectSourceLabels,
   creativeRefMax,
   modelWhiteBillablePoseCount,
@@ -24,6 +25,7 @@ import {
   defaultImageAspectRatio,
   defaultImageResolution,
   parseImageCapabilities,
+  type BuyerShowResolution,
   type ModelWhiteResolution,
   type WhiteBgAngleId,
   type WhiteBgResolution,
@@ -38,6 +40,7 @@ import {
   Package,
   Page,
   Sparkles,
+  User,
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
@@ -61,6 +64,11 @@ import {
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
+import {
+  buyerShowComposerSlots,
+  resolveBuyerShowCount,
+  type BuyerShowCountChoice,
+} from './composer/BuyerShowComposer'
 import { effectSwapComposerSlots } from './composer/EffectSwapComposer'
 import {
   buildReplaceBatchItems,
@@ -88,6 +96,7 @@ type FeatureKey =
   | 'product-set'
   | 'one-to-one-replace'
   | 'bg-replace'
+  | 'buyer-show'
   | 'white-bg'
 
 const WORKFLOWS: {
@@ -105,6 +114,7 @@ const WORKFLOWS: {
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'bg-replace', label: '白底模特', hint: '站姿 + 坐姿', icon: Layers },
+  { id: 'buyer-show', label: '买家秀', hint: '按说明生成多张', icon: User },
   { id: 'white-bg', label: '白底图', hint: '按角度出齐', icon: Image },
 ]
 
@@ -124,6 +134,10 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   'bg-replace': {
     title: '商品和模特，一次两张白底全身',
     sub: '选择商品图和模特，服装可选。模特和服装都可以直接上传，或从模板快速选择。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
+  },
+  'buyer-show': {
+    title: '同一双鞋，生成买家随手拍',
+    sub: '上传或选择商品图，可再附模特、服装和场景。写下想要的画面并选择张数，系统写成互不相同的提示词后逐张生成。自动画幅为 3:4。',
   },
   'white-bg': {
     title: '同一双鞋，出齐白底主图',
@@ -154,6 +168,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const isReplace = featureKey === 'one-to-one-replace'
   const isWhiteBg = featureKey === 'white-bg'
   const isModelWhite = featureKey === 'bg-replace'
+  const isBuyerShow = featureKey === 'buyer-show'
 
   const [prompt, setPrompt] = useState('')
   const [promptOpen, setPromptOpen] = useState(false)
@@ -191,6 +206,16 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const [modelWhiteRounds, setModelWhiteRounds] = useState(1)
   const [modelWhiteResolution, setModelWhiteResolution] =
     useState<ModelWhiteResolution>('2K')
+  const [buyerProducts, setBuyerProducts] = useState<MediaRef[]>([])
+  const [buyerModel, setBuyerModel] = useState<MediaRef | null>(null)
+  const [buyerGarment, setBuyerGarment] = useState<MediaRef | null>(null)
+  const [buyerBackground, setBuyerBackground] = useState<MediaRef | null>(null)
+  const [buyerAspect, setBuyerAspect] = useState('auto')
+  const [buyerCountChoice, setBuyerCountChoice] =
+    useState<BuyerShowCountChoice>(4)
+  const [buyerCustomCount, setBuyerCustomCount] = useState('')
+  const [buyerResolution, setBuyerResolution] =
+    useState<BuyerShowResolution>('2K')
   const [swapMode, setSwapMode] = useState<EffectgenSwapMode>('shoes')
   const [pickSlot, setPickSlot] = useState<MediaPickerSlot>('effect')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -281,6 +306,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     if (isModelWhite) {
       return `约 ${points * modelWhiteBillablePoseCount({ rounds: modelWhiteRounds })} 积分`
     }
+    if (isBuyerShow) {
+      const count = resolveBuyerShowCount(buyerCountChoice, buyerCustomCount)
+      if (count == null) return '请填写 1–8 张'
+      return `约 ${points * buyerShowBillableCount({ count })} 积分`
+    }
     if (isReplace) {
       const units = Math.max(1, effectAttachUnitCount(effectSelection))
       return units > 1
@@ -293,9 +323,12 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     catalogProducts,
     isWhiteBg,
     isModelWhite,
+    isBuyerShow,
     isReplace,
     effectSelection,
     modelWhiteRounds,
+    buyerCountChoice,
+    buyerCustomCount,
     whiteBgAngles,
     whiteBgRounds,
   ])
@@ -371,7 +404,31 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     page?: 'model' | 'garment' | 'scene',
   ) => {
     if (refs.length === 0) return
+    if (page === 'scene') {
+      if (isBuyerShow) {
+        const one = refs[0]
+        if (one) setBuyerBackground(one)
+        setPickerOpen(false)
+        return
+      }
+      if (isReplace) {
+        setSwapMode('smart')
+        setReplaceBackgroundAssets((prev) =>
+          refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+        )
+        return
+      }
+      return
+    }
     if (page === 'model' || page === 'garment') {
+      if (isBuyerShow) {
+        const one = refs[0]
+        if (!one) return
+        if (page === 'model') setBuyerModel(one)
+        else setBuyerGarment(one)
+        setPickerOpen(false)
+        return
+      }
       if (isReplace) {
         setSwapMode('smart')
         const one = refs[0]
@@ -444,6 +501,28 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       )
       return
     }
+    if (featureKey === 'buyer-show') {
+      const one = refs[0] ?? null
+      if (pickSlot === 'effectModel' || page === 'model') {
+        if (one) setBuyerModel(one)
+        setPickerOpen(false)
+        return
+      }
+      if (pickSlot === 'effectGarment' || page === 'garment') {
+        if (one) setBuyerGarment(one)
+        setPickerOpen(false)
+        return
+      }
+      if (pickSlot === 'effectBackground' || page === 'scene') {
+        if (one) setBuyerBackground(one)
+        setPickerOpen(false)
+        return
+      }
+      setBuyerProducts((prev) =>
+        refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+      )
+      return
+    }
     const append = (prev: MediaRef[]) =>
       refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
     if (pickSlot === 'effectModel') {
@@ -462,7 +541,15 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }
 
   const selectedInPicker =
-    featureKey === 'bg-replace'
+    featureKey === 'buyer-show'
+      ? pickSlot === 'effectModel'
+        ? new Set(buyerModel ? [buyerModel.id] : [])
+        : pickSlot === 'effectGarment'
+          ? new Set(buyerGarment ? [buyerGarment.id] : [])
+          : pickSlot === 'effectBackground'
+            ? new Set(buyerBackground ? [buyerBackground.id] : [])
+            : new Set(buyerProducts.map((a) => a.id))
+      : featureKey === 'bg-replace'
       ? pickSlot === 'model'
         ? new Set(
             [modelIdentity?.id, modelFullbody?.id].filter(
@@ -501,7 +588,35 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   }
 
   const composerSlots =
-    isModelWhite && vertexProduct
+    isBuyerShow && vertexProduct
+      ? buyerShowComposerSlots({
+          productAssets: buyerProducts,
+          model: buyerModel,
+          garment: buyerGarment,
+          background: buyerBackground,
+          prompt,
+          onPromptChange: setPrompt,
+          aspectRatio: buyerAspect,
+          onAspectChange: setBuyerAspect,
+          countChoice: buyerCountChoice,
+          onCountChoice: setBuyerCountChoice,
+          customCount: buyerCustomCount,
+          onCustomCount: setBuyerCustomCount,
+          resolution: buyerResolution,
+          onResolutionChange: setBuyerResolution,
+          pending,
+          costHint: productCostHint,
+          onPickProduct: () => openPicker('product'),
+          onPickModel: () => openPicker('effectModel'),
+          onPickGarment: () => openPicker('effectGarment'),
+          onPickBackground: () => openPicker('effectBackground'),
+          onRemoveProduct: (id) =>
+            setBuyerProducts((prev) => prev.filter((a) => a.id !== id)),
+          onClearModel: () => setBuyerModel(null),
+          onClearGarment: () => setBuyerGarment(null),
+          onClearBackground: () => setBuyerBackground(null),
+        })
+      : isModelWhite && vertexProduct
       ? modelWhiteComposerSlots({
           product: vertexProduct,
           productAssets: modelProducts,
@@ -847,6 +962,75 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       return
     }
 
+    if (isBuyerShow && vertexProduct) {
+      const productImageUrls = mediaUrls(buyerProducts)
+      const count = resolveBuyerShowCount(buyerCountChoice, buyerCustomCount)
+      if (productImageUrls.length === 0) {
+        setError('请至少选择一张商品图')
+        return
+      }
+      if (count == null) {
+        setError('买家秀张数仅支持 1–8')
+        return
+      }
+      const refCount =
+        productImageUrls.length +
+        (buyerModel?.url ? 1 : 0) +
+        (buyerGarment?.url ? 1 : 0) +
+        (buyerBackground?.url ? 1 : 0)
+      if (refCount > EFFECT_STILL_MAX_INPUT_IMAGES) {
+        setError(
+          `参考图合计 ${refCount} 张，超过当前生图模型上限 ${EFFECT_STILL_MAX_INPUT_IMAGES} 张，请减少后再试`,
+        )
+        return
+      }
+      setPending(true)
+      setError(null)
+      setOk(null)
+      const origin = submitOriginFromEvent(e)
+      const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
+      submitIdempotencyKey.current = idemKey
+      try {
+        const token = requireToken()
+        const sourceLabels = collectSourceLabels(buyerProducts)
+        const job = await createJob(
+          token,
+          {
+            module: vertexProduct.pipeline.module,
+            feature: vertexProduct.pipeline.feature,
+            input: {
+              feature: 'buyer-show',
+              productImageUrls,
+              ...(buyerModel?.url ? { modelImageUrl: buyerModel.url } : {}),
+              ...(buyerGarment?.url
+                ? { garmentImageUrl: buyerGarment.url }
+                : {}),
+              ...(buyerBackground?.url
+                ? { backgroundImageUrl: buyerBackground.url }
+                : {}),
+              count,
+              aspectRatio: buyerAspect || 'auto',
+              resolution: buyerResolution,
+              ...(prompt.trim() ? { userPrompt: prompt.trim() } : {}),
+              ...(sourceLabels ? { sourceLabels } : {}),
+            },
+          },
+          idemKey,
+        )
+        submitIdempotencyKey.current = null
+        jobsQueue?.notifyJobCreated(origin)
+        setOk(
+          `已提交 ${job.expectedOutputCount} 张 · 预估 ${job.costPoints} 积分。进度和结果在右上角任务队列。`,
+        )
+        void refreshMe()
+      } catch (err) {
+        setError(onError(err))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
     if (!prompt.trim()) {
       setError('请描述你要的画面')
       return
@@ -984,7 +1168,11 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
               className={styles.promptDialog}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="描述你要的画面，可上传参考图，或纯文生图…"
+              placeholder={
+                isBuyerShow
+                  ? '选填。写出想要的买家秀，例如冬天通勤、不要露正脸、在咖啡馆。提交后系统按张数写成互不相同的提示词。'
+                  : '描述你要的画面，可上传参考图，或纯文生图…'
+              }
               aria-label="提示词"
             />
           </Dialog>
@@ -1032,11 +1220,39 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         onError={onError}
         onClose={() => setPickerOpen(false)}
         onPick={applyPickedRefs}
-        subjectPages={isReplace || isModelWhite}
+        subjectPages={
+          isReplace ||
+          isModelWhite ||
+          (isBuyerShow &&
+            (pickSlot === 'effectModel' ||
+              pickSlot === 'effectGarment' ||
+              pickSlot === 'effectBackground'))
+        }
+        includeScene={
+          isReplace ||
+          (isBuyerShow &&
+            (pickSlot === 'effectModel' ||
+              pickSlot === 'effectGarment' ||
+              pickSlot === 'effectBackground'))
+        }
         maxSelect={
           pickSlot === 'ref'
             ? Math.max(0, refMax - refAssets.length)
-            : undefined
+            : isBuyerShow &&
+                (pickSlot === 'effectModel' ||
+                  pickSlot === 'effectGarment' ||
+                  pickSlot === 'effectBackground')
+              ? 1
+              : isBuyerShow && pickSlot === 'product'
+                ? Math.max(
+                    0,
+                    EFFECT_STILL_MAX_INPUT_IMAGES -
+                      (buyerModel ? 1 : 0) -
+                      (buyerGarment ? 1 : 0) -
+                      (buyerBackground ? 1 : 0) -
+                      buyerProducts.length,
+                  )
+                : undefined
         }
       />
     </Page>

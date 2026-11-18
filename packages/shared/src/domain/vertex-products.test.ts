@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  VERTEX_BUYER_SHOW_CODE,
   VERTEX_MODEL_STUDIO_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_REPLACE_CODE,
@@ -52,6 +53,19 @@ describe('vertex-products registry', () => {
     )
     expect(getVertexProductForJob('effectgen', 'model-white')?.locks).toMatchObject(
       { ratio: '2:3', count: 2 },
+    )
+  })
+
+  it('resolves 买家秀 by pipeline and the imagegen entry', () => {
+    expect(resolveProductCodeForJob('effectgen', 'buyer-show')).toBe(
+      VERTEX_BUYER_SHOW_CODE,
+    )
+    expect(resolveProductCodeForJob('imagegen', 'buyer-show')).toBe(
+      VERTEX_BUYER_SHOW_CODE,
+    )
+    expect(getVertexProduct(VERTEX_BUYER_SHOW_CODE)?.displayName).toBe('买家秀')
+    expect(getVertexProductForJob('effectgen', 'buyer-show')?.locks).toMatchObject(
+      { ratio: 'auto', ratioLocked: false, count: 4 },
     )
   })
 

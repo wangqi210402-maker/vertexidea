@@ -1,11 +1,14 @@
 import {
+  parseBuyerShowJobInput,
   parseModelStudioJobInput,
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
+  buyerShowShotIds,
   modelWhitePosesForRounds,
   whiteBgDeliverySlots,
 } from '@vertexidea/shared'
 import { bullCustomJobId } from '../bull-custom-id.js'
+import { buyerShowShotBullIdCandidates } from '../../generation/buyer-show-fanout.js'
 import { modelStudioStillBullIdCandidates } from '../../generation/model-studio-fanout.js'
 import { modelWhitePoseBullIdCandidates } from '../../generation/model-white-fanout.js'
 import { whiteBgAngleBullIdCandidates } from '../../generation/white-bg-fanout.js'
@@ -42,7 +45,12 @@ export function overlayFanoutPresence(
  */
 export const FANOUT_DISPATCH_GRACE_MS = 120_000
 
-const FANOUT_FEATURES = new Set(['model-studio', 'white-bg', 'model-white'])
+const FANOUT_FEATURES = new Set([
+  'model-studio',
+  'white-bg',
+  'model-white',
+  'buyer-show',
+])
 
 /**
  * Fan-out dispatch must not use the product job id. A reconciler that only
@@ -94,6 +102,12 @@ export function fanoutChildIdGroups(
       const parsed = parseModelWhiteJobInput(input)
       return modelWhitePosesForRounds(parsed.rounds).map((pose) =>
         modelWhitePoseBullIdCandidates(jobId, pose),
+      )
+    }
+    if (feature === 'buyer-show') {
+      const parsed = parseBuyerShowJobInput(input)
+      return buyerShowShotIds(parsed.count).map((shot) =>
+        buyerShowShotBullIdCandidates(jobId, shot),
       )
     }
   } catch {

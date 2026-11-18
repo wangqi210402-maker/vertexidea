@@ -7,6 +7,7 @@ import {
 } from './image-capabilities.js'
 import {
   CAPS_GPT_IMAGE_25,
+  CAPS_GPT_IMAGE_26,
   CAPS_NANO_BANANA_21,
   CAPS_SEEDREAM_ARK_PRO,
 } from './image-capability-presets.js'
@@ -41,6 +42,9 @@ describe('image capability presets', () => {
   it('documents Banana / GPT input image caps', () => {
     expect(CAPS_NANO_BANANA_21.maxInputImages).toBe(14)
     expect(CAPS_GPT_IMAGE_25.maxInputImages).toBe(16)
+    expect(CAPS_GPT_IMAGE_26.maxInputImages).toBe(16)
+    expect(CAPS_GPT_IMAGE_26.resolutions).toEqual(['1k', '2k', '4k'])
+    expect(CAPS_GPT_IMAGE_26.seed).toBeUndefined()
   })
 })
 

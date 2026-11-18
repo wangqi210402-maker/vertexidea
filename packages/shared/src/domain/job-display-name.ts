@@ -16,6 +16,8 @@ const FEATURE_NAME: Record<string, string> = {
   'effectgen/white-bg': '白底图',
   'imagegen/white-bg': '白底图',
   'effectgen/model-white': '白底模特',
+  'effectgen/buyer-show': '买家秀',
+  'imagegen/buyer-show': '买家秀',
   'effectgen/model-studio': '虚拟模特',
   'imagegen/bg-replace': '白底模特',
   'imagegen/creative': '创意生图',
