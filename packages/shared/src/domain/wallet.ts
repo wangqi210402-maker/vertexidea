@@ -28,8 +28,19 @@ export const PAY_CHANNEL_TITLE: Record<PayChannel, string> = {
 }
 
 export const PAY_CHANNEL_SCAN: Record<PayChannel, string> = {
-  alipay: '打开支付宝，扫一扫完成支付',
+  alipay: '前往支付宝完成支付',
   wechat: '打开微信，扫一扫完成支付',
+}
+
+/** Signed Alipay website checkout. The browser opens it; it is not a collection QR. */
+export function isAlipayCheckoutUrl(value: string | null | undefined): boolean {
+  if (!value) return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.searchParams.get('method') === 'alipay.trade.page.pay'
+  } catch {
+    return false
+  }
 }
 
 export const RECHARGE_STATUS_LABEL: Record<RechargeOrderStatus, string> = {

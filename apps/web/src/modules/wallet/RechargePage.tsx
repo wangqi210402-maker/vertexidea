@@ -58,7 +58,7 @@ export function RechargePage() {
   return (
     <Page
       title="充值"
-      description="选择金额，进入对应的扫码支付"
+      description="选择金额，进入支付"
       actions={
         <Button
           variant="ghost"
@@ -143,7 +143,7 @@ export function RechargePage() {
                   <p className={`${styles.note} ${styles.noteWarn}`}>{customInvalid}</p>
                 ) : (
                   <p className={styles.note}>
-                    只收整数元。未支付的收款码 {ttl} 分钟后失效，新的支付会关闭上一笔。
+                    只收整数元。未支付的订单 {ttl} 分钟后失效，新的支付会关闭上一笔。
                   </p>
                 )}
               </>
@@ -197,7 +197,7 @@ export function RechargePage() {
                       <span className={styles.windowHint}>
                         {offer.available
                           ? offer.channel === 'alipay'
-                            ? '进入支付宝收款码'
+                            ? '前往支付宝付款'
                             : '进入微信收款码'
                           : offer.unavailableReason}
                       </span>

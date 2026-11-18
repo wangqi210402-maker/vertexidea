@@ -105,57 +105,61 @@ describe('pay gateways', () => {
     expect(readPaidAmountFen({ total: 10.5, currency: 'CNY' })).toBeNull()
   })
 
-  it('accepts a signed Alipay precreate and rejects a changed qr', async () => {
-    const alipay = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  it('builds a signed Alipay checkout URL and does not call the gateway', async () => {
     const merchant = generateKeyPairSync('rsa', { modulusLength: 2048 })
-    const qr = 'https://qr.alipay.com/bax-signed-code'
     const original = globalThis.fetch
-    globalThis.fetch = (async (_url, init) => {
-      const params = Object.fromEntries(new URLSearchParams(String(init?.body ?? '')))
-      const content = Object.keys(params)
-        .filter((key) => key !== 'sign' && params[key])
-        .sort()
-        .map((key) => `${key}=${params[key]}`)
-        .join('&')
-      const verifier = createVerify('RSA-SHA256')
-      verifier.update(content, 'utf8')
-      expect(verifier.verify(merchant.publicKey, params.sign ?? '', 'base64')).toBe(true)
-      const biz = JSON.parse(params.biz_content ?? '{}') as { product_code?: string }
-      expect(biz.product_code).toBe('FACE_TO_FACE_PAYMENT')
-      const responseBody = JSON.stringify({
-        code: '10000',
-        msg: 'Success',
-        qr_code: qr,
-      })
-      const raw = `{"alipay_trade_precreate_response":${responseBody},"sign":"${signText(alipay.privateKey, responseBody)}"}`
-      return new Response(raw, { status: 200 })
+    globalThis.fetch = (() => {
+      throw new Error('checkout must not call the gateway')
     }) as typeof fetch
     try {
-      const created = await alipayGateway(merchant.privateKey, alipay.publicKey).precreate({
+      const created = await alipayGateway(merchant.privateKey, merchant.publicKey).precreate({
         orderId: `rch_${'a'.repeat(24)}`,
         amountFen: 1000,
         subject: '顶点创想积分充值',
         expiresAt: new Date(Date.now() + 60_000),
       })
-      expect(created.codeUrl).toBe(qr)
+      const url = new URL(created.codeUrl)
+      expect(`${url.origin}${url.pathname}`).toBe('https://openapi.alipay.com/gateway.do')
+      expect(url.searchParams.get('method')).toBe('alipay.trade.page.pay')
+      expect(url.searchParams.get('qr_pay_mode')).toBeNull()
+      const params = Object.fromEntries(url.searchParams.entries())
+      const sign = params.sign ?? ''
+      delete params.sign
+      const content = Object.keys(params)
+        .filter((key) => params[key])
+        .sort()
+        .map((key) => `${key}=${params[key]}`)
+        .join('&')
+      const verifier = createVerify('RSA-SHA256')
+      verifier.update(content, 'utf8')
+      expect(verifier.verify(merchant.publicKey, sign, 'base64')).toBe(true)
+      const biz = JSON.parse(params.biz_content ?? '{}') as { product_code?: string }
+      expect(biz.product_code).toBe('FAST_INSTANT_TRADE_PAY')
     } finally {
       globalThis.fetch = original
     }
+  })
 
+  it('rejects a tampered Alipay query response', async () => {
+    const alipay = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const merchant = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const orderId = `rch_${'c'.repeat(24)}`
+    const original = globalThis.fetch
+    const responseBody = JSON.stringify({
+      code: '10000',
+      msg: 'Success',
+      trade_status: 'TRADE_SUCCESS',
+      total_amount: '10.00',
+      trade_no: '2026111800001',
+    })
     globalThis.fetch = (async () => {
-      const responseBody = JSON.stringify({ code: '10000', msg: 'Success', qr_code: qr })
-      const raw = `{"alipay_trade_precreate_response":${responseBody.replace(qr, 'https://evil.example/qr')},"sign":"${signText(alipay.privateKey, responseBody)}"}`
+      const raw = `{"alipay_trade_query_response":${responseBody.replace('10.00', '9.99')},"sign":"${signText(alipay.privateKey, responseBody)}"}`
       return new Response(raw, { status: 200 })
     }) as typeof fetch
     try {
-      await expect(
-        alipayGateway(merchant.privateKey, alipay.publicKey).precreate({
-          orderId: `rch_${'a'.repeat(24)}`,
-          amountFen: 1000,
-          subject: '顶点创想积分充值',
-          expiresAt: new Date(Date.now() + 60_000),
-        }),
-      ).rejects.toThrow(/验签失败/)
+      await expect(alipayGateway(merchant.privateKey, alipay.publicKey).query(orderId)).rejects.toThrow(
+        /验签失败/,
+      )
     } finally {
       globalThis.fetch = original
     }

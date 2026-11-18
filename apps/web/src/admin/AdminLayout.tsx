@@ -103,7 +103,7 @@ const TITLES: Record<string, { title: string; description: string }> = {
   },
   'recharge/alipay': {
     title: '支付宝',
-    description: '当面付收款码所需的应用资料',
+    description: '网站支付跳转所需的应用资料',
   },
   'recharge/wechat': {
     title: '微信支付',

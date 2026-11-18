@@ -114,6 +114,16 @@ export class RechargeService {
     if (open && open.channel === params.channel && open.amountFen === amountFen) {
       const fresh = await this.refreshRow(open)
       if (fresh.status === 'pending' || fresh.status === 'scanned') {
+        if (staleAlipayQr(fresh.codeUrl)) {
+          const created = await gateway.precreate({
+            orderId: fresh.id,
+            amountFen: fresh.amountFen,
+            subject: SUBJECT,
+            expiresAt: fresh.expiresAt,
+          })
+          await this.patch(fresh.id, { codeUrl: created.codeUrl })
+          return toPublic(await this.mustGet(fresh.id))
+        }
         return toPublic(fresh)
       }
     } else if (open) {
@@ -387,6 +397,13 @@ export class RechargeService {
       return this.mustGet(row.id)
     }
     if (action.type === 'hold') {
+      if (
+        staleAlipayQr(row.codeUrl) &&
+        gateway.available &&
+        now < row.expiresAt.getTime()
+      ) {
+        return this.attachCode(row, gateway, now)
+      }
       const canRequestCode =
         !row.codeUrl &&
         gateway.available &&
@@ -580,6 +597,19 @@ export class RechargeService {
       .update(rechargeOrders)
       .set({ ...set, updatedAt: new Date() })
       .where(eq(rechargeOrders.id, id))
+  }
+}
+
+function staleAlipayQr(codeUrl: string | null): boolean {
+  if (!codeUrl) return false
+  try {
+    const url = new URL(codeUrl)
+    if (url.searchParams.get('method') === 'alipay.trade.page.pay') {
+      return url.searchParams.has('qr_pay_mode')
+    }
+    return url.hostname === 'alipay.com' || url.hostname.endsWith('.alipay.com')
+  } catch {
+    return false
   }
 }
 

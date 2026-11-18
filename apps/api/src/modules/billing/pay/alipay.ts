@@ -11,6 +11,8 @@ export type AlipayConfig = {
   alipayPublicKey?: string
   gateway?: string
   notifyUrl?: string
+  /** Public site origin. Used only as the browser return address. */
+  returnBase?: string
 }
 
 type AlipayNode = Record<string, unknown>
@@ -21,6 +23,7 @@ export function createAlipayGateway(config: AlipayConfig): PayGateway {
   const publicKey = asVerifyMaterial(config.alipayPublicKey ?? '')
   const gateway = (config.gateway?.trim() || DEFAULT_GATEWAY).replace(/\/$/, '')
   const notifyUrl = config.notifyUrl?.trim() ?? ''
+  const returnBase = config.returnBase?.trim().replace(/\/+$/, '') ?? ''
   // Polling can credit a paid order when no public callback URL is configured.
   const available =
     hasMaterial(appId, privateKey, publicKey) && gateway.startsWith('https://')
@@ -29,22 +32,29 @@ export function createAlipayGateway(config: AlipayConfig): PayGateway {
     channel: 'alipay',
     available,
     async precreate(input): Promise<PayPrecreate> {
-      const node = await call(gateway, privateKey, publicKey, {
-        appId,
-        method: 'alipay.trade.precreate',
-        notifyUrl,
-        biz: {
+      const params: Record<string, string> = {
+        app_id: appId,
+        method: 'alipay.trade.page.pay',
+        format: 'JSON',
+        charset: 'utf-8',
+        sign_type: 'RSA2',
+        timestamp: formatAlipayTime(new Date()),
+        version: '1.0',
+        biz_content: JSON.stringify({
           out_trade_no: input.orderId,
           total_amount: fenToYuanString(input.amountFen),
           subject: input.subject,
-          product_code: 'FACE_TO_FACE_PAYMENT',
+          product_code: 'FAST_INSTANT_TRADE_PAY',
           timeout_express: '15m',
-        },
-      })
-      assertOk(node, '支付宝下单失败')
-      const codeUrl = readString(node, 'qr_code')
-      if (!codeUrl) throw new PayGatewayError('支付宝未返回收款码')
-      return { codeUrl, providerTradeNo: null }
+        }),
+      }
+      if (/^https:\/\//.test(notifyUrl)) params.notify_url = notifyUrl
+      const returnUrl = checkoutReturnUrl(returnBase, input.orderId)
+      if (returnUrl) params.return_url = returnUrl
+      params.sign = signParams(params, privateKey)
+      const target = new URL(gateway)
+      for (const [key, value] of Object.entries(params)) target.searchParams.set(key, value)
+      return { codeUrl: target.toString(), providerTradeNo: null }
     },
     async query(orderId): Promise<ChannelSnapshot> {
       const node = await call(gateway, privateKey, publicKey, {
@@ -140,6 +150,11 @@ async function call(
     throw new PayGatewayError('支付宝验签失败，请核对支付宝公钥')
   }
   return JSON.parse(signed) as AlipayNode
+}
+
+function checkoutReturnUrl(base: string, orderId: string): string {
+  if (!/^https:\/\//.test(base)) return ''
+  return `${base}/wallet/pay?order=${orderId}`
 }
 
 function assertOk(node: AlipayNode, fallback: string): void {

@@ -55,6 +55,7 @@ export {
   isRechargeOrderId,
   rechargeOrderPayable,
   presentRechargeOrder,
+  isAlipayCheckoutUrl,
 } from './wallet.js'
 export type { JobLedgerLabels } from './points-ledger-labels.js'
 export {

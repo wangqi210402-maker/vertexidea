@@ -6,6 +6,7 @@ import {
   PAY_CHANNEL_TITLE,
   RECHARGE_STATUS_LABEL,
   channelClosedMessage,
+  isAlipayCheckoutUrl,
   isRechargeOrderId,
   parsePayChannel,
   parseRechargeYuan,
@@ -42,7 +43,9 @@ export function PayPage() {
   const [blocked, setBlocked] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
+  const [leaving, setLeaving] = useState(false)
   const creating = useRef(false)
+  const jumped = useRef(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -172,7 +175,24 @@ export function PayPage() {
     order?.points ??
     (yuanParam != null ? pointsForYuan(yuanParam, home?.pointsPerYuan) : null)
   const payable = order ? rechargeOrderPayable(order, now) : false
+  const checkoutUrl =
+    order?.codeUrl && isAlipayCheckoutUrl(order.codeUrl) ? order.codeUrl : null
   const remain = order ? new Date(order.expiresAt).getTime() - now : 0
+
+  useEffect(() => {
+    if (!validId || !checkoutUrl || !order || !payable || jumped.current) return
+    const key = `vertexidea.alipay.goto.${order.id}`
+    try {
+      if (sessionStorage.getItem(key) === '1') return
+      sessionStorage.setItem(key, '1')
+    } catch {
+      /* private mode still jumps once per page load */
+    }
+    jumped.current = true
+    setLeaving(true)
+    window.location.assign(checkoutUrl)
+  }, [validId, checkoutUrl, order, payable])
+
   const waiting =
     !order && !blocked && !error && (loading || homeLoading) && Boolean(channel)
 
@@ -291,7 +311,9 @@ export function PayPage() {
                     ? '已扫码，请在手机上确认'
                     : order && remain <= 0
                       ? '正在确认订单是否失效'
-                      : order
+                      : order && checkoutUrl && leaving
+                        ? '正在前往支付宝'
+                        : order
                         ? RECHARGE_STATUS_LABEL[order.status]
                         : error
                           ? '没能生成收款码'
@@ -357,21 +379,39 @@ export function PayPage() {
               </div>
             </div>
             <div>
-              <div className={styles.qrFrame}>
-                {order?.codeUrl ? (
-                  <QrImage value={order.codeUrl} label={`${title}收款码`} />
-                ) : (
-                  <div className={styles.qrWait}>
-                    {blocked
-                      ? '渠道开通后，这里会出现收款码'
-                      : error
-                        ? '收款码没有生成'
-                        : `正在向${title}申请收款码…`}
-                  </div>
-                )}
-              </div>
+              {checkoutUrl ? (
+                <div className={styles.openActions}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setLeaving(true)
+                      window.location.assign(checkoutUrl)
+                    }}
+                  >
+                    前往支付宝付款
+                  </Button>
+                </div>
+              ) : (
+                <div className={styles.qrFrame}>
+                  {order?.codeUrl ? (
+                    <QrImage value={order.codeUrl} label={`${title}收款码`} />
+                  ) : (
+                    <div className={styles.qrWait}>
+                      {blocked
+                        ? '渠道开通后，这里会出现收款码'
+                        : error
+                          ? '收款码没有生成'
+                          : `正在向${title}申请收款码…`}
+                    </div>
+                  )}
+                </div>
+              )}
               <p className={styles.scan}>
-                {channel ? PAY_CHANNEL_SCAN[channel] : '扫码完成充值'}
+                {checkoutUrl
+                  ? '将打开支付宝收银台。请用付款人的支付宝登录。'
+                  : channel
+                    ? PAY_CHANNEL_SCAN[channel]
+                    : '扫码完成充值'}
               </p>
             </div>
           </section>

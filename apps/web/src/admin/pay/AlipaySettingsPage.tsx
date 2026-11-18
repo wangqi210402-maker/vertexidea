@@ -37,7 +37,7 @@ export function AlipaySettingsPage() {
         {settings ? (
           <>
             <p className={styles.note}>
-              {settings.alipayReady ? '已开通，可以生成收款码。' : '未开通。'}
+              {settings.alipayReady ? '已开通，可以跳转收银台。' : '未开通。'}
               密钥只在保存时提交，页面不回显，留空表示不修改。
             </p>
             <Field label="AppId" htmlFor="pay-alipay-app">

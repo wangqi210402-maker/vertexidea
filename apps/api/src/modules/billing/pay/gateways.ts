@@ -71,6 +71,7 @@ export function buildPayGateways(
     alipayPublicKey: material.alipayPublicKey,
     gateway: material.alipayGateway,
     notifyUrl: notifyBase ? `${notifyBase}${ApiPath.payAlipayNotify}` : '',
+    returnBase: notifyBase,
   })
   const wechat = createWechatGateway({
     appId: material.wechatAppId,
