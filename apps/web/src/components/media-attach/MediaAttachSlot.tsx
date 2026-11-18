@@ -112,7 +112,7 @@ function FilledAttach({
     >
       <button
         type="button"
-        className={cx(styles.attach, styles.attachHas)}
+        className={cx(styles.attach, styles.attachHas, video && styles.attachVideo)}
         onClick={onOpen}
         aria-label={
           clock
@@ -122,21 +122,19 @@ function FilledAttach({
               : `${label}已选`
         }
       >
-        {chipSrc ? (
-          video ? (
-            <video
-              ref={chipRef}
-              src={asset.url}
-              muted
-              loop
-              playsInline
-              autoPlay={motionOk}
-              preload={motionOk ? 'auto' : 'metadata'}
-              onLoadedMetadata={onMeta}
-            />
-          ) : (
-            <img src={chipSrc} alt="" />
-          )
+        {video && (asset.url || chipSrc) ? (
+          <video
+            ref={chipRef}
+            src={asset.url || chipSrc}
+            muted
+            loop
+            playsInline
+            autoPlay={motionOk}
+            preload={motionOk ? 'auto' : 'metadata'}
+            onLoadedMetadata={onMeta}
+          />
+        ) : chipSrc ? (
+          <img src={chipSrc} alt="" />
         ) : (
           <span className={styles.attachMeta}>
             <Icon size={14} />
@@ -148,14 +146,7 @@ function FilledAttach({
           </span>
         ) : null}
         {clock ? (
-          <span
-            className={cx(
-              styles.attachDuration,
-              badge && styles.attachDurationEnd,
-            )}
-          >
-            {clock}
-          </span>
+          <span className={styles.attachDuration}>{clock}</span>
         ) : null}
         <span
           className={styles.attachClear}
@@ -191,6 +182,9 @@ function FilledAttach({
           ) : (
             <img src={previewSrc} alt="" />
           )}
+          {clock ? (
+            <span className={styles.previewDuration}>{clock}</span>
+          ) : null}
         </div>
       ) : null}
     </div>

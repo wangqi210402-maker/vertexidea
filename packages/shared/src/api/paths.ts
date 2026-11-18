@@ -46,6 +46,8 @@ export const ApiPath = {
    * Tenant keys + shared `templates/` only.
    */
   mediaSignGets: `${API_BASE}/media/sign-gets`,
+  /** Cut a stored reference video to the selected model's duration window. */
+  mediaTrim: `${API_BASE}/media/trim`,
   templates: `${API_BASE}/templates`,
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,

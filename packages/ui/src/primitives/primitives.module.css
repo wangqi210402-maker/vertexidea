@@ -745,6 +745,16 @@
   padding: 16px 18px;
 }
 
+.dialogFit {
+  min-height: 0;
+}
+
+.dialogBodyFit {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .dialogFooter {
   display: flex;
   flex-wrap: wrap;

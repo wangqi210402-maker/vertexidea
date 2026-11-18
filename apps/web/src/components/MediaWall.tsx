@@ -120,8 +120,10 @@ function MediaWallCard({
   const [attempt, setAttempt] = useState(0)
   const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [probedBadge, setProbedBadge] = useState('')
   const badgePlacement = item.badgePlacement ?? 'end'
   const badgeTone = item.badgeTone ?? 'neutral'
+  const hasBadge = item.badge != null && item.badge !== ''
 
   const stopPreview = useEffectEvent(() => {
     if (enterTimer.current) {
@@ -191,6 +193,35 @@ function MediaWallCard({
     io.observe(el)
     return () => io.disconnect()
   }, [])
+
+  useEffect(() => {
+    if (!near || hasBadge || !previewUrl) return
+    let cancelled = false
+    const video = document.createElement('video')
+    video.preload = 'metadata'
+    video.muted = true
+    const finish = () => {
+      video.onloadedmetadata = null
+      video.onerror = null
+      video.removeAttribute('src')
+      video.load()
+    }
+    video.onloadedmetadata = () => {
+      const duration = video.duration
+      finish()
+      if (cancelled || !Number.isFinite(duration) || duration <= 0) return
+      const total = Math.max(1, Math.round(duration))
+      const m = Math.floor(total / 60)
+      const s = total % 60
+      setProbedBadge(`${m}:${String(s).padStart(2, '0')}`)
+    }
+    video.onerror = () => finish()
+    video.src = previewUrl
+    return () => {
+      cancelled = true
+      finish()
+    }
+  }, [near, hasBadge, previewUrl])
 
   const scheduleRetry = useEffectEvent((delay: number) => {
     if (loadedRef.current || retryTimer.current != null) return
@@ -278,7 +309,7 @@ function MediaWallCard({
             {item.selected ? <Check size={12} /> : null}
           </span>
         ) : null}
-        {item.badge != null && item.badge !== '' ? (
+        {hasBadge || probedBadge ? (
           <span
             className={cx(
               styles.badge,
@@ -286,7 +317,7 @@ function MediaWallCard({
               badgeTone === 'warn' && styles.badgeWarn,
             )}
           >
-            {item.badge}
+            {hasBadge ? item.badge : probedBadge}
           </span>
         ) : null}
         <div className={styles.scrim}>

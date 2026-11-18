@@ -17,8 +17,10 @@ import {
   isApimartSeedance25ModelKey,
   isApimartWan30ModelKey,
   parseVideoCapabilities,
+  referenceVideoTrimBounds,
+  SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
   videoDurationRange,
-  WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
+  type TrimRange,
 } from '@vertexidea/shared'
 import {
   Button,
@@ -40,6 +42,7 @@ import {
 import { fetchCatalogModels } from '../../api/catalog'
 import { ApiClientError } from '../../api/client'
 import { createJob } from '../../api/jobs'
+import { trimMedia } from '../../api/media'
 import { useAuth } from '../../auth/AuthContext'
 import {
   RECOVERING_MESSAGE,
@@ -51,6 +54,7 @@ import {
   MediaAttachSlot,
   MediaPickerDrawer,
   appendUniqueMediaRef,
+  assetToMediaRef,
   catalogAssetIds,
   mediaUrls,
   templateToMediaRef,
@@ -61,6 +65,8 @@ import { useApiGuard } from '../../hooks/useApiGuard'
 import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
 import { VideoTemplateWall } from './gallery/VideoTemplateWall'
+import { probeVideoDurationMs } from './probe-video-duration'
+import { VideoTrimDialog } from './trim/VideoTrimDialog'
 import { templateDurationSec } from './templates/template-duration'
 import styles from './videogen.module.css'
 
@@ -91,9 +97,14 @@ const HERO_CREATIVE = {
   sub: '选模型、调画幅与时长，输入描述即可生成。不做换鞋包装，按模型本身的能力出片。',
 } as const
 
-function wanReferenceTooLongMessage(sec: number): string {
-  const limit = WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC
-  return `参考视频约 ${sec} 秒，超过 Wan 3.0 的 ${limit} 秒上限。请裁剪到 ${limit} 秒以内后再上传，或改用 Seedance 2.5。`
+function referenceTooLongMessage(input: {
+  modelLabel: string
+  sec: number
+  limit: number
+  offerSeedance: boolean
+}): string {
+  const base = `参考视频约 ${input.sec} 秒，超过 ${input.modelLabel} 的 ${input.limit} 秒上限。请裁剪到 ${input.limit} 秒以内后再上传`
+  return input.offerSeedance ? `${base}，或改用 Seedance 2.5。` : `${base}。`
 }
 
 function formatDurationOptionLabel(seconds: number): string {
@@ -170,8 +181,11 @@ export default function VideogenPage({
   const composerFocusRef = useRef<HTMLDivElement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
-  const [wanLimitOpen, setWanLimitOpen] = useState(false)
-  const wanLimitKeyRef = useRef('')
+  const [limitOpen, setLimitOpen] = useState(false)
+  const [trimOpen, setTrimOpen] = useState(false)
+  const [trimPending, setTrimPending] = useState(false)
+  const [trimError, setTrimError] = useState<string | null>(null)
+  const limitKeyRef = useRef('')
 
   const selectedModel = useMemo(
     () => catalogModels.find((m) => m.id === modelId) ?? null,
@@ -206,11 +220,35 @@ export default function VideogenPage({
     videoAsset?.durationMs && videoAsset.durationMs > 0
       ? Math.max(1, Math.round(videoAsset.durationMs / 1000))
       : undefined
-  const wanRefTooLong =
-    !isCreative &&
-    wan30 &&
+  const rawDurationSec =
+    videoAsset?.durationMs && videoAsset.durationMs > 0
+      ? videoAsset.durationMs / 1000
+      : 0
+  const trimBounds =
+    !isCreative && selectedModel
+      ? referenceVideoTrimBounds({
+          modelKey: selectedModel.modelKey,
+          maxReferenceVideoDurationSec: videoCaps.maxReferenceVideoDurationSec,
+        })
+      : null
+  const refTooLong =
+    trimBounds != null &&
     measuredSec != null &&
-    measuredSec > WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC
+    measuredSec > trimBounds.maxSec
+  const offerSeedance =
+    wan30 &&
+    seedanceModel != null &&
+    measuredSec != null &&
+    measuredSec <= SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC
+  const limitMessage =
+    refTooLong && measuredSec != null && trimBounds
+      ? referenceTooLongMessage({
+          modelLabel: selectedModel?.label ?? '当前模型',
+          sec: measuredSec,
+          limit: trimBounds.maxSec,
+          offerSeedance,
+        })
+      : null
   const hero = isCreative ? HERO_CREATIVE : HERO
 
   useEffect(() => {
@@ -285,21 +323,20 @@ export default function VideogenPage({
   }, [durationOpen])
 
   useEffect(() => {
-    if (!wanRefTooLong || measuredSec == null) {
-      wanLimitKeyRef.current = ''
-      setWanLimitOpen(false)
+    if (!refTooLong || limitMessage == null) {
+      limitKeyRef.current = ''
+      setLimitOpen(false)
       setError((prev) =>
-        prev != null && prev.includes('超过 Wan 3.0 的') ? null : prev,
+        prev != null && prev.includes('秒上限') ? null : prev,
       )
       return
     }
-    const message = wanReferenceTooLongMessage(measuredSec)
-    setError(message)
+    setError(limitMessage)
     const key = `${modelId}:${videoAsset?.id ?? ''}:${measuredSec}`
-    if (wanLimitKeyRef.current === key) return
-    wanLimitKeyRef.current = key
-    setWanLimitOpen(true)
-  }, [wanRefTooLong, measuredSec, modelId, videoAsset?.id])
+    if (limitKeyRef.current === key) return
+    limitKeyRef.current = key
+    if (!trimOpen) setLimitOpen(true)
+  }, [refTooLong, limitMessage, measuredSec, modelId, videoAsset?.id, trimOpen])
 
   const openPicker = (slot: MediaPickerSlot) => {
     // Action gate (A12): browse free; opening picker requires login.
@@ -497,10 +534,46 @@ export default function VideogenPage({
     const faceImageUrls = mediaUrls(faceAssets)
     const backgroundImageUrls = mediaUrls(backgroundAssets)
     const videoUrl = videoAsset?.url?.trim() ?? ''
-    if (wanRefTooLong && measuredSec != null) {
-      setError(wanReferenceTooLongMessage(measuredSec))
-      setWanLimitOpen(true)
+    if (refTooLong && limitMessage) {
+      setError(limitMessage)
+      setTrimOpen(false)
+      setLimitOpen(true)
       return
+    }
+    let probedDurationMs: number | undefined
+    if (trimBounds && videoUrl && measuredSec == null) {
+      setPending(true)
+      const probedMs = await probeVideoDurationMs(videoUrl)
+      if (probedMs == null) {
+        setPending(false)
+        setError('无法确认参考视频时长，请稍后重试')
+        return
+      }
+      probedDurationMs = probedMs
+      setVideoAsset((prev) =>
+        prev && prev.id === videoAsset?.id
+          ? { ...prev, durationMs: probedMs }
+          : prev,
+      )
+      const sec = Math.max(1, Math.round(probedMs / 1000))
+      if (sec > trimBounds.maxSec) {
+        setPending(false)
+        setError(
+          referenceTooLongMessage({
+            modelLabel: selectedModel?.label ?? '当前模型',
+            sec,
+            limit: trimBounds.maxSec,
+            offerSeedance:
+              wan30 &&
+              seedanceModel != null &&
+              sec <= SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
+          }),
+        )
+        setTrimOpen(false)
+        setLimitOpen(true)
+        return
+      }
+      setPending(false)
     }
     if (!videoUrl) {
       setError('请上传参考视频')
@@ -548,11 +621,12 @@ export default function VideogenPage({
         ? videoAsset.id
         : undefined
     const referenceDurationMs =
-      typeof videoAsset?.durationMs === 'number' &&
+      probedDurationMs ??
+      (typeof videoAsset?.durationMs === 'number' &&
       Number.isFinite(videoAsset.durationMs) &&
       videoAsset.durationMs > 0
         ? videoAsset.durationMs
-        : undefined
+        : undefined)
     setPending(true)
     setError(null)
     setOk(null)
@@ -639,6 +713,42 @@ export default function VideogenPage({
             : pickSlot === 'effectBackground'
               ? new Set(backgroundAssets.map((a) => a.id))
               : new Set(faceAssets.map((a) => a.id))
+
+  const confirmTrim = async (range: TrimRange) => {
+    if (!videoAsset || !modelId) return
+    const source =
+      videoAsset.source === 'template'
+        ? { templateId: videoAsset.id }
+        : videoAsset.source === 'upload' || videoAsset.source === 'asset'
+          ? { assetId: videoAsset.id }
+          : null
+    if (!source) {
+      setTrimError('这个参考视频无法裁剪')
+      return
+    }
+    setTrimPending(true)
+    setTrimError(null)
+    try {
+      const authed = requireToken()
+      const result = await trimMedia(
+        authed,
+        {
+          modelId,
+          startSec: range.startSec,
+          endSec: range.endSec,
+          ...source,
+        },
+        crypto.randomUUID(),
+      )
+      setVideoAsset(assetToMediaRef(result.asset, 'upload'))
+      setTrimOpen(false)
+      setLimitOpen(false)
+    } catch (err) {
+      setTrimError(onError(err))
+    } finally {
+      setTrimPending(false)
+    }
+  }
 
   const costLabel = selectedModel
     ? channelQuoteLabel(selectedModel, {
@@ -916,24 +1026,33 @@ export default function VideogenPage({
         </div>
 
         <Dialog
-          open={wanLimitOpen}
+          open={limitOpen}
           size="sm"
-          title="参考视频超过 15 秒"
-          description={
-            measuredSec != null ? wanReferenceTooLongMessage(measuredSec) : undefined
+          title={
+            trimBounds
+              ? `参考视频超过 ${trimBounds.maxSec} 秒`
+              : '参考视频超过模型上限'
           }
-          onClose={() => setWanLimitOpen(false)}
+          description={limitMessage ?? undefined}
+          onClose={() => setLimitOpen(false)}
           footer={
             <>
-              <Button variant="ghost" onClick={() => setWanLimitOpen(false)}>
+              <Button
+                variant={offerSeedance ? 'ghost' : 'primary'}
+                onClick={() => {
+                  setTrimError(null)
+                  setLimitOpen(false)
+                  setTrimOpen(true)
+                }}
+              >
                 我去裁剪
               </Button>
-              {seedanceModel ? (
+              {offerSeedance && seedanceModel ? (
                 <Button
                   variant="primary"
                   onClick={() => {
                     setModelId(seedanceModel.id)
-                    setWanLimitOpen(false)
+                    setLimitOpen(false)
                   }}
                 >
                   改用 Seedance 2.5
@@ -942,6 +1061,26 @@ export default function VideogenPage({
             </>
           }
         />
+
+        {trimBounds && videoAsset ? (
+          <VideoTrimDialog
+            open={trimOpen}
+            src={videoAsset.url}
+            durationSec={rawDurationSec}
+            minSec={trimBounds.minSec}
+            maxSec={trimBounds.maxSec}
+            modelLabel={selectedModel?.label ?? '当前模型'}
+            pending={trimPending}
+            error={trimError}
+            onClose={() => {
+              setTrimOpen(false)
+              if (refTooLong) setLimitOpen(true)
+            }}
+            onConfirm={(range) => {
+              void confirmTrim(range)
+            }}
+          />
+        ) : null}
 
         <Dialog
           open={promptOpen}

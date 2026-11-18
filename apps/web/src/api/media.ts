@@ -1,4 +1,9 @@
-import { ApiPath, CONTENT_TYPE_JSON } from '@vertexidea/shared'
+import {
+  ApiPath,
+  CONTENT_TYPE_JSON,
+  type TrimMediaRequest,
+  type TrimMediaResult,
+} from '@vertexidea/shared'
 import { apiFetch } from './client'
 
 export type MediaSignGetItem = {
@@ -17,5 +22,19 @@ export function signMediaGets(
     token,
     headers: { 'Content-Type': CONTENT_TYPE_JSON },
     body: JSON.stringify({ objectKeys }),
+  })
+}
+
+export function trimMedia(
+  token: string,
+  body: TrimMediaRequest,
+  idempotencyKey: string,
+): Promise<TrimMediaResult> {
+  return apiFetch<TrimMediaResult>(ApiPath.mediaTrim, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
   })
 }

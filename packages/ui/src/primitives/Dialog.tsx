@@ -16,6 +16,8 @@ export type DialogProps = {
   onClose: () => void;
   size?: DialogSize;
   className?: string;
+  /** Body fills the panel and does not scroll. Children shrink instead. */
+  fit?: boolean;
 };
 
 const SIZE_CLASS: Record<DialogSize, string | undefined> = {
@@ -40,6 +42,7 @@ export function Dialog({
   onClose,
   size = 'md',
   className,
+  fit = false,
 }: DialogProps) {
   const handleEscape = useEffectEvent(() => {
     onClose();
@@ -71,6 +74,7 @@ export function Dialog({
           styles.dialogPanel,
           SIZE_CLASS[size],
           !showBody && styles.dialogCompact,
+          fit && styles.dialogFit,
           className,
         )}
         role="dialog"
@@ -89,7 +93,9 @@ export function Dialog({
           <IconButton icon={X} aria-label="关闭" onClick={onClose} />
         </header>
         {showBody ? (
-          <div className={styles.dialogBody}>{children}</div>
+          <div className={cx(styles.dialogBody, fit && styles.dialogBodyFit)}>
+            {children}
+          </div>
         ) : null}
         {footer != null ? (
           <footer className={styles.dialogFooter}>{footer}</footer>

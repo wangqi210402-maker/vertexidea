@@ -71,12 +71,14 @@ import {
   type UpdateChannelRequest,
   type UpdateMeRequest,
   type UpdateProductRequest,
+  type TrimMediaRequest,
   type UpdateProxyRequest,
   type UpsertModelPriceRequest,
   type UpsertProductPriceRequest,
   VertexProductCategory,
   posterObjectKeyCandidates,
 } from '@vertexidea/shared'
+import { MediaTrimService } from '../modules/catalog/media-trim-service.js'
 import {
   assertTenantObjectKey,
   UPLOAD_MAX_BYTES,
@@ -1879,6 +1881,27 @@ export async function registerRoutes(
       return sendSuccess(reply, data, req.requestId)
     },
   )
+
+  app.post(ApiPath.mediaTrim, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const body = req.body as TrimMediaRequest
+    const played = await withWriteIdempotency(
+      ctx.idempotency,
+      auth.userId,
+      'POST /media/trim',
+      idemKey,
+      req.requestId,
+      () =>
+        new MediaTrimService(
+          ctx.objects,
+          ctx.assets,
+          ctx.templates,
+          ctx.channels,
+        ).trim(auth, body),
+    )
+    return reply.status(played.status).send(played.body)
+  })
 
   app.get(ApiPath.templates, async (req, reply) => {
     const q = req.query as Record<string, string | undefined>

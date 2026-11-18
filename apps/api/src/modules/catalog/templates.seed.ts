@@ -454,10 +454,17 @@ export async function seedDemoTemplates(
         previewVideoUrl: templates.previewVideoUrl,
         title: templates.title,
         origin: templates.origin,
+        tags: templates.tags,
       })
       .from(templates)
       .where(eq(templates.id, def.id))
       .limit(1)
+
+    const keptDur = (existing?.tags ?? []).find((tag) => tag.startsWith('dur:'))
+    const tags =
+      keptDur && !def.tags.some((tag) => tag.startsWith('dur:'))
+        ? [...def.tags, keptDur]
+        : def.tags
 
     if (existing) {
       const sameUrls =
@@ -475,7 +482,7 @@ export async function seedDemoTemplates(
           thumbUrl,
           previewVideoUrl,
           title: def.title,
-          tags: def.tags,
+          tags,
           featureId: def.featureId ?? null,
           origin: 'system',
           updatedAt: now,

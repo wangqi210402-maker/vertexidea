@@ -178,6 +178,20 @@ export class TemplateService {
     return this.present(row)
   }
 
+  /** Stored object key for a system template preview. Signed URLs are not fetched. */
+  async systemVideoObjectKey(id: string): Promise<string> {
+    if (!isCacheableId(id)) throw AppError.validation('无效的 ID')
+    const [row] = await this.db
+      .select({ previewVideoUrl: templates.previewVideoUrl })
+      .from(templates)
+      .where(and(eq(templates.id, id), eq(templates.origin, 'system')))
+      .limit(1)
+    if (!row) throw AppError.notFound('模板不存在')
+    const key = unsignedObjectKeyFromMediaUrl(this.mediaBase, row.previewVideoUrl)
+    if (!key) throw AppError.validation('模板视频不在对象存储中，无法裁剪')
+    return key
+  }
+
   async list(
     auth: AuthContext,
     query: {

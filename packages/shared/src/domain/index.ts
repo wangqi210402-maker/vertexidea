@@ -310,6 +310,16 @@ export {
   SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
   SEEDANCE25_MIN_REFERENCE_VIDEO_DURATION_SEC,
 } from './apimart-seedance25.js'
+export type { TrimMediaRequest, TrimMediaResult, TrimRange } from './video-trim.js'
+export {
+  defaultTrimRange,
+  dragTrimEdge,
+  referenceVideoTrimBounds,
+  resolveTrimRange,
+  roundedMediaSeconds,
+  slideTrimWindow,
+  trimmedDurationIssue,
+} from './video-trim.js'
 export type {
   TextModelCapabilities,
 } from './text-capabilities.js'
