@@ -52,8 +52,29 @@ const BUILTIN_MODELS = [
   },
 ] as const
 
+/**
+ * Portraits promoted from the local library.
+ * Bytes live once under system/library/models; every project row points there.
+ */
+const SHARED_LIBRARY_MODELS = [
+  { code: 'lbm_78dab5404efbae7667d08d67', name: '魏安然' },
+  { code: 'lbm_25fb5a088a56196747fe9598', name: '江知夏' },
+  { code: 'lbm_dfd360b95b051d58f086749e', name: '白清和' },
+  { code: 'lbm_bb2420df772dfaba7c6aa269', name: '蒋婉清' },
+  { code: 'lbm_eb30ef01b5d9ef300f1fc3bb', name: '郭听澜' },
+  { code: 'lbm_e4398a569d3270f63266d4d0', name: '郝慕晴' },
+] as const
+
 /** One portrait per builtin model (identity only). */
 const SLOT_ROLES = ['identity'] as const
+
+function sharedImageKey(code: string): string {
+  return `system/library/models/${code}/identity.jpg`
+}
+
+function sharedThumbKey(code: string): string {
+  return `system/library/models/${code}/identity.thumb.webp`
+}
 
 function assetRoot(): string {
   const here = path.dirname(fileURLToPath(import.meta.url))
@@ -100,8 +121,8 @@ async function projectOwners(db: Db): Promise<Scope[]> {
 }
 
 /**
- * Put M1–M5 into each project library when that code is missing.
- * Images stay in object storage; a later boot does not upload again.
+ * Put M1–M5 and the shared portrait set into each project library
+ * when that code is missing. Images stay in object storage.
  */
 export async function seedBuiltinLibraryModels(deps: {
   db: Db
@@ -116,6 +137,13 @@ export async function seedBuiltinLibraryModels(deps: {
   for (const scope of scopes) {
     for (const [index, spec] of BUILTIN_MODELS.entries()) {
       const inserted = await ensureBuiltinModel(deps, scope, spec, root, index)
+      if (inserted) {
+        created += 1
+        touched.add(`${scope.orgId}\n${scope.projectId}`)
+      }
+    }
+    for (const [index, spec] of SHARED_LIBRARY_MODELS.entries()) {
+      const inserted = await ensureSharedBuiltinModel(deps, scope, spec, index)
       if (inserted) {
         created += 1
         touched.add(`${scope.orgId}\n${scope.projectId}`)
@@ -212,5 +240,76 @@ async function ensureBuiltinModel(
       })
       .where(eq(libraryModels.id, modelId))
   }
+  return true
+}
+
+/** One shared portrait, referenced by every project. No second upload. */
+async function ensureSharedBuiltinModel(
+  deps: { db: Db; objects: ObjectStorePort },
+  scope: Scope,
+  spec: (typeof SHARED_LIBRARY_MODELS)[number],
+  index: number,
+): Promise<boolean> {
+  const [existing] = await deps.db
+    .select({ id: libraryModels.id })
+    .from(libraryModels)
+    .where(
+      and(
+        eq(libraryModels.orgId, scope.orgId),
+        eq(libraryModels.projectId, scope.projectId),
+        eq(libraryModels.code, spec.code),
+      ),
+    )
+    .limit(1)
+  if (existing) return false
+
+  const [sameName] = await deps.db
+    .select({ id: libraryModels.id })
+    .from(libraryModels)
+    .where(
+      and(
+        eq(libraryModels.orgId, scope.orgId),
+        eq(libraryModels.projectId, scope.projectId),
+        eq(libraryModels.name, spec.name),
+      ),
+    )
+    .limit(1)
+  if (sameName) return false
+
+  const imageKey = sharedImageKey(spec.code)
+  if (deps.objects.exists && !(await deps.objects.exists(imageKey))) {
+    console.warn(`[library] shared model missing object ${spec.code}`)
+    return false
+  }
+  const thumbKey = sharedThumbKey(spec.code)
+  const thumb =
+    deps.objects.exists && (await deps.objects.exists(thumbKey)) ? thumbKey : null
+  const now = new Date(Date.now() - (BUILTIN_MODELS.length + index) * 1000)
+  const modelId = `lbm_builtin_${scope.orgId}_${scope.projectId}_${spec.code}`
+  await deps.db.insert(libraryModels).values({
+    id: modelId,
+    orgId: scope.orgId,
+    projectId: scope.projectId,
+    userId: scope.userId,
+    origin: 'system',
+    code: spec.code,
+    name: spec.name,
+    notes: '系统内置虚拟模特',
+    coverObjectKey: imageKey,
+    coverThumbObjectKey: thumb,
+    createdAt: now,
+    updatedAt: now,
+  })
+  await deps.db.insert(libraryModelSlots).values({
+    id: `lbs_builtin_${scope.orgId}_${scope.projectId}_${spec.code}_identity`,
+    modelId,
+    orgId: scope.orgId,
+    projectId: scope.projectId,
+    role: 'identity',
+    objectKey: imageKey,
+    thumbObjectKey: thumb,
+    sortOrder: 0,
+    createdAt: now,
+  })
   return true
 }
