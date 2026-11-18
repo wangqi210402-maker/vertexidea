@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew the Vertexidea OSS custom-domain certificate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/lib/vertexidea/oss-cert
+EnvironmentFile=/var/lib/vertexidea/oss-cert/renew.env
+ExecStart=/usr/local/bin/node /var/lib/vertexidea/oss-cert/oss-cert-renew.mjs
+NoNewPrivileges=true
+TimeoutStartSec=300

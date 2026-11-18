@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   JOB_MAX_OUTPUTS_PHASE_A,
   JobStatus,
+  jobSlotPhase,
   jobStatusLabelZh,
   normalizeJobCreateInput,
   resolveExpectedOutputCount,
@@ -200,5 +201,19 @@ describe('rollupBatchFromUnits', () => {
         { status: JobStatus.Archived, progress: 100 },
       ]),
     ).toEqual({ status: JobStatus.Succeeded, progress: 100 })
+  })
+})
+
+describe('jobSlotPhase', () => {
+  it('shows a stored image without waiting for the sibling task', () => {
+    expect(jobSlotPhase({ state: 'completed', hasOutput: true })).toBe('ready')
+    expect(jobSlotPhase({ state: 'active', hasOutput: true })).toBe('ready')
+  })
+
+  it('follows the queue message when that still has no image yet', () => {
+    expect(jobSlotPhase({ state: 'active', hasOutput: false })).toBe('running')
+    expect(jobSlotPhase({ state: 'waiting', hasOutput: false })).toBe('pending')
+    expect(jobSlotPhase({ state: 'completed', hasOutput: false })).toBe('running')
+    expect(jobSlotPhase({ state: 'failed', hasOutput: false })).toBe('failed')
   })
 })

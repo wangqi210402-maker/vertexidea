@@ -66,6 +66,14 @@ export const APIMART_SEED: ChannelSeed = {
       sort: 40,
     },
     {
+      modelKey: 'gpt-image-2.6-sunburst',
+      label: 'GPT Image 2.6 Sunburst',
+      modality: 'image',
+      defaultPoints: 2,
+      capabilities: { ...CAPS_GPT_IMAGE_25 },
+      sort: 45,
+    },
+    {
       modelKey: 'seedream-5-0-pro',
       label: 'Seedream 5.0 Pro',
       modality: 'image',

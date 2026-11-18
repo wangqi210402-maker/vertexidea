@@ -148,47 +148,37 @@ export function GarmentEditorDialog({
     <Dialog
       open={open}
       onClose={() => onOpenChange(false)}
-      title={editing ? '编辑服装' : '登记服装'}
-      description="上传 1–3 张多角度参考图，填写名称即可"
-      size="md"
+      title={editing ? '编辑服装' : '新建服装'}
+      description="上传 1–3 张参考图，填写名称与分类即可登记"
+      size="lg"
+      className={styles.modelEditorDialog}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+          >
+            取消
+          </Button>
+          <Button type="submit" form={formId}>
+            {editing ? '保存' : '创建'}
+          </Button>
+        </>
+      }
     >
       <form
         id={formId}
-        className={styles.editorForm}
+        className={styles.uploadLayout}
         onSubmit={onSubmit}
         onPaste={createAnglePasteHandler({
           enabled: angles.canAdd,
           onAddFiles: angles.addFiles,
         })}
       >
-        <Field label="名称" htmlFor={`${formId}-name`}>
-          <Input
-            id={`${formId}-name`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="如：米色针织开衫"
-            required
-          />
-        </Field>
-        <Field label="备注" htmlFor={`${formId}-notes`}>
-          <Input
-            id={`${formId}-notes`}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="可选"
-          />
-        </Field>
-
-        <LibraryCategoryField
-          token={token}
-          kind="garment"
-          formId={formId}
-          value={categoryId}
-          onChange={setCategoryId}
-          onCategoriesChanged={onCategoriesChanged}
-        />
-
         <MultiAngleImageField
+          stage
+          label="服装参考图"
           images={angles.images}
           canAdd={angles.canAdd}
           max={angles.max}
@@ -197,17 +187,50 @@ export function GarmentEditorDialog({
           onRemoveAt={angles.removeAt}
         />
 
-        {alertMessage ? <p className={styles.flash}>{alertMessage}</p> : null}
+        <div className={styles.uploadMeta}>
+          <div className={styles.uploadMetaMain}>
+            <p className={styles.uploadSectionLabel}>基本信息</p>
+            <Field label="名称" htmlFor={`${formId}-name`}>
+              <Input
+                id={`${formId}-name`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="如：米色针织开衫"
+                required
+              />
+            </Field>
+            <Field label="备注" htmlFor={`${formId}-notes`}>
+              <Input
+                id={`${formId}-notes`}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="可选，如风格、适用场景"
+              />
+            </Field>
+            <LibraryCategoryField
+              token={token}
+              kind="garment"
+              formId={formId}
+              value={categoryId}
+              onChange={setCategoryId}
+              onCategoriesChanged={onCategoriesChanged}
+            />
+          </div>
 
-        <div className={styles.editorActions}>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-          >
-            取消
-          </Button>
-          <Button type="submit">{editing ? '保存' : '登记'}</Button>
+          <aside className={styles.uploadTips} aria-label="参考图建议">
+            <p className={styles.uploadTipsTitle}>参考图建议</p>
+            <ul className={styles.uploadTipsList}>
+              <li>平铺或穿着都要看清款式和轮廓</li>
+              <li>光线均匀，避免强阴影与杂乱背景</li>
+              <li>可传 1–3 张，不同角度更稳</li>
+            </ul>
+          </aside>
+
+          {alertMessage ? (
+            <p className={styles.flash} role="alert">
+              {alertMessage}
+            </p>
+          ) : null}
         </div>
       </form>
     </Dialog>

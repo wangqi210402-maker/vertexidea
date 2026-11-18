@@ -62,8 +62,14 @@ export function unsignedObjectKeyFromMediaUrl(
       .map((seg) => decodeURIComponent(seg))
   const basePath = segments(baseUrl.pathname).join('/')
   const fullPath = segments(parsed.pathname).join('/')
-  if (fullPath !== basePath && !fullPath.startsWith(`${basePath}/`)) return null
-  const key = fullPath.slice(basePath.length).replace(/^\//, '')
+  let key: string
+  if (!basePath) {
+    key = fullPath
+  } else if (fullPath.startsWith(`${basePath}/`)) {
+    key = fullPath.slice(basePath.length + 1)
+  } else {
+    return null
+  }
   if (!key || key.includes('..')) return null
   return key
 }

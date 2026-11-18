@@ -253,6 +253,35 @@ export function modelStudioLibraryName(
   return raw.length > 128 ? raw.slice(0, 128) : raw
 }
 
+/** Text-to-image model for virtual models. Not the still-swap Banana model. */
+export const MODEL_STUDIO_IMAGE_MODEL_KEY = 'gpt-image-2.6-sunburst' as const
+
+/** Planning effort. The image API calls this complexity; the product calls it 思考. */
+export const MODEL_STUDIO_IMAGE_COMPLEXITY = 'high' as const
+
+export function modelStudioImageRequest(
+  prompt: string,
+  resolution: string,
+): {
+  model: typeof MODEL_STUDIO_IMAGE_MODEL_KEY
+  prompt: string
+  n: 1
+  size: '2:3'
+  resolution: '1k' | '2k' | '4k'
+  complexity: typeof MODEL_STUDIO_IMAGE_COMPLEXITY
+} {
+  const tier = resolution.trim().toLowerCase()
+  const resolved = tier === '1k' || tier === '4k' ? tier : '2k'
+  return {
+    model: MODEL_STUDIO_IMAGE_MODEL_KEY,
+    prompt,
+    n: 1,
+    size: '2:3',
+    resolution: resolved,
+    complexity: MODEL_STUDIO_IMAGE_COMPLEXITY,
+  }
+}
+
 /** Billable still count for product pricing. */
 export function modelStudioBillableCount(input: unknown): number {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {

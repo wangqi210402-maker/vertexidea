@@ -52,6 +52,28 @@ export const JobRole = {
 
 export type JobRole = (typeof JobRole)[keyof typeof JobRole]
 
+/**
+ * One queued generation inside a fan-out job. State is the queue message,
+ * not a slice of the parent percent.
+ */
+export type JobTaskState = 'waiting' | 'active' | 'completed' | 'failed'
+
+export type JobTask = {
+  index: number
+  state: JobTaskState
+}
+
+/** Slot phase from that task's own queue state and whether its image is stored. */
+export function jobSlotPhase(args: {
+  state: JobTaskState
+  hasOutput: boolean
+}): 'ready' | 'running' | 'pending' | 'failed' {
+  if (args.hasOutput) return 'ready'
+  if (args.state === 'failed') return 'failed'
+  if (args.state === 'active' || args.state === 'completed') return 'running'
+  return 'pending'
+}
+
 /** Ordered child summary for a batch parent — task-center slot authority. */
 export type JobUnitSummary = {
   id: string
@@ -83,6 +105,11 @@ export type Job = {
   parentId?: string | null
   /** Only on `role=batch`: ordered unit summaries for multi-thumb UI. */
   units?: JobUnitSummary[]
+  /**
+   * Fan-out queue messages for this job, one per expected still.
+   * Applied on read from the queue, never from the parent progress number.
+   */
+  tasks?: JobTask[]
   createdAt: string
   updatedAt: string
   /** Feature-specific input DTO; narrowed per feature schema. */

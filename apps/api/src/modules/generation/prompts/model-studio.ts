@@ -2,21 +2,29 @@
  * Virtual model studio — DeepSeek writes English T2I cores;
  * server appends stable COMMON fragments before APIMart.
  */
-import type { ModelStudioJobInput } from '@vertexidea/shared'
+import type {
+  ModelStudioBody,
+  ModelStudioJobInput,
+  ModelStudioRegion,
+} from '@vertexidea/shared'
 
 /** Essential common fragments (from model-studio prompt_common.json). */
 export const MODEL_STUDIO_COMMON = {
   wardrobe_spec:
-    'WARDROBE SPEC (highest priority): every outfit must be elegant, expensive-looking and figure-flattering - fine silk, satin, cashmere, fine-gauge knit or soft leather; slim or fitted silhouettes that follow the body and make the waist, bust and hip line clearly readable; feminine details such as thin straps, V neckline, open back, side slit, waist-cinching seam or a thin belt. STRICTLY AVOID oversized or boxy shapes, loose linen shirt over wide-leg trousers, shapeless tunics, heavy layering or anything that hides the figure.',
+    'WARDROBE SPEC (highest priority): keep the outfit named above. It is a current luxury fashion look for a shoe campaign: designed, textured, and styled, never a plain solid-color sheath or slip. Texture, contrast, or a second piece is required, such as lace, a ruffle, sequins, velvet, a peplum, a volume sleeve, or a blouse worn with a skirt. Waist and legs stay readable, and both shoes stay fully visible. STRICTLY AVOID a plain solid dress with no design detail, long trousers that cover the shoe, wide-leg pants to the floor, jeans, floor-length coats, and shapeless oversized clothes.',
+  shoes:
+    'SHOES (the product): one pair of high-end luxury shoes, a fine pointed heel or slingback in polished leather, both shoes fully visible from toe to heel, bare ankles, no fabric touching the shoe.',
   camera:
-    'CAMERA: full body head to toe; the model fills about 80% of the frame height, centred with even symmetric margins left and right and only a 10-12% margin below the soles; camera at about mid-thigh height, straight on and level; 85-105mm lens at f/8-f/11; soft but clearly DIRECTIONAL key light from the upper left at about 45 degrees; true-to-life neutral white balance, subtle film grain, high-end editorial finish. The frame contains only the model and the seamless backdrop — no studio equipment visible.',
-  skin: 'SKIN - cinematic real-human texture: clearly visible natural pores, fine expression lines, matte dry finish with only a faint sheen on the nose bridge and cheekbones; absolutely no acne, moles, freckles, plastic or airbrushed skin.',
+    'CAMERA: follow the POSE above. Full body, both shoes in frame, white seamless studio. The camera may be straight on, or a slight three-quarter, and the model may stand, shift her weight, or take a step. Keep her readable from the front. Not a side profile and not turned away. Soft directional light, neutral white balance, high-end editorial finish. No studio equipment in frame.',
+  skin: 'SKIN - cinematic real-human texture: clearly visible natural pores, matte dry finish; absolutely no acne, moles, freckles, plastic or airbrushed skin.',
   realism:
-    'REAL HUMAN PRESENCE: natural facial and body asymmetry, believable weight on one supporting leg, anatomically correct joints, living expression with eyes locked on the lens; a strong hourglass silhouette with a defined waist, flat stomach and very long legs (crotch-to-floor about 55-56 percent of height), slim arms and slim ankles.',
+    'REAL HUMAN PRESENCE: anatomically correct joints, a living expression, eyes toward the lens. The stance matches the POSE: standing, a hand on the hip, a hand in a pocket, or a step.',
+  lean:
+    'FRAME: seen from the front, slim fashion proportions: very long legs, a narrow defined waist, a small bust, a light ribcage. Not a full bust, not an hourglass, not a thick waist, not short legs.',
   bg_white:
     'BACKGROUND: a SOLID PURE WHITE seamless studio background - clean #FFFFFF with NO grey cast, NO gradient, NO vignette, NO visible wall or floor line; only a very faint soft contact shadow under the soles.',
   avoid:
-    'STRICTLY AVOID: empty hollow eyes, stiff frozen expression, floating limbs, plastic or ceramic skin, CGI, 3D render, text, watermark, logo, grey or coloured backdrop, studio equipment in frame, cropped feet, extra or deformed toes.',
+    'STRICTLY AVOID: a side profile, a back view, the same locked square stance on every picture, empty hollow eyes, stiff frozen expression, floating limbs, plastic or ceramic skin, CGI, 3D render, text, watermark, logo, grey or coloured backdrop, studio equipment in frame, cropped feet, extra or deformed toes.',
 } as const
 
 export type ModelStudioBuiltPrompt = {
@@ -54,19 +62,46 @@ const BODY_ZH: Record<string, string> = {
   tall: '高挑',
 }
 
+const SUPERMODEL_LEAD =
+  'A fashion campaign model: tall and slim, very long legs, a narrow defined waist, a small bust, a light torso. The figure is lean and elegant, not full and not hourglass. She faces the camera, and her stance may stand, shift, or step.'
+
+const CURVY_LEAD =
+  'A tall fashion model facing the camera, with a fuller bust and hip, waist and legs visible, not hidden in loose clothes. Her stance may stand, shift, or step.'
+
+/** Body line the image model reads first. 丰满 keeps a fuller fashion figure. */
+export function modelStudioLead(body?: ModelStudioBody | null): string {
+  return body === 'curvy' ? CURVY_LEAD : SUPERMODEL_LEAD
+}
+
 /** Append product-stable studio constraints after DeepSeek core text. */
-export function appendModelStudioCommon(core: string): string {
-  const body = core.trim()
-  if (!body) throw new Error('虚拟模特提示词为空')
+function originLine(region?: ModelStudioRegion | null): string | null {
+  if (region === 'chinese') return 'ORIGIN: East Asian.'
+  if (region === 'western') return 'ORIGIN: European.'
+  return null
+}
+
+export function appendModelStudioCommon(
+  core: string,
+  body?: ModelStudioBody | null,
+  region?: ModelStudioRegion | null,
+): string {
+  const text = core.trim()
+  if (!text) throw new Error('虚拟模特提示词为空')
   return [
-    body,
+    modelStudioLead(body),
+    originLine(region),
+    text,
     MODEL_STUDIO_COMMON.wardrobe_spec,
+    MODEL_STUDIO_COMMON.shoes,
     MODEL_STUDIO_COMMON.camera,
     MODEL_STUDIO_COMMON.skin,
     MODEL_STUDIO_COMMON.realism,
+    ...(body === 'curvy' ? [] : [MODEL_STUDIO_COMMON.lean]),
     MODEL_STUDIO_COMMON.bg_white,
     MODEL_STUDIO_COMMON.avoid,
-  ].join(' ')
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' ')
 }
 
 function paramLine(
@@ -93,16 +128,22 @@ export function buildModelStudioPromptWriterMessages(
     '{"stills":[{"prompt":"...","label":"...","poseName":"..."}]}',
     `The stills array MUST contain exactly ${count} items.`,
     'Each item is an identity card, not a finished prompt. Use exactly these keys:',
-    '{"label":"林晚","poseName":"重心在左","face":"...","hair":"...","wardrobe":"...","pose":"..."}',
-    'face, hair, wardrobe, and pose are English and concrete. Do not write a generic "beautiful young woman".',
-    'face MUST name face shape, eye shape, nose, lips, and skin undertone. These four cards are what the image model sees first.',
+    '{"label":"林晚","poseName":"正面站立","hair":"...","wardrobe":"...","shoes":"...","pose":"..."}',
+    'Do NOT describe the face. No eyes, nose, lips, cheeks, jaw, cheekbones, or facial bone structure. The image model chooses the face.',
+    'hair, wardrobe, shoes, and pose are English and concrete.',
+    'hair is styled for a campaign: soft waves or a finished salon shape, not flat and not unkempt.',
+    'Default body, when 身材 is 随机, 苗条, or 高挑: a slim fashion figure seen from the front. Tall, very long legs, a narrow defined waist, a small bust. Not full and not hourglass. Do not describe her face.',
+    'Only when 身材 is 丰满, use a fuller bust and hip, still facing the camera. Still do not describe the face.',
+    'wardrobe is one designed fashion look for a luxury-shoe campaign, never a plain solid-color dress. Pick a real combination and name its texture: a silk blouse with volume sleeves and a lace or ruffle skirt; a bustier with a peplum and cropped trousers that stop above the ankle; a sequin or velvet slip with one accessory such as a long scarf. Waist and legs stay readable, and the shoes stay fully visible. Never long trousers that cover the shoe, jeans, a floor-length coat, or a plain sheath with no texture, unless the user description explicitly asks.',
+    'shoes are the product: one pair of high-end pointed heels or slingbacks in polished leather, fully visible, bare ankles. Name the leather, the color, and the toe shape.',
+    'Each card uses a different pose and a different camera. Choose one and do not repeat it: standing relaxed with arms down; one hand on the hip and weight on one leg, a slight three-quarter; one hand in a pocket; a slow step toward the camera with one foot forward. She stays readable from the front. Never a side profile and never turned away. Both shoes stay visible.',
     count > 1
-      ? 'Each card is a DIFFERENT woman. face and wardrobe must not match any other card. Do not reuse bone structure, eye shape, nose, lip shape, or the same garment and color. A viewer must tell them apart with the face covered.'
-      : 'Write one specific woman, not a generic average face.',
+      ? 'Each card is a DIFFERENT woman. Tell them apart by hair, wardrobe color, and shoe design. Do not reuse the same garment or the same shoe.'
+      : 'Write one specific look, not a generic outfit.',
     'Every card MUST obey the user description and every structured field that is not 随机.',
-    'A field marked 随机 must not collapse to the same choice on every card: vary face, hair color, wardrobe color, and expression across the set.',
+    'A field marked 随机 must not collapse to the same choice on every card: vary hair color, wardrobe color, and shoe design across the set.',
     'Locked fields stay locked. If hair is 长发, every woman has long hair, but the color, parting, and texture still differ.',
-    'pose differs in weight, hands, and shoulder line. Pose is not how you make them different people.',
+    'poseName names that pose. Every poseName is different. Pose is not how you make them different people.',
     'Do NOT include CAMERA / SKIN / BACKGROUND / AVOID boilerplate — the server appends those.',
     'label: a distinct Chinese given name of 2 to 4 characters, such as 林晚. It is her name, not a description of her face. Every still must use a different label.',
     'poseName: short Chinese pose name.',
@@ -137,8 +178,10 @@ function stripJsonFence(raw: string): string {
 }
 
 type StillDraft = ModelStudioBuiltPrompt & {
-  face?: string
+  hair?: string
   wardrobe?: string
+  shoes?: string
+  pose?: string
 }
 
 function textField(o: Record<string, unknown>, key: string): string {
@@ -156,15 +199,15 @@ function identityKey(value: string): string {
 }
 
 function composeIdentityPrompt(card: {
-  face: string
   hair: string
   wardrobe: string
+  shoes: string
   pose: string
 }): string {
   return [
-    `MODEL: ${card.face}.`,
     `HAIR: ${card.hair}.`,
     `WARDROBE: ${card.wardrobe}.`,
+    `SHOES: ${card.shoes}.`,
     `POSE: ${card.pose}.`,
   ].join(' ')
 }
@@ -174,17 +217,19 @@ function asStill(raw: unknown): StillDraft | null {
   const o = raw as Record<string, unknown>
   const label = textField(o, 'label') || '虚拟模特'
   const poseName = textField(o, 'poseName') || '棚拍姿势'
-  const face = textField(o, 'face')
   const hair = textField(o, 'hair')
   const wardrobe = textField(o, 'wardrobe')
+  const shoes = textField(o, 'shoes')
   const pose = textField(o, 'pose')
-  if (face && hair && wardrobe && pose) {
+  if (hair && wardrobe && shoes && pose) {
     return {
-      prompt: composeIdentityPrompt({ face, hair, wardrobe, pose }),
+      prompt: composeIdentityPrompt({ hair, wardrobe, shoes, pose }),
       label,
       poseName,
-      face,
+      hair,
       wardrobe,
+      shoes,
+      pose,
     }
   }
   const prompt = textField(o, 'prompt')
@@ -265,15 +310,28 @@ export function parseModelStudioWriterResponse(
       nameKey,
     )
   }
-  if (count > 1 && picked.every((still) => still.face && still.wardrobe)) {
+  if (
+    count > 1 &&
+    picked.every((still) => still.hair && still.wardrobe && still.shoes)
+  ) {
     assertDistinct(
-      picked.map((still) => still.face ?? ''),
-      'DeepSeek 返回了相同的脸',
+      picked.map((still) => still.hair ?? ''),
+      'DeepSeek 返回了相同的发型',
     )
     assertDistinct(
       picked.map((still) => still.wardrobe ?? ''),
       'DeepSeek 返回了相同的衣服',
     )
+    assertDistinct(
+      picked.map((still) => still.shoes ?? ''),
+      'DeepSeek 返回了相同的鞋',
+    )
+    if (picked.every((still) => still.pose)) {
+      assertDistinct(
+        picked.map((still) => still.pose ?? ''),
+        'DeepSeek 返回了相同的姿势',
+      )
+    }
   }
   return picked.map(({ prompt, label, poseName }) => ({
     prompt,

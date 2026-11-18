@@ -57,7 +57,7 @@ export async function writeModelStudioStillPrompts(
   const cores = parseModelStudioWriterResponse(raw, input.count)
   const stills = cores.map((s) => ({
     ...s,
-    prompt: appendModelStudioCommon(s.prompt),
+    prompt: appendModelStudioCommon(s.prompt, input.body, input.region),
   }))
 
   console.info(

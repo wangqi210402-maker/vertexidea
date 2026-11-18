@@ -20,7 +20,8 @@ describe('writeModelStudioStillPrompts', () => {
                 poseName: '站姿',
                 face: 'oval Chinese face, almond eyes, straight nose, soft lips, warm undertone',
                 hair: 'long black hair',
-                wardrobe: 'ivory silk dress',
+                wardrobe: 'ivory silk mini slip',
+                shoes: 'black pointed leather pump',
                 pose: 'standing, weight on the left leg',
               },
               {
@@ -28,7 +29,8 @@ describe('writeModelStudioStillPrompts', () => {
                 poseName: '坐姿',
                 face: 'square Chinese face, round eyes, low nose, defined lips, neutral undertone',
                 hair: 'short black bob',
-                wardrobe: 'black tailored blazer',
+                wardrobe: 'black cropped jacket and tailored shorts',
+                shoes: 'oxblood sculptural leather heel',
                 pose: 'seated on a white block, ankles crossed',
               },
             ],
@@ -36,8 +38,11 @@ describe('writeModelStudioStillPrompts', () => {
       },
     )
     expect(stills).toHaveLength(2)
-    expect(stills[0]!.prompt).toContain('MODEL: oval Chinese face')
-    expect(stills[0]!.prompt).toContain('WARDROBE: ivory silk dress')
+    expect(stills[0]!.prompt).not.toContain('oval Chinese face')
+    expect(stills[0]!.prompt).not.toContain('almond eyes')
+    expect(stills[0]!.prompt).toContain('ORIGIN: East Asian.')
+    expect(stills[0]!.prompt).toContain('WARDROBE: ivory silk mini slip')
+    expect(stills[0]!.prompt).toContain('SHOES: black pointed leather pump')
     expect(stills[0]!.prompt).toContain('CAMERA:')
     expect(stills[1]!.poseName).toBe('坐姿')
   })

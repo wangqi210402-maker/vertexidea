@@ -1,5 +1,8 @@
 import { Queue } from 'bullmq'
-import { fanoutDispatchBullId } from './lifecycle/fanout-presence.js'
+import {
+  fanoutChildIdGroups,
+  fanoutDispatchBullId,
+} from './lifecycle/fanout-presence.js'
 import { eq, desc, and, isNull, asc, inArray } from 'drizzle-orm'
 import { jobs, jobOutputs } from '@vertexidea/db'
 import {
@@ -15,6 +18,7 @@ import {
   creativeRefMax,
   creativeVideogenRefMax,
   effectReplaceBillableCount,
+  MODEL_STUDIO_IMAGE_MODEL_KEY,
   modelStudioBillableCount,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
@@ -41,6 +45,8 @@ import {
   type Job,
   type JobOutput,
   type JobStatus,
+  type JobTask,
+  type JobTaskState,
   type JobUnitSummary,
   type Page,
   JobTimelinePhase,
@@ -625,7 +631,7 @@ export class JobService {
         rawInput = {
           ...parsed,
           channelId: 'apimart',
-          modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+          modelKey: MODEL_STUDIO_IMAGE_MODEL_KEY,
         }
       } catch (err) {
         if (err instanceof AppError) throw err
@@ -818,12 +824,57 @@ export class JobService {
    * a progress tick does not force the next list back onto Postgres.
    */
   async overlayLive<T extends Job>(items: readonly T[]): Promise<T[]> {
+    let live: T[]
     try {
-      return await overlayJobLive(this.redis, items)
+      live = await overlayJobLive(this.redis, items)
     } catch (err) {
       console.error('[jobs] live overlay', err)
-      return [...items]
+      live = [...items]
     }
+    try {
+      return await this.overlayFanoutTasks(live)
+    } catch (err) {
+      console.error('[jobs] fanout task overlay', err)
+      return live
+    }
+  }
+
+  /** Queue message state for each fan-out still. Not cached with the Postgres page. */
+  private async overlayFanoutTasks<T extends Job>(items: readonly T[]): Promise<T[]> {
+    const out: T[] = []
+    for (const job of items) {
+      if (job.status !== 'queued' && job.status !== 'running') {
+        out.push(job)
+        continue
+      }
+      const groups = fanoutChildIdGroups(job.feature, job.id, job.input)
+      if (groups.length === 0) {
+        out.push(job)
+        continue
+      }
+      const tasks: JobTask[] = []
+      for (let index = 0; index < groups.length; index++) {
+        tasks.push({
+          index,
+          state: await this.fanoutTaskState(groups[index] ?? []),
+        })
+      }
+      out.push({ ...job, tasks })
+    }
+    return out
+  }
+
+  private async fanoutTaskState(ids: readonly string[]): Promise<JobTaskState> {
+    for (const id of ids) {
+      const bull = await this.queue.getJob(id)
+      if (!bull) continue
+      const state = await bull.getState()
+      if (state === 'active') return 'active'
+      if (state === 'completed') return 'completed'
+      if (state === 'failed') return 'failed'
+      return 'waiting'
+    }
+    return 'waiting'
   }
 
   /** Cold load. Does not read or write the hot cache. */

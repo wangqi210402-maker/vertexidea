@@ -48,8 +48,20 @@ async function main() {
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
   }
+  const publicHost = new URL(publicEndpoint).hostname.toLowerCase()
+  const customPublic =
+    publicHost !== 'localhost' &&
+    publicHost !== '127.0.0.1' &&
+    !publicHost.endsWith('.aliyuncs.com') &&
+    !publicHost.endsWith('.volces.com') &&
+    !publicHost.endsWith('.amazonaws.com')
   const write = new S3Client({ ...base, endpoint })
-  const sign = new S3Client({ ...base, endpoint: publicEndpoint })
+  const sign = new S3Client({
+    ...base,
+    endpoint: publicEndpoint,
+    forcePathStyle: customPublic ? false : forcePathStyle,
+    bucketEndpoint: customPublic,
+  })
 
   await write.send(new HeadBucketCommand({ Bucket: bucket }))
 
@@ -76,7 +88,10 @@ async function main() {
 
   const url = await getSignedUrl(
     sign,
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
+    new GetObjectCommand({
+      Bucket: customPublic ? publicEndpoint.replace(/\/$/, '') : bucket,
+      Key: key,
+    }),
     { expiresIn: 120 },
   )
   const res = await fetch(url)

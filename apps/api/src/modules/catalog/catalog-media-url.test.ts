@@ -73,6 +73,21 @@ describe('catalog public URL', () => {
     ).toBeNull()
     expect(unsignedObjectKeyFromMediaUrl(base, '/mock/a.webp')).toBeNull()
   })
+
+  it('recovers a key when dev and prod share a host with no path prefix', () => {
+    expect(
+      unsignedObjectKeyFromMediaUrl(
+        'https://media.example',
+        'https://media.example/templates/video/V001.webp',
+      ),
+    ).toBe('templates/video/V001.webp')
+    expect(
+      unsignedObjectKeyFromMediaUrl(
+        'https://media.example/',
+        'https://media.example/templates/video/V001.mp4',
+      ),
+    ).toBe('templates/video/V001.mp4')
+  })
 })
 
 describe('catalog sign window', () => {

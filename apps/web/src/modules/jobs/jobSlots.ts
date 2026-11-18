@@ -6,6 +6,7 @@ import {
   isTerminalJobStatus,
   isWhiteBgAngleId,
   jobCardTitle,
+  jobSlotPhase,
   jobStatusLabelZh,
   modelWhitePosesForRounds,
   modelWhiteRounds,
@@ -133,7 +134,8 @@ function slotFailLabel(job: Job): string {
  * Batch parents: one cell per unit via shared `batchCardCells` / `batchCardCount`
  * (never pad from parent `job.outputs`).
  * White-bg slots follow the angle, not progress fill: recognition, then each still.
- * Unit / legacy jobs keep progress-derived fill while non-terminal.
+ * Fan-out jobs with `tasks` show each queue message on its own.
+ * A single task keeps the parent progress on its one slot.
  */
 export function buildThumbSlots(job: Job): ThumbSlot[] {
   if (job.role === JobRole.Batch) {
@@ -144,6 +146,9 @@ export function buildThumbSlots(job: Job): ThumbSlot[] {
   }
   if (job.module === 'effectgen' && job.feature === 'model-white') {
     return buildModelWhiteThumbSlots(job)
+  }
+  if (job.tasks && job.tasks.length > 0) {
+    return buildTaskThumbSlots(job)
   }
   return buildProgressThumbSlots(job)
 }
@@ -272,6 +277,72 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
       failBadge: null,
       failLabel: null,
       hint: view.view === 'recognize' ? '识图中' : '生成中',
+    }
+  })
+}
+
+function outputForTask(job: Job, index: number): JobOutput | null {
+  const indexed = job.outputs.find((item) => item.meta?.index === index)
+  if (indexed) return indexed
+  if (job.outputs.some((item) => typeof item.meta?.index === 'number')) return null
+  return job.outputs[index] ?? null
+}
+
+/** One card cell per queue message. A finished image shows on its own. */
+function buildTaskThumbSlots(job: Job): ThumbSlot[] {
+  const tasks = job.tasks ?? []
+  const videoJob = jobKind(job) === 'video'
+  return tasks.map((task) => {
+    const output = outputForTask(job, task.index)
+    const hasUrl = Boolean(output?.url)
+    const phase = jobSlotPhase({ state: task.state, hasOutput: hasUrl })
+    const key = output?.id ?? `${job.id}:slot:${task.index}`
+    const isVideo = output?.kind === 'video' || (!output && videoJob)
+    if (phase === 'ready' && output) {
+      return {
+        key,
+        phase: 'ready' as const,
+        fillPct: 100,
+        output,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+        hint: null,
+      }
+    }
+    if (phase === 'failed') {
+      return {
+        key,
+        phase: 'failed' as const,
+        fillPct: 0,
+        output: null,
+        isVideo,
+        failBadge: slotFailBadge(job),
+        failLabel: slotFailLabel(job),
+        hint: null,
+      }
+    }
+    if (phase === 'running') {
+      return {
+        key,
+        phase: 'running' as const,
+        fillPct: 36,
+        output: null,
+        isVideo,
+        failBadge: null,
+        failLabel: null,
+        hint: jobStatusLabelZh('running'),
+      }
+    }
+    return {
+      key,
+      phase: 'pending' as const,
+      fillPct: 0,
+      output: null,
+      isVideo,
+      failBadge: null,
+      failLabel: null,
+      hint: null,
     }
   })
 }

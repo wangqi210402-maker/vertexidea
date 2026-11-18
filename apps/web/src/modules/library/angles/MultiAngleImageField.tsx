@@ -11,6 +11,9 @@ type Props = {
   canAdd: boolean
   max: number
   disabled?: boolean
+  /** Left-column drop used by the library upload dialog. */
+  stage?: boolean
+  label?: string
   onAddFiles: (files: FileList | File[]) => void
   onReplaceAt: (index: number, file: File | null) => void
   onRemoveAt: (index: number) => void
@@ -21,6 +24,8 @@ export function MultiAngleImageField({
   canAdd,
   max,
   disabled = false,
+  stage = false,
+  label,
   onAddFiles,
   onReplaceAt,
   onRemoveAt,
@@ -37,11 +42,163 @@ export function MultiAngleImageField({
     })
   }
 
+  const fieldLabel = label ?? (max <= 1 ? '模特参考图' : '多角度参考图')
+  const countHint = max <= 1 ? '1 张' : `1–${max} 张`
+
+  if (stage && images.length === 0) {
+    return (
+      <div
+        className={cx(
+          styles.portraitStage,
+          dragging && styles.portraitStageDragging,
+        )}
+        role="group"
+        aria-label={fieldLabel}
+        onDragEnter={(e) => {
+          e.preventDefault()
+          if (!disabled && canAdd) setDragging(true)
+        }}
+        onDragOver={(e) => {
+          e.preventDefault()
+          if (!disabled && canAdd) e.dataTransfer.dropEffect = 'copy'
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return
+          setDragging(false)
+        }}
+        onDrop={acceptDropped}
+      >
+        <div className={styles.portraitStageHead}>
+          <span className={styles.portraitStageLabel}>
+            {fieldLabel}
+            <em className={styles.req}>*</em>
+          </span>
+        </div>
+        <label
+          className={cx(
+            styles.portraitDrop,
+            dragging && styles.portraitDropActive,
+          )}
+        >
+          <span className={styles.portraitDropIcon} aria-hidden>
+            <Upload size={22} />
+          </span>
+          <span className={styles.portraitDropTitle}>
+            点击上传，或拖拽到此处
+          </span>
+          <span className={styles.portraitDropHint}>
+            也可直接粘贴 · JPG / PNG / WebP · {countHint}
+          </span>
+          <input
+            type="file"
+            accept={ACCEPT}
+            multiple={max > 1}
+            hidden
+            disabled={disabled}
+            onChange={(e) => {
+              if (e.target.files?.length) onAddFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+    )
+  }
+
+  if (stage) {
+    return (
+      <div
+        className={cx(
+          styles.portraitStage,
+          dragging && styles.portraitStageDragging,
+        )}
+        role="group"
+        aria-label={fieldLabel}
+        onDragEnter={(e) => {
+          e.preventDefault()
+          if (!disabled && canAdd) setDragging(true)
+        }}
+        onDragOver={(e) => {
+          e.preventDefault()
+          if (!disabled && canAdd) e.dataTransfer.dropEffect = 'copy'
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return
+          setDragging(false)
+        }}
+        onDrop={acceptDropped}
+      >
+        <div className={styles.portraitStageHead}>
+          <span className={styles.portraitStageLabel}>
+            {fieldLabel}
+            <em className={styles.req}>*</em>
+            <span className={styles.angleHint}>（{countHint}）</span>
+          </span>
+          {canAdd ? (
+            <label className={styles.extraAdd}>
+              <Upload size={14} />
+              添加
+              <input
+                type="file"
+                accept={ACCEPT}
+                multiple
+                hidden
+                disabled={disabled}
+                onChange={(e) => {
+                  if (e.target.files?.length) onAddFiles(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
+        <div className={styles.portraitStack}>
+          {images.map((draft, index) => {
+            const preview = draft.previewUrl || draft.existingUrl
+            return (
+              <div key={draft.localId} className={styles.portraitStackItem}>
+                <label className={styles.portraitPreview}>
+                  {preview ? (
+                    <img src={preview} alt="" className={styles.portraitImg} />
+                  ) : null}
+                  <span className={styles.portraitReplace}>
+                    <Upload size={14} />
+                    更换
+                  </span>
+                  <input
+                    type="file"
+                    accept={ACCEPT}
+                    hidden
+                    disabled={disabled}
+                    onChange={(e) => {
+                      onReplaceAt(index, e.target.files?.[0] ?? null)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={styles.portraitClear}
+                  disabled={disabled}
+                  aria-label={`移除图 ${index + 1}`}
+                  onClick={() => onRemoveAt(index)}
+                >
+                  <Trash size={14} />
+                  移除
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className={cx(styles.extraBlock, styles.angleField)}
       role="group"
-      aria-label={max <= 1 ? '模特参考图' : '多角度参考图'}
+      aria-label={fieldLabel}
       onDragEnter={(e) => {
         e.preventDefault()
         if (!disabled && canAdd) setDragging(true)
@@ -58,11 +215,9 @@ export function MultiAngleImageField({
     >
       <div className={styles.extraHead}>
         <span>
-          {max <= 1 ? '模特参考图' : '多角度参考图'}
+          {fieldLabel}
           <em className={styles.req}>*</em>
-          <span className={styles.angleHint}>
-            {max <= 1 ? '（1 张）' : `（1–${max} 张）`}
-          </span>
+          <span className={styles.angleHint}>（{countHint}）</span>
         </span>
         {canAdd ? (
           <label className={styles.extraAdd}>

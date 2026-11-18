@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryObjectStore, isTosEndpoint } from './object-store.js'
+import {
+  MemoryObjectStore,
+  isCustomPublicEndpoint,
+  isRemoteObjectEndpoint,
+  isTosEndpoint,
+} from './object-store.js'
 
 describe('object-store TOS helpers', () => {
   it('detects volces TOS endpoints', () => {
     expect(isTosEndpoint('https://tos-s3-cn-beijing.volces.com')).toBe(true)
     expect(isTosEndpoint('http://127.0.0.1:9000')).toBe(false)
+  })
+
+  it('treats a bound custom domain as the bucket host', () => {
+    expect(isCustomPublicEndpoint('https://dd.sghl.top')).toBe(true)
+    expect(isCustomPublicEndpoint('https://oss-cn-chengdu.aliyuncs.com')).toBe(
+      false,
+    )
+    expect(isCustomPublicEndpoint('http://127.0.0.1:9000')).toBe(false)
+  })
+
+  it('treats Aliyun OSS as remote object storage', () => {
+    expect(isRemoteObjectEndpoint('https://oss-cn-chengdu.aliyuncs.com')).toBe(
+      true,
+    )
+    expect(isRemoteObjectEndpoint('https://tos-s3-cn-beijing.volces.com')).toBe(
+      true,
+    )
+    expect(isRemoteObjectEndpoint('http://127.0.0.1:9000')).toBe(false)
   })
 
   it('MemoryObjectStore presignPut returns same-origin proxy URL', async () => {

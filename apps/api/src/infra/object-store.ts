@@ -73,17 +73,38 @@ function physicalKey(prefix: string, logicalKey: string): string {
   return `${prefix}/${logicalKey}`
 }
 
+/** Custom domain already names the bucket, so signed URLs must not insert it. */
+export function isCustomPublicEndpoint(endpoint: string): boolean {
+  let host = ''
+  try {
+    host = new URL(endpoint).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (!host || host === 'localhost' || host === '127.0.0.1') return false
+  if (
+    host.endsWith('.aliyuncs.com') ||
+    host.endsWith('.volces.com') ||
+    host.endsWith('.amazonaws.com')
+  ) {
+    return false
+  }
+  return true
+}
+
 function makeS3Client(opts: {
   endpoint: string
   region: string
   accessKeyId: string
   secretAccessKey: string
   forcePathStyle: boolean
+  bucketEndpoint?: boolean
 }): S3Client {
   return new S3Client({
     region: opts.region,
     endpoint: opts.endpoint,
     forcePathStyle: opts.forcePathStyle,
+    bucketEndpoint: opts.bucketEndpoint,
     credentials: {
       accessKeyId: opts.accessKeyId,
       secretAccessKey: opts.secretAccessKey,
@@ -97,6 +118,8 @@ function makeS3Client(opts: {
 export class S3ObjectStore implements ObjectStorePort {
   private readonly client: S3Client
   private readonly signClient: S3Client
+  /** Bucket argument for presigned URLs. A custom domain is passed as a URL. */
+  private readonly signBucket: string
   private readonly keyPrefix: string
   private readonly createBucketIfMissing: boolean
   readonly bucket: string
@@ -106,6 +129,11 @@ export class S3ObjectStore implements ObjectStorePort {
     this.keyPrefix = normalizeObjectPrefix(cfg.objectPrefix)
     this.createBucketIfMissing = cfg.createBucketIfMissing ?? true
     const forcePathStyle = cfg.forcePathStyle ?? true
+    const publicEndpoint = cfg.publicEndpoint ?? cfg.endpoint
+    const customPublic = isCustomPublicEndpoint(publicEndpoint)
+    this.signBucket = customPublic
+      ? publicEndpoint.replace(/\/$/, '')
+      : cfg.bucket
     const base = {
       region: cfg.region,
       accessKeyId: cfg.accessKeyId,
@@ -118,7 +146,9 @@ export class S3ObjectStore implements ObjectStorePort {
     })
     this.signClient = makeS3Client({
       ...base,
-      endpoint: cfg.publicEndpoint ?? cfg.endpoint,
+      endpoint: publicEndpoint,
+      forcePathStyle: customPublic ? false : forcePathStyle,
+      bucketEndpoint: customPublic,
     })
   }
 
@@ -203,7 +233,7 @@ export class S3ObjectStore implements ObjectStorePort {
 
   async getSignedUrl(key: string, expiresInSec = 900): Promise<string> {
     const cmd = new GetObjectCommand({
-      Bucket: this.bucket,
+      Bucket: this.signBucket,
       Key: this.toPhysical(key),
       // Lets the browser HTTP-cache a stable signed URL for its lifetime.
       ResponseCacheControl: `private, max-age=${expiresInSec}`,
@@ -216,7 +246,7 @@ export class S3ObjectStore implements ObjectStorePort {
     opts: { signingDate: Date; expiresInSec: number; cacheControl: string },
   ): Promise<string> {
     const cmd = new GetObjectCommand({
-      Bucket: this.bucket,
+      Bucket: this.signBucket,
       Key: this.toPhysical(key),
       ResponseCacheControl: opts.cacheControl,
     })
@@ -242,7 +272,7 @@ export class S3ObjectStore implements ObjectStorePort {
   }): Promise<PresignPutResult> {
     const expiresIn = input.expiresInSec ?? 600
     const cmd = new PutObjectCommand({
-      Bucket: this.bucket,
+      Bucket: this.signBucket,
       Key: this.toPhysical(input.key),
       ContentType: input.contentType,
     })
@@ -345,7 +375,7 @@ export type ObjectStoreEnv = {
   S3_BUCKET: string
   S3_FORCE_PATH_STYLE: boolean
   S3_OBJECT_PREFIX?: string
-  /** Fail closed on connect errors (TOS / production). */
+  /** Fail closed on connect errors (OSS / production). */
   S3_REQUIRED?: boolean
   NODE_ENV?: string
 }
@@ -354,11 +384,16 @@ export function isTosEndpoint(endpoint: string): boolean {
   return /volces\.com/i.test(endpoint)
 }
 
+/** Hosted object storage. Never create the bucket, never fall back to memory. */
+export function isRemoteObjectEndpoint(endpoint: string): boolean {
+  return isTosEndpoint(endpoint) || /aliyuncs\.com/i.test(endpoint)
+}
+
 export function createObjectStoreFromEnv(cfg: ObjectStoreEnv): ObjectStorePort {
   if (cfg.S3_MEMORY) {
     return new MemoryObjectStore(cfg.S3_BUCKET)
   }
-  const tos = isTosEndpoint(cfg.S3_ENDPOINT)
+  const remote = isRemoteObjectEndpoint(cfg.S3_ENDPOINT)
   return new S3ObjectStore({
     endpoint: cfg.S3_ENDPOINT,
     publicEndpoint: cfg.S3_PUBLIC_ENDPOINT ?? cfg.S3_ENDPOINT,
@@ -368,15 +403,15 @@ export function createObjectStoreFromEnv(cfg: ObjectStoreEnv): ObjectStorePort {
     bucket: cfg.S3_BUCKET,
     forcePathStyle: cfg.S3_FORCE_PATH_STYLE,
     objectPrefix: cfg.S3_OBJECT_PREFIX,
-    // Shared TOS bucket must already exist — never CreateBucket.
-    createBucketIfMissing: !tos && !(cfg.S3_REQUIRED ?? false),
+    // Remote bucket must already exist — never CreateBucket.
+    createBucketIfMissing: !remote && !(cfg.S3_REQUIRED ?? false),
   })
 }
 
 function failClosed(cfg: ObjectStoreEnv): boolean {
   if (cfg.S3_REQUIRED) return true
   if (cfg.NODE_ENV === 'production') return true
-  return isTosEndpoint(cfg.S3_ENDPOINT)
+  return isRemoteObjectEndpoint(cfg.S3_ENDPOINT)
 }
 
 /** Prefer S3; on connect failure in non-TOS local dev, fall back to memory. */

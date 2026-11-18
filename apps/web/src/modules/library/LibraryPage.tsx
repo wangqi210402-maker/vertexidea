@@ -210,7 +210,7 @@ export default function LibraryPage(_props: ModulePageProps) {
       ? '上传 1 张模特参考图，填写名称即可供生图 / 视频换鞋引用'
       : '上传 1–3 张多角度参考图，填写名称即可供生图引用'
   const createLabel =
-    tab === 'models' ? '新建模特' : tab === 'garments' ? '登记服装' : '登记场景'
+    tab === 'models' ? '新建模特' : tab === 'garments' ? '新建服装' : '新建场景'
   const searchPlaceholder =
     tab === 'models'
       ? '搜索模特名称'

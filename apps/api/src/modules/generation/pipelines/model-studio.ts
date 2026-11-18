@@ -1,5 +1,6 @@
 import {
-  EFFECT_STILL_SWAP_MODEL_KEY,
+  MODEL_STUDIO_IMAGE_MODEL_KEY,
+  modelStudioImageRequest,
   type ModelStudioJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
@@ -35,7 +36,7 @@ async function resolveApimartCfg(
   }
   await ctx.channels.assertRoutable({
     channelId: 'apimart',
-    modelKey: EFFECT_STILL_SWAP_MODEL_KEY,
+    modelKey: MODEL_STUDIO_IMAGE_MODEL_KEY,
   })
   return {
     baseUrl: rt.baseUrl,
@@ -75,13 +76,8 @@ async function runApimartTextImage(params: {
   prompt: string
   resolution: string
 }): Promise<{ taskId: string; imageUrl: string }> {
-  const created = await imageGenerations(params.cfg, {
-    model: EFFECT_STILL_SWAP_MODEL_KEY,
-    prompt: params.prompt,
-    n: 1,
-    size: '2:3',
-    resolution: params.resolution,
-  })
+  const body = modelStudioImageRequest(params.prompt, params.resolution)
+  const created = await imageGenerations(params.cfg, body)
   const { taskId, payload } = await awaitApimartTaskResult({
     cfg: params.cfg,
     created,

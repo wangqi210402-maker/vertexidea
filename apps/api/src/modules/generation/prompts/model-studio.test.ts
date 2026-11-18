@@ -17,9 +17,16 @@ describe('buildModelStudioPromptWriterMessages', () => {
     expect(messages[0]!.content).toContain('PRIORITY')
     expect(messages[0]!.content).toContain('exactly 2')
     expect(messages[0]!.content).toContain('DIFFERENT woman')
-    expect(messages[0]!.content).toContain('"face"')
+    expect(messages[0]!.content).toContain('"shoes"')
+    expect(messages[0]!.content).toContain('Do NOT describe the face')
+    expect(messages[0]!.content).not.toContain('face MUST')
     expect(messages[0]!.content).toContain('different label')
     expect(messages[0]!.content).toContain('林晚')
+    expect(messages[0]!.content).toContain('fashion figure')
+    expect(messages[0]!.content).toContain('one hand on the hip')
+    expect(messages[0]!.content).toContain('slow step')
+    expect(messages[0]!.content).toContain('plain solid-color dress')
+    expect(messages[0]!.content).toContain('long trousers')
     expect(messages[0]!.content).not.toContain('share the same face')
     expect(messages[1]!.content).toContain('（无）')
     expect(messages[1]!.content).toContain('人种: 随机')
@@ -58,7 +65,8 @@ describe('parseModelStudioWriterResponse', () => {
             poseName: '重心在左',
             face: 'round face, wide-set eyes, low nose, full lips, warm undertone',
             hair: 'long black hair with a center part',
-            wardrobe: 'burgundy silk slip dress',
+            wardrobe: 'burgundy silk mini slip',
+            shoes: 'oxblood pointed leather pump',
             pose: 'weight on the left leg',
           },
           {
@@ -66,7 +74,8 @@ describe('parseModelStudioWriterResponse', () => {
             poseName: '重心在右',
             face: 'long face, narrow eyes, high nose, thin lips, cool undertone',
             hair: 'short brown bob',
-            wardrobe: 'navy tailored blazer and trousers',
+            wardrobe: 'navy cropped jacket and tailored shorts',
+            shoes: 'black sculptural leather heel',
             pose: 'weight on the right leg',
           },
         ],
@@ -74,8 +83,10 @@ describe('parseModelStudioWriterResponse', () => {
       2,
     )
     expect(stills).toHaveLength(2)
-    expect(stills[0]!.prompt).toContain('MODEL: round face')
-    expect(stills[0]!.prompt).toContain('WARDROBE: burgundy silk slip dress')
+    expect(stills[0]!.prompt).not.toContain('round face')
+    expect(stills[0]!.prompt).toContain('HAIR: long black hair')
+    expect(stills[0]!.prompt).toContain('WARDROBE: burgundy silk mini slip')
+    expect(stills[0]!.prompt).toContain('SHOES: oxblood pointed leather pump')
     expect(stills[1]!.poseName).toBe('重心在右')
     expect(stills[0]!.prompt).not.toBe(stills[1]!.prompt)
   })
@@ -103,17 +114,17 @@ describe('parseModelStudioWriterResponse', () => {
         JSON.stringify({
           stills: [
             {
-              face: 'round face, wide eyes, low nose, full lips, warm skin',
-              hair: 'long black hair',
-              wardrobe: 'red silk dress',
+              hair: 'long black hair with a center part',
+              wardrobe: 'red silk mini slip',
+              shoes: 'black leather pump',
               pose: 'weight left',
               label: 'a',
               poseName: '站',
             },
             {
-              face: 'a round face with wide eyes, low nose, full lips and warm skin',
-              hair: 'short bob',
-              wardrobe: 'navy coat',
+              hair: 'long black hair, center part',
+              wardrobe: 'navy cropped jacket',
+              shoes: 'ivory sculptural heel',
               pose: 'weight right',
               label: 'b',
               poseName: '坐',
@@ -122,24 +133,24 @@ describe('parseModelStudioWriterResponse', () => {
         }),
         2,
       ),
-    ).toThrow(/相同的脸/)
+    ).toThrow(/相同的发型/)
     expect(() =>
       parseModelStudioWriterResponse(
         JSON.stringify({
           stills: [
             {
               label: '林晚',
-              face: 'round face, wide eyes, low nose, full lips, warm skin',
               hair: 'long black hair',
-              wardrobe: 'red silk dress',
+              wardrobe: 'red silk mini slip',
+              shoes: 'black leather pump',
               pose: 'weight left',
               poseName: '站',
             },
             {
               label: '林晚',
-              face: 'long face, narrow eyes, high nose, thin lips, cool skin',
               hair: 'short brown bob',
-              wardrobe: 'navy coat',
+              wardrobe: 'navy cropped jacket',
+              shoes: 'ivory sculptural heel',
               pose: 'weight right',
               poseName: '坐',
             },
@@ -166,10 +177,31 @@ describe('parseModelStudioWriterResponse', () => {
 describe('appendModelStudioCommon', () => {
   it('appends camera and white bg constraints', () => {
     const full = appendModelStudioCommon('MODEL: a woman in black silk')
+    expect(full.startsWith('A fashion campaign model')).toBe(true)
     expect(full).toContain('MODEL: a woman in black silk')
+    expect(full).toContain('defined waist')
+    expect(full).toContain('small bust')
+    expect(full).not.toContain('fuller bust')
+    expect(full).toContain('follow the POSE')
+    expect(full).toContain('slight three-quarter')
+    expect(full).not.toContain('square to the lens')
+    expect(full).not.toContain('extremely lean, bony')
+    expect(full).not.toContain('cheekbones')
+    expect(full).not.toContain('hourglass silhouette')
+    expect(full).toContain('plain solid-color sheath')
+    expect(full).toContain('long trousers')
+    expect(full).toContain('SHOES (the product)')
+    expect(full).toContain('bare ankles')
     expect(full).toContain('CAMERA:')
     expect(full).toContain('SOLID PURE WHITE')
     expect(full).toContain('STRICTLY AVOID')
+  })
+
+  it('keeps a fuller frame when body is curvy', () => {
+    const full = appendModelStudioCommon('MODEL: a woman in black silk', 'curvy')
+    expect(full.startsWith('A tall fashion model facing the camera')).toBe(true)
+    expect(full).toContain('fuller bust')
+    expect(full).not.toContain('extremely lean, bony')
   })
 
   it('rejects blank core', () => {

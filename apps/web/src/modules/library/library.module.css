@@ -380,6 +380,26 @@
   transform: translateY(0);
 }
 
+.portraitStack {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.portraitStackItem {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.portraitStack .portraitPreview {
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 3 / 4;
+}
+
 @media (max-width: 720px) {
   .uploadLayout {
     grid-template-columns: 1fr;

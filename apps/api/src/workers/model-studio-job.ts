@@ -270,6 +270,9 @@ export async function processModelStudioStill(deps: Deps): Promise<void> {
     if (index >= input.count) throw new Error('张数序号不在本次任务里')
     if (!(await jobStillActive(deps))) return
     await touchOpen(deps)
+    await publish(deps, RealtimeEventType.JobProgress, {
+      progress: GENERATE_PROGRESS,
+    })
     const stopPulse = pulseOpen(deps)
     try {
       const prepared = await loadModelStudioPrepared(

@@ -37,7 +37,7 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   /**
    * Physical key prefix for shared buckets (e.g. shore-storage).
-   * DB stores logical keys; put/sign prepend this. Example: `vertexidea/dev`.
+   * DB stores logical keys; put/sign prepend this. Leave empty so dev and prod share one key space.
    */
   S3_OBJECT_PREFIX: z.string().default(''),
   /**

@@ -137,10 +137,23 @@ function suggestPublicBase(bucket, prefix, forcePathStyle, publicEndpoint) {
   const host = (publicEndpoint || '').replace(/\/+$/, '')
   const pfx = prefix ? `/${prefix}` : ''
   if (!host) return ''
+  let hostname = ''
+  try {
+    hostname = new URL(host).hostname.toLowerCase()
+  } catch {
+    hostname = ''
+  }
+  const sharedCustomDomain =
+    hostname &&
+    hostname !== 'localhost' &&
+    hostname !== '127.0.0.1' &&
+    !hostname.endsWith('.aliyuncs.com') &&
+    !hostname.endsWith('.volces.com')
+  // Dev and prod share one public host. Do not insert the bucket name.
+  if (sharedCustomDomain) return `${host}${pfx}`
   if (forcePathStyle) {
     return `${host}/${bucket}${pfx}`
   }
-  // virtual-hosted: https://{bucket}.tos-cn-beijing.volces.com/{prefix}
   try {
     const u = new URL(host)
     return `${u.protocol}//${bucket}.${u.host}${pfx}`
@@ -202,25 +215,51 @@ async function main() {
     }
   }
 
+  let publicAclOk = true
+
+  function isAclRejected(err) {
+    const name =
+      err && typeof err === 'object' && 'name' in err ? String(err.name) : ''
+    const msg = err instanceof Error ? err.message : String(err)
+    return /AccessControlListNotSupported|InvalidArgument|NotImplemented|AccessDenied|ACL|public-read|canned/i.test(
+      `${name} ${msg}`,
+    )
+  }
+
+  async function sendPut(build) {
+    if (!publicAclOk) {
+      await client.send(build(false))
+      return
+    }
+    try {
+      await client.send(build(true))
+    } catch (err) {
+      if (!isAclRejected(err)) throw err
+      await client.send(build(false))
+      publicAclOk = false
+      console.warn(
+        'public-read ACL refused; video templates stay private and are served with signed URLs',
+      )
+    }
+  }
+
   async function putFile(logicalKey, absPath) {
     const Key = physicalKey(prefix, logicalKey)
     if (SKIP_EXISTING && (await exists(Key))) {
       return { key: logicalKey, skipped: true }
     }
-    const Body = createReadStream(absPath)
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key,
-        Body,
-        ContentType: contentTypeFor(absPath),
-        ContentLength: statSync(absPath).size,
-        CacheControl: CACHE_CONTROL,
-        // Default TOS host may force attachment; inline keeps <video>/img usable.
-        ContentDisposition: 'inline',
-        // Stable list URLs need anonymous GET (hover preview forbids short-TTL signed URLs).
-        ACL: 'public-read',
-      }),
+    await sendPut(
+      (withAcl) =>
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key,
+          Body: createReadStream(absPath),
+          ContentType: contentTypeFor(absPath),
+          ContentLength: statSync(absPath).size,
+          CacheControl: CACHE_CONTROL,
+          ContentDisposition: 'inline',
+          ...(withAcl ? { ACL: 'public-read' } : {}),
+        }),
     )
     return { key: logicalKey, skipped: false }
   }
@@ -228,16 +267,17 @@ async function main() {
   async function putJson(logicalKey, obj) {
     const Key = physicalKey(prefix, logicalKey)
     const Body = Buffer.from(JSON.stringify(obj, null, 2), 'utf8')
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key,
-        Body,
-        ContentType: 'application/json',
-        CacheControl: CACHE_CONTROL,
-        ContentDisposition: 'inline',
-        ACL: 'public-read',
-      }),
+    await sendPut(
+      (withAcl) =>
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key,
+          Body,
+          ContentType: 'application/json',
+          CacheControl: CACHE_CONTROL,
+          ContentDisposition: 'inline',
+          ...(withAcl ? { ACL: 'public-read' } : {}),
+        }),
     )
     return logicalKey
   }

@@ -1,25 +1,25 @@
 # Object storage
 
-Status: **required** for FE–BE cutover. Image/video bytes live in **S3-compatible object storage** (Volcengine TOS in shared-bucket mode, or MinIO locally). Postgres holds metadata + logical `object_key`.
+Status: **required** for FE–BE cutover. Image/video bytes live in **S3-compatible object storage** (Aliyun OSS, or MinIO locally). Postgres holds metadata + logical `object_key`.
 
 ## Role
 
 | Concern | Owner |
 |---|---|
-| Bytes (PNG/JPEG/MP4/…) | TOS / MinIO (private bucket) |
+| Bytes (PNG/JPEG/MP4/…) | OSS / MinIO (private bucket) |
 | Metadata | `assets`, `job_outputs` rows |
-| Display URL | Browser loads TOS/CDN directly. Tenant objects use a short-lived **signed GET**. Catalog images under `aicgy/image/` use a stable URL (below) |
-| Upload | Browser **presigned PUT** to TOS (API only mints URL); optional same-origin PUT proxy on CORS failure |
+| Display URL | Browser loads OSS directly. Tenant objects use a short-lived **signed GET**. Catalog images under `aicgy/image/` use a stable URL (below) |
+| Upload | Browser **presigned PUT** to OSS (API only mints URL); optional same-origin PUT proxy on CORS failure |
 | Credentials | API/worker env only — never web / `VITE_*` |
 
 ### Hard rule (display)
 
 ```
-tenant:  API signs GET → browser GETs TOS/CDN
-catalog: API returns a stable URL → browser GETs TOS/CDN
+tenant:  API signs GET → browser GETs OSS
+catalog: API returns a stable URL → browser GETs OSS
 ```
 
-Image bytes must **not** transit `apps/api` for display. No “TOS → server → webpage” proxy for `<img>`.
+Image bytes must **not** transit `apps/api` for display. No “OSS → server → webpage” proxy for `<img>`.
 
 ### Product preview contract
 
@@ -29,7 +29,7 @@ Product UX (jobs, assets, task-center batch cards, workbench results) must previ
 |---|---|
 | **Write — user upload** | Browser presign PUT → object lands in store → API persists `objectKey` (assets / attachments). |
 | **Write — upstream result** | Worker downloads media **by API** (channel HTTP), `put`s bytes to object store, writes `job_outputs` (`objectKey` / optional `thumbObjectKey`). |
-| **Read — list/detail** | API signs `objectKey` / `thumbObjectKey` on the DTO; browser renders those signed URLs only (`<img>` / `<video>` → TOS/CDN). |
+| **Read — list/detail** | API signs `objectKey` / `thumbObjectKey` on the DTO; browser renders those signed URLs only (`<img>` / `<video>` → OSS). |
 | **Batch task-center** | One cell per **unit** (child job). Preview comes only from that unit’s `job_outputs`. Parent flattened `outputs` must **not** invent extra cells. |
 | **Upload-dialog blob** | Local `blob:` / File drafts in upload dialogs are input UX only — not product result previews. |
 | **Admin channel debug** | Debug panels may show raw upstream responses for diagnosis — **debug only**, not product preview. |
@@ -66,28 +66,28 @@ The 45s Redis hot-read keeps a list DTO fresh. It is not the image-byte cache. S
 
 Tenant buckets stay private. A cold load mints a new tenant signature. The browser pin, not the hot entry, is what keeps that image URL stable until the signature is about to expire.
 
-## Shared TOS bucket (shore)
+## Aliyun OSS
 
-Vertexidea can share shore’s bucket (e.g. `shore-storage`) with an isolated prefix:
+Current bucket is `dddidea` in `oss-cn-chengdu`. Credentials live only in `deploy/.env` (`S3_ACCESS_KEY` / `S3_SECRET_KEY`).
 
-| TOS_* (ops) | App `S3_*` |
+| | App `S3_*` |
 |---|---|
-| `TOS_ENDPOINT` | `S3_ENDPOINT` = `https://tos-s3-cn-beijing.volces.com` |
-| public / CDN | `S3_PUBLIC_ENDPOINT` (region endpoint or **custom domain/CDN**; do not put bucket name in endpoint) |
-| `TOS_BUCKET` | `S3_BUCKET` (same as shore) |
-| `TOS_ACCESS_KEY_ID` | `S3_ACCESS_KEY` |
-| `TOS_SECRET_ACCESS_KEY` | `S3_SECRET_KEY` |
-| `TOS_REGION` | `S3_REGION=cn-beijing` |
-| `TOS_OBJECT_PREFIX` | `S3_OBJECT_PREFIX=vertexidea/dev` (shore uses e.g. `dev/local`) |
+| API endpoint | `S3_ENDPOINT` = `https://oss-cn-chengdu.aliyuncs.com` |
+| Browser signed URLs | `S3_PUBLIC_ENDPOINT` = `https://dd.sghl.top`. Do not put the bucket name in the endpoint |
+| Bucket | `S3_BUCKET=dddidea` |
+| Region | `S3_REGION=oss-cn-chengdu` |
+| Prefix | `S3_OBJECT_PREFIX` empty (dedicated bucket) |
 | virtual-hosted | `S3_FORCE_PATH_STYLE=false` |
 
-Also set `S3_REQUIRED=true` (or use a `volces.com` endpoint) so the API **does not** fall back to `MemoryObjectStore`.
+`S3_REQUIRED=true`. An `aliyuncs.com` endpoint also refuses `CreateBucket` and refuses the in-memory fallback.
+
+Custom domain `dd.sghl.top` is bound and serves a Let's Encrypt certificate (expires 2027-02-16). Signed browser URLs use that host. Server reads and writes stay on `oss-cn-chengdu.aliyuncs.com`.
 
 ### Bucket CORS
 
-Browser display (`<img>`) and **catalog zip download** both hit signed TOS URLs directly — bytes must **not** transit `apps/api`. The SPA CSP must allow `connect-src` to HTTPS object storage (not only `'self'`), and the bucket needs CORS for Vertexidea web Origins (`GET` / `HEAD` / `PUT`, plus shore’s existing Origins).
+Browser display (`<img>`) and **catalog zip download** both hit signed OSS URLs directly — bytes must **not** transit `apps/api`. The SPA CSP must allow `connect-src` to HTTPS object storage (not only `'self'`), and the bucket needs CORS for Vertexidea web Origins (`GET` / `HEAD` / `PUT`).
 
-Apply / merge with the ops script (idempotent; merges into existing rules on shared shore buckets):
+Apply / merge with the ops script (idempotent; merges into existing rules):
 
 ```bash
 # optional: S3_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://app.example.com
@@ -101,7 +101,7 @@ Default Origins when `S3_CORS_ORIGINS` is unset:
 
 ### Video playback note
 
-Default `*.tos-s3-*.volces.com` may force `Content-Disposition: attachment`, which breaks `<video>`. Prefer a **custom domain / CDN** on `S3_PUBLIC_ENDPOINT` for inline video. Images use signed GET either way.
+Signed GET uses `https://dd.sghl.top`. The certificate is Let's Encrypt. The host timer `vertexidea-oss-cert.timer` runs `deploy/oss-cert-renew.mjs` and rebinds the domain when fewer than 30 days remain. State and the Aliyun key stay in `/var/lib/vertexidea/oss-cert`, outside `deploy/.env`.
 
 ## Local MinIO (optional)
 
@@ -110,14 +110,14 @@ docker compose -f deploy/docker-compose.yml up -d postgres redis
 docker compose -f deploy/docker-compose.yml --profile object up -d minio
 ```
 
-If MinIO is unreachable and endpoint is **not** TOS / `S3_REQUIRED`, API/worker may fall back to `MemoryObjectStore` (dev only).
+If MinIO is unreachable and the endpoint is **not** OSS / `S3_REQUIRED`, API/worker may fall back to `MemoryObjectStore` (dev only).
 
 `S3_MEMORY=true` forces the in-memory store (unit tests).
 
 ## Smoke
 
 ```bash
-# with TOS env loaded:
+# with deploy/.env loaded:
 pnpm --filter @vertexidea/api smoke:tos
 ```
 

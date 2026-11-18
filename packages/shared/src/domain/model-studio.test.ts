@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   MODEL_STUDIO_DEFAULT_COUNT,
+  MODEL_STUDIO_IMAGE_COMPLEXITY,
+  MODEL_STUDIO_IMAGE_MODEL_KEY,
   modelStudioBillableCount,
+  modelStudioImageRequest,
   modelStudioLibraryName,
   parseModelStudioJobInput,
   parseModelStudioZhText,
@@ -99,6 +102,19 @@ describe('modelStudioLibraryName', () => {
   it('uses the typed name for a single still and a prefix for a batch', () => {
     expect(modelStudioLibraryName('春季', '林晚', 0, 1)).toBe('春季')
     expect(modelStudioLibraryName('春季', '林晚', 0, 2)).toBe('春季 · 林晚')
+  })
+})
+
+describe('modelStudioImageRequest', () => {
+  it('uses sunburst and high planning effort', () => {
+    const body = modelStudioImageRequest('a fashion model', '2K')
+    expect(body.model).toBe(MODEL_STUDIO_IMAGE_MODEL_KEY)
+    expect(body.model).toBe('gpt-image-2.6-sunburst')
+    expect(body.complexity).toBe(MODEL_STUDIO_IMAGE_COMPLEXITY)
+    expect(body.complexity).toBe('high')
+    expect(body.resolution).toBe('2k')
+    expect(body.size).toBe('2:3')
+    expect(body.n).toBe(1)
   })
 })
 
