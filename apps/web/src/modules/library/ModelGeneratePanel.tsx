@@ -127,7 +127,7 @@ export function ModelGeneratePanel({
   onFooterChange,
 }: Props) {
   const formId = useId()
-  const { requireToken, onError } = useApiGuard()
+  const { requireToken, onError, refuseIfNoPoints } = useApiGuard()
   const jobsQueue = useJobsQueueOptional()
   const idemKeyRef = useRef<string | null>(null)
 
@@ -181,6 +181,7 @@ export function ModelGeneratePanel({
       document.getElementById(`${formId}-custom-count`)?.focus()
       return
     }
+    if (refuseIfNoPoints()) return
 
     setSubmitting(true)
     setAlertMessage(null)

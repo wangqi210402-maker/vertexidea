@@ -628,3 +628,11 @@
   background: var(--vi-accent-soft);
   color: var(--vi-accent);
 }
+
+@media (max-width: 720px) {
+  .grid5,
+  .grid6,
+  .miniGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -77,19 +77,47 @@ describe('freshenJobInput', () => {
     ])
   })
 
-  it('signs catalog and template keys', async () => {
-    const { objects } = store()
+  it('signs catalog, template, and shared library portrait keys', async () => {
+    const { objects, signed } = store()
     const next = await freshenJobInput(
       objects,
       {
-        refImageUrls: ['https://cdn.example/stale'],
-        refImageObjectKeys: ['templates/video/v1.jpg'],
+        refImageUrls: [
+          'https://cdn.example/stale',
+          'https://cdn.example/portrait',
+        ],
+        refImageObjectKeys: [
+          'templates/video/v1.jpg',
+          `system/library/models/lbm_${'c'.repeat(24)}/identity.jpg`,
+        ],
       },
       scope,
     )
     expect(next).toMatchObject({
-      refImageUrls: ['https://dd.sghl.top/templates/video/v1.jpg?fresh=1'],
+      refImageUrls: [
+        'https://dd.sghl.top/templates/video/v1.jpg?fresh=1',
+        `https://dd.sghl.top/system/library/models/lbm_${'c'.repeat(24)}/identity.jpg?fresh=1`,
+      ],
     })
+    expect(signed).toEqual([
+      `templates/video/v1.jpg|${UPSTREAM_OBJECT_URL_TTL_SEC}`,
+      `system/library/models/lbm_${'c'.repeat(24)}/identity.jpg|${UPSTREAM_OBJECT_URL_TTL_SEC}`,
+    ])
+  })
+
+  it('does not sign keys outside the shared library prefix', async () => {
+    const { objects, signed } = store()
+    const url = 'https://cdn.example/keep.jpg'
+    const next = await freshenJobInput(
+      objects,
+      {
+        imageUrls: [url],
+        imageObjectKeys: ['system/secrets/key.jpg'],
+      },
+      scope,
+    )
+    expect(next).toMatchObject({ imageUrls: [url] })
+    expect(signed).toEqual([])
   })
 
   it('keeps another tenant, an external url, data and asset urls', async () => {

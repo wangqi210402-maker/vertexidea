@@ -1,0 +1,63 @@
+.bar,
+.display,
+.compact {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.bar,
+.compact {
+  max-width: 100%;
+}
+
+.bar {
+  gap: 8px;
+}
+
+.display {
+  gap: 10px;
+  margin: 0 0 28px;
+}
+
+.mark {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.display .mark {
+  width: 40px;
+  height: 40px;
+}
+
+.name {
+  font-family: var(--vi-font-sans);
+  font-weight: 600;
+  font-style: normal;
+  color: var(--vi-fg);
+  white-space: nowrap;
+}
+
+.bar .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 20px;
+  letter-spacing: var(--vi-ls-brand);
+  line-height: 1;
+}
+
+.display .name {
+  font-size: clamp(1.65rem, 1.2vw + 1.35rem, 2rem);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.tag {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--vi-fg-mute);
+}

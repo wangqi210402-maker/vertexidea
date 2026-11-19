@@ -127,7 +127,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const { token, requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError, refuseIfNoPoints } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
   const features = useMemo(
@@ -758,6 +758,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         )
         return
       }
+      if (refuseIfNoPoints()) return
       setPending(true)
       setError(null)
       setOk(null)
@@ -844,6 +845,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         setError('请至少选择一个角度')
         return
       }
+      if (refuseIfNoPoints()) return
       setPending(true)
       setError(null)
       setOk(null)
@@ -903,6 +905,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         )
         return
       }
+      if (refuseIfNoPoints()) return
       setPending(true)
       setError(null)
       setOk(null)
@@ -982,6 +985,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         )
         return
       }
+      if (refuseIfNoPoints()) return
       setPending(true)
       setError(null)
       setOk(null)
@@ -1049,6 +1053,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setError('暂无可用图片模型（请检查通道密钥与模型开关）')
       return
     }
+    if (refuseIfNoPoints()) return
     setPending(true)
     setError(null)
     setOk(null)

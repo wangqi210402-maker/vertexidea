@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router-dom'
 import { DriftWall } from '../components/drift-wall/DriftWall'
-import { SITE_NAME } from '../brand'
+import { BrandLockup } from '../brand-lockup'
 import { loginWallItems } from './login-wall'
 import styles from './login.module.css'
 
@@ -38,7 +38,7 @@ export function AuthLayout() {
       <div className={styles.veil} aria-hidden="true" />
       <div className={styles.dock}>
         <main className={styles.panel}>
-          <p className={styles.brand}>{SITE_NAME}</p>
+          <BrandLockup size="display" />
           <Outlet />
         </main>
       </div>

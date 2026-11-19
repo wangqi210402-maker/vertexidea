@@ -1,13 +1,18 @@
 import { imagegenModuleEntryPath } from '@vertexidea/shared'
 import { Settings, Sidebar, type SidebarNavGroup } from '@vertexidea/ui'
-import { SITE_NAME } from '../brand'
+import { BrandLockup } from '../brand-lockup'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { moduleIndex } from '../registry'
 import { resolveNavIcon } from '../registry/icons'
 import styles from './shell.module.css'
 
-export function AppSidebar() {
+type AppSidebarProps = {
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+}
+
+export function AppSidebar({ collapsed = false, onToggleCollapse }: AppSidebarProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -59,8 +64,9 @@ export function AppSidebar() {
 
   return (
     <Sidebar
-      brandMark={SITE_NAME}
-      brandTag=""
+      brand={<BrandLockup compact={collapsed} />}
+      collapsed={collapsed}
+      onToggleCollapse={onToggleCollapse}
       groups={[...byGroup.values()]}
       className={styles.sidebar}
     />

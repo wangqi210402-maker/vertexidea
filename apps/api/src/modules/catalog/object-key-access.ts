@@ -1,7 +1,8 @@
 /**
  * Who may receive a fresh GET signature for an object key.
  * Same scope as POST /media/sign-gets: this job's tenant prefix,
- * shared `templates/`, and catalog `aicgy/`.
+ * shared `templates/`, catalog `aicgy/`, and shared library portraits
+ * under `system/library/`.
  */
 export function canSignObjectKey(
   key: string,
@@ -17,7 +18,11 @@ export function canSignObjectKey(
   ) {
     return false
   }
-  if (trimmed.startsWith('templates/') || trimmed.startsWith('aicgy/')) {
+  if (
+    trimmed.startsWith('templates/') ||
+    trimmed.startsWith('aicgy/') ||
+    trimmed.startsWith('system/library/')
+  ) {
     return true
   }
   if (!scope.orgId || !scope.projectId) return false

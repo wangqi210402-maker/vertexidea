@@ -280,7 +280,7 @@
   left: 0;
   bottom: calc(100% + 8px);
   z-index: 40;
-  width: 372px;
+  width: min(372px, calc(100vw - 40px));
   padding: 10px;
   border: 1px solid var(--vi-line);
   border-radius: 14px;
@@ -1917,6 +1917,24 @@
 @media (max-width: 900px) {
   .psCatalogSkeleton {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .workflows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .shortcutRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .workflows {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

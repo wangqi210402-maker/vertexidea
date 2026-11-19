@@ -52,7 +52,7 @@ export const ApiPath = {
   exportsDownload: `${API_BASE}/exports/download`,
   /**
    * Re-sign object keys for display (thumb `.thumb.webp` preferred).
-   * Tenant keys + shared `templates/` only.
+   * Tenant keys, shared `templates/`, catalog `aicgy/`, and `system/library/`.
    */
   mediaSignGets: `${API_BASE}/media/sign-gets`,
   /** Cut a stored reference video to the selected model's duration window. */

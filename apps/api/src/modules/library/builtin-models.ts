@@ -8,6 +8,7 @@ import {
   memberships,
   projects,
 } from '@vertexidea/db'
+import { newId } from '../../infra/ids.js'
 import type { Db } from '../../infra/pg.js'
 import { resolveStillImageThumb } from '../../infra/image-thumb.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
@@ -184,7 +185,7 @@ async function ensureBuiltinModel(
   if (existing) return false
 
   const now = new Date(Date.now() - index * 1000)
-  const modelId = `lbm_builtin_${scope.orgId}_${scope.projectId}_${spec.code}`
+  const modelId = newId('lbm')
   await deps.db.insert(libraryModels).values({
     id: modelId,
     orgId: scope.orgId,
@@ -214,7 +215,7 @@ async function ensureBuiltinModel(
     })
     const thumbKey = await resolveStillImageThumb(deps.objects, objectKey, null)
     await deps.db.insert(libraryModelSlots).values({
-      id: `lbs_builtin_${scope.orgId}_${scope.projectId}_${spec.code}_${role}`,
+      id: newId('lbs'),
       modelId,
       orgId: scope.orgId,
       projectId: scope.projectId,
@@ -285,7 +286,7 @@ async function ensureSharedBuiltinModel(
   const thumb =
     deps.objects.exists && (await deps.objects.exists(thumbKey)) ? thumbKey : null
   const now = new Date(Date.now() - (BUILTIN_MODELS.length + index) * 1000)
-  const modelId = `lbm_builtin_${scope.orgId}_${scope.projectId}_${spec.code}`
+  const modelId = newId('lbm')
   await deps.db.insert(libraryModels).values({
     id: modelId,
     orgId: scope.orgId,
@@ -301,7 +302,7 @@ async function ensureSharedBuiltinModel(
     updatedAt: now,
   })
   await deps.db.insert(libraryModelSlots).values({
-    id: `lbs_builtin_${scope.orgId}_${scope.projectId}_${spec.code}_identity`,
+    id: newId('lbs'),
     modelId,
     orgId: scope.orgId,
     projectId: scope.projectId,

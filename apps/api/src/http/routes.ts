@@ -1744,7 +1744,8 @@ export async function registerRoutes(
    * Re-sign object keys for UI preview (jobs detail refs, etc.).
    * Prefers sibling `.thumb.webp` when present. Missing still thumbs are
    * enqueued on ThumbEnsureQueue (bounded async) — never bulk-await sharp here.
-   * Allowed: tenant keys, shared `templates/`, catalog `aicgy/`.
+   * Allowed: tenant keys, shared `templates/`, catalog `aicgy/`,
+   * shared library portraits under `system/library/`.
    * Unknown / out-of-scope keys are skipped (do not fail the whole batch).
    */
   app.post(ApiPath.mediaSignGets, async (req, reply) => {

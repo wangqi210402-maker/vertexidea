@@ -8,7 +8,9 @@ import {
   type ProductDetail,
 } from '@vertexidea/shared'
 import { fetchProductDetail } from '../../../api/resources'
+import { useAuth } from '../../../auth/AuthContext'
 import { getSessionToken } from '../../../auth/session'
+import { useRechargePromptOptional } from '../../../shell/recharge-prompt/RechargePrompt'
 import {
   RECOVERING_MESSAGE,
   createAutoRecoverLoad,
@@ -201,6 +203,8 @@ export function useProductSetWorkspace(
 ): ProductSetWorkspaceState {
   const { download } = useMediaDownload()
   const jobsQueue = useJobsQueueOptional()
+  const { user } = useAuth()
+  const recharge = useRechargePromptOptional()
   const [workGroups, setWorkGroups] = useState<ProductSetWorkGroup[]>(() => {
     const first = newGroup()
     return [first]
@@ -1131,6 +1135,10 @@ export function useProductSetWorkspace(
 
   const generate = async () => {
     if (matrixJobCount < 1 || pending) return
+    if (user && user.pointsBalance <= 0 && recharge) {
+      recharge.requestRecharge({ balance: user.pointsBalance, cost: null })
+      return
+    }
     const fromEl =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -1203,8 +1211,11 @@ export function useProductSetWorkspace(
       setOk(result.message)
     } catch (err) {
       const raw = err instanceof Error ? err.message : '生成失败'
-      if (/Insufficient points|积分不足/i.test(raw)) {
-        setError(`积分不足：本次约需 ${estimatedPoints} 积分（顶点替换 × ${matrixJobCount}）`)
+      if (/Insufficient points|积分不足/i.test(raw) && recharge) {
+        recharge.requestRecharge({
+          balance: user?.pointsBalance ?? null,
+          cost: estimatedPoints > 0 ? estimatedPoints : null,
+        })
       } else {
         setError(raw)
       }

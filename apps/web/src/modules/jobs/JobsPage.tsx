@@ -430,7 +430,7 @@ const FORMAT_LABEL: Record<ExportImageFormat, string> = {
 
 export default function JobsPage(_props: ModulePageProps) {
   const navigate = useNavigate()
-  const { requireToken, onError, token } = useApiGuard()
+  const { requireToken, onError, token, refuseIfNoPoints } = useApiGuard()
   const { refreshMe, user } = useAuth()
   const jobsQueue = useJobsQueue()
   const { acknowledge, notifyJobCreated } = jobsQueue
@@ -644,6 +644,7 @@ export default function JobsPage(_props: ModulePageProps) {
   const regenerateJob = useCallback(
     async (job: Job) => {
       if (!canRegenerateJob(job) || regeneratingId) return
+      if (refuseIfNoPoints()) return
       setRegeneratingId(job.id)
       setError(null)
       try {
@@ -671,6 +672,7 @@ export default function JobsPage(_props: ModulePageProps) {
       onError,
       refreshMe,
       regeneratingId,
+      refuseIfNoPoints,
       requireToken,
     ],
   )

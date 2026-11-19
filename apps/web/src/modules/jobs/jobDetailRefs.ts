@@ -47,6 +47,8 @@ export function objectKeyFromMediaUrl(url: string): string | null {
     // Product-set catalog scenes live under aicgy/ (shared, not tenant-prefixed).
     const aicgy = path.match(/(?:^|\/)(aicgy\/.+)$/)
     if (aicgy?.[1]) return aicgy[1]
+    const library = path.match(/(?:^|\/)(system\/library\/.+)$/)
+    if (library?.[1]) return library[1]
     return null
   } catch {
     return null
@@ -183,8 +185,12 @@ function pushUrlList(
   urls: string[] | undefined,
   label: string,
   kind: DetailRefKind = 'image',
+  objectKeys?: (string | null)[] | undefined,
 ): void {
-  for (const u of urls ?? []) pushUrl(out, u, label, kind)
+  const list = urls ?? []
+  for (let i = 0; i < list.length; i++) {
+    pushUrl(out, list[i], label, kind, objectKeys?.[i] ?? null)
+  }
 }
 
 /** Harvest string / string[] fields whose names look like media URLs. */
@@ -216,11 +222,23 @@ export function extractJobDetailRefs(
     try {
       const v = parseVideogenJobInput(input)
       const out: DetailRefMedia[] = []
-      pushUrlList(out, v.shoeImageUrls, '鞋')
-      pushUrlList(out, v.apparelImageUrls, '服装')
-      pushUrlList(out, v.faceImageUrls, '模特')
-      pushUrlList(out, v.backgroundImageUrls, '场景')
-      pushUrl(out, v.videoUrl, '参考视频', 'video')
+      pushUrlList(out, v.shoeImageUrls, '鞋', 'image', v.shoeImageObjectKeys)
+      pushUrlList(
+        out,
+        v.apparelImageUrls,
+        '服装',
+        'image',
+        v.apparelImageObjectKeys,
+      )
+      pushUrlList(out, v.faceImageUrls, '模特', 'image', v.faceImageObjectKeys)
+      pushUrlList(
+        out,
+        v.backgroundImageUrls,
+        '场景',
+        'image',
+        v.backgroundImageObjectKeys,
+      )
+      pushUrl(out, v.videoUrl, '参考视频', 'video', v.videoObjectKey)
       return out
     } catch {
       return harvestGenericUrls(input)

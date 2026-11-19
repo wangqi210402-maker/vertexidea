@@ -9,12 +9,19 @@ import {
 export class ApiClientError extends Error {
   readonly status: number
   readonly code: string
+  readonly details?: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+  ) {
     super(message)
     this.name = 'ApiClientError'
     this.status = status
     this.code = code
+    this.details = details
   }
 
   get isUnauthorized(): boolean {
@@ -30,11 +37,15 @@ export type ApiFetchOptions = Omit<RequestInit, 'headers'> & {
   headers?: HeadersInit
 }
 
-function readApiError(body: unknown): { code: string; message: string } {
+function readApiError(body: unknown): {
+  code: string
+  message: string
+  details?: unknown
+} {
   if (body && typeof body === 'object') {
     const record = body as {
       message?: unknown
-      error?: { code?: unknown; message?: unknown } | string
+      error?: { code?: unknown; message?: unknown; details?: unknown } | string
     }
     if (record.error && typeof record.error === 'object') {
       const code =
@@ -45,7 +56,7 @@ function readApiError(body: unknown): { code: string; message: string } {
         typeof record.error.message === 'string' && record.error.message
           ? record.error.message
           : '请求失败'
-      return { code, message }
+      return { code, message, details: record.error.details }
     }
     if (typeof record.message === 'string' && record.message) {
       return { code: VertexErrorCode.INTERNAL, message: record.message }
@@ -105,7 +116,12 @@ export async function apiFetch<T>(
     if (parsed.code === VertexErrorCode.UNAUTHORIZED) {
       throw new ApiClientError(401, VertexErrorCode.UNAUTHORIZED, parsed.message)
     }
-    throw new ApiClientError(response.status, parsed.code, parsed.message)
+    throw new ApiClientError(
+      response.status,
+      parsed.code,
+      parsed.message,
+      parsed.details,
+    )
   }
 
   return body.data

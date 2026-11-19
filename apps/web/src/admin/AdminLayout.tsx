@@ -1,6 +1,7 @@
 import {
   AppShell,
   ArrowLeft,
+  cx,
   Bell,
   Clipboard,
   Clock,
@@ -22,7 +23,8 @@ import {
 } from '@vertexidea/ui'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { SITE_NAME } from '../brand'
+import { BrandLockup } from '../brand-lockup'
+import { useSidebarFrame } from '../shell/use-sidebar-frame'
 import styles from './admin.module.css'
 
 const NAV: SidebarNavGroup[] = [
@@ -125,6 +127,7 @@ export function AdminLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const sidebar = useSidebarFrame()
   const key = pathKey(location.pathname)
   const meta = TITLES[key] ?? TITLES['']!
 
@@ -149,29 +152,37 @@ export function AdminLayout() {
   return (
     <div className={styles.root}>
       <AppShell
+        data-sidebar={sidebar.mode}
+        onScrim={sidebar.mode === 'overlay' ? sidebar.closeOverlay : undefined}
         sidebar={
           <Sidebar
-            brandMark={SITE_NAME}
-            brandTag="admin"
+            brand={<BrandLockup tag="admin" compact={sidebar.collapsed} />}
             groups={groups}
+            collapsed={sidebar.collapsed}
+            onToggleCollapse={sidebar.toggle}
             className={styles.side}
             footer={
               <div className={styles.sideFoot}>
                 <button
                   type="button"
-                  className={styles.backBtn}
+                  className={cx(styles.backBtn, sidebar.collapsed && styles.backBtnRail)}
+                  aria-label={sidebar.collapsed ? '返回工作台' : undefined}
                   onClick={() => {
                     void navigate('/imagegen')
                   }}
                 >
                   <ArrowLeft size={14} aria-hidden />
-                  <span>返回工作台</span>
+                  {sidebar.collapsed ? null : <span>返回工作台</span>}
                 </button>
-                <div className={styles.sideMeta}>
-                  <Package size={14} className={styles.sideMetaIcon} aria-hidden />
-                  <span className={styles.sideMetaText}>
-                    {user?.displayName ?? '管理员'}
-                  </span>
+                <div className={cx(styles.sideMeta, sidebar.collapsed && styles.sideMetaRail)}>
+                  {sidebar.collapsed ? null : (
+                    <>
+                      <Package size={14} className={styles.sideMetaIcon} aria-hidden />
+                      <span className={styles.sideMetaText}>
+                        {user?.displayName ?? '管理员'}
+                      </span>
+                    </>
+                  )}
                   <IconButton
                     icon={LogOut}
                     aria-label="退出登录"

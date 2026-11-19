@@ -1,0 +1,17 @@
+.sheet {
+  margin: -16px -18px -16px;
+  background: #ffffff;
+}
+
+.logo {
+  display: block;
+  height: 56px;
+  width: auto;
+  margin: 14px 18px 0;
+}
+
+.figure {
+  display: block;
+  width: 100%;
+  height: auto;
+}

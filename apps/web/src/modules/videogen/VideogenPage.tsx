@@ -89,12 +89,12 @@ const QUICK = [
 ] as const
 
 const HERO = {
-  title: '鞋款成片，说完分镜就能出',
+  title: '一键换出你想要的视频',
   sub: '顶点创想为电商女鞋短视频而生——上传鞋子图或参考片，描述运镜、节奏与卖点即可成片。',
 } as const
 
 const HERO_CREATIVE = {
-  title: '创意成片，参数直出',
+  title: '你的想法 我来实现',
   sub: '选模型、调画幅与时长，输入描述即可生成。不做换鞋包装，按模型本身的能力出片。',
 } as const
 
@@ -149,7 +149,7 @@ export default function VideogenPage({
 }: ModulePageProps) {
   const navigate = useNavigate()
   const isCreative = featureId === 'creative'
-  const { token, requireToken, onError } = useApiGuard()
+  const { token, requireToken, onError, refuseIfNoPoints } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
 
@@ -493,6 +493,7 @@ export default function VideogenPage({
         )
         return
       }
+      if (refuseIfNoPoints()) return
       setPending(true)
       setError(null)
       setOk(null)
@@ -635,6 +636,7 @@ export default function VideogenPage({
       videoAsset.durationMs > 0
         ? videoAsset.durationMs
         : undefined)
+    if (refuseIfNoPoints()) return
     setPending(true)
     setError(null)
     setOk(null)

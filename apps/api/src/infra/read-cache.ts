@@ -38,7 +38,12 @@ export const HOT_WAIT_MS = 30_000
 export const HOT_COLD_CONCURRENCY = 8
 export const HOT_INDEX_TTL_SEC = 86_400
 
-const CACHEABLE_ID = /^[A-Za-z0-9_-]{1,80}$/
+/**
+ * Abuse ceiling for one path segment. Not an ID format: writers mint ids
+ * with `newId`, and older builtin rows embed org, project, and source code.
+ * The hot-read key hashes the variant, so this does not size the Redis key.
+ */
+export const CACHEABLE_ID_ABUSE_LIMIT = 1024
 
 /**
  * Extend the lock only when we still own it. MemoryRedis.eval performs the
@@ -72,8 +77,11 @@ redis.call('EXPIRE', KEYS[3], tonumber(ARGV[4]))
 return 1
 `
 
+/** Reject a path-unsafe id. Length is only the abuse ceiling above. */
 export function isCacheableId(id: string): boolean {
-  return CACHEABLE_ID.test(id)
+  if (id.length < 1 || id.length > CACHEABLE_ID_ABUSE_LIMIT) return false
+  if (/[\s/\\]/.test(id) || id.includes('..')) return false
+  return true
 }
 
 export type HotRedis = {

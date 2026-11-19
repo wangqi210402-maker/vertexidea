@@ -3,6 +3,7 @@ import {
   HOT_INDEX_TTL_SEC,
   ReadCache,
   hotTtl,
+  CACHEABLE_ID_ABUSE_LIMIT,
   isCacheableId,
   type HotRedis,
 } from './read-cache.js'
@@ -574,5 +575,22 @@ describe('ReadCache', () => {
     expect(isCacheableId('')).toBe(false)
     expect(isCacheableId('bad id')).toBe(false)
     expect(isCacheableId('../x')).toBe(false)
+    expect(isCacheableId('a/b')).toBe(false)
+    expect(isCacheableId('a\\b')).toBe(false)
+  })
+
+  it('accepts stored builtin ids even when org and project ids grow', () => {
+    const org = `org_${'a'.repeat(64)}`
+    const project = `proj_${'b'.repeat(64)}`
+    const code = `lbm_${'c'.repeat(24)}`
+    const modelId = `lbm_builtin_${org}_${project}_${code}`
+    const slotId = `lbs_builtin_${org}_${project}_${code}_identity`
+    expect(modelId.length).toBeGreaterThan(160)
+    expect(slotId.length).toBeGreaterThan(modelId.length)
+    expect(isCacheableId(modelId)).toBe(true)
+    expect(isCacheableId(slotId)).toBe(true)
+    expect(isCacheableId('lbm_' + 'd'.repeat(24))).toBe(true)
+    expect(isCacheableId('a'.repeat(CACHEABLE_ID_ABUSE_LIMIT))).toBe(true)
+    expect(isCacheableId('a'.repeat(CACHEABLE_ID_ABUSE_LIMIT + 1))).toBe(false)
   })
 })

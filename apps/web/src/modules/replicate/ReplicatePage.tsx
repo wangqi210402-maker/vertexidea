@@ -112,7 +112,7 @@ function packLabel(fileName: string): string {
 
 export default function ReplicatePage({ module, featureId }: ModulePageProps) {
   const navigate = useNavigate()
-  const { requireToken, onError } = useApiGuard()
+  const { requireToken, onError, refuseIfNoPoints } = useApiGuard()
   const { refreshMe } = useAuth()
   const jobsQueue = useJobsQueueOptional()
   const packInputId = useId()
@@ -274,6 +274,7 @@ export default function ReplicatePage({ module, featureId }: ModulePageProps) {
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null
+    if (refuseIfNoPoints()) return
     setPending(true)
     setMessage(null)
     const idemKey = submitIdempotencyKey.current ?? crypto.randomUUID()
