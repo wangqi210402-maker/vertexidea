@@ -80,9 +80,13 @@ export type ModelWhiteJobInput = {
   feature: 'model-white'
   /** Same-model shoe refs. 图1 of this list is the default color anchor. */
   productImageUrls: string[]
+  productImageObjectKeys?: (string | null)[]
   identityImageUrl: string
+  identityImageObjectKey?: string
   fullbodyImageUrl: string
+  fullbodyImageObjectKey?: string
   garmentImageUrl?: string
+  garmentImageObjectKey?: string
   hemNote?: string
   resolution: ModelWhiteResolution
   /** 1–4. Each round is one standing still and one seated still. */
@@ -131,6 +135,23 @@ export function modelWhitePosesForRounds(rounds: number): ModelWhitePoseId[] {
 /** Two stills per round. Invalid rows must not quote zero. */
 export function modelWhiteBillablePoseCount(input?: unknown): number {
   return modelWhitePosesForRounds(modelWhiteRounds(input)).length
+}
+
+function optionalObjectKey(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim()
+  return trimmed || undefined
+}
+
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
 }
 
 function asUrl(raw: unknown, label: string): string {
@@ -195,13 +216,21 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
         : ''
 
   const sourceLabels = parseSourceLabels(o.sourceLabels)
+  const productImageObjectKeys = optionalObjectKeyList(o.productImageObjectKeys)
+  const identityImageObjectKey = optionalObjectKey(o.identityImageObjectKey)
+  const fullbodyImageObjectKey = optionalObjectKey(o.fullbodyImageObjectKey)
+  const garmentImageObjectKey = optionalObjectKey(o.garmentImageObjectKey)
 
   return {
     feature: 'model-white',
     productImageUrls,
+    ...(productImageObjectKeys ? { productImageObjectKeys } : {}),
     identityImageUrl,
+    ...(identityImageObjectKey ? { identityImageObjectKey } : {}),
     fullbodyImageUrl,
+    ...(fullbodyImageObjectKey ? { fullbodyImageObjectKey } : {}),
     garmentImageUrl,
+    ...(garmentImageObjectKey ? { garmentImageObjectKey } : {}),
     hemNote: hemNoteRaw || undefined,
     resolution: normalizeResolution(o.resolution),
     rounds: modelWhiteRounds(o),

@@ -22,6 +22,8 @@ export type CreativeImagegenJobInput = {
   count?: number
   /** Reference image URLs sent upstream as `image_urls`. */
   refImageUrls: string[]
+  /** Aligned with `refImageUrls`. The worker signs from these keys. */
+  refImageObjectKeys?: (string | null)[]
   /** Reference images that have a SKU. Display only — workers do not read it. */
   sourceLabels?: JobSourceLabel[]
 }
@@ -61,6 +63,17 @@ export function assertCreativeInputImageBudget(
   }
 }
 
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
+}
+
 function asOptionalUrlList(raw: unknown, field: string): string[] {
   if (raw == null) return []
   if (!Array.isArray(raw)) {
@@ -97,6 +110,7 @@ export function parseCreativeImagegenJobInput(
   }
 
   const refImageUrls = asOptionalUrlList(o.refImageUrls, 'refImageUrls')
+  const refImageObjectKeys = optionalObjectKeyList(o.refImageObjectKeys)
 
   const aspect =
     typeof o.aspect === 'string' && o.aspect.trim()
@@ -132,6 +146,7 @@ export function parseCreativeImagegenJobInput(
     seed,
     count,
     refImageUrls,
+    ...(refImageObjectKeys ? { refImageObjectKeys } : {}),
     ...(sourceLabels ? { sourceLabels } : {}),
   }
 }

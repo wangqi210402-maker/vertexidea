@@ -26,6 +26,7 @@ import type { WalletService } from '../modules/billing/wallet-service.js'
 import type { ChannelService } from '../modules/channels/catalog/channel-service.js'
 import type { LibraryService } from '../modules/library/library-service.js'
 import { getPipeline } from '../modules/generation/index.js'
+import { freshenJobInput } from '../modules/generation/upstream-object-url.js'
 import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
@@ -60,13 +61,24 @@ import {
   type WhiteBgJobQueue,
 } from './white-bg-job.js'
 
+async function withFreshObjectUrls<
+  T extends { objects?: ObjectStorePort; payload: JobQueuePayload },
+>(deps: T): Promise<T> {
+  if (!deps.objects) return deps
+  const input = await freshenJobInput(deps.objects, deps.payload.input, {
+    orgId: deps.payload.orgId,
+    projectId: deps.payload.projectId,
+  })
+  return { ...deps, payload: { ...deps.payload, input } }
+}
+
 /**
  * Process one job: Stub/channel ProviderPort OR generation pipeline → PG → SSE → quota.
  * Must not import concrete channel SDKs in the imagegen path — only ProviderPort.
  * effectgen / videogen shoe-swap are multi-stage pipelines and must not fold into raw ProviderPort.
  * SSE kinds/payloads must match `@vertexidea/shared` realtime contracts.
  */
-async function processJobScoped(deps: {
+async function processJobScoped(rawDeps: {
   db: Db
   wallet: WalletService
   providers: ProviderRegistry
@@ -84,6 +96,9 @@ async function processJobScoped(deps: {
   /** Required for white-bg fan-out: enqueue and cancel per-angle messages. */
   queue?: WhiteBgJobQueue
 }): Promise<void> {
+  // Reference URLs in the stored input may be expired preview signatures.
+  // Re-sign in memory for every phase. The job row keeps the original input.
+  const deps = await withFreshObjectUrls(rawDeps)
   if (deps.payload.feature === 'white-bg' && deps.payload.whiteBg?.phase === 'recognize') {
     await processWhiteBgRecognize(deps)
     return

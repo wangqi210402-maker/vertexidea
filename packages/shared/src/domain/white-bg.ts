@@ -144,6 +144,8 @@ export type WhiteBgJobInput = {
   feature: 'white-bg'
   /** Same-model product refs. 图1 is the default color / texture anchor. */
   imageUrls: string[]
+  /** Aligned with `imageUrls`. The worker signs from these keys. */
+  imageObjectKeys?: (string | null)[]
   /** Selected angles in canonical order. */
   angles: WhiteBgAngleId[]
   resolution: WhiteBgResolution
@@ -211,6 +213,17 @@ export function whiteBgBillableAngleCount(input: unknown): number {
   return angles.length * rounds
 }
 
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
+}
+
 function asUrlList(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
     throw new Error('商品图必须是图片地址列表')
@@ -275,10 +288,12 @@ export function parseWhiteBgJobInput(raw: unknown): WhiteBgJobInput {
         : ''
   const userPrompt = userPromptRaw.trim() || undefined
   const sourceLabels = parseSourceLabels(o.sourceLabels)
+  const imageObjectKeys = optionalObjectKeyList(o.imageObjectKeys)
 
   return {
     feature: 'white-bg',
     imageUrls,
+    ...(imageObjectKeys ? { imageObjectKeys } : {}),
     angles,
     resolution: normalizeResolution(o.resolution),
     rounds: whiteBgRounds(o),

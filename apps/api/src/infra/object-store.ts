@@ -43,6 +43,11 @@ export type ObjectStorePort = {
     expiresInSec?: number
   }): Promise<PresignPutResult>
   delete?(key: string): Promise<void>
+  /**
+   * Logical key when `url` addresses this store's public host.
+   * Query signatures are ignored. Other hosts return null.
+   */
+  ownObjectKey?(url: string): string | null
 }
 
 export type ObjectStoreConfig = {
@@ -58,6 +63,32 @@ export type ObjectStoreConfig = {
   objectPrefix?: string
   /** When false (shared TOS bucket), only HeadBucket — never CreateBucket. */
   createBucketIfMissing?: boolean
+}
+
+/** True when the raw path uses `.` or `..`, including percent-encoded forms. */
+function pathHasDotSegment(url: string): boolean {
+  const scheme = url.indexOf('://')
+  const start = scheme >= 0 ? url.indexOf('/', scheme + 3) : url.indexOf('/')
+  if (start < 0) return false
+  const path = url.slice(start).split(/[?#]/, 1)[0] ?? ''
+  for (const segment of path.split('/')) {
+    let decoded = segment
+    try {
+      decoded = decodeURIComponent(segment)
+    } catch {
+      return true
+    }
+    if (decoded === '.' || decoded === '..') return true
+  }
+  return false
+}
+
+function hostnameOf(endpoint: string): string {
+  try {
+    return new URL(endpoint).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
 }
 
 function normalizeObjectPrefix(raw: string | undefined): string {
@@ -122,6 +153,8 @@ export class S3ObjectStore implements ObjectStorePort {
   private readonly signBucket: string
   private readonly keyPrefix: string
   private readonly createBucketIfMissing: boolean
+  private readonly publicHost: string
+  private readonly customPublic: boolean
   readonly bucket: string
 
   constructor(private readonly cfg: ObjectStoreConfig) {
@@ -131,6 +164,8 @@ export class S3ObjectStore implements ObjectStorePort {
     const forcePathStyle = cfg.forcePathStyle ?? true
     const publicEndpoint = cfg.publicEndpoint ?? cfg.endpoint
     const customPublic = isCustomPublicEndpoint(publicEndpoint)
+    this.customPublic = customPublic
+    this.publicHost = hostnameOf(publicEndpoint)
     this.signBucket = customPublic
       ? publicEndpoint.replace(/\/$/, '')
       : cfg.bucket
@@ -154,6 +189,58 @@ export class S3ObjectStore implements ObjectStorePort {
 
   private toPhysical(logicalKey: string): string {
     return physicalKey(this.keyPrefix, logicalKey)
+  }
+
+  private toLogical(physical: string): string | null {
+    if (!physical || physical.includes('..') || physical.includes('\\')) {
+      return null
+    }
+    if (!this.keyPrefix) return physical
+    const pref = `${this.keyPrefix}/`
+    if (!physical.startsWith(pref)) return null
+    const logical = physical.slice(pref.length)
+    return logical || null
+  }
+
+  /**
+   * Recover the logical key from a URL this store would have signed.
+   * A custom public domain uses the path as the key. Path-style endpoints
+   * include the bucket name. Virtual-hosted endpoints use `bucket.host`.
+   */
+  ownObjectKey(url: string): string | null {
+    if (!this.publicHost) return null
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return null
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    if (pathHasDotSegment(url)) return null
+    const host = parsed.hostname.toLowerCase()
+    let path: string
+    try {
+      path = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
+    } catch {
+      return null
+    }
+    if (!path || path.includes('..') || path.includes('\\') || path.includes('\0')) {
+      return null
+    }
+
+    let physical: string | null = null
+    if (this.customPublic) {
+      if (host !== this.publicHost) return null
+      physical = path
+    } else if (host === this.publicHost) {
+      const bucketPrefix = `${this.bucket}/`
+      if (!path.startsWith(bucketPrefix)) return null
+      physical = path.slice(bucketPrefix.length)
+    } else if (host === `${this.bucket}.${this.publicHost}`) {
+      physical = path
+    }
+    if (!physical) return null
+    return this.toLogical(physical)
   }
 
   async probe(): Promise<void> {
@@ -343,6 +430,10 @@ export class MemoryObjectStore implements ObjectStorePort {
 
   async delete(key: string): Promise<void> {
     this.objects.delete(key)
+  }
+
+  ownObjectKey(_url: string): string | null {
+    return null
   }
 
   async presignPut(input: {

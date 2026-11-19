@@ -857,6 +857,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             input: {
               feature: 'white-bg',
               imageUrls,
+              imageObjectKeys: mediaObjectKeys(whiteBgAssets),
               angles: whiteBgAngles,
               rounds: whiteBgRounds,
               resolution: whiteBgResolution,
@@ -915,10 +916,20 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             input: {
               feature: 'model-white',
               productImageUrls,
+              productImageObjectKeys: mediaObjectKeys(modelProducts),
               identityImageUrl: modelIdentity.url,
+              ...(modelIdentity.objectKey?.trim()
+                ? { identityImageObjectKey: modelIdentity.objectKey.trim() }
+                : {}),
               fullbodyImageUrl: modelFullbody.url,
+              ...(modelFullbody.objectKey?.trim()
+                ? { fullbodyImageObjectKey: modelFullbody.objectKey.trim() }
+                : {}),
               ...(modelGarment?.url
                 ? { garmentImageUrl: modelGarment.url }
+                : {}),
+              ...(modelGarment?.objectKey?.trim()
+                ? { garmentImageObjectKey: modelGarment.objectKey.trim() }
                 : {}),
               ...(modelGarment?.hemNote?.trim()
                 ? { hemNote: modelGarment.hemNote.trim() }
@@ -984,12 +995,24 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             input: {
               feature: 'buyer-show',
               productImageUrls,
+              productImageObjectKeys: mediaObjectKeys(buyerProducts),
               ...(buyerModel?.url ? { modelImageUrl: buyerModel.url } : {}),
+              ...(buyerModel?.objectKey?.trim()
+                ? { modelImageObjectKey: buyerModel.objectKey.trim() }
+                : {}),
               ...(buyerGarment?.url
                 ? { garmentImageUrl: buyerGarment.url }
                 : {}),
+              ...(buyerGarment?.objectKey?.trim()
+                ? { garmentImageObjectKey: buyerGarment.objectKey.trim() }
+                : {}),
               ...(buyerBackground?.url
                 ? { backgroundImageUrl: buyerBackground.url }
+                : {}),
+              ...(buyerBackground?.objectKey?.trim()
+                ? {
+                    backgroundImageObjectKey: buyerBackground.objectKey.trim(),
+                  }
                 : {}),
               count,
               aspectRatio: buyerAspect || 'auto',
@@ -1043,6 +1066,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             resolution: resolution || undefined,
             count,
             refImageUrls: mediaUrls(refAssets),
+            refImageObjectKeys: mediaObjectKeys(refAssets),
             ...(sourceLabels ? { sourceLabels } : {}),
             templateId: null,
             productRef: null,

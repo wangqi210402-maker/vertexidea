@@ -24,10 +24,13 @@ export type VideogenJobInput = {
   modelId: string
   /** Shoe refs (https or data:). Required except smart mode. */
   shoeImageUrls: string[]
+  shoeImageObjectKeys?: (string | null)[]
   /** Apparel refs when mode includes clothing, or when smart uploaded them. */
   apparelImageUrls?: string[]
+  apparelImageObjectKeys?: (string | null)[]
   /** Face refs when mode includes face (https for reverse; Seedance may swap to asset://). */
   faceImageUrls?: string[]
+  faceImageObjectKeys?: (string | null)[]
   /**
    * Model-library slots for face refs. Required when mode needs face —
    * Seedance ensure uses these; local upload bypass is rejected.
@@ -35,8 +38,10 @@ export type VideogenJobInput = {
   faceLibrarySlots?: Array<{ modelId: string; slotId: string }>
   /** Scene stills. Smart mode replaces the background when these are present. */
   backgroundImageUrls?: string[]
+  backgroundImageObjectKeys?: (string | null)[]
   /** Reference template video URL. */
   videoUrl: string
+  videoObjectKey?: string
   /** Optional user needs — fed to Gemini user message, not required. */
   userPrompt?: string
   aspect?: string
@@ -83,6 +88,17 @@ export function videogenNeedsApparel(mode: VideogenMode): boolean {
 
 export function videogenNeedsFace(mode: VideogenMode): boolean {
   return mode === 'shoe_face' || mode === 'shoe_apparel_face'
+}
+
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
 }
 
 function asUrlList(raw: unknown, field: string): string[] {
@@ -235,20 +251,43 @@ export function parseVideogenJobInput(raw: unknown): VideogenJobInput {
   }
 
   const sourceLabels = parseSourceLabels(o.sourceLabels)
+  const shoeImageObjectKeys = optionalObjectKeyList(o.shoeImageObjectKeys)
+  const apparelImageObjectKeys = optionalObjectKeyList(o.apparelImageObjectKeys)
+  const faceImageObjectKeys = optionalObjectKeyList(o.faceImageObjectKeys)
+  const backgroundImageObjectKeys = optionalObjectKeyList(
+    o.backgroundImageObjectKeys,
+  )
+  const videoObjectKey =
+    typeof o.videoObjectKey === 'string' && o.videoObjectKey.trim()
+      ? o.videoObjectKey.trim()
+      : undefined
 
   return {
     mode,
     modelId,
     shoeImageUrls,
+    ...(shoeImageObjectKeys ? { shoeImageObjectKeys } : {}),
     apparelImageUrls:
       apparelImageUrls.length > 0 ? apparelImageUrls : undefined,
+    ...(apparelImageUrls.length > 0 && apparelImageObjectKeys
+      ? { apparelImageObjectKeys }
+      : {}),
     faceImageUrls: faceImageUrls.length > 0 ? faceImageUrls : undefined,
+    ...(faceImageUrls.length > 0 && faceImageObjectKeys
+      ? { faceImageObjectKeys }
+      : {}),
     faceLibrarySlots,
     backgroundImageUrls:
       smart && backgroundImageUrls.length > 0
         ? backgroundImageUrls
         : undefined,
+    ...(smart &&
+    backgroundImageUrls.length > 0 &&
+    backgroundImageObjectKeys
+      ? { backgroundImageObjectKeys }
+      : {}),
     videoUrl,
+    ...(videoObjectKey ? { videoObjectKey } : {}),
     userPrompt,
     aspect:
       typeof o.aspect === 'string'

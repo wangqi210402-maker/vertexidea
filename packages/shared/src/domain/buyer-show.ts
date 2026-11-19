@@ -40,9 +40,13 @@ export type BuyerShowJobInput = {
   feature: 'buyer-show'
   /** Same shoe, one or more angles. 图1 of this list is the first product image. */
   productImageUrls: string[]
+  productImageObjectKeys?: (string | null)[]
   modelImageUrl?: string
+  modelImageObjectKey?: string
   garmentImageUrl?: string
+  garmentImageObjectKey?: string
   backgroundImageUrl?: string
+  backgroundImageObjectKey?: string
   /** 1–8. Each still is a different buyer-show frame. */
   count: number
   /** `auto` or a ratio from the still model's capability table. */
@@ -129,6 +133,23 @@ function asUrlList(raw: unknown): string[] {
     .filter(Boolean)
 }
 
+function optionalObjectKey(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim()
+  return trimmed || undefined
+}
+
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
+}
+
 function optionalUrl(raw: unknown, label: string): string | undefined {
   if (raw == null || raw === '') return undefined
   if (typeof raw !== 'string') throw new Error(`${label}地址无效`)
@@ -193,13 +214,21 @@ export function parseBuyerShowJobInput(raw: unknown): BuyerShowJobInput {
         ? o.prompt
         : ''
   const sourceLabels = parseSourceLabels(o.sourceLabels)
+  const productImageObjectKeys = optionalObjectKeyList(o.productImageObjectKeys)
+  const modelImageObjectKey = optionalObjectKey(o.modelImageObjectKey)
+  const garmentImageObjectKey = optionalObjectKey(o.garmentImageObjectKey)
+  const backgroundImageObjectKey = optionalObjectKey(o.backgroundImageObjectKey)
 
   return {
     feature: 'buyer-show',
     productImageUrls,
+    ...(productImageObjectKeys ? { productImageObjectKeys } : {}),
     modelImageUrl,
+    ...(modelImageObjectKey ? { modelImageObjectKey } : {}),
     garmentImageUrl,
+    ...(garmentImageObjectKey ? { garmentImageObjectKey } : {}),
     backgroundImageUrl,
+    ...(backgroundImageObjectKey ? { backgroundImageObjectKey } : {}),
     count: buyerShowCount(o),
     aspectRatio: normalizeAspect(o.aspectRatio ?? o.aspect),
     resolution: normalizeResolution(o.resolution),

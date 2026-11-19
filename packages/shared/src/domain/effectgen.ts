@@ -48,7 +48,8 @@ export type EffectgenJobInput = {
   sizeImageUrls?: string[]
   /**
    * Durable object-store keys aligned with the matching `*Urls` arrays.
-   * Display / job-detail authority (MEDIA_THUMBS). Workers ignore these.
+   * The worker signs a fresh upstream URL from these keys. The `*Urls`
+   * values are the preview links captured at submit time.
    */
   effectImageObjectKeys?: (string | null)[]
   productImageObjectKeys?: (string | null)[]

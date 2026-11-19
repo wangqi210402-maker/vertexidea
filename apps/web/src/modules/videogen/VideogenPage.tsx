@@ -56,6 +56,7 @@ import {
   appendUniqueMediaRef,
   assetToMediaRef,
   catalogAssetIds,
+  mediaObjectKeys,
   mediaUrls,
   templateToMediaRef,
   type MediaPickerSlot,
@@ -510,6 +511,7 @@ export default function VideogenPage({
                   : undefined,
               generateAudio: audioCapable ? generateAudio : undefined,
               refImageUrls,
+              refImageObjectKeys: mediaObjectKeys(refAssets),
               ...(sourceLabels ? { sourceLabels } : {}),
             },
           },
@@ -650,21 +652,37 @@ export default function VideogenPage({
             mode: smart ? 'smart' : 'shoe',
             modelId,
             shoeImageUrls,
+            shoeImageObjectKeys: mediaObjectKeys(shoeAssets),
             apparelImageUrls:
               smart && apparelImageUrls.length > 0
                 ? apparelImageUrls
                 : undefined,
+            apparelImageObjectKeys:
+              smart && apparelImageUrls.length > 0
+                ? mediaObjectKeys(apparelAssets)
+                : undefined,
             faceImageUrls:
               smart && faceImageUrls.length > 0 ? faceImageUrls : undefined,
+            faceImageObjectKeys:
+              smart && faceImageUrls.length > 0
+                ? mediaObjectKeys(faceAssets)
+                : undefined,
             backgroundImageUrls:
               smart && backgroundImageUrls.length > 0
                 ? backgroundImageUrls
+                : undefined,
+            backgroundImageObjectKeys:
+              smart && backgroundImageUrls.length > 0
+                ? mediaObjectKeys(backgroundAssets)
                 : undefined,
             faceLibrarySlots:
               smart && faceLibrarySlots.length > 0
                 ? faceLibrarySlots
                 : undefined,
             videoUrl,
+            ...(videoAsset?.objectKey?.trim()
+              ? { videoObjectKey: videoAsset.objectKey.trim() }
+              : {}),
             userPrompt,
             aspect: 'adaptive',
             resolution: resolution || undefined,

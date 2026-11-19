@@ -19,6 +19,8 @@ export type CreativeVideogenJobInput = {
   generateAudio?: boolean
   /** Reference image URLs sent upstream as image refs. */
   refImageUrls: string[]
+  /** Aligned with `refImageUrls`. The worker signs from these keys. */
+  refImageObjectKeys?: (string | null)[]
   /** Reference images that have a SKU. Display only — workers do not read it. */
   sourceLabels?: JobSourceLabel[]
 }
@@ -38,6 +40,17 @@ export function assertCreativeVideogenImageBudget(
       `参考图合计 ${count} 张，超过当前视频模型上限 ${max} 张，请减少参考图后再试`,
     )
   }
+}
+
+function optionalObjectKeyList(
+  raw: unknown,
+): (string | null)[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item) => {
+    if (typeof item !== 'string') return null
+    const trimmed = item.trim()
+    return trimmed || null
+  })
 }
 
 function asOptionalUrlList(raw: unknown, field: string): string[] {
@@ -82,6 +95,7 @@ export function parseCreativeVideogenJobInput(
   }
 
   const refImageUrls = asOptionalUrlList(o.refImageUrls, 'refImageUrls')
+  const refImageObjectKeys = optionalObjectKeyList(o.refImageObjectKeys)
 
   const aspect =
     typeof o.aspect === 'string' && o.aspect.trim()
@@ -109,6 +123,7 @@ export function parseCreativeVideogenJobInput(
     duration,
     generateAudio,
     refImageUrls,
+    ...(refImageObjectKeys ? { refImageObjectKeys } : {}),
     ...(sourceLabels ? { sourceLabels } : {}),
   }
 }

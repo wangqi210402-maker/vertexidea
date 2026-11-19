@@ -85,6 +85,7 @@ import {
   posterObjectKeyCandidates,
 } from '@vertexidea/shared'
 import { MediaTrimService } from '../modules/catalog/media-trim-service.js'
+import { canSignObjectKey } from '../modules/catalog/object-key-access.js'
 import {
   assertTenantObjectKey,
   UPLOAD_MAX_BYTES,
@@ -1769,18 +1770,7 @@ export async function registerRoutes(
     let syncEnsureBudget = 1
 
     for (const objectKey of keys) {
-      if (objectKey.includes('..') || objectKey.startsWith('/')) {
-        continue
-      }
-      const isSharedCatalog =
-        objectKey.startsWith('templates/') || objectKey.startsWith('aicgy/')
-      if (!isSharedCatalog) {
-        try {
-          assertTenantObjectKey(auth, objectKey)
-        } catch {
-          continue
-        }
-      }
+      if (!canSignObjectKey(objectKey, auth)) continue
 
       let url: string
       try {
@@ -2403,6 +2393,7 @@ export async function registerRoutes(
       from?: string
       to?: string
       user?: string
+      userId?: string
       flow?: string
       project?: string
       item?: string
@@ -2413,6 +2404,7 @@ export async function registerRoutes(
       from: q.from,
       to: q.to,
       user: q.user,
+      userId: q.userId,
       flow: q.flow,
       project: q.project,
       item: q.item,
