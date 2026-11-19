@@ -246,7 +246,7 @@ export class WalletService {
   }
 
   /**
-   * Every user's ledger. Time and account text narrow in SQL;
+   * Every user's ledger. Time, account text, and exact user id narrow in SQL;
    * flow / project / item use the shared classifier so legacy rows match.
    */
   async listAdminLedger(options?: {
@@ -255,6 +255,7 @@ export class WalletService {
     from?: string
     to?: string
     user?: string
+    userId?: string
     flow?: string
     project?: string
     item?: string
@@ -274,6 +275,7 @@ export class WalletService {
     const project = options?.project?.trim() ?? ''
     const item = options?.item?.trim() ?? ''
     const needle = options?.user?.trim() ?? ''
+    const userId = options?.userId?.trim() ?? ''
 
     const filters = []
     const bounds = adminLedgerDayBounds(
@@ -282,6 +284,7 @@ export class WalletService {
     )
     if (bounds.start) filters.push(gte(pointsLedger.createdAt, bounds.start))
     if (bounds.end) filters.push(lt(pointsLedger.createdAt, bounds.end))
+    if (userId) filters.push(eq(pointsLedger.userId, userId))
     if (needle) {
       const pattern = `%${needle}%`
       filters.push(

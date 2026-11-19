@@ -40,7 +40,7 @@ Enforced in rules; detail in standards:
 8. **Hot reads** — Postgres for cold load and final save; a repeated identical read hits Redis (`.agents/standards/ARCHITECTURE.md`)
 9. **Self-healing reads (A11)** — transient read failures must auto-recover via re-fetch; user click refresh/retry/F5 as sole recovery is FAIL (`.agents/standards/ACCEPTANCE.md`)
 10. **Guest preview (A12)** — default `/imagegen`; anonymous may preview product shell; need-login via LoginGate (dismissible); Admin hard-auth; UI visible ≠ authz
-11. **Live deploy stamps** — sync `shoes` / `/opt/vertexidea` only via `deploy/push-shoes.ps1` or `deploy/remote-publish.sh` (same stamp in `release.json` + `VITE_APP_RELEASE`). Bare host `vite build` without the stamp is FAIL (「有新版本」loop) — `.cursor/rules/16-deploy.mdc`, `deploy/README.md`
+11. **Live deploy stamps** — sync `mainland` / `/opt/vertexidea` (`ddideo.com`) only via `deploy/push-shoes.ps1` or `deploy/remote-publish.sh` (same stamp in `release.json` + `VITE_APP_RELEASE`). Bare host `vite build` without the stamp is FAIL (「有新版本」loop) — `.cursor/rules/16-deploy.mdc`, `deploy/README.md`
 12. **No native chrome + cross-platform UI** — no OS/browser default control skins; DS-only visible chrome; design for macOS/Windows/Linux (scoped web paste/drop, not Windows-only or `window` global listeners) — `.cursor/rules/30-ui.mdc`, `.agents/standards/UI_QUALITY.md`
 
 <!-- gitnexus:start -->

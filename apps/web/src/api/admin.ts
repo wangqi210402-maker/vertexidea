@@ -164,6 +164,7 @@ export function fetchAdminLedger(
     from?: string
     to?: string
     user?: string
+    userId?: string
     flow?: AdminLedgerFlow
     project?: string
     item?: string
@@ -176,6 +177,8 @@ export function fetchAdminLedger(
   if (opts.to) search.set('to', opts.to)
   const user = opts.user?.trim()
   if (user) search.set('user', user)
+  const userId = opts.userId?.trim()
+  if (userId) search.set('userId', userId)
   if (opts.flow) search.set('flow', opts.flow)
   if (opts.project) search.set('project', opts.project)
   if (opts.item) search.set('item', opts.item)

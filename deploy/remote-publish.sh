@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Live publish on the Hong Kong host (/opt/vertexidea).
+# Live publish on the mainland host (/opt/vertexidea, ddideo.com).
 # Always stamps release.json and VITE_APP_RELEASE with the SAME value, then verifies.
 #
 #   bash deploy/remote-publish.sh [migration.sql ...]

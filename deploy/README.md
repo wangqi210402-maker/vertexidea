@@ -12,7 +12,7 @@ docker compose -f deploy/docker-compose.yml up --build
 
 Local SPA: `pnpm --filter @vertexidea/web dev` proxies `/api` → `http://127.0.0.1:3001`.
 
-## Hong Kong live publish (`shoes` → `/opt/vertexidea`)
+## Live publish (`mainland` → `/opt/vertexidea`, public host `ddideo.com`)
 
 The「有新版本」dialog compares the SPA-baked `VITE_APP_RELEASE` to `GET /api/v0/system/release` (`release.json`). They must match.
 
@@ -53,6 +53,4 @@ psql "$DATABASE_URL" -f packages/db/migrations/0002_object_storage.sql
 psql "$DATABASE_URL" -f packages/db/migrations/0003_provider_channels.sql
 ```
 
-Mail has two modes. `MAIL_DELIVER=direct` (the default, including the Hong Kong test server) opens SMTP from the API process. `MAIL_DELIVER=relay` posts the message to a second process that owns the egress IP.
-
-Run that process only on the mainland host. Copy `deploy/mail-relay.env.example` to `deploy/mail-relay.env`, keep `HOST=127.0.0.1`, and install `deploy/vertexidea-mail-relay.service`. nginx terminates TLS, and the firewall allows only the Hong Kong API server. Set the same `MAIL_RELAY_TOKEN` and an `https` `MAIL_RELAY_URL` on the API. The relay stores nothing: no database, no verification codes.
+Mail uses `MAIL_DELIVER=direct`: the API process opens SMTP itself. The live host is already in mainland China, so it does not use the mail-relay bridge. SMTP host, account, and authorization code live in the `mail_settings` row. `MAIL_DELIVER=relay` remains available only if a future API host cannot reach that SMTP server.

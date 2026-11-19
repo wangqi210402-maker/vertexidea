@@ -1,12 +1,12 @@
-# Sync the current git HEAD to the Hong Kong live host and publish with a matched release stamp.
+# Sync the current git HEAD to the live host and publish with a matched release stamp.
 #
 #   pwsh -File deploy/push-shoes.ps1
 #   pwsh -File deploy/push-shoes.ps1 -Migrations @('packages/db/migrations/0020_sms_settings.sql')
 #
-# Requires SSH host alias `shoes`. FAIL path: bare `vite build` on the host without this script.
+# Requires SSH host alias `mainland` (ddideo.com). FAIL path: bare `vite build` on the host without this script.
 param(
   [string]$RepoRoot = "",
-  [string]$SshHost = "shoes",
+  [string]$SshHost = "mainland",
   [string[]]$Migrations = @()
 )
 

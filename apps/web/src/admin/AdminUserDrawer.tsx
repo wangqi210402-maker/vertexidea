@@ -1,24 +1,53 @@
-import { useEffect, useState } from 'react'
-import type { AdminUserRow } from '@vertexidea/shared'
-import { assertPasswordCharset, normalizeCnMobile, stripHan } from '@vertexidea/shared'
+import { useEffect, useRef, useState } from 'react'
+import type {
+  AdminLedgerEntry,
+  AdminLedgerFlow,
+  AdminUserRow,
+} from '@vertexidea/shared'
+import {
+  ADMIN_LEDGER_FLOW_LABEL,
+  ADMIN_LEDGER_FLOWS,
+  adminLedgerItemOptions,
+  adminLedgerProjectOptions,
+  assertPasswordCharset,
+  jobLedgerLabels,
+  normalizeCnMobile,
+  stripHan,
+} from '@vertexidea/shared'
 import {
   Badge,
   Button,
-  Drawer,
-  Field,
+  ChevronLeft,
+  ChevronRight,
+  Dialog,
+  IconButton,
   Input,
   ModalConfirm,
+  Refresh,
+  Select,
 } from '@vertexidea/ui'
+import { ApiClientError } from '../api/client'
 import {
   adjustAdminUserPoints,
   assignAdminUserPhone,
+  fetchAdminLedger,
   patchAdminUserStatus,
   resetAdminUserPassword,
 } from '../api/admin'
 import { useAuth } from '../auth/AuthContext'
 import { useApiGuard } from '../hooks/useApiGuard'
-import { formatDate } from '../lib/datetime'
+import {
+  createAutoRecoverLoad,
+  RECOVERING_MESSAGE,
+  type AutoRecoverController,
+} from '../lib/auto-recover-load'
+import { formatDate, formatDateTime } from '../lib/datetime'
+import { LedgerDateRange } from './LedgerDateRange'
 import styles from './admin.module.css'
+
+type FlowFilter = '' | AdminLedgerFlow
+
+const LEDGER_PAGE_SIZE = 50
 
 function contactLine(user: AdminUserRow): string {
   const parts = [user.phone, user.email].filter(
@@ -33,6 +62,21 @@ function roleLabel(role: AdminUserRow['role']): string {
   return '用户'
 }
 
+function formatPoints(value: number): string {
+  return value.toLocaleString('zh-CN')
+}
+
+function shortcutNames(ids: readonly string[]): string {
+  if (ids.length === 0) return '—'
+  return ids
+    .map((id) => jobLedgerLabels('imagegen', id).projectName)
+    .join(' · ')
+}
+
+function dash(value: string): string {
+  return value.trim() ? value : '—'
+}
+
 type Props = {
   user: AdminUserRow | null
   onClose: () => void
@@ -40,6 +84,26 @@ type Props = {
 }
 
 export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
+  if (!user) return null
+  return (
+    <UserOpsDialog
+      key={user.id}
+      user={user}
+      onClose={onClose}
+      onUserUpdated={onUserUpdated}
+    />
+  )
+}
+
+function UserOpsDialog({
+  user,
+  onClose,
+  onUserUpdated,
+}: {
+  user: AdminUserRow
+  onClose: () => void
+  onUserUpdated: (next: AdminUserRow) => void
+}) {
   const { user: me } = useAuth()
   const { requireToken, onError } = useApiGuard()
 
@@ -52,7 +116,8 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   const [phoneMsg, setPhoneMsg] = useState<string | null>(null)
   const [phoneBusy, setPhoneBusy] = useState(false)
 
-  const [delta, setDelta] = useState('')
+  const [direction, setDirection] = useState<'grant' | 'deduct'>('grant')
+  const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const [pointsMsg, setPointsMsg] = useState<string | null>(null)
   const [pointsBusy, setPointsBusy] = useState(false)
@@ -60,26 +125,43 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [avatarOk, setAvatarOk] = useState(true)
+  const [ledgerReload, setLedgerReload] = useState(0)
+  const [panel, setPanel] = useState<'account' | 'ledger'>('account')
 
-  useEffect(() => {
-    setPassword('')
-    setPasswordConfirm('')
-    setPasswordMsg(null)
-    setPhone('')
-    setPhoneMsg(null)
-    setDelta('')
-    setReason('')
-    setPointsMsg(null)
-    setActionError(null)
-    setStatusConfirmOpen(false)
-  }, [user?.id])
+  const isSelf = me != null && me.id === user.id
+  const suspending = user.status === 'active'
+  const parsedAmount = Number(amount)
+  const parsedDelta =
+    Number.isInteger(parsedAmount) && parsedAmount > 0
+      ? direction === 'deduct'
+        ? -parsedAmount
+        : parsedAmount
+      : 0
+  const preview = parsedDelta !== 0 ? user.pointsBalance + parsedDelta : null
+  const phoneNow = user.phone?.trim() || user.phoneMasked?.trim() || '未绑定'
 
-  const open = user != null
-  const isSelf = me != null && user != null && me.id === user.id
-  const suspending = user?.status === 'active'
+  const facts: {
+    label: string
+    value: string
+    mono?: boolean
+    wide?: boolean
+  }[] = [
+    { label: '用户 ID', value: user.id, mono: true },
+    {
+      label: '手机',
+      value: user.phone?.trim() || user.phoneMasked?.trim() || '未绑定',
+      mono: Boolean(user.phone || user.phoneMasked),
+    },
+    { label: '邮箱', value: user.email?.trim() || '未绑定' },
+    { label: '套餐', value: user.planName || '—' },
+    { label: '到期', value: formatDate(user.planExpiresAt), mono: true },
+    { label: '导出', value: user.exportImageFormat.toUpperCase(), mono: true },
+    { label: '创建', value: formatDateTime(user.createdAt), mono: true },
+    { label: '快捷', value: shortcutNames(user.imagegenShortcutIds), wide: true },
+  ]
 
   const confirmStatus = async () => {
-    if (!user) return
     setStatusBusy(true)
     setActionError(null)
     try {
@@ -101,7 +183,6 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   }
 
   const submitPassword = async () => {
-    if (!user) return
     setPasswordMsg(null)
     setActionError(null)
     try {
@@ -139,7 +220,6 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   }
 
   const submitPhone = async () => {
-    if (!user) return
     setPhoneMsg(null)
     setActionError(null)
     if (!normalizeCnMobile(phone)) {
@@ -157,7 +237,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
       )
       onUserUpdated(next)
       setPhone('')
-      setPhoneMsg('已写入手机号')
+      setPhoneMsg('已写入')
     } catch (err) {
       setActionError(onError(err))
     } finally {
@@ -166,16 +246,14 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
   }
 
   const submitPoints = async () => {
-    if (!user) return
     setPointsMsg(null)
     setActionError(null)
-    const parsed = Number(delta)
-    if (!Number.isInteger(parsed) || parsed === 0) {
-      setPointsMsg('请输入非零整数')
+    if (parsedDelta === 0) {
+      setPointsMsg('请填写大于 0 的整数')
       return
     }
     if (!reason.trim()) {
-      setPointsMsg('请填写调整原因')
+      setPointsMsg('请填写原因')
       return
     }
     setPointsBusy(true)
@@ -184,13 +262,14 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
       const next = await adjustAdminUserPoints(
         token,
         user.id,
-        { delta: parsed, reason: reason.trim() },
+        { delta: parsedDelta, reason: reason.trim() },
         crypto.randomUUID(),
       )
       onUserUpdated(next)
-      setDelta('')
+      setAmount('')
       setReason('')
-      setPointsMsg('积分已更新')
+      setPointsMsg('已调整')
+      setLedgerReload((n) => n + 1)
     } catch (err) {
       setActionError(onError(err))
     } finally {
@@ -198,224 +277,299 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
     }
   }
 
-  const previewBalance =
-    user && Number.isInteger(Number(delta)) && Number(delta) !== 0
-      ? user.pointsBalance + Number(delta)
-      : user?.pointsBalance
-
   return (
     <>
-      <Drawer
-        open={open}
-        title={user?.displayName ?? '用户'}
-        description={user ? contactLine(user) : undefined}
-        onClose={onClose}
+      <Dialog
+        open
+        fit
+        size="lg"
+        className={styles.userDialog}
+        title={user.displayName}
+        onClose={() => {
+          if (statusConfirmOpen) return
+          onClose()
+        }}
       >
-        {user ? (
-          <div className={styles.drawerStack}>
-            <div className={styles.drawerBadges}>
-              <Badge tone={user.role === 'admin' ? 'accent' : 'neutral'}>
-                {roleLabel(user.role)}
-              </Badge>
-              <Badge tone={user.status === 'active' ? 'ok' : 'warn'}>
-                {user.status === 'active' ? '正常' : '停用'}
-              </Badge>
+        <div className={styles.userDialogBody}>
+          <div className={styles.userTabs} role="tablist" aria-label="用户详情">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === 'account'}
+              className={
+                panel === 'account'
+                  ? `${styles.userTab} ${styles.userTabOn}`
+                  : styles.userTab
+              }
+              onClick={() => setPanel('account')}
+            >
+              账户信息
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === 'ledger'}
+              className={
+                panel === 'ledger'
+                  ? `${styles.userTab} ${styles.userTabOn}`
+                  : styles.userTab
+              }
+              onClick={() => setPanel('ledger')}
+            >
+              积分流水
+            </button>
+          </div>
+
+          {panel === 'account' ? (
+          <div className={styles.userTabAccount} role="tabpanel">
+          <div className={styles.userProfile} aria-label="用户资料">
+            <div className={styles.userIdentityCol}>
+              <div className={styles.userIdentity}>
+                {user.avatarUrl && avatarOk ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className={styles.userAvatar}
+                    onError={() => setAvatarOk(false)}
+                  />
+                ) : null}
+                <div className={styles.userPointsBlock}>
+                  <span className={styles.opLabel}>积分</span>
+                  <span className={styles.userPointsValue}>
+                    {formatPoints(user.pointsBalance)}
+                  </span>
+                </div>
+              </div>
+              <div className={styles.userSideBadges}>
+                <Badge tone={user.role === 'admin' ? 'accent' : 'neutral'}>
+                  {roleLabel(user.role)}
+                </Badge>
+                <Badge tone={user.status === 'active' ? 'ok' : 'warn'}>
+                  {user.status === 'active' ? '正常' : '停用'}
+                </Badge>
+              </div>
             </div>
 
+            <dl className={styles.userFacts}>
+              {facts.map((fact) => (
+                <div
+                  key={fact.label}
+                  className={
+                    fact.wide
+                      ? `${styles.userFact} ${styles.userFactWide}`
+                      : styles.userFact
+                  }
+                >
+                  <dt>{fact.label}</dt>
+                  <dd
+                    className={fact.mono ? styles.mono : undefined}
+                    title={fact.value}
+                  >
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className={styles.userOps}>
             {actionError ? (
-              <p className={styles.errorText}>{actionError}</p>
+              <p className={styles.userOpsError}>{actionError}</p>
             ) : null}
 
-            <section className={styles.drawerSection}>
-              <h3 className={styles.drawerSectionTitle}>基本信息</h3>
-              <dl className={styles.userKv}>
-                <dt>用户 ID</dt>
-                <dd className={styles.mono}>{user.id}</dd>
-                <dt>手机</dt>
-                <dd className={styles.mono}>{user.phone ?? '未绑定'}</dd>
-                <dt>邮箱</dt>
-                <dd>{user.email ?? '未绑定'}</dd>
-                <dt>套餐</dt>
-                <dd>
-                  {user.planName}
-                  <span className={styles.cellMeta}>
-                    {' '}
-                    · 至 {formatDate(user.planExpiresAt)}
-                  </span>
-                </dd>
-                <dt>积分</dt>
-                <dd className={styles.mono}>
-                  {user.pointsBalance.toLocaleString('zh-CN')}
-                </dd>
-                <dt>并发</dt>
-                <dd>
-                  图 {user.concurrencyImage} / 视频 {user.concurrencyVideo}
-                </dd>
-                <dt>创建</dt>
-                <dd className={styles.mono}>{formatDate(user.createdAt)}</dd>
-              </dl>
-            </section>
-
-            <section className={styles.drawerSection}>
-              <h3 className={styles.drawerSectionTitle}>账户状态</h3>
-              <p className={styles.drawerHint}>
-                {suspending
-                  ? '停用后该账号将无法登录与创建任务。'
-                  : '恢复后账号恢复正常可用。'}
+            <div className={styles.opRow}>
+              <span className={styles.opTitle}>账户</span>
+              <p className={styles.opHint}>
+                {suspending && isSelf
+                  ? '不能停用当前登录账号'
+                  : suspending
+                    ? '停用后无法登录'
+                    : '恢复后可以登录'}
               </p>
               <Button
                 size="sm"
+                className={styles.opAction}
                 variant={suspending ? 'danger' : 'primary'}
                 disabled={statusBusy || (suspending && isSelf)}
                 onClick={() => setStatusConfirmOpen(true)}
               >
                 {suspending ? '停用账户' : '恢复账户'}
               </Button>
-              {suspending && isSelf ? (
-                <p className={styles.drawerHint}>不能停用当前登录账号</p>
+            </div>
+
+            <form
+              className={styles.opRow}
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submitPhone()
+              }}
+            >
+              <span className={styles.opTitle}>手机</span>
+              <Input
+                aria-label="手机号"
+                inputMode="numeric"
+                autoComplete="off"
+                value={phone}
+                onChange={(e) =>
+                  setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))
+                }
+                placeholder={phoneNow === '未绑定' ? '11 位手机号' : `当前 ${phoneNow}`}
+              />
+              <Button
+                size="sm"
+                className={styles.opAction}
+                type="submit"
+                disabled={phoneBusy || phone.length !== 11}
+              >
+                {phoneBusy ? '保存中' : '保存手机'}
+              </Button>
+              {phoneMsg ? (
+                <p
+                  className={
+                    phoneMsg === '已写入'
+                      ? `${styles.opMsg} ${styles.successText}`
+                      : `${styles.opMsg} ${styles.inlineWarn}`
+                  }
+                >
+                  {phoneMsg === '已写入' ? '已保存' : phoneMsg}
+                </p>
               ) : null}
-            </section>
+            </form>
 
-            <section className={styles.drawerSection}>
-              <h3 className={styles.drawerSectionTitle}>绑定手机号</h3>
-              <p className={styles.drawerHint}>
-                线下确认身份后写入。用户之后用该手机号和原密码登录。
-              </p>
-              <div className={styles.drawerForm}>
-                <Field label="手机号" htmlFor="admin-user-phone">
-                  <Input
-                    id="admin-user-phone"
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) =>
-                      setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))
-                    }
-                    placeholder="11 位大陆手机号"
-                  />
-                </Field>
-                {phoneMsg ? <p className={styles.drawerHint}>{phoneMsg}</p> : null}
-                <Button
-                  size="sm"
-                  disabled={phoneBusy || phone.length !== 11}
-                  onClick={() => void submitPhone()}
-                >
-                  {phoneBusy ? '提交中…' : '写入手机号'}
-                </Button>
+            <form
+              className={styles.opRow}
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submitPassword()
+              }}
+            >
+              <span className={styles.opTitle}>密码</span>
+              <div className={styles.opFields}>
+                <Input
+                  aria-label="新密码"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(stripHan(e.target.value))}
+                  placeholder="新密码，至少 8 位"
+                />
+                <Input
+                  aria-label="再输入一次新密码"
+                  type="password"
+                  autoComplete="new-password"
+                  value={passwordConfirm}
+                  onChange={(e) => setPasswordConfirm(stripHan(e.target.value))}
+                  placeholder="再输入一次"
+                />
               </div>
-            </section>
+              <Button
+                size="sm"
+                className={styles.opAction}
+                type="submit"
+                disabled={passwordBusy || password.length < 8}
+              >
+                {passwordBusy ? '重置中' : '重置密码'}
+              </Button>
+              {passwordMsg ? (
+                <p
+                  className={
+                    passwordMsg === '已重置'
+                      ? `${styles.opMsg} ${styles.successText}`
+                      : `${styles.opMsg} ${styles.inlineWarn}`
+                  }
+                >
+                  {passwordMsg}
+                </p>
+              ) : null}
+            </form>
 
-            <section className={styles.drawerSection}>
-              <h3 className={styles.drawerSectionTitle}>重置密码</h3>
-              <div className={styles.drawerForm}>
-                <Field label="新密码" htmlFor="admin-user-pwd">
-                  <Input
-                    id="admin-user-pwd"
-                    type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(stripHan(e.target.value))}
-                    placeholder="至少 8 位"
-                  />
-                </Field>
-                <Field label="确认密码" htmlFor="admin-user-pwd2">
-                  <Input
-                    id="admin-user-pwd2"
-                    type="password"
-                    autoComplete="new-password"
-                    value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(stripHan(e.target.value))}
-                  />
-                </Field>
-                {passwordMsg ? (
-                  <p
-                    className={
-                      passwordMsg === '已重置'
-                        ? styles.successText
-                        : styles.inlineWarn
-                    }
-                  >
-                    {passwordMsg}
-                  </p>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={passwordBusy}
-                  onClick={() => void submitPassword()}
+            <form
+              className={styles.opRow}
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submitPoints()
+              }}
+            >
+              <span className={styles.opTitle}>积分</span>
+              <div className={styles.opFields}>
+                <Select
+                  aria-label="调整方向"
+                  className={styles.opDirection}
+                  value={direction}
+                  onChange={(event) =>
+                    setDirection(
+                      event.target.value === 'deduct' ? 'deduct' : 'grant',
+                    )
+                  }
                 >
-                  {passwordBusy ? '提交中…' : '重置密码'}
-                </Button>
+                  <option value="grant">增加</option>
+                  <option value="deduct">扣减</option>
+                </Select>
+                <Input
+                  className={styles.opAmount}
+                  aria-label="数量"
+                  inputMode="numeric"
+                  value={amount}
+                  onChange={(e) =>
+                    setAmount(e.target.value.replace(/\D/g, '').slice(0, 9))
+                  }
+                  placeholder="数量"
+                />
+                <Input
+                  className={styles.opReason}
+                  aria-label="原因"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="原因，会记入流水备注"
+                />
               </div>
-            </section>
-
-            <section className={styles.drawerSection}>
-              <h3 className={styles.drawerSectionTitle}>调整积分</h3>
-              <p className={styles.drawerHint}>
-                当前余额{' '}
-                <span className={styles.mono}>
-                  {user.pointsBalance.toLocaleString('zh-CN')}
-                </span>
-                {previewBalance !== undefined && previewBalance !== user.pointsBalance
-                  ? ` → 调整后 ${previewBalance.toLocaleString('zh-CN')}`
-                  : null}
-              </p>
-              <div className={styles.drawerForm}>
-                <Field
-                  label="变动量"
-                  htmlFor="admin-user-delta"
-                  hint="正数增加，负数扣减"
+              <Button
+                size="sm"
+                className={styles.opAction}
+                type="submit"
+                variant="primary"
+                disabled={pointsBusy || parsedDelta === 0 || !reason.trim()}
+              >
+                {pointsBusy ? '提交中' : '确认调整'}
+              </Button>
+              {pointsMsg || preview != null ? (
+                <p
+                  className={
+                    pointsMsg === '已调整'
+                      ? `${styles.opMsg} ${styles.successText}`
+                      : pointsMsg
+                        ? `${styles.opMsg} ${styles.inlineWarn}`
+                        : styles.opMsg
+                  }
                 >
-                  <Input
-                    id="admin-user-delta"
-                    inputMode="numeric"
-                    value={delta}
-                    onChange={(e) => setDelta(e.target.value)}
-                    placeholder="例如 100 或 -50"
-                  />
-                </Field>
-                <Field label="原因" htmlFor="admin-user-reason">
-                  <Input
-                    id="admin-user-reason"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="必填，写入积分流水"
-                  />
-                </Field>
-                {pointsMsg ? (
-                  <p
-                    className={
-                      pointsMsg === '积分已更新'
-                        ? styles.successText
-                        : styles.inlineWarn
-                    }
-                  >
-                    {pointsMsg}
-                  </p>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={pointsBusy}
-                  onClick={() => void submitPoints()}
-                >
-                  {pointsBusy ? '提交中…' : '确认调整'}
-                </Button>
-              </div>
-            </section>
+                  {pointsMsg === '已调整'
+                    ? '已记入流水'
+                    : pointsMsg
+                      ? pointsMsg
+                      : `调整后余额 ${formatPoints(preview ?? 0)}`}
+                </p>
+              ) : null}
+            </form>
           </div>
-        ) : null}
-      </Drawer>
+          </div>
+          ) : (
+          <div className={styles.userTabPanel} role="tabpanel">
+            <UserLedger userId={user.id} reloadToken={ledgerReload} />
+          </div>
+          )}
+        </div>
+      </Dialog>
 
       <ModalConfirm
         open={statusConfirmOpen}
         title={suspending ? '确认停用账户？' : '确认恢复账户？'}
         description={
-          user
-            ? suspending
-              ? `将停用 ${user.displayName}（${contactLine(user)}）。`
-              : `将恢复 ${user.displayName}（${contactLine(user)}）。`
-            : undefined
+          suspending
+            ? `将停用 ${user.displayName}（${contactLine(user)}）。`
+            : `将恢复 ${user.displayName}（${contactLine(user)}）。`
         }
         confirmLabel={suspending ? '停用' : '恢复'}
         danger={suspending}
@@ -424,5 +578,307 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
         onCancel={() => setStatusConfirmOpen(false)}
       />
     </>
+  )
+}
+
+function UserLedger({
+  userId,
+  reloadToken,
+}: {
+  userId: string
+  reloadToken: number
+}) {
+  const { token, onError } = useApiGuard()
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [flow, setFlow] = useState<FlowFilter>('')
+  const [project, setProject] = useState('')
+  const [item, setItem] = useState('')
+  const [page, setPage] = useState(1)
+  const [items, setItems] = useState<AdminLedgerEntry[]>([])
+  const [total, setTotal] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [seenReload, setSeenReload] = useState(reloadToken)
+  if (reloadToken !== seenReload) {
+    setSeenReload(reloadToken)
+    if (reloadToken > 0) {
+      setFlow('')
+      setPage(1)
+      setItems([])
+      setTotal(0)
+    }
+  }
+  const recoverRef = useRef<AutoRecoverController | null>(null)
+  const flowValue = flow || undefined
+  const projectOptions = adminLedgerProjectOptions(flowValue)
+  const itemOptions = adminLedgerItemOptions(flowValue)
+  const queryRef = useRef({
+    token,
+    userId,
+    from,
+    to,
+    flow,
+    project,
+    item,
+    page,
+    onError,
+  })
+  queryRef.current = {
+    token,
+    userId,
+    from,
+    to,
+    flow,
+    project,
+    item,
+    page,
+    onError,
+  }
+
+  useEffect(() => {
+    let alive = true
+    const controller = createAutoRecoverLoad({
+      load: async () => {
+        const current = queryRef.current
+        if (!current.token) {
+          if (!alive) return
+          setItems([])
+          setTotal(0)
+          setLoading(false)
+          return
+        }
+        const result = await fetchAdminLedger(current.token, {
+          userId: current.userId,
+          from: current.from || undefined,
+          to: current.to || undefined,
+          flow: current.flow || undefined,
+          project: current.project || undefined,
+          item: current.item || undefined,
+          page: current.page,
+          pageSize: LEDGER_PAGE_SIZE,
+        })
+        if (!alive) return
+        setItems(result.items)
+        setTotal(result.total)
+        setError(null)
+        setLoading(false)
+      },
+      onDegradedChange: (degraded) => {
+        if (!alive) return
+        if (degraded) setError(RECOVERING_MESSAGE)
+        else setError((prev) => (prev === RECOVERING_MESSAGE ? null : prev))
+      },
+    })
+    recoverRef.current = controller
+    setLoading(true)
+    void controller.run().catch((err: unknown) => {
+      if (!alive) return
+      setLoading(false)
+      if (err instanceof ApiClientError && err.isUnauthorized) return
+      setError(queryRef.current.onError(err))
+    })
+    return () => {
+      alive = false
+      controller.dispose()
+      if (recoverRef.current === controller) recoverRef.current = null
+    }
+  }, [token, userId, from, to, flow, project, item, page, reloadToken])
+
+  const totalPages = Math.max(1, Math.ceil(total / LEDGER_PAGE_SIZE))
+
+  const changeFlow = (next: FlowFilter) => {
+    const nextFlow = next || undefined
+    const projects = adminLedgerProjectOptions(nextFlow)
+    const itemsForFlow = adminLedgerItemOptions(nextFlow)
+    setFlow(next)
+    setProject((current) => (current && projects.includes(current) ? current : ''))
+    setItem((current) =>
+      current && itemsForFlow.includes(current) ? current : '',
+    )
+    setPage(1)
+  }
+
+  const refresh = () => {
+    setLoading(true)
+    void recoverRef.current?.run().catch((err: unknown) => {
+      setLoading(false)
+      if (err instanceof ApiClientError && err.isUnauthorized) return
+      setError(onError(err))
+    })
+  }
+
+  return (
+    <section className={styles.userLedger} aria-label="积分流水">
+      <div className={styles.userLedgerHead}>
+        <div className={styles.ledgerFilters}>
+          <LedgerDateRange
+            from={from}
+            to={to}
+            onChange={(nextFrom, nextTo) => {
+              setFrom(nextFrom)
+              setTo(nextTo)
+              setPage(1)
+            }}
+          />
+          <Select
+            className={styles.ledgerFilter}
+            aria-label="类别"
+            value={flow}
+            onChange={(event) => changeFlow(event.target.value as FlowFilter)}
+          >
+            <option value="">全部类别</option>
+            {ADMIN_LEDGER_FLOWS.map((id) => (
+              <option key={id} value={id}>
+                {ADMIN_LEDGER_FLOW_LABEL[id]}
+              </option>
+            ))}
+          </Select>
+          <Select
+            className={styles.ledgerFilter}
+            aria-label="类目"
+            value={item}
+            disabled={itemOptions.length === 0}
+            onChange={(event) => {
+              setItem(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">全部类目</option>
+            {itemOptions.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            className={styles.ledgerFilter}
+            aria-label="项目名称"
+            value={project}
+            onChange={(event) => {
+              setProject(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">全部项目</option>
+            {projectOptions.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className={styles.userLedgerTools}>
+          <span className={styles.cellMeta}>
+            {loading && items.length === 0 ? '加载中…' : `${total} 条`}
+          </span>
+          <IconButton
+            icon={Refresh}
+            aria-label="刷新"
+            iconSize={16}
+            disabled={loading}
+            onClick={refresh}
+          />
+        </div>
+      </div>
+
+      {error && items.length > 0 ? (
+        <p
+          className={
+            error === RECOVERING_MESSAGE
+              ? styles.userLedgerBannerMute
+              : styles.userLedgerBanner
+          }
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {loading && items.length === 0 ? (
+        <p className={styles.userLedgerState}>加载中…</p>
+      ) : error && items.length === 0 ? (
+        <p
+          className={
+            error === RECOVERING_MESSAGE
+              ? styles.userLedgerState
+              : styles.userLedgerStateError
+          }
+        >
+          {error}
+        </p>
+      ) : items.length === 0 ? (
+        <p className={styles.userLedgerState}>暂无流水</p>
+      ) : (
+        <div className={styles.userLedgerScroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>类别</th>
+                <th>项目名称</th>
+                <th>类目</th>
+                <th>变动</th>
+                <th>余额</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row) => (
+                <tr key={row.id}>
+                  <td className={styles.cellMeta}>
+                    {formatDateTime(row.createdAt)}
+                  </td>
+                  <td>{ADMIN_LEDGER_FLOW_LABEL[row.flow]}</td>
+                  <td>
+                    <span className={styles.cellTitle}>{row.projectName}</span>
+                  </td>
+                  <td className={styles.cellMeta}>{dash(row.itemName)}</td>
+                  <td>
+                    <span
+                      className={
+                        row.delta >= 0 ? styles.deltaPos : styles.deltaNeg
+                      }
+                    >
+                      {row.delta > 0 ? '+' : ''}
+                      {row.delta.toLocaleString('zh-CN')}
+                    </span>
+                  </td>
+                  <td className={styles.mono}>
+                    {row.balanceAfter.toLocaleString('zh-CN')}
+                  </td>
+                  <td className={`${styles.cellMeta} ${styles.noteCell}`}>
+                    {row.note ?? '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {items.length > 0 ? (
+        <div className={styles.pager}>
+          <span className={styles.cellMeta}>
+            共 {total} 条 · 第 {page} / {totalPages} 页
+          </span>
+          <div className={styles.pagerBtns}>
+            <IconButton
+              icon={ChevronLeft}
+              aria-label="上一页"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            />
+            <IconButton
+              icon={ChevronRight}
+              aria-label="下一页"
+              disabled={page >= totalPages || loading}
+              onClick={() =>
+                setPage((current) => Math.min(totalPages, current + 1))
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }

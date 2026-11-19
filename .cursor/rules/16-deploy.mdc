@@ -1,9 +1,9 @@
 ---
-description: Hong Kong live deploy — matched release stamps only
+description: Live deploy — matched release stamps only
 alwaysApply: true
 ---
 
-# Deploy (shoes / `/opt/vertexidea`)
+# Deploy (mainland / `/opt/vertexidea`)
 
 SPA embeds `VITE_APP_RELEASE`; API serves `release.json` via `RELEASE_FILE`. They must be the **same** stamp or the「有新版本」dialog loops on every refresh.
 
