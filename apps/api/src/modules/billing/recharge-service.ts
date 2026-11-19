@@ -467,24 +467,25 @@ export class RechargeService {
   }
 
   private async closeOpen(row: RechargeOrderRow): Promise<void> {
-    if (!isPayChannel(row.channel)) {
-      await this.patch(row.id, { status: 'closed', codeUrl: null })
-      return
-    }
-    const gateway = (await this.loadGateways())[row.channel]
-    if (gateway.available && row.codeUrl) {
-      try {
-        await gateway.close(row.id)
-      } catch (err) {
-        console.error(
-          '[pay] close',
-          row.id,
-          err instanceof Error ? err.message : err,
-        )
-        throw AppError.validation('暂时无法关闭，请稍后再试')
+    if (isPayChannel(row.channel)) {
+      const gateway = (await this.loadGateways())[row.channel]
+      if (gateway.available && row.codeUrl) {
+        try {
+          await gateway.close(row.id)
+        } catch (err) {
+          console.error(
+            '[pay] close',
+            row.id,
+            err instanceof Error ? err.message : err,
+          )
+          throw AppError.validation('暂时无法关闭，请稍后再试')
+        }
       }
     }
-    await this.patch(row.id, { status: 'closed', codeUrl: null })
+    const closed = await this.patch(row.id, { status: 'closed', codeUrl: null })
+    if (closed) return
+    const fresh = await this.mustGet(row.id)
+    if (fresh.status === 'paid') throw AppError.validation('这笔订单已支付')
   }
 
   private async findOpen(orgId: string): Promise<RechargeOrderRow | null> {
@@ -584,6 +585,12 @@ export class RechargeService {
     }
   }
 
+  /**
+   * Status moves that close, expire, or fail an order must not land on a row
+   * that a payment notify already marked paid. The notify check is
+   * exactly-once only while status stays `paid`; a later write back to
+   * `closed` or `expired` lets the provider retry credit the wallet again.
+   */
   private async patch(
     id: string,
     set: {
@@ -592,11 +599,18 @@ export class RechargeService {
       providerTradeNo?: string | null
       failureReason?: string | null
     },
-  ): Promise<void> {
-    await this.db
+  ): Promise<boolean> {
+    const updated = await this.db
       .update(rechargeOrders)
       .set({ ...set, updatedAt: new Date() })
-      .where(eq(rechargeOrders.id, id))
+      .where(
+        and(
+          eq(rechargeOrders.id, id),
+          inArray(rechargeOrders.status, [...OPEN_STATUSES]),
+        ),
+      )
+      .returning({ id: rechargeOrders.id })
+    return updated.length > 0
   }
 }
 
