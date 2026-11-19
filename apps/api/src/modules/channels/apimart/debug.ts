@@ -18,7 +18,7 @@ function cfgOf(runtime: ChannelRuntime): ApimartHttpConfig | null {
   return {
     baseUrl: runtime.baseUrl,
     apiKey: runtime.apiKey,
-    proxyUrl: runtime.proxyUrl,
+    outbound: runtime.outbound,
   }
 }
 

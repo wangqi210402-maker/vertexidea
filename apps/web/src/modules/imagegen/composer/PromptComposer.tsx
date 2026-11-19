@@ -10,11 +10,6 @@ import { channelQuoteLabel } from '../../jobs/channel-quote-label'
 import styles from '../imagegen.module.css'
 import type { ComposerSlots } from './ComposerShell'
 
-const COUNT_OPTIONS = Array.from(
-  { length: CREATIVE_OUTPUT_COUNT_MAX },
-  (_, i) => i + 1,
-)
-
 type Props = {
   prompt: string
   onPromptChange: (value: string) => void
@@ -32,6 +27,7 @@ type Props = {
   resolutionOptions: string[]
   onResolutionChange: (value: string) => void
   count: number
+  countMax?: number
   onCountChange: (n: number) => void
   selectedModel: CatalogModel | null
   pending: boolean
@@ -55,10 +51,15 @@ export function promptComposerSlots({
   resolutionOptions,
   onResolutionChange,
   count,
+  countMax = CREATIVE_OUTPUT_COUNT_MAX,
   onCountChange,
   selectedModel,
   pending,
 }: Props): ComposerSlots {
+  const countOptions = Array.from(
+    { length: Math.max(1, Math.min(CREATIVE_OUTPUT_COUNT_MAX, countMax)) },
+    (_, i) => i + 1,
+  )
   const costLabel = selectedModel
     ? channelQuoteLabel(selectedModel, {
         resolution: resolution || undefined,
@@ -153,7 +154,7 @@ export function promptComposerSlots({
           aria-label="生成张数"
           placement="top"
         >
-          {COUNT_OPTIONS.map((n) => (
+          {countOptions.map((n) => (
             <option key={n} value={String(n)}>
               {`${n} 张`}
             </option>

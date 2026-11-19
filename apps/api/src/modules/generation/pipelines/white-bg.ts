@@ -8,6 +8,7 @@ import {
   type WhiteBgJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
@@ -15,10 +16,7 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderOutput } from '../../providers/port.js'
 import { prepareWhiteBgDossier } from '../recognition/white-bg.js'
 import {
@@ -27,11 +25,10 @@ import {
   type WhiteBgDossier,
 } from '../prompts/white-bg.js'
 import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
-import { cleanWhiteBgPair } from '../white-bg-clean.js'
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -43,7 +40,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -56,29 +54,7 @@ async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
-  }
-}
-
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<Buffer> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    return isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-  }
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) throw new Error(`下载上游媒体失败 (${res.status})`)
-  try {
-    return Buffer.from(await res.arrayBuffer())
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
+    outbound: rt.outbound,
   }
 }
 
@@ -112,20 +88,6 @@ async function runApimartImage(params: {
     throw new Error(`APIMart 图片任务完成但无可用 URL · taskId=${taskId}`)
   }
   return { taskId, imageUrl: urls[0]! }
-}
-
-async function putJpeg(params: {
-  ctx: GenerationPipelineContext
-  body: Buffer
-  objectKey: string
-}): Promise<{ key: string; bucket: string; url: string }> {
-  const put = await params.ctx.objects.put({
-    key: params.objectKey,
-    body: params.body,
-    contentType: 'image/jpeg',
-  })
-  const url = await params.ctx.objects.getSignedUrl(put.key)
-  return { key: put.key, bucket: put.bucket, url }
 }
 
 export async function recognizeWhiteBg(
@@ -169,53 +131,38 @@ export async function renderWhiteBgAngle(
     imageUrls: prepared.refs,
     resolution: input.resolution,
   })
-  const persisted = await withMediaIngest(async () => {
-    const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
-    const cleaned = await cleanWhiteBgPair(raw)
-    const studioId = newId('out')
-    const mainId = newId('out')
-    const studioKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${studioId}.jpg`
-    const mainKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${mainId}.jpg`
-    const studio = await putJpeg({
-      ctx,
-      body: cleaned.studio,
-      objectKey: studioKey,
+  const output = await withMediaIngest(async () => {
+    const { body, mimeType } = await apimartCfg.inbound.download(imageUrl, {
+      fallback: 'image',
     })
-    const main = await putJpeg({
-      ctx,
-      body: cleaned.main,
-      objectKey: mainKey,
+    const outId = newId('out')
+    const objectKey = finalizeObjectKey(
+      `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`,
+      mimeType,
+      'image',
+    )
+    const put = await ctx.objects.put({
+      key: objectKey,
+      body,
+      contentType: mimeType,
     })
+    const url = await ctx.objects.getSignedUrl(put.key)
     return {
-      mainId,
-      studio,
-      main,
-      skippedMask: cleaned.skippedMask,
-    }
-  })
-  return {
-    taskId,
-    output: {
-      id: persisted.mainId,
-      kind: 'image',
-      url: persisted.main.url,
-      objectKey: persisted.main.key,
-      bucket: persisted.main.bucket,
-      mimeType: 'image/jpeg',
-      width: 800,
-      height: 800,
+      id: outId,
+      kind: 'image' as const,
+      url,
+      objectKey: put.key,
+      bucket: put.bucket,
+      mimeType,
       meta: {
-        role: 'main-800',
+        role: 'white-bg',
         angle,
         round: roundIndex,
         angleLabel: label,
-        skippedMask: persisted.skippedMask,
-        studioObjectKey: persisted.studio.key,
-        studioWidth: 2048,
-        studioHeight: 2048,
       },
-    },
-  }
+    }
+  })
+  return { taskId, output }
 }
 
 /**

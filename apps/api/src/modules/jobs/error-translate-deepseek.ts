@@ -1,4 +1,5 @@
 import { extractAssistantText } from '../channels/debug-shared.js'
+import type { OutboundClient } from '../channels/egress/outbound.js'
 import { chatCompletions } from '../channels/deepseek/http.js'
 import { DEEPSEEK_RECOGNITION_MODEL } from '../channels/deepseek/recognize.js'
 
@@ -13,7 +14,7 @@ type TranslateChannels = {
     enabled: boolean
     baseUrl: string
     apiKey: string | null
-    proxyUrl: string | null
+    outbound: OutboundClient
   } | null>
 }
 
@@ -39,7 +40,7 @@ export function createDeepseekErrorTranslator(
         {
           baseUrl: runtime.baseUrl,
           apiKey: runtime.apiKey,
-          proxyUrl: runtime.proxyUrl,
+          outbound: runtime.outbound,
         },
         {
           model: DEEPSEEK_RECOGNITION_MODEL,

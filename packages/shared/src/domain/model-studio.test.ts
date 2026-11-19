@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   MODEL_STUDIO_DEFAULT_COUNT,
-  MODEL_STUDIO_IMAGE_COMPLEXITY,
   MODEL_STUDIO_IMAGE_MODEL_KEY,
   modelStudioBillableCount,
   modelStudioImageRequest,
@@ -106,15 +105,19 @@ describe('modelStudioLibraryName', () => {
 })
 
 describe('modelStudioImageRequest', () => {
-  it('uses sunburst and high planning effort', () => {
+  it('uses Seedream 5.5 at 2:3 and drops unsupported 4K', () => {
     const body = modelStudioImageRequest('a fashion model', '2K')
     expect(body.model).toBe(MODEL_STUDIO_IMAGE_MODEL_KEY)
-    expect(body.model).toBe('gpt-image-2.6-sunburst')
-    expect(body.complexity).toBe(MODEL_STUDIO_IMAGE_COMPLEXITY)
-    expect(body.complexity).toBe('high')
-    expect(body.resolution).toBe('2k')
+    expect(body.model).toBe('seedream-5-5')
+    expect(body.resolution).toBe('2K')
     expect(body.size).toBe('2:3')
     expect(body.n).toBe(1)
+    expect(modelStudioImageRequest('a fashion model', '1K').resolution).toBe(
+      '1K',
+    )
+    expect(modelStudioImageRequest('a fashion model', '4K').resolution).toBe(
+      '2K',
+    )
   })
 })
 

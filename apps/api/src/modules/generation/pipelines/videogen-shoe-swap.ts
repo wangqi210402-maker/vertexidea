@@ -23,10 +23,7 @@ import {
 } from '../../channels/apimart/http.js'
 import { ensureSeedanceAvatar } from '../../channels/apimart/seedance-private-avatar.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderExecuteResult, ProviderOutput } from '../../providers/port.js'
 import type { QixingHttpConfig } from '../../channels/qixing/http.js'
 import {
@@ -45,7 +42,7 @@ import {
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -53,7 +50,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -66,7 +64,7 @@ async function resolveQixingCfg(
     return {
       baseUrl: rt.baseUrl,
       apiKey: rt.apiKey,
-      proxyUrl: rt.proxyUrl,
+      outbound: rt.outbound,
     }
   } catch {
     return null
@@ -93,44 +91,16 @@ function clientMeasuredSec(input: VideogenJobInput): number | null {
   return null
 }
 
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<{ body: Buffer; mimeType: string }> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const mimeType = match[1]?.trim() || 'video/mp4'
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    const body = isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-    return { body, mimeType }
-  }
-  let res: Response
-  try {
-    res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载视频')
-  }
-  if (!res.ok) throw new Error(`下载视频失败 HTTP ${res.status}`)
-  const mimeType = res.headers.get('content-type') || 'video/mp4'
-  const body = Buffer.from(await res.arrayBuffer())
-  return { body, mimeType }
-}
-
 async function persistVideo(params: {
   objects: GenerationPipelineContext['objects']
-  proxyUrl: string | null
+  inbound: InboundClient
   remoteUrl: string
   objectKey: string
 }): Promise<ProviderOutput> {
   return withMediaIngest(async () => {
-    const { body, mimeType } = await downloadMedia(
-      params.remoteUrl,
-      params.proxyUrl,
-    )
+    const { body, mimeType } = await params.inbound.download(params.remoteUrl, {
+      fallback: 'video',
+    })
     const progressive = await maybeRewriteMp4Faststart(body, mimeType)
     const put = await params.objects.put({
       key: params.objectKey,
@@ -448,7 +418,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
     const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.mp4`
     const output = await persistVideo({
       objects: ctx.objects,
-      proxyUrl: apimart.proxyUrl ?? null,
+      inbound: apimart.inbound,
       remoteUrl: urls[0]!,
       objectKey,
     })

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  appendModelStudioCommon,
   buildModelStudioPromptWriterMessages,
   parseModelStudioWriterResponse,
 } from './model-studio.js'
@@ -19,12 +18,14 @@ describe('buildModelStudioPromptWriterMessages', () => {
     expect(messages[0]!.content).toContain('PRIORITY')
     expect(messages[0]!.content).toContain('exactly 2')
     expect(messages[0]!.content).toContain('DIFFERENT woman')
-    expect(messages[0]!.content).toContain('"shoes"')
-    expect(messages[0]!.content).toContain('Do NOT describe the face')
+    expect(messages[0]!.content).toContain('"prompt"')
+    expect(messages[0]!.content).toContain('高知女性')
+    expect(messages[0]!.content).toContain('Do NOT lock the face')
+    expect(messages[0]!.content).toContain('adds no fixed sentences')
     expect(messages[0]!.content).not.toContain('face MUST')
     expect(messages[0]!.content).toContain('placeholder')
     expect(messages[0]!.content).not.toContain('林晚')
-    expect(messages[0]!.content).toContain('fashion figure')
+    expect(messages[0]!.content).toContain('Never a 50/50 torso-and-leg split')
     expect(messages[0]!.content).toContain('one hand on the hip')
     expect(messages[0]!.content).toContain('slow step')
     expect(messages[0]!.content).toContain('plain solid-color dress')
@@ -168,6 +169,29 @@ describe('parseModelStudioWriterResponse', () => {
     expect(repeated[0]!.label[0]).not.toBe(repeated[1]!.label[0])
   })
 
+  it('sends DeepSeek prompt text through unchanged', () => {
+    const written =
+      'A very tall, very thin editor in a charcoal wool vest, short upper body, very long legs, hip above the midpoint, never a 50/50 split, white studio, both shoes visible.'
+    const stills = parseModelStudioWriterResponse(
+      JSON.stringify({
+        stills: [
+          {
+            label: '1',
+            poseName: '站姿',
+            prompt: written,
+            hair: 'long black hair',
+            wardrobe: 'charcoal wool vest',
+          },
+        ],
+      }),
+      1,
+    )
+    expect(stills[0]!.prompt).toBe(written)
+    expect(stills[0]!.prompt).not.toContain('HAIR:')
+    expect(stills[0]!.prompt).not.toContain('CAMERA:')
+    expect(stills[0]!.prompt).not.toContain('PRESENCE:')
+  })
+
   it('reads a JSON object wrapped in a sentence and a fence', () => {
     const card = {
       label: '1',
@@ -196,41 +220,6 @@ describe('parseModelStudioWriterResponse', () => {
     expect(() =>
       parseModelStudioWriterResponse(JSON.stringify({ stills: [] }), 1),
     ).toThrow(/0 位/)
-  })
-})
-
-describe('appendModelStudioCommon', () => {
-  it('appends camera and white bg constraints', () => {
-    const full = appendModelStudioCommon('MODEL: a woman in black silk')
-    expect(full.startsWith('A fashion campaign model')).toBe(true)
-    expect(full).toContain('MODEL: a woman in black silk')
-    expect(full).toContain('defined waist')
-    expect(full).toContain('small bust')
-    expect(full).not.toContain('fuller bust')
-    expect(full).toContain('follow the POSE')
-    expect(full).toContain('slight three-quarter')
-    expect(full).not.toContain('square to the lens')
-    expect(full).not.toContain('extremely lean, bony')
-    expect(full).not.toContain('cheekbones')
-    expect(full).not.toContain('hourglass silhouette')
-    expect(full).toContain('plain solid-color sheath')
-    expect(full).toContain('long trousers')
-    expect(full).toContain('SHOES (the product)')
-    expect(full).toContain('bare ankles')
-    expect(full).toContain('CAMERA:')
-    expect(full).toContain('SOLID PURE WHITE')
-    expect(full).toContain('STRICTLY AVOID')
-  })
-
-  it('keeps a fuller frame when body is curvy', () => {
-    const full = appendModelStudioCommon('MODEL: a woman in black silk', 'curvy')
-    expect(full.startsWith('A tall fashion model facing the camera')).toBe(true)
-    expect(full).toContain('fuller bust')
-    expect(full).not.toContain('extremely lean, bony')
-  })
-
-  it('rejects blank core', () => {
-    expect(() => appendModelStudioCommon('  ')).toThrow(/为空/)
   })
 })
 

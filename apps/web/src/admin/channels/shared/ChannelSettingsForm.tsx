@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { AdminChannel, AdminProxy, ChannelHealthResult } from '@vertexidea/shared'
-import { Button, Input, Select } from '@vertexidea/ui'
+import { Button, Input } from '@vertexidea/ui'
 import styles from './channels.module.css'
+import { ProxyProfileSelect } from './ProxyProfileSelect'
 
 type Props = {
   channel: AdminChannel
@@ -14,6 +15,7 @@ type Props = {
     baseUrl?: string
     secret?: string
     proxyId?: string | null
+    inboundProxyId?: string | null
   }) => Promise<unknown>
   onHealth: () => Promise<unknown>
 }
@@ -32,11 +34,15 @@ export function ChannelSettingsForm({
   const [baseUrl, setBaseUrl] = useState(channel.baseUrl)
   const [secret, setSecret] = useState('')
   const [proxyId, setProxyId] = useState(channel.proxyId ?? '')
+  const [inboundProxyId, setInboundProxyId] = useState(
+    channel.inboundProxyId ?? '',
+  )
   const dirty =
     enabled !== channel.enabled ||
     baseUrl.trim() !== channel.baseUrl ||
     secret.trim() !== '' ||
-    (proxyId || null) !== (channel.proxyId ?? null)
+    (proxyId || null) !== (channel.proxyId ?? null) ||
+    (inboundProxyId || null) !== (channel.inboundProxyId ?? null)
   const busy = saving || checking
 
   useEffect(() => {
@@ -44,6 +50,7 @@ export function ChannelSettingsForm({
     setBaseUrl(channel.baseUrl)
     setSecret('')
     setProxyId(channel.proxyId ?? '')
+    setInboundProxyId(channel.inboundProxyId ?? '')
   }, [channel])
 
   const persist = () =>
@@ -51,6 +58,7 @@ export function ChannelSettingsForm({
       enabled,
       baseUrl: baseUrl.trim(),
       proxyId: proxyId === '' ? null : proxyId,
+      inboundProxyId: inboundProxyId === '' ? null : inboundProxyId,
       ...(secret.trim() ? { secret: secret.trim() } : {}),
     }).then(() => setSecret(''))
 
@@ -116,20 +124,22 @@ export function ChannelSettingsForm({
         </div>
       </td>
       <td>
-        <Select
-          className={styles.cellSelect}
+        <ProxyProfileSelect
+          proxies={proxies}
           value={proxyId}
           disabled={busy}
-          aria-label={`${channel.title} 出站代理`}
-          onChange={(e) => setProxyId(e.target.value)}
-        >
-          <option value="">直连</option>
-          {proxies.map((p) => (
-            <option key={p.id} value={p.id} disabled={!p.enabled}>
-              {p.enabled ? p.title : `${p.title}（已禁用）`}
-            </option>
-          ))}
-        </Select>
+          ariaLabel={`${channel.title} 出站代理`}
+          onChange={setProxyId}
+        />
+      </td>
+      <td>
+        <ProxyProfileSelect
+          proxies={proxies}
+          value={inboundProxyId}
+          disabled={busy}
+          ariaLabel={`${channel.title} 入站代理`}
+          onChange={setInboundProxyId}
+        />
       </td>
       <td className={styles.healthCell}>
         {checking ? (

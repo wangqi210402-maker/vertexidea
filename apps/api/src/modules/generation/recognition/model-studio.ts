@@ -8,17 +8,11 @@ import {
   DEEPSEEK_RECOGNITION_MODEL,
 } from '../../channels/deepseek/recognize.js'
 import {
-  appendModelStudioCommon,
   buildModelStudioPromptWriterMessages,
   parseModelStudioWriterResponse,
   type ModelStudioBuiltPrompt,
 } from '../prompts/model-studio.js'
-import {
-  assignModelStudioLooks,
-  stampModelStudioLook,
-  userNamedAccessory,
-  userNamedGarment,
-} from '../prompts/model-studio-looks.js'
+import { assignModelStudioLooks } from '../prompts/model-studio-looks.js'
 
 export type ModelStudioPromptWriterDeps = {
   /** Injected for tests — returns raw DeepSeek assistant text. */
@@ -37,7 +31,7 @@ function contentFromResponse(data: unknown): string {
 }
 
 /**
- * One DeepSeek chat pass → N English T2I cores with COMMON appended.
+ * One DeepSeek chat pass → N English image prompts, sent on unchanged.
  * Create path must never call this.
  */
 export async function writeModelStudioStillPrompts(
@@ -63,24 +57,7 @@ export async function writeModelStudioStillPrompts(
     })
 
   const raw = await complete(messages)
-  const cores = parseModelStudioWriterResponse(raw, input.count, random)
-  const keepClothes = userNamedGarment(input.userPrompt)
-  const keepAccessory = userNamedAccessory(input.userPrompt)
-  const stills = cores.map((s, index) => ({
-    ...s,
-    prompt: appendModelStudioCommon(
-      looks[index]
-        ? stampModelStudioLook(s.prompt, looks[index], {
-            hair: true,
-            wardrobe: !keepClothes,
-            shoes: !keepClothes,
-            accessory: !keepAccessory,
-          })
-        : s.prompt,
-      input.body,
-      input.region,
-    ),
-  }))
+  const stills = parseModelStudioWriterResponse(raw, input.count, random)
 
   console.info(
     JSON.stringify({

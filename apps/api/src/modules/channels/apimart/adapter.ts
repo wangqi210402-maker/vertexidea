@@ -1,9 +1,9 @@
 import {
-  CREATIVE_OUTPUT_COUNT_MAX,
   assertCreativeInputImageBudget,
   assertCreativeVideogenImageBudget,
   collectCreativeRefImageUrls,
   collectCreativeVideogenRefImageUrls,
+  creativeOutputMax,
   creativeRefMax,
   creativeVideogenRefMax,
   isApimartSeedance25ModelKey,
@@ -27,7 +27,7 @@ import type {
   ProviderPort,
 } from '../../providers/port.js'
 import { extractMediaUrls } from '../debug-shared.js'
-import { fetchViaProxy, mapProxyBodyError } from '../egress/proxy-fetch.js'
+import type { InboundClient } from '../egress/inbound.js'
 import type { ChannelRuntimeResolver } from '../types.js'
 import { apimartHealth } from './health.js'
 import {
@@ -101,53 +101,18 @@ function asFiniteInt(raw: unknown): number | undefined {
   return Math.trunc(raw)
 }
 
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-  kind: 'image' | 'video',
-): Promise<{ body: Buffer; mimeType: string }> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const mimeType = match[1]?.trim() || (kind === 'video' ? 'video/mp4' : 'image/png')
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    const body = isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-    return { body, mimeType }
-  }
-
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) {
-    throw new Error(`下载上游媒体失败 (${res.status})`)
-  }
-  let ab: ArrayBuffer
-  try {
-    ab = await res.arrayBuffer()
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
-  }
-  const headerType = res.headers.get('content-type')?.split(';')[0]?.trim()
-  const mimeType =
-    headerType && headerType !== 'application/octet-stream'
-      ? headerType
-      : kind === 'video'
-        ? 'video/mp4'
-        : 'image/png'
-  return { body: Buffer.from(ab), mimeType }
-}
-
 async function persistMedia(params: {
   objects: ObjectStorePort
-  proxyUrl: string | null
+  inbound: InboundClient
   remoteUrl: string
   objectKey: string
   kind: 'image' | 'video'
 }): Promise<ProviderOutput> {
   return withMediaIngest(async () => {
-    const { objects, proxyUrl, remoteUrl, objectKey, kind } = params
-    const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl, kind)
+    const { objects, inbound, remoteUrl, objectKey, kind } = params
+    const { body, mimeType } = await inbound.download(remoteUrl, {
+      fallback: kind,
+    })
     const key = finalizeObjectKey(objectKey, mimeType, kind)
     const putBody =
       kind === 'video'
@@ -198,7 +163,7 @@ export function createApimartAdapter(
         ? {
             baseUrl: rt.baseUrl,
             apiKey: rt.apiKey,
-            proxyUrl: rt.proxyUrl,
+            outbound: rt.outbound,
           }
         : null
       return apimartHealth(cfg)
@@ -211,7 +176,7 @@ export function createApimartAdapter(
       const cfg: ApimartHttpConfig = {
         baseUrl: rt.baseUrl,
         apiKey: rt.apiKey,
-        proxyUrl: rt.proxyUrl,
+        outbound: rt.outbound,
       }
 
       const input = (ctx.input ?? {}) as JobInputBag
@@ -248,10 +213,9 @@ export function createApimartAdapter(
         // Creative allows 1–CREATIVE_OUTPUT_COUNT_MAX; other image paths stay at 1
         // unless create already stamped a higher clamped count.
         const nRaw = asFiniteInt(input.count)
+        const outputMax = creativeOutputMax(caps)
         const n =
-          nRaw != null && nRaw >= 1
-            ? Math.min(nRaw, CREATIVE_OUTPUT_COUNT_MAX)
-            : 1
+          nRaw != null && nRaw >= 1 ? Math.min(nRaw, outputMax) : 1
         const refUrls = collectCreativeRefImageUrls(
           input as Record<string, unknown>,
         )
@@ -292,7 +256,7 @@ export function createApimartAdapter(
           const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
           const output = await persistMedia({
             objects: deps.objects,
-            proxyUrl: cfg.proxyUrl ?? null,
+            inbound: rt.inbound,
             remoteUrl: urls[i]!,
             objectKey,
             kind: 'image',
@@ -402,7 +366,7 @@ export function createApimartAdapter(
       const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.mp4`
       const output = await persistMedia({
         objects: deps.objects,
-        proxyUrl: cfg.proxyUrl ?? null,
+        inbound: rt.inbound,
         remoteUrl: urls[0]!,
         objectKey,
         kind: 'video',

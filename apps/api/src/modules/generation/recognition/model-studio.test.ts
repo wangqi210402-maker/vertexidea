@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { writeModelStudioStillPrompts } from './model-studio.js'
 
 describe('writeModelStudioStillPrompts', () => {
-  it('parses injected completion and appends COMMON', async () => {
+  it('keeps the DeepSeek prompt and does not append fixed text', async () => {
+    const first =
+      'A very tall thin East Asian editor, short torso, very long legs, charcoal wool vest, both shoes visible, white studio.'
+    const second =
+      'A very tall thin East Asian researcher, hip above the midpoint, navy tailored skirt, both shoes visible, white studio.'
     const stills = await writeModelStudioStillPrompts(
       {
         feature: 'model-studio',
@@ -16,38 +20,25 @@ describe('writeModelStudioStillPrompts', () => {
           JSON.stringify({
             stills: [
               {
-                label: '中国·站',
+                label: '1',
                 poseName: '站姿',
-                face: 'oval Chinese face, almond eyes, straight nose, soft lips, warm undertone',
-                hair: 'long black hair',
-                wardrobe: 'ivory silk mini slip',
-                shoes: 'black pointed leather pump',
-                pose: 'standing, weight on the left leg',
+                prompt: first,
               },
               {
-                label: '中国·坐',
+                label: '2',
                 poseName: '坐姿',
-                face: 'square Chinese face, round eyes, low nose, defined lips, neutral undertone',
-                hair: 'short black bob',
-                wardrobe: 'black cropped jacket and tailored shorts',
-                shoes: 'oxblood sculptural leather heel',
-                pose: 'seated on a white block, ankles crossed',
+                prompt: second,
               },
             ],
           }),
       },
     )
     expect(stills).toHaveLength(2)
-    expect(stills[0]!.prompt).not.toContain('oval Chinese face')
-    expect(stills[0]!.prompt).not.toContain('almond eyes')
-    expect(stills[0]!.prompt).toContain('ORIGIN: East Asian.')
-    expect(stills[0]!.prompt).not.toContain('ivory silk mini slip')
-    expect(stills[0]!.prompt).toContain('WARDROBE:')
-    expect(stills[0]!.prompt).toContain('ACCESSORY:')
-    expect(stills[0]!.prompt).not.toBe(stills[1]!.prompt.match(/WARDROBE: .*? SHOES:/)?.[0])
-    const wardrobe = (prompt: string) => prompt.match(/WARDROBE: (.*?) SHOES:/)?.[1]
-    expect(wardrobe(stills[0]!.prompt)).not.toBe(wardrobe(stills[1]!.prompt))
-    expect(stills[0]!.prompt).toContain('CAMERA:')
+    expect(stills[0]!.prompt).toBe(first)
+    expect(stills[1]!.prompt).toBe(second)
+    expect(stills[0]!.prompt).not.toContain('CAMERA:')
+    expect(stills[0]!.prompt).not.toContain('ORIGIN:')
+    expect(stills[0]!.prompt).not.toContain('PRESENCE:')
     expect(stills[1]!.poseName).toBe('坐姿')
   })
 

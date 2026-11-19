@@ -1,12 +1,12 @@
 import { claimUpstreamSubmit } from '../../../infra/upstream-claim.js'
 import { extractTaskId } from '../debug-shared.js'
-import { fetchViaProxy } from '../egress/proxy-fetch.js'
+import type { OutboundClient } from '../egress/outbound.js'
 import { upstreamErrorDetail } from '../upstream-error.js'
 
 export type ApimartHttpConfig = {
   baseUrl: string
   apiKey: string
-  proxyUrl?: string | null
+  outbound: OutboundClient
 }
 
 async function apimartFetch(
@@ -16,19 +16,15 @@ async function apimartFetch(
 ): Promise<Response> {
   const base = cfg.baseUrl.replace(/\/$/, '')
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`
-  return fetchViaProxy(
-    url,
-    {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${cfg.apiKey}`,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        ...(init?.headers ?? {}),
-      },
+  return cfg.outbound.fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${cfg.apiKey}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
     },
-    cfg.proxyUrl ?? null,
-  )
+  })
 }
 
 async function apimartHttpError(res: Response, what: string): Promise<Error> {

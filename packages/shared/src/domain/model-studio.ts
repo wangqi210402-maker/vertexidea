@@ -9,7 +9,7 @@ export const MODEL_STUDIO_COUNT_MAX = 8
 export const MODEL_STUDIO_PRESET_MAX = 4
 export const MODEL_STUDIO_DEFAULT_COUNT = 2
 
-export type ModelStudioResolution = '1K' | '2K' | '4K'
+export type ModelStudioResolution = '1K' | '2K'
 
 export type ModelStudioRegion = 'chinese' | 'western'
 
@@ -205,7 +205,7 @@ export function parseModelStudioZhText(text: string): ModelStudioConstraints & {
 }
 
 function asResolution(raw: unknown): ModelStudioResolution {
-  if (raw === '1K' || raw === '2K' || raw === '4K') return raw
+  if (raw === '1K') return '1K'
   return '2K'
 }
 
@@ -254,10 +254,7 @@ export function modelStudioLibraryName(
 }
 
 /** Text-to-image model for virtual models. Not the still-swap Banana model. */
-export const MODEL_STUDIO_IMAGE_MODEL_KEY = 'gpt-image-2.6-sunburst' as const
-
-/** Planning effort. The image API calls this complexity; the product calls it 思考. */
-export const MODEL_STUDIO_IMAGE_COMPLEXITY = 'high' as const
+export const MODEL_STUDIO_IMAGE_MODEL_KEY = 'seedream-5-5' as const
 
 export function modelStudioImageRequest(
   prompt: string,
@@ -267,18 +264,15 @@ export function modelStudioImageRequest(
   prompt: string
   n: 1
   size: '2:3'
-  resolution: '1k' | '2k' | '4k'
-  complexity: typeof MODEL_STUDIO_IMAGE_COMPLEXITY
+  resolution: '1K' | '2K'
 } {
-  const tier = resolution.trim().toLowerCase()
-  const resolved = tier === '1k' || tier === '4k' ? tier : '2k'
+  const tier = resolution.trim().toUpperCase()
   return {
     model: MODEL_STUDIO_IMAGE_MODEL_KEY,
     prompt,
     n: 1,
     size: '2:3',
-    resolution: resolved,
-    complexity: MODEL_STUDIO_IMAGE_COMPLEXITY,
+    resolution: tier === '1K' ? '1K' : '2K',
   }
 }
 

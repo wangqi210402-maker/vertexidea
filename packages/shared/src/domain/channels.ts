@@ -19,9 +19,12 @@ export type AdminChannel = {
   baseUrl: string
   secretConfigured: boolean
   settings: Record<string, unknown>
-  /** Bound egress proxy profile; null = direct. */
+  /** Outbound proxy for the channel origin. Null = direct. */
   proxyId: string | null
   proxyTitle: string | null
+  /** Inbound proxy for result files. Null = direct. */
+  inboundProxyId: string | null
+  inboundProxyTitle: string | null
   /** Ops hint: channel host requires overseas egress (e.g. APIMart). */
   requiresOverseasNetwork: boolean
   /** Short Chinese note for admin UI when network is special. */
@@ -36,8 +39,10 @@ export type UpdateChannelRequest = {
   /** Write-only; omit to keep existing secret. Empty string clears. */
   secret?: string
   settings?: Record<string, unknown>
-  /** Set to proxy id, or null to clear (direct). Omit = leave unchanged. */
+  /** Outbound proxy id, or null to clear (direct). Omit = leave unchanged. */
   proxyId?: string | null
+  /** Inbound proxy id, or null to clear (direct). Omit = leave unchanged. */
+  inboundProxyId?: string | null
 }
 
 export type AdminChannelModel = {

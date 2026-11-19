@@ -19,6 +19,7 @@ import {
   WHITE_BG_DEFAULT_ROUNDS,
   buyerShowBillableCount,
   collectSourceLabels,
+  creativeOutputMax,
   creativeRefMax,
   modelWhiteBillablePoseCount,
   whiteBgBillableAngleCount,
@@ -92,7 +93,7 @@ type FeatureKey = ImagegenShortcutFeatureId
 
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   creative: {
-    title: '女鞋上新，画面先到位',
+    title: '所想即所见',
     sub: '顶点创想服务电商女鞋与鞋类商家——上传参考或口述款式、色系与场景，生成可上架的主图与详情素材。',
   },
   'product-set': {
@@ -100,11 +101,11 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     sub: '按 1:1 / 3:4 等常用画幅，为同一款女鞋批量生成主图、侧拍与细节图。',
   },
   'one-to-one-replace': {
-    title: '效果图在，款式随心换',
+    title: '宝贝换新装',
     sub: '上传效果图与商品图完成换鞋。智能替换可再选模特图、服装图和场景图，上传哪一类就替换哪一类。比例跟随效果图，默认 2K 出图。',
   },
   'bg-replace': {
-    title: '商品和模特，一次两张白底全身',
+    title: '模特随心换',
     sub: '选择商品图和模特，服装可选。模特和服装都可以直接上传，或从模板快速选择。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
   },
   'buyer-show': {
@@ -112,7 +113,7 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     sub: '上传或选择商品图，可再附模特、服装和场景。写下想要的画面并选择张数，系统写成互不相同的提示词后逐张生成。自动画幅为 3:4。',
   },
   'white-bg': {
-    title: '同一双鞋，出齐白底主图',
+    title: '白底原生照',
     sub: '上传同一型号的商品图。默认 1 次，每次按勾选角度出齐（可全选六角度）；最多 4 次，每次一套变体。',
   },
 }
@@ -218,6 +219,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const aspectOptions = imageCaps.aspectRatios ?? []
   const resolutionOptions = imageCaps.resolutions ?? []
   const refMax = creativeRefMax(imageCaps)
+  const outputMax = creativeOutputMax(imageCaps)
 
   useEffect(() => {
     if (isReplace) setPromptOpen(false)
@@ -363,7 +365,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     setRefAssets((prev) =>
       prev.length > refMax ? prev.slice(0, refMax) : prev,
     )
-  }, [modelId, imageCaps, refMax])
+    setCount((prev) => (prev > outputMax ? outputMax : prev))
+  }, [modelId, imageCaps, refMax, outputMax])
 
   useEffect(() => {
     if (vertexProduct) {
@@ -692,6 +695,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           resolutionOptions,
           onResolutionChange: setResolution,
           count,
+          countMax: outputMax,
           onCountChange: setCount,
           selectedModel,
           pending,
@@ -1203,21 +1207,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         onError={onError}
         onClose={() => setPickerOpen(false)}
         onPick={applyPickedRefs}
-        subjectPages={
-          isReplace ||
-          isModelWhite ||
-          (isBuyerShow &&
-            (pickSlot === 'effectModel' ||
-              pickSlot === 'effectGarment' ||
-              pickSlot === 'effectBackground'))
-        }
-        includeScene={
-          isReplace ||
-          (isBuyerShow &&
-            (pickSlot === 'effectModel' ||
-              pickSlot === 'effectGarment' ||
-              pickSlot === 'effectBackground'))
-        }
         maxSelect={
           pickSlot === 'ref'
             ? Math.max(0, refMax - refAssets.length)

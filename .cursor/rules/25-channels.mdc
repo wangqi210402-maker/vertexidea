@@ -11,16 +11,16 @@ Upstream channels (`apimart` | `qixing` | `deepseek`) are **server authority**.
 
 Capabilities (e.g. `generateAudio` / 开声音) live on the **same** model row — never invent a second “audio” model for a video upstream.
 
-`apimart` requires **overseas egress** to `api.apimart.ai` — document via `settings.requiresOverseasNetwork` / admin hint; do not treat mainland-network timeouts as “key wrong” alone. Outbound proxies are admin profiles under `channels/egress` (`/admin/proxies`); channel `proxy_id` may be null (direct). Port/host are free-form — never hardcode `7897` in runtime paths.
+`apimart` requires **overseas egress** to `api.apimart.ai` — document via `settings.requiresOverseasNetwork` / admin hint; do not treat mainland-network timeouts as “key wrong” alone. Proxy profiles live under `channels/egress` (`/admin/proxies`). `proxy_id` is the channel-origin (outbound) proxy; `inbound_proxy_id` is the result-file proxy. Either may be null (direct). Result-file hosts are not the channel origin — do not send those downloads through the outbound proxy. Port/host are free-form — never hardcode `7897` in runtime paths.
 
 **FAIL if violated:**
 
 1. Workbench / job model pickers must consume **API catalog** (`GET /api/v0/catalog/models`) — never hardcode Shore lists or treat admin UI state as product truth.
 2. `createJob` with `modelId` / `channelId`+`modelKey` / `providerKey` must **reject** when not routable — no reserve, no enqueue.
 3. Worker must **re-check** routability; disabled channel/model ⇒ **fail job**, never upstream call, never Stub fake-success for an explicit `providerKey`.
-4. Stub is only for **null** `providerKey` (CI / unscoped). Web / jobs / routes must not call upstream HTTP; only `channels/{id}/http.ts` + `adapter.ts` via `fetchViaProxy`.
-5. Public DTOs: `secretConfigured` boolean only — never plaintext secrets or full proxy URLs with credentials (admin uses `proxyUrlMasked`).
-6. Proxy I/O only through `channels/egress`; channel packages must not import each other.
+4. Stub is only for **null** `providerKey` (CI / unscoped). Web / jobs / routes must not call upstream HTTP. Channel origin (submit, poll, chat, health, private avatar) goes only through `OutboundClient` (`channels/{id}/http.ts`, seedance). Result-file URLs go only through `InboundClient`. Generation code must not import the proxy transport or receive a proxy URL.
+5. Public DTOs: `secretConfigured` boolean only — never plaintext secrets or full proxy URLs with credentials (admin uses `proxyUrlMasked`). Channel admin exposes proxy **id and title** only.
+6. Proxy I/O only through `channels/egress`. `fetchViaProxy` stays inside egress (clients + proxy probe). Channel packages must not import each other.
 
 Admin `/admin/channels` + `/admin/pricing` + `/admin/proxies` may list disabled rows for config.
 

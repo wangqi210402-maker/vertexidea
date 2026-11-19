@@ -12,30 +12,26 @@ export type ModelStudioLook = {
 }
 
 const GARMENTS = [
-  'tailored vest over a camisole, with a pleated mini skirt',
-  'cropped bouclé jacket and a leather mini skirt',
-  'one-shoulder knit and a column skirt ending at mid-calf',
-  'wrap blouse in matte crepe and a bias-cut skirt to the knee',
-  'shirt dress with contrast piping, belted, hem above the ankle',
-  'halter top and tailored shorts ending at mid-thigh',
-  'cropped double-breasted blazer and a slit skirt to the knee',
-  'off-shoulder bodice and a full skirt ending just below the knee',
+  'tailored wool vest over a fine knit, with a pleated skirt to the knee',
+  'cropped bouclé jacket and a leather pencil skirt to the knee',
+  'matte crepe wrap blouse and a bias-cut skirt to the knee',
+  'crisp cotton shirt dress, belted, hem above the ankle',
   'fine-gauge turtleneck tucked into a high-waisted A-line skirt',
-  'structured corset bodice worn separate from a pencil skirt to the knee',
-  'cropped capelet over a knee-length slip dress',
-  'kimono-sleeve jacket and shorts ending above the knee',
-  'sailor-collar blouse and a pleated skirt to the knee',
-  'square-neck top and a bubble-hem skirt to the knee',
-  'belted cropped trench over a mini skirt',
-  'embroidered tunic and cropped trousers ending above the ankle',
-  'short cardigan and a matching skirt to mid-calf',
-  'knit polo and a satin skirt to the knee',
-  'color-block bandeau with a high-waisted skirt',
-  'peplum top and a straight skirt to the knee',
-  'ruffle-neck blouse and culottes ending above the ankle',
-  'tuxedo jacket and tailored shorts',
-  'draped cowl top and a fitted skirt to the knee',
-  'puff-sleeve smock with a dropped waist and a hem at the knee',
+  'cropped double-breasted blazer and a slit skirt to the knee',
+  'ivory poplin shirt and a structured skirt just below the knee',
+  'soft cashmere crewneck and a tailored skirt to the knee',
+  'short cardigan over a camisole and a matching skirt to mid-calf',
+  'navy knit polo tucked into a straight skirt to the knee',
+  'belted cropped trench over a knee-length skirt',
+  'collarless wool jacket and a knee-length skirt',
+  'linen shirt with the sleeves rolled once and a tailored skirt to the knee',
+  'black merino turtleneck and a charcoal pencil skirt to the knee',
+  'tailored waistcoat and a midi skirt with a front slit',
+  'peplum blouse and a straight skirt to the knee',
+  'draped cowl blouse and a fitted skirt to the knee',
+  'embroidered cotton tunic and cropped trousers ending above the ankle',
+  'square-neck knit and a straight skirt to the knee',
+  'soft cardigan and a column skirt ending at mid-calf',
 ] as const
 
 const COLORS = [
@@ -103,15 +99,14 @@ const FREE_HAIR = [
 
 const ACCESSORIES = [
   'no jewelry',
+  'thin gold-rimmed eyeglasses',
   'small pearl stud earrings',
   'a thin gold chain necklace',
   'a slim gold hair pin',
-  'a tortoiseshell claw clip',
+  'a tortoiseshell hair pin',
   'a narrow silk scarf at the neck',
-  'a single drop earring',
+  'a single small drop earring',
   'a fine silver bracelet and no necklace',
-  'a black velvet hair bow',
-  'small hoop earrings',
 ] as const
 
 function pickIndex(length: number, random: () => number): number {

@@ -18,7 +18,7 @@ import type {
 } from '@vertexidea/shared'
 import type { Db } from '../../../infra/pg.js'
 import { AppError } from '../../../http/errors.js'
-import { CHANNEL_IDS } from '../types.js'
+import { CHANNEL_IDS, type ChannelRuntime } from '../types.js'
 import {
   decryptSecret,
   encryptSecret,
@@ -29,6 +29,10 @@ import {
   toCatalogModel,
 } from './model-mapper.js'
 import type { ProviderPort } from '../../providers/port.js'
+import {
+  createInboundClient,
+  createOutboundClient,
+} from '../egress/index.js'
 import type { ProxyService } from '../egress/proxy-service.js'
 import { apimartDebugCall } from '../apimart/debug.js'
 import { deepseekDebugCall } from '../deepseek/debug.js'
@@ -69,6 +73,14 @@ export class ChannelService {
     private readonly proxies: ProxyService,
   ) {}
 
+  private async boundProxyId(
+    proxyId: string | null,
+  ): Promise<string | null> {
+    if (proxyId === null || proxyId === '') return null
+    await this.proxies.get(proxyId)
+    return proxyId
+  }
+
   private async proxyTitleOf(
     proxyId: string | null | undefined,
   ): Promise<string | null> {
@@ -89,7 +101,11 @@ export class ChannelService {
       .where(eq(providerChannels.id, id))
       .limit(1)
     if (!row) throw AppError.notFound('渠道不存在')
-    return toAdminChannel(row, await this.proxyTitleOf(row.proxyId))
+    return toAdminChannel(
+      row,
+      await this.proxyTitleOf(row.proxyId),
+      await this.proxyTitleOf(row.inboundProxyId),
+    )
   }
 
   async listChannels(): Promise<AdminChannel[]> {
@@ -108,13 +124,21 @@ export class ChannelService {
           settings: {},
           proxyId: null,
           proxyTitle: null,
+          inboundProxyId: null,
+          inboundProxyTitle: null,
           requiresOverseasNetwork: false,
           networkHint: null,
           updatedAt: new Date(0).toISOString(),
         })
         continue
       }
-      out.push(toAdminChannel(row, await this.proxyTitleOf(row.proxyId)))
+      out.push(
+        toAdminChannel(
+          row,
+          await this.proxyTitleOf(row.proxyId),
+          await this.proxyTitleOf(row.inboundProxyId),
+        ),
+      )
     }
     return out
   }
@@ -142,12 +166,11 @@ export class ChannelService {
 
     let proxyId = row.proxyId ?? null
     if (patch.proxyId !== undefined) {
-      if (patch.proxyId === null || patch.proxyId === '') {
-        proxyId = null
-      } else {
-        await this.proxies.get(patch.proxyId)
-        proxyId = patch.proxyId
-      }
+      proxyId = await this.boundProxyId(patch.proxyId)
+    }
+    let inboundProxyId = row.inboundProxyId ?? null
+    if (patch.inboundProxyId !== undefined) {
+      inboundProxyId = await this.boundProxyId(patch.inboundProxyId)
     }
 
     await this.db
@@ -158,6 +181,7 @@ export class ChannelService {
         baseUrl: patch.baseUrl?.trim() || row.baseUrl,
         secretCiphertext,
         proxyId,
+        inboundProxyId,
         settingsJson: patch.settings ?? row.settingsJson ?? {},
         updatedAt: now,
       })
@@ -230,14 +254,7 @@ export class ChannelService {
     return toAdminChannelModel(updated!, price)
   }
 
-  async resolveRuntime(
-    channelId: string,
-  ): Promise<{
-    enabled: boolean
-    baseUrl: string
-    apiKey: string | null
-    proxyUrl: string | null
-  } | null> {
+  async resolveRuntime(channelId: string): Promise<ChannelRuntime | null> {
     const id = assertChannelId(channelId)
     const [row] = await this.db
       .select()
@@ -245,11 +262,16 @@ export class ChannelService {
       .where(eq(providerChannels.id, id))
       .limit(1)
     if (!row) return null
+    const [outboundUrl, inboundUrl] = await Promise.all([
+      this.proxies.resolveProxyUrl(row.proxyId),
+      this.proxies.resolveProxyUrl(row.inboundProxyId),
+    ])
     return {
       enabled: row.enabled,
       baseUrl: row.baseUrl,
       apiKey: decryptSecret(row.secretCiphertext, this.masterSecret),
-      proxyUrl: await this.proxies.resolveProxyUrl(row.proxyId),
+      outbound: createOutboundClient(outboundUrl),
+      inbound: createInboundClient(inboundUrl),
     }
   }
 

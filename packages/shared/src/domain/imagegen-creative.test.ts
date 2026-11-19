@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { CAPS_SEEDREAM_55_APIMART } from './image-capability-presets.js'
 import {
   CREATIVE_OUTPUT_COUNT_MAX,
   assertCreativeInputImageBudget,
   clampCreativeOutputCount,
   collectCreativeRefImageUrls,
   creativeBillableCount,
+  creativeOutputMax,
   creativeRefMax,
   parseCreativeImagegenJobInput,
 } from './imagegen-creative.js'
@@ -15,6 +17,17 @@ describe('clampCreativeOutputCount / creativeBillableCount', () => {
     expect(clampCreativeOutputCount(3)).toBe(3)
     expect(clampCreativeOutputCount(9)).toBe(CREATIVE_OUTPUT_COUNT_MAX)
     expect(creativeBillableCount({ count: 4 })).toBe(4)
+    expect(clampCreativeOutputCount(4, 1)).toBe(1)
+  })
+})
+
+describe('creativeOutputMax', () => {
+  it('keeps Seedream 5.5 at one still', () => {
+    expect(creativeOutputMax(CAPS_SEEDREAM_55_APIMART)).toBe(1)
+  })
+
+  it('uses the creative ceiling when the model does not cap outputs', () => {
+    expect(creativeOutputMax({})).toBe(CREATIVE_OUTPUT_COUNT_MAX)
   })
 })
 

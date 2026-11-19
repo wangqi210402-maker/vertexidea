@@ -88,8 +88,8 @@ worker processJob → providers.get(providerKey)
 
 硬边界（FAIL）：
 
-1. Web **永不**直接打上游；无密钥、无 `fetchViaProxy`。
-2. 上游 HTTP **仅** `channels/*/http.ts` + `adapter.ts`（经 `fetchViaProxy`）。
+1. Web **永不**直接打上游；无密钥、无代理传输。
+2. 渠道源站只经 `OutboundClient`（`channels/*/http.ts`、人像入库、调试、连通性）。结果文件 URL 只经 `InboundClient`。生成代码不得接收代理 URL。
 3. 显式 `providerKey` + 不可路由 → **失败**，禁止 Stub 假成功。
 4. Catalog / 选择器只吃 API；禁止 Shore 静态列表或 admin 本地缓存当真源。
 

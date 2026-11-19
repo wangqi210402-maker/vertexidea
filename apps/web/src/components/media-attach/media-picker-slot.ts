@@ -30,3 +30,45 @@ export const MEDIA_PICKER_TITLE: Record<MediaPickerSlot, string> = {
 export function isImagePickerSlot(slot: MediaPickerSlot): boolean {
   return slot !== 'video'
 }
+
+export type PickPage = 'model' | 'garment' | 'scene'
+
+const LOOK_PAGES = ['model', 'garment', 'scene'] as const satisfies readonly PickPage[]
+const FIGURE_PAGES = ['model', 'garment'] as const satisfies readonly PickPage[]
+
+/** Which chrome a slot opens. Callers do not choose this. */
+export type PickerSurface =
+  | { kind: 'subject'; pages: readonly PickPage[]; land: PickPage }
+  | { kind: 'face' }
+  | { kind: 'catalog'; library: 'products' | 'templates' | 'assets' }
+
+export function pickerSurface(slot: MediaPickerSlot): PickerSurface {
+  switch (slot) {
+    case 'effectModel':
+      return { kind: 'subject', pages: LOOK_PAGES, land: 'model' }
+    case 'effectGarment':
+      return { kind: 'subject', pages: LOOK_PAGES, land: 'garment' }
+    case 'effectBackground':
+      return { kind: 'subject', pages: LOOK_PAGES, land: 'scene' }
+    case 'model':
+      return { kind: 'subject', pages: FIGURE_PAGES, land: 'model' }
+    case 'garment':
+      return { kind: 'subject', pages: FIGURE_PAGES, land: 'garment' }
+    case 'face':
+      return { kind: 'face' }
+    case 'effect':
+      return { kind: 'catalog', library: 'templates' }
+    case 'video':
+      return { kind: 'catalog', library: 'assets' }
+    default:
+      return { kind: 'catalog', library: 'products' }
+  }
+}
+
+/** Tab the dialog opens on. Catalog slots start at local upload. */
+export function pickerLanding(slot: MediaPickerSlot): PickPage | 'upload' {
+  const surface = pickerSurface(slot)
+  if (surface.kind === 'face') return 'model'
+  if (surface.kind === 'subject') return surface.land
+  return 'upload'
+}

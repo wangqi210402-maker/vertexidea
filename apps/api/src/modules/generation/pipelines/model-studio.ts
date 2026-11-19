@@ -4,6 +4,7 @@ import {
   type ModelStudioJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
@@ -11,14 +12,10 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderOutput } from '../../providers/port.js'
 import type { ModelStudioBuiltPrompt } from '../prompts/model-studio.js'
 import { writeModelStudioStillPrompts } from '../recognition/model-studio.js'
-import { finishModelWhiteStill } from './model-white.js'
 import type {
   GenerationPipeline,
   GenerationPipelineContext,
@@ -26,7 +23,7 @@ import type {
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -38,7 +35,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -51,20 +49,7 @@ async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
-  }
-}
-
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<Buffer> {
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) throw new Error(`下载上游媒体失败 (${res.status})`)
-  try {
-    return Buffer.from(await res.arrayBuffer())
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
+    outbound: rt.outbound,
   }
 }
 
@@ -107,14 +92,19 @@ export async function renderModelStudioStill(
     resolution: input.resolution,
   })
   const output = await withMediaIngest(async () => {
-    const raw = await downloadMedia(imageUrl, cfg.proxyUrl ?? null)
-    const finished = await finishModelWhiteStill(raw)
+    const { body, mimeType } = await cfg.inbound.download(imageUrl, {
+      fallback: 'image',
+    })
     const outId = newId('out')
-    const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.jpg`
+    const objectKey = finalizeObjectKey(
+      `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`,
+      mimeType,
+      'image',
+    )
     const put = await ctx.objects.put({
       key: objectKey,
-      body: finished,
-      contentType: 'image/jpeg',
+      body,
+      contentType: mimeType,
     })
     return {
       id: outId,
@@ -122,7 +112,7 @@ export async function renderModelStudioStill(
       url: imageUrl,
       objectKey: put.key,
       bucket: put.bucket,
-      mimeType: 'image/jpeg',
+      mimeType,
       meta: {
         role: 'model-studio',
         label: built.label,

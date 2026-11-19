@@ -62,19 +62,21 @@
 }
 
 .channelTable th:nth-child(5),
-.channelTable td:nth-child(5) {
+.channelTable td:nth-child(5),
+.channelTable th:nth-child(6),
+.channelTable td:nth-child(6) {
   min-width: 132px;
   max-width: 180px;
 }
 
-.channelTable th:nth-child(6),
-.channelTable td:nth-child(6) {
+.channelTable th:nth-child(7),
+.channelTable td:nth-child(7) {
   min-width: 140px;
   max-width: 220px;
 }
 
-.channelTable th:nth-child(7),
-.channelTable td:nth-child(7) {
+.channelTable th:nth-child(8),
+.channelTable td:nth-child(8) {
   width: 128px;
 }
 

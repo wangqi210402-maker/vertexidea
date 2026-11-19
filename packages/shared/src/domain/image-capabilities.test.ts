@@ -9,6 +9,7 @@ import {
   CAPS_GPT_IMAGE_25,
   CAPS_GPT_IMAGE_26,
   CAPS_NANO_BANANA_21,
+  CAPS_SEEDREAM_55_APIMART,
   CAPS_SEEDREAM_ARK_PRO,
 } from './image-capability-presets.js'
 
@@ -35,6 +36,7 @@ describe('parseImageCapabilities', () => {
     expect(caps.seed).toBe(true)
     expect(caps.sizeWire).toBe('aspect_and_resolution')
     expect(caps.maxInputImages).toBe(14)
+    expect(caps.maxOutputImages).toBeUndefined()
   })
 })
 
@@ -45,6 +47,14 @@ describe('image capability presets', () => {
     expect(CAPS_GPT_IMAGE_26.maxInputImages).toBe(16)
     expect(CAPS_GPT_IMAGE_26.resolutions).toEqual(['1k', '2k', '4k'])
     expect(CAPS_GPT_IMAGE_26.seed).toBeUndefined()
+    expect(CAPS_SEEDREAM_55_APIMART.maxInputImages).toBe(10)
+    expect(CAPS_SEEDREAM_55_APIMART.maxOutputImages).toBe(1)
+    expect(CAPS_SEEDREAM_55_APIMART.defaultResolution).toBe('2K')
+    expect(CAPS_SEEDREAM_55_APIMART.seed).toBeUndefined()
+    expect(CAPS_SEEDREAM_55_APIMART.aspectRatios).not.toContain('auto')
+    expect(
+      parseImageCapabilities(CAPS_SEEDREAM_55_APIMART).maxOutputImages,
+    ).toBe(1)
   })
 })
 
@@ -59,6 +69,19 @@ describe('resolveImageWireParams', () => {
       aspectRatio: '16:9',
       resolution: '2k',
     })
+  })
+
+  it('maps Seedream 5.5 aspect plus resolution, defaulting to 2K', () => {
+    const wire = resolveImageWireParams(CAPS_SEEDREAM_55_APIMART, {
+      aspectRatio: '16:9',
+      resolution: '1.5K',
+    })
+    expect(wire).toEqual({
+      size: '16:9',
+      aspectRatio: '16:9',
+      resolution: '1.5K',
+    })
+    expect(defaultImageResolution(CAPS_SEEDREAM_55_APIMART)).toBe('2K')
   })
 
   it('maps Ark resolution_as_size to pixel when aspect known', () => {

@@ -43,6 +43,11 @@ export type ImageModelCapabilities = {
    * Omit when unknown — callers must not invent a fake unlimited cap.
    */
   maxInputImages?: number
+  /**
+   * Max stills one request may ask for (`n`). Omit → the creative ceiling.
+   * Seedream 5.5 only accepts `1`.
+   */
+  maxOutputImages?: number
 }
 
 export type ImageWireParams = {
@@ -118,6 +123,7 @@ export function parseImageCapabilities(
     seed: raw.seed === true ? true : undefined,
     sizeWire,
     maxInputImages: asPositiveInt(raw.maxInputImages),
+    maxOutputImages: asPositiveInt(raw.maxOutputImages),
   }
 }
 

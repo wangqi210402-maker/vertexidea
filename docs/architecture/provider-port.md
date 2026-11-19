@@ -56,12 +56,12 @@ Hard rules:
 
 ## Admin surface
 
-- `/admin/channels` — 渠道管理（开关 / Base URL / 密钥 / 出站代理选用 / health）；可看禁用行
+- `/admin/channels` — 渠道管理（开关 / Base URL / 密钥 / 出站代理 / 入站代理 / health）；可看禁用行。连通性只测出站。
 - `/admin/pricing` — 定价（图片按分辨率、视频按秒、文本按次；顶点创想产品仍按次）
 - `/admin/debug` — 渠道调试（四模态 Tab · 可路由模型 · 真实最小上游调用；不入队、不扣平台积分）
-- `/admin/proxies` — 出站代理档案（完整自定义 URL，主机/端口任意；禁用则引用渠道直连）
+- `/admin/proxies` — 代理档案（完整自定义 URL，主机/端口任意；禁用则引用该档案的渠道出口改为直连）
 - Routes require `auth.role === 'admin'`.
-- Runtime: `ChannelService.resolveRuntime` → `proxyUrl`; channel `http.ts` uses `fetchViaProxy` only.
+- Runtime: `ChannelService.resolveRuntime` → `outbound` + `inbound`. Channel origin uses `OutboundClient`. Result-file URLs use `InboundClient`. The proxy URL stays inside egress.
 - Admin debug may call upstream via channel `debug.ts`; responses are truncated and never include secrets.
 
 ## Product image / video upstream

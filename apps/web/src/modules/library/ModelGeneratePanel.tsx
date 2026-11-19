@@ -25,7 +25,7 @@ import { submitOriginFromEvent } from '../../shell/jobs-queue/submit-origin'
 import { LibraryCategoryField } from './LibraryCategoryField'
 import styles from './library.module.css'
 
-const RESOLUTION_OPTIONS: ModelStudioResolution[] = ['1K', '2K', '4K']
+const RESOLUTION_OPTIONS: ModelStudioResolution[] = ['1K', '2K']
 
 const AGE_OPTIONS: { value: '' | ModelStudioAge; label: string }[] = [
   { value: '', label: '随机' },

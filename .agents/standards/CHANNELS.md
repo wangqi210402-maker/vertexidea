@@ -61,29 +61,37 @@ Admin surfaces may list non-routable rows for configuration. Product / job surfa
 
 ## Network prerequisites
 
-| Channel | Egress | Note |
+| Channel | Origin egress | Note |
 |---|---|---|
-| `apimart` | **Overseas / 出境** required | Host `api.apimart.ai` is often unreachable on mainland-only networks. Seed sets `settings.requiresOverseasNetwork` + `networkHint`; bind an egress proxy profile when the API host cannot reach overseas directly. |
+| `apimart` | **Overseas / 出境** required for `api.apimart.ai` | Host is often unreachable on mainland-only networks. Seed sets `settings.requiresOverseasNetwork` + `networkHint`; bind `proxy_id` when the API host cannot reach the channel origin directly. Result-file hosts are separate (`inbound_proxy_id`, default direct). |
 | `qixing` | Depends on configured base URL | Optional `proxy_id` |
 | `deepseek` | Typically needs international reach | Optional `proxy_id` |
 
+Two egress choices per channel, not two switches on one URL:
+
+- **Outbound** (`proxy_id` → `OutboundClient`): channel Base URL. Submit, poll, chat, health, private-avatar.
+- **Inbound** (`inbound_proxy_id` → `InboundClient`): result-file URLs returned by the task. Null means direct. Data URIs are decoded in process.
+
 ## Egress subsystem (`channels/egress`)
 
-Outbound HTTP proxies are **admin-managed profiles** (`egress_proxies`), not env hardcodes.
+HTTP proxies are **admin-managed profiles** (`egress_proxies`), not env hardcodes. The proxy URL string stays inside egress.
 
 | Piece | Role |
 |---|---|
-| `proxy-service` | CRUD + `resolveProxyUrl(proxyId)` (disabled/missing → `null` = direct) |
+| `proxy-service` | CRUD + `resolveProxyUrl(proxyId)` (disabled/missing → `null` = direct). Probe stays here. |
 | `proxy-url` | Validate / mask URL (no undici) |
-| `proxy-fetch` | `fetchViaProxy(url, init, proxyUrl \| null)` — pure transport, **no** DB/catalog |
+| `outbound` | `OutboundClient.fetch` — channel-origin HTTP |
+| `inbound` | `InboundClient.download` — result bytes `{ body, mimeType }` |
+| `proxy-fetch` | Unexported transport used by the two clients and the proxy probe. Not a generation API. |
 | Seed | Empty DB only: example `proxy_local_http` → `http://127.0.0.1:7897` (illustrative). **Never re-insert** after admin delete; APIMart auto-bind only on that first bootstrap. Channel/model rows are **insert-only** — existing Admin settings / caps / labels are never overwritten on boot. Live hosts: `SEED_ON_BOOT=false`. |
 
 **Import rules**
 
 1. `apimart` / `qixing` / `deepseek` **must not** import each other; only `channels/egress`, `channels/types`, and own files.
-2. Channel `http.ts` receives `proxyUrl: string | null` from `resolveRuntime` — never reads `egress_proxies` itself.
-3. Jobs / web / routes **must not** `fetch` upstream or leak plaintext `proxy_url` (with credentials) into product DTOs — admin DTO uses `proxyUrlMasked`.
-4. Empty `proxy_id` or `enabled=false` → direct connect.
+2. `resolveRuntime` returns `outbound` and `inbound` clients. Channel `http.ts` calls `cfg.outbound.fetch`. It never reads `egress_proxies` or a proxy URL.
+3. Generation pipelines and the APIMart adapter download result URLs with `inbound.download`. They must not import the proxy transport or receive a proxy URL. User uploads and thumbnails do not use `InboundClient`. Video faststart runs after the bytes are in memory.
+4. Jobs / web / routes **must not** `fetch` upstream or leak plaintext `proxy_url` (with credentials) into product DTOs — admin proxy DTO uses `proxyUrlMasked`; channel admin exposes proxy id and title only.
+5. Empty `proxy_id` / `inbound_proxy_id`, or a disabled profile → that client connects directly.
 
 ## Authority (thin client)
 
@@ -139,14 +147,14 @@ Closing a channel is **immediate** for new catalog reads and new creates; in-fli
 ```
 apps/web  →  GET /catalog/models , POST /jobs , /admin/proxies  (no upstream)
 apps/api/http/routes  →  ChannelService / ProxyService / JobService
-channels/catalog      →  routability + admin CRUD; resolveRuntime.proxyUrl
-channels/egress       →  proxy profiles + fetchViaProxy
+channels/catalog      →  routability + admin CRUD; resolveRuntime → outbound + inbound
+channels/egress       →  proxy profiles; OutboundClient + InboundClient
 channels/pricing      →  per-call points
 providers/registry    →  adapter | fail | stub(null key)
-channels/{apimart,qixing,deepseek}  →  upstream via fetchViaProxy only
+channels/{apimart,qixing,deepseek}  →  channel origin via OutboundClient only
 ```
 
-Channel packages **must not** import each other. Jobs / web **must not** call upstream HTTP. Admin debug is server-side only via channel `debug.ts` + `fetchViaProxy`.
+Channel packages **must not** import each other. Jobs / web **must not** call upstream HTTP. Admin debug is server-side only via channel `debug.ts` and `OutboundClient`. Result files go through `InboundClient`.
 
 ## Checklist for agents
 
@@ -158,5 +166,5 @@ Channel change:
 - [ ] Worker re-asserts; disabled ⇒ fail, not Stub success
 - [ ] Public DTO has no secret fields
 - [ ] Admin can still see/edit disabled rows
-- [ ] Upstream HTTP only via channels/*/http + fetchViaProxy; proxy URL never in product DTO
+- [ ] Channel origin only via OutboundClient; result files only via InboundClient; proxy URL never leaves egress or product DTOs
 ```

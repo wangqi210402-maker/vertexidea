@@ -27,7 +27,6 @@ import {
   Button,
   Check,
   ChevronLeft,
-  Chip,
   IconButton,
   Image as ImageIcon,
   Package,
@@ -74,7 +73,10 @@ import { runUploadJob } from '../../modules/products/transfer/transfer-upload-qu
 import {
   MEDIA_PICKER_TITLE,
   isImagePickerSlot,
+  pickerLanding,
+  pickerSurface,
   type MediaPickerSlot,
+  type PickPage,
 } from './media-picker-slot'
 import {
   assetToMediaRef,
@@ -84,15 +86,7 @@ import {
 } from './media-ref'
 import styles from './media-picker.module.css'
 
-type TabId =
-  | 'upload'
-  | 'library'
-  | 'assetLibrary'
-  | 'model'
-  | 'garment'
-  | 'scene'
-type AssetLibraryKind = 'models' | 'garments'
-type PickPage = 'model' | 'garment' | 'scene'
+type TabId = 'upload' | 'library' | 'model' | 'garment' | 'scene'
 type UploadTarget = 'slot' | PickPage
 type LibraryEditorKind = 'model' | 'garment' | 'scene'
 
@@ -214,15 +208,6 @@ type Props = {
    * Used by creative 参考图 with model `maxInputImages`.
    */
   maxSelect?: number
-  /**
-   * Image generation: replace 资产库 with 模特 / 服装 pages.
-   * Each page registers through the same asset-library editor.
-   */
-  subjectPages?: boolean
-  /**
-   * Add a 场景 page beside 模特 and 服装. Workflows without a scene slot omit it.
-   */
-  includeScene?: boolean
 }
 
 function privateScenes(set: ImageSetDetail): TemplateSceneView[] {
@@ -285,12 +270,11 @@ export function MediaPickerDrawer({
   onClose,
   onPick,
   maxSelect,
-  subjectPages = false,
-  includeScene = false,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<UploadTarget>('slot')
   const [tab, setTab] = useState<TabId>('upload')
+  const [landedSlot, setLandedSlot] = useState<MediaPickerSlot | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
 
@@ -326,8 +310,6 @@ export function MediaPickerDrawer({
   const [loadingVideos, setLoadingVideos] = useState(false)
   const [videoQuery, setVideoQuery] = useState('')
 
-  const [assetKind, setAssetKind] = useState<AssetLibraryKind>('models')
-  const [assetQ, setAssetQ] = useState('')
   const [subjectQ, setSubjectQ] = useState('')
   const [assetModels, setAssetModels] = useState<LibraryModelSummary[]>([])
   const [assetGarments, setAssetGarments] = useState<LibraryGarmentSummary[]>(
@@ -341,26 +323,28 @@ export function MediaPickerDrawer({
   const [editorToken, setEditorToken] = useState('')
 
   const imageMode = isImagePickerSlot(slot)
-  /** Videogen face slot = model library only (Seedance avatar gate). */
-  const faceModelOnly = slot === 'face'
-  const showAssetLibrary = imageMode && !subjectPages && !faceModelOnly
-  const showSubjectPages = imageMode && (subjectPages || faceModelOnly)
-  /** Scene sits with 模特 / 服装 when this workflow has a scene slot. */
-  const showSceneTab = includeScene && showSubjectPages && !faceModelOnly
-  /** Model / garment / scene entry points are the whole dialog. */
-  const subjectOnly =
-    faceModelOnly ||
-    (showSubjectPages &&
-      (slot === 'model' ||
-        slot === 'garment' ||
-        slot === 'effectModel' ||
-        slot === 'effectGarment' ||
-        (showSceneTab && slot === 'effectBackground')))
-  /** Legacy scene-only dialog when the caller did not ask for the shared row. */
-  const sceneSubject =
-    showSubjectPages && slot === 'effectBackground' && !showSceneTab
-  const libraryKind: 'assets' | 'products' | 'templates' =
-    slot === 'video' ? 'assets' : slot === 'effect' ? 'templates' : 'products'
+  const surface = pickerSurface(slot)
+  /** Face slot = model library only (Seedance avatar gate). */
+  const faceModelOnly = surface.kind === 'face'
+  const subjectPages: readonly PickPage[] | null =
+    surface.kind === 'subject'
+      ? surface.pages
+      : faceModelOnly
+        ? ['model']
+        : null
+  const showSubjectPages = subjectPages != null
+  const showSceneTab = subjectPages?.includes('scene') ?? false
+  /** Subject pages are the whole dialog. Catalog slots keep upload + library. */
+  const subjectOnly = showSubjectPages
+  const libraryKind =
+    surface.kind === 'catalog' ? surface.library : 'products'
+  // Land before paint. An effect would flash the previous slot's pane.
+  if (!open) {
+    if (landedSlot !== null) setLandedSlot(null)
+  } else if (landedSlot !== slot) {
+    setLandedSlot(slot)
+    setTab(pickerLanding(slot))
+  }
   /** Effect / face are single-pick; shoe/apparel/ref allow multi. */
   const allowMultiple = imageMode && slot !== 'effect' && !faceModelOnly
   const pickCap =
@@ -381,21 +365,9 @@ export function MediaPickerDrawer({
 
   useEffect(() => {
     if (!open) return
-    const startTab: TabId =
-      faceModelOnly ||
-      (subjectPages && (slot === 'model' || slot === 'effectModel'))
-        ? 'model'
-        : subjectPages && (slot === 'garment' || slot === 'effectGarment')
-          ? 'garment'
-          : subjectPages && slot === 'effectBackground'
-            ? 'scene'
-            : slot === 'model' || slot === 'garment'
-              ? 'assetLibrary'
-              : 'upload'
-    setTab(startTab)
+    setTab(pickerLanding(slot))
     uploadTargetRef.current = 'slot'
     setLibraryEditor(null)
-    setAssetKind(slot === 'garment' ? 'garments' : 'models')
     setLocalError(null)
     setActiveProduct(null)
     setActiveTemplate(null)
@@ -405,9 +377,8 @@ export function MediaPickerDrawer({
     setProductQ('')
     setSetQuery('')
     setVideoQuery('')
-    setAssetQ('')
     setDragOver(false)
-  }, [open, slot, subjectPages, faceModelOnly])
+  }, [open, slot])
 
   useEffect(() => {
     if (!open) return
@@ -547,7 +518,7 @@ export function MediaPickerDrawer({
   )
 
   const loadAssetLibrary = useCallback(
-    async (kind: AssetLibraryKind, q: string) => {
+    async (kind: 'models' | 'garments', q: string) => {
       setLoadingAssets(true)
       setLocalError(null)
       try {
@@ -764,25 +735,17 @@ export function MediaPickerDrawer({
 
   useEffect(() => {
     if (!open || !getSessionToken()) return
-    if ((sceneSubject || showSceneTab) && tab === 'scene') {
+    if (showSubjectPages && tab === 'scene') {
       void loadLibraryScenes(subjectQ)
       return
     }
     if (showSubjectPages && (tab === 'model' || tab === 'garment')) {
       void loadAssetLibrary(tab === 'model' ? 'models' : 'garments', subjectQ)
-      return
     }
-    if (tab !== 'assetLibrary' || !showAssetLibrary) return
-    void loadAssetLibrary(assetKind, assetQ)
   }, [
     open,
     tab,
-    sceneSubject,
-    showSceneTab,
     showSubjectPages,
-    showAssetLibrary,
-    assetKind,
-    assetQ,
     subjectQ,
     loadAssetLibrary,
     loadLibraryScenes,
@@ -1101,12 +1064,8 @@ export function MediaPickerDrawer({
       : tab === 'garment'
         ? '选一件服装，或上传一张图片'
         : tab === 'scene'
-          ? showSceneTab
-            ? '选一张场景，或上传一张图片'
-            : '选一张场景图，可多选；也可本地上传'
-          : tab === 'assetLibrary'
-            ? '从资产库选择模特成套或服装参考'
-            : libraryKind === 'assets'
+          ? '选一张场景，或上传一张图片'
+          : libraryKind === 'assets'
               ? '本地上传或从素材库选择参考视频'
               : libraryKind === 'templates'
                 ? '本地上传或从模板库选择'
@@ -1309,7 +1268,7 @@ export function MediaPickerDrawer({
 
         <div className={styles.body}>
           <div className={styles.tabs} role="tablist" aria-label="素材来源">
-            {!subjectOnly && slot !== 'model' && slot !== 'garment' ? (
+            {!subjectOnly ? (
               <button
                 type="button"
                 role="tab"
@@ -1320,10 +1279,7 @@ export function MediaPickerDrawer({
                 本地上传
               </button>
             ) : null}
-            {!subjectOnly &&
-            !sceneSubject &&
-            slot !== 'model' &&
-            slot !== 'garment' ? (
+            {!subjectOnly ? (
               <button
                 type="button"
                 role="tab"
@@ -1334,18 +1290,7 @@ export function MediaPickerDrawer({
                 {libraryTabLabel}
               </button>
             ) : null}
-            {sceneSubject ? (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'scene'}
-                className={cx(styles.tab, tab === 'scene' && styles.tabOn)}
-                onClick={() => setTab('scene')}
-              >
-                场景库
-              </button>
-            ) : null}
-            {showSubjectPages && !sceneSubject ? (
+            {showSubjectPages ? (
               <>
                 <button
                   type="button"
@@ -1359,7 +1304,7 @@ export function MediaPickerDrawer({
                 >
                   模特
                 </button>
-                {!faceModelOnly ? (
+                {subjectPages?.includes('garment') ? (
                   <button
                     type="button"
                     role="tab"
@@ -1388,20 +1333,6 @@ export function MediaPickerDrawer({
                   </button>
                 ) : null}
               </>
-            ) : null}
-            {showAssetLibrary ? (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'assetLibrary'}
-                className={cx(
-                  styles.tab,
-                  tab === 'assetLibrary' && styles.tabOn,
-                )}
-                onClick={() => setTab('assetLibrary')}
-              >
-                资产库
-              </button>
             ) : null}
           </div>
 
@@ -1645,7 +1576,7 @@ export function MediaPickerDrawer({
             </div>
           ) : null}
 
-          {tab === 'scene' && (sceneSubject || showSceneTab) ? (
+          {tab === 'scene' && showSceneTab ? (
             <div role="tabpanel" className={styles.subjectPanel}>
               <div className={styles.subjectBar}>
                 <p className={styles.subjectLabel}>快速选择场景</p>
@@ -1886,115 +1817,6 @@ export function MediaPickerDrawer({
                       </button>
                     )
                   })}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {tab === 'assetLibrary' && showAssetLibrary ? (
-            <div role="tabpanel">
-              <div className={styles.searchRow}>
-                <div className={styles.assetKindRow}>
-                  <Chip
-                    active={assetKind === 'models'}
-                    onClick={() => setAssetKind('models')}
-                  >
-                    模特
-                  </Chip>
-                  <Chip
-                    active={assetKind === 'garments'}
-                    onClick={() => setAssetKind('garments')}
-                  >
-                    服装
-                  </Chip>
-                </div>
-                <SearchField
-                  value={assetQ}
-                  onChange={(e) => setAssetQ(e.target.value)}
-                  onClear={() => setAssetQ('')}
-                  placeholder={
-                    assetKind === 'models' ? '搜索模特' : '搜索服装'
-                  }
-                  aria-label="搜索资产库"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void loadAssetLibrary(assetKind, assetQ)
-                    }
-                  }}
-                />
-              </div>
-              {loadingAssets &&
-              (assetKind === 'models'
-                ? assetModels.length === 0
-                : assetGarments.length === 0) ? (
-                <p className={styles.empty}>加载资产库…</p>
-              ) : assetKind === 'models' ? (
-                assetModels.length === 0 ? (
-                  <p className={styles.empty}>
-                    暂无可引用模特 — 请先在资产库上传模特参考图
-                  </p>
-                ) : (
-                  <div className={styles.productGrid} aria-label="模特库">
-                    {assetModels.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        className={styles.productCard}
-                        onClick={() => void pickLibraryModel(m)}
-                      >
-                        {m.coverUrl ? (
-                          <SignedMediaImg
-                            className={styles.productThumb}
-                            src={m.coverUrl}
-                            alt=""
-                          />
-                        ) : (
-                          <span className={styles.productThumbEmpty}>
-                            <ImageIcon size={18} aria-hidden />
-                          </span>
-                        )}
-                        <span className={styles.productMeta}>
-                          <strong>
-                            {m.code ? `${m.code} · ` : ''}
-                            {m.name}
-                          </strong>
-                          <span>{m.ready ? '可引用' : '缺图'}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )
-              ) : assetGarments.length === 0 ? (
-                <p className={styles.empty}>
-                  暂无可引用服装 — 请先在资产库登记主图
-                </p>
-              ) : (
-                <div className={styles.productGrid} aria-label="服装参考">
-                  {assetGarments.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      className={styles.productCard}
-                      onClick={() => void pickLibraryGarment(g)}
-                    >
-                      {g.coverUrl ? (
-                        <SignedMediaImg
-                          className={styles.productThumb}
-                          src={g.coverUrl}
-                          alt=""
-                        />
-                      ) : (
-                        <span className={styles.productThumbEmpty}>
-                          <ImageIcon size={18} aria-hidden />
-                        </span>
-                      )}
-                      <span className={styles.productMeta}>
-                        <strong>{g.name}</strong>
-                        <span>{g.color || '服装'}</span>
-                      </span>
-                    </button>
-                  ))}
                 </div>
               )}
             </div>

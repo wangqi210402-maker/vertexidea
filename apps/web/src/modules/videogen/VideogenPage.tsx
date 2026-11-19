@@ -350,8 +350,27 @@ export default function VideogenPage({
     setPickerOpen(true)
   }
 
-  const applyPickedRefs = (refs: MediaRef[]) => {
+  const applyPickedRefs = (
+    refs: MediaRef[],
+    page?: 'model' | 'garment' | 'scene',
+  ) => {
     if (refs.length === 0) return
+    if (page === 'scene') {
+      setBackgroundAssets((prev) =>
+        refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev),
+      )
+      return
+    }
+    if (page === 'model') {
+      const one = refs[0]
+      if (one) setFaceAssets([one])
+      return
+    }
+    if (page === 'garment') {
+      const one = refs[0]
+      if (one) setApparelAssets([one])
+      return
+    }
     if (pickSlot === 'video') {
       setVideoAsset(refs[0] ?? null)
       return
@@ -366,20 +385,7 @@ export default function VideogenPage({
       setShoeAssets(merge)
       return
     }
-    if (pickSlot === 'model') {
-      setFaceAssets(refs.slice(0, 1))
-      return
-    }
-    if (pickSlot === 'garment') {
-      setApparelAssets(refs.slice(0, 1))
-      return
-    }
-    if (pickSlot === 'effectBackground') {
-      setBackgroundAssets(merge)
-      return
-    }
     if (pickSlot === 'apparel') setApparelAssets(merge)
-    else setFaceAssets(merge)
   }
 
   const removeRefAsset = (slot: MediaPickerSlot, id?: string) => {
@@ -397,7 +403,7 @@ export default function VideogenPage({
       )
       return
     }
-    if (slot === 'apparel' || slot === 'garment') {
+    if (slot === 'apparel' || slot === 'garment' || slot === 'effectGarment') {
       setApparelAssets((prev) =>
         id ? prev.filter((a) => a.id !== id) : [],
       )
@@ -726,7 +732,9 @@ export default function VideogenPage({
         ? new Set(refAssets.map((a) => a.id))
         : pickSlot === 'shoe'
           ? new Set(shoeAssets.map((a) => a.id))
-          : pickSlot === 'garment' || pickSlot === 'apparel'
+          : pickSlot === 'garment' ||
+              pickSlot === 'effectGarment' ||
+              pickSlot === 'apparel'
             ? new Set(apparelAssets.map((a) => a.id))
             : pickSlot === 'effectBackground'
               ? new Set(backgroundAssets.map((a) => a.id))
@@ -826,16 +834,16 @@ export default function VideogenPage({
                           label="模特"
                           icon={User}
                           assets={faceAssets}
-                          onOpen={() => openPicker('model')}
-                          onRemove={(id) => removeRefAsset('model', id)}
+                          onOpen={() => openPicker('effectModel')}
+                          onRemove={(id) => removeRefAsset('effectModel', id)}
                           single
                         />
                         <MediaAttachSlot
                           label="服装"
                           icon={Layers}
                           assets={apparelAssets}
-                          onOpen={() => openPicker('garment')}
-                          onRemove={(id) => removeRefAsset('garment', id)}
+                          onOpen={() => openPicker('effectGarment')}
+                          onRemove={(id) => removeRefAsset('effectGarment', id)}
                           single
                         />
                         <MediaAttachSlot

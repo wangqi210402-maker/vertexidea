@@ -1,4 +1,3 @@
-import sharp from 'sharp'
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
@@ -9,6 +8,7 @@ import {
   type ModelWhitePoseId,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
@@ -16,10 +16,7 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderOutput } from '../../providers/port.js'
 import { prepareWhiteBgDossier } from '../recognition/white-bg.js'
 import { orderWhiteBgRefs, type WhiteBgDossier } from '../prompts/white-bg.js'
@@ -28,7 +25,7 @@ import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -40,7 +37,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -53,44 +51,8 @@ async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
   }
-}
-
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<Buffer> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    return isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-  }
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) throw new Error(`下载上游媒体失败 (${res.status})`)
-  try {
-    return Buffer.from(await res.arrayBuffer())
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
-  }
-}
-
-/**
- * motoutu finish only: global ×1.05 and a light unsharp mask.
- * No edge feathering, no mask whitening, no skin filter.
- * JPEG q98, 4:4:4.
- */
-export async function finishModelWhiteStill(raw: Buffer): Promise<Buffer> {
-  return sharp(raw, { failOn: 'none' })
-    .rotate()
-    .linear(1.05, 0)
-    .sharpen({ sigma: 0.8, m1: 1, m2: 1.55, x1: 3 })
-    .jpeg({ quality: 98, chromaSubsampling: '4:4:4' })
-    .toBuffer()
 }
 
 async function runApimartImage(params: {
@@ -181,14 +143,19 @@ export async function renderModelWhitePose(
     resolution: input.resolution,
   })
   const output = await withMediaIngest(async () => {
-    const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
-    const finished = await finishModelWhiteStill(raw)
+    const { body, mimeType } = await apimartCfg.inbound.download(imageUrl, {
+      fallback: 'image',
+    })
     const outId = newId('out')
-    const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.jpg`
+    const objectKey = finalizeObjectKey(
+      `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`,
+      mimeType,
+      'image',
+    )
     const put = await ctx.objects.put({
       key: objectKey,
-      body: finished,
-      contentType: 'image/jpeg',
+      body,
+      contentType: mimeType,
     })
     const url = await ctx.objects.getSignedUrl(put.key)
     return {
@@ -197,7 +164,7 @@ export async function renderModelWhitePose(
       url,
       objectKey: put.key,
       bucket: put.bucket,
-      mimeType: 'image/jpeg',
+      mimeType,
       meta: {
         role: 'model-white',
         pose,

@@ -1,11 +1,11 @@
 import { claimUpstreamSubmit } from '../../../infra/upstream-claim.js'
+import type { OutboundClient } from '../egress/outbound.js'
 import { upstreamErrorDetail } from '../upstream-error.js'
-import { fetchViaProxy } from '../egress/proxy-fetch.js'
 
 export type DeepseekHttpConfig = {
   baseUrl: string
   apiKey: string
-  proxyUrl?: string | null
+  outbound: OutboundClient
 }
 
 async function deepseekFetch(
@@ -15,19 +15,15 @@ async function deepseekFetch(
 ): Promise<Response> {
   const base = cfg.baseUrl.replace(/\/$/, '')
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`
-  return fetchViaProxy(
-    url,
-    {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${cfg.apiKey}`,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        ...(init?.headers ?? {}),
-      },
+  return cfg.outbound.fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${cfg.apiKey}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
     },
-    cfg.proxyUrl ?? null,
-  )
+  })
 }
 
 export async function chatCompletions(

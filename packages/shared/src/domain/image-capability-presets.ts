@@ -140,6 +140,32 @@ export const CAPS_NANO_BANANA_PRO: ImageModelCapabilities = {
   maxInputImages: 14,
 }
 
+/**
+ * Seedream 5.5 on APIMart (`seedream-5-5`).
+ * Image generation: 0–10 refs, aspects plus 1K / 1.5K / 2K, `n` must be 1.
+ * Default tier is 2K. No seed. `size: "auto"` is a 2K alias, not an aspect.
+ */
+export const CAPS_SEEDREAM_55_APIMART: ImageModelCapabilities = {
+  sizeWire: 'aspect_and_resolution',
+  aspectRatios: [
+    '1:1',
+    '4:3',
+    '3:4',
+    '16:9',
+    '9:16',
+    '3:2',
+    '2:3',
+    '21:9',
+    '2:1',
+    '1:2',
+  ],
+  defaultAspectRatio: '1:1',
+  resolutions: ['1K', '1.5K', '2K'],
+  defaultResolution: '2K',
+  maxInputImages: 10,
+  maxOutputImages: 1,
+}
+
 /** Seedream 5.0 Pro on APIMart (`seedream-5-0-pro`). */
 export const CAPS_SEEDREAM_50_PRO_APIMART: ImageModelCapabilities = {
   sizeWire: 'aspect_and_resolution',

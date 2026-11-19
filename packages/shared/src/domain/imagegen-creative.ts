@@ -28,7 +28,14 @@ export type CreativeImagegenJobInput = {
   sourceLabels?: JobSourceLabel[]
 }
 
-export function clampCreativeOutputCount(raw: unknown): number {
+export function clampCreativeOutputCount(
+  raw: unknown,
+  max: number = CREATIVE_OUTPUT_COUNT_MAX,
+): number {
+  const ceiling = Math.min(
+    CREATIVE_OUTPUT_COUNT_MAX,
+    Math.max(1, Math.trunc(max) || CREATIVE_OUTPUT_COUNT_MAX),
+  )
   const n =
     typeof raw === 'number'
       ? raw
@@ -36,7 +43,15 @@ export function clampCreativeOutputCount(raw: unknown): number {
         ? Number(raw)
         : 1
   if (!Number.isInteger(n) || n < 1) return 1
-  return Math.min(CREATIVE_OUTPUT_COUNT_MAX, n)
+  return Math.min(ceiling, n)
+}
+
+/** Stills one creative submit may request for this model. */
+export function creativeOutputMax(caps: ImageModelCapabilities): number {
+  return clampCreativeOutputCount(
+    caps.maxOutputImages ?? CREATIVE_OUTPUT_COUNT_MAX,
+    caps.maxOutputImages ?? CREATIVE_OUTPUT_COUNT_MAX,
+  )
 }
 
 /** Billable stills for one creative submit (per-call model price × N). */

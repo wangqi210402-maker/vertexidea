@@ -21,7 +21,7 @@ function cfgOf(runtime: ChannelRuntime): QixingHttpConfig | null {
   return {
     baseUrl: runtime.baseUrl,
     apiKey: runtime.apiKey,
-    proxyUrl: runtime.proxyUrl,
+    outbound: runtime.outbound,
   }
 }
 

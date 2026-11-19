@@ -61,7 +61,7 @@ apps/api/src/modules/generation/
 
 ## Channel / security
 
-- Secrets only via channel runtime (`resolveRuntime`) + `fetchViaProxy`
+- Secrets only via channel runtime (`resolveRuntime`). Origin calls use `outbound`; result-file URLs use `inbound`.
 - Create and worker re-check routability (`assertRoutable` / `assertChannelLive`)
 - Public DTOs: no plaintext secrets
 

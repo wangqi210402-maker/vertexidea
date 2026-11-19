@@ -37,7 +37,7 @@ export async function deepseekDebugCall(
   const cfg: DeepseekHttpConfig = {
     baseUrl: runtime.baseUrl,
     apiKey: runtime.apiKey,
-    proxyUrl: runtime.proxyUrl,
+    outbound: runtime.outbound,
   }
 
   try {

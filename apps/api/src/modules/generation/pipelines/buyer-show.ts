@@ -1,4 +1,3 @@
-import sharp from 'sharp'
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
@@ -7,6 +6,7 @@ import {
   type BuyerShowJobInput,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
+import { finalizeObjectKey } from '../../../infra/media-ext.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
 import {
   awaitApimartTaskResult,
@@ -14,10 +14,7 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import {
   recognizeDeepSeekImages,
   type DeepSeekRecognitionInput,
@@ -36,7 +33,7 @@ import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -48,7 +45,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -61,38 +59,8 @@ async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
   }
-}
-
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<Buffer> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    return isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-  }
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) throw new Error(`下载上游媒体失败 (${res.status})`)
-  try {
-    return Buffer.from(await res.arrayBuffer())
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
-  }
-}
-
-/** JPEG ingest only. No studio lift or sharpen — keep the snapshot look. */
-export async function finishBuyerShowStill(raw: Buffer): Promise<Buffer> {
-  return sharp(raw, { failOn: 'none' })
-    .rotate()
-    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
-    .toBuffer()
 }
 
 async function runApimartImage(params: {
@@ -187,14 +155,19 @@ export async function renderBuyerShowShot(
     aspectRatio: buyerShowWireAspect(input.aspectRatio),
   })
   const output = await withMediaIngest(async () => {
-    const raw = await downloadMedia(imageUrl, apimartCfg.proxyUrl ?? null)
-    const finished = await finishBuyerShowStill(raw)
+    const { body, mimeType } = await apimartCfg.inbound.download(imageUrl, {
+      fallback: 'image',
+    })
     const outId = newId('out')
-    const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}.jpg`
+    const objectKey = finalizeObjectKey(
+      `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`,
+      mimeType,
+      'image',
+    )
     const put = await ctx.objects.put({
       key: objectKey,
-      body: finished,
-      contentType: 'image/jpeg',
+      body,
+      contentType: mimeType,
     })
     const url = await ctx.objects.getSignedUrl(put.key)
     return {
@@ -203,7 +176,7 @@ export async function renderBuyerShowShot(
       url,
       objectKey: put.key,
       bucket: put.bucket,
-      mimeType: 'image/jpeg',
+      mimeType,
       meta: {
         role: 'buyer-show',
         shot: shot.id,

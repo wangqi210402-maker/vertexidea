@@ -1,4 +1,6 @@
 export type { ChannelId, ModelModality, BillUnit } from '@vertexidea/shared'
+import type { InboundClient } from './egress/inbound.js'
+import type { OutboundClient } from './egress/outbound.js'
 
 export const CHANNEL_IDS = ['apimart', 'qixing', 'deepseek'] as const
 
@@ -32,8 +34,10 @@ export type ChannelRuntime = {
   enabled: boolean
   baseUrl: string
   apiKey: string | null
-  /** Resolved plaintext proxy URL; null = direct. */
-  proxyUrl: string | null
+  /** Channel-origin HTTP. Proxy URL stays inside the client. */
+  outbound: OutboundClient
+  /** Result-file HTTP. Proxy URL stays inside the client. */
+  inbound: InboundClient
 }
 
 export type ChannelRuntimeResolver = () => Promise<ChannelRuntime | null>

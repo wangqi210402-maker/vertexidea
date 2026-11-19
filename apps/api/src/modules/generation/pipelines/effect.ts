@@ -20,10 +20,7 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
-import {
-  fetchViaProxy,
-  mapProxyBodyError,
-} from '../../channels/egress/proxy-fetch.js'
+import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderOutput } from '../../providers/port.js'
 import {
   buildSkipRecognitionPrompt,
@@ -59,7 +56,7 @@ const GPT_ASPECTS = new Set([
 
 async function resolveApimartCfg(
   ctx: GenerationPipelineContext,
-): Promise<ApimartHttpConfig> {
+): Promise<ApimartHttpConfig & { inbound: InboundClient }> {
   const rt = await ctx.channels.resolveRuntime('apimart')
   if (!rt?.enabled || !rt.apiKey) {
     throw new Error('apimart 通道未启用或缺少密钥')
@@ -72,7 +69,8 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
+    inbound: rt.inbound,
   }
 }
 
@@ -85,50 +83,21 @@ async function resolveDeepseekCfg(ctx: GenerationPipelineContext) {
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
   }
-}
-
-async function downloadMedia(
-  remoteUrl: string,
-  proxyUrl: string | null,
-): Promise<{ body: Buffer; mimeType: string }> {
-  if (remoteUrl.startsWith('data:')) {
-    const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(remoteUrl)
-    if (!match) throw new Error('无效 data URI')
-    const mimeType = match[1]?.trim() || 'image/png'
-    const isB64 = Boolean(match[2])
-    const data = match[3] ?? ''
-    const body = isB64
-      ? Buffer.from(data, 'base64')
-      : Buffer.from(decodeURIComponent(data), 'utf8')
-    return { body, mimeType }
-  }
-  const res = await fetchViaProxy(remoteUrl, { method: 'GET' }, proxyUrl)
-  if (!res.ok) throw new Error(`下载上游媒体失败 (${res.status})`)
-  let ab: ArrayBuffer
-  try {
-    ab = await res.arrayBuffer()
-  } catch (err) {
-    throw mapProxyBodyError(err, '下载上游媒体失败')
-  }
-  const headerType = res.headers.get('content-type')?.split(';')[0]?.trim()
-  const mimeType =
-    headerType && headerType !== 'application/octet-stream'
-      ? headerType
-      : 'image/png'
-  return { body: Buffer.from(ab), mimeType }
 }
 
 async function persistImage(params: {
   objects: ObjectStorePort
-  proxyUrl: string | null
+  inbound: InboundClient
   remoteUrl: string
   objectKey: string
 }): Promise<ProviderOutput> {
   return withMediaIngest(async () => {
-    const { objects, proxyUrl, remoteUrl, objectKey } = params
-    const { body, mimeType } = await downloadMedia(remoteUrl, proxyUrl)
+    const { objects, inbound, remoteUrl, objectKey } = params
+    const { body, mimeType } = await inbound.download(remoteUrl, {
+      fallback: 'image',
+    })
     const key = finalizeObjectKey(objectKey, mimeType, 'image')
     const put = await objects.put({ key, body, contentType: mimeType })
     let url = remoteUrl
@@ -226,7 +195,7 @@ function assertImageUrlBudget(imageUrls: string[], max: number): void {
 
 async function generateStill(params: {
   ctx: GenerationPipelineContext
-  cfg: ApimartHttpConfig
+  cfg: ApimartHttpConfig & { inbound: InboundClient }
   prompt: string
   imageUrls: string[]
   resolution: EffectgenResolution
@@ -259,7 +228,7 @@ async function generateStill(params: {
   const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
   const output = await persistImage({
     objects: ctx.objects,
-    proxyUrl: cfg.proxyUrl ?? null,
+    inbound: cfg.inbound,
     remoteUrl: imageUrl,
     objectKey,
   })
@@ -431,7 +400,7 @@ export const effectPipeline: GenerationPipeline = {
         const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
         const output = await persistImage({
           objects: ctx.objects,
-          proxyUrl: apimartCfg.proxyUrl ?? null,
+          inbound: apimartCfg.inbound,
           remoteUrl: oneK.imageUrl,
           objectKey,
         })
@@ -445,9 +414,9 @@ export const effectPipeline: GenerationPipeline = {
       const upscaleTier = resolution as '2K' | '4K'
       const midKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/rear-1k-${i}`
       const mid = await withMediaIngest(async () => {
-        const { body, mimeType } = await downloadMedia(
+        const { body, mimeType } = await apimartCfg.inbound.download(
           oneK.imageUrl,
-          apimartCfg.proxyUrl ?? null,
+          { fallback: 'image' },
         )
         // Nested withMediaIngest is fine: putBufferAsUrl also gates; avoid double
         // hold by putting directly here.
@@ -486,7 +455,7 @@ export const effectPipeline: GenerationPipeline = {
       const objectKey = `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/${outId}`
       const output = await persistImage({
         objects: ctx.objects,
-        proxyUrl: apimartCfg.proxyUrl ?? null,
+        inbound: apimartCfg.inbound,
         remoteUrl: upscaled.imageUrl,
         objectKey,
       })

@@ -16,6 +16,7 @@ import type {
 export function toAdminChannel(
   row: ProviderChannel,
   proxyTitle: string | null = null,
+  inboundProxyTitle: string | null = null,
 ): AdminChannel {
   const settings = (row.settingsJson as Record<string, unknown>) ?? {}
   const networkHint =
@@ -31,6 +32,8 @@ export function toAdminChannel(
     settings,
     proxyId: row.proxyId ?? null,
     proxyTitle: row.proxyId ? proxyTitle : null,
+    inboundProxyId: row.inboundProxyId ?? null,
+    inboundProxyTitle: row.inboundProxyId ? inboundProxyTitle : null,
     requiresOverseasNetwork: settings.requiresOverseasNetwork === true,
     networkHint,
     updatedAt: row.updatedAt.toISOString(),

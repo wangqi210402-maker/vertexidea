@@ -1,10 +1,8 @@
 export { ProxyService } from './proxy-service.js'
-export {
-  closeSharedProxyAgents,
-  fetchViaProxy,
-  getSharedProxyAgent,
-  mapProxyBodyError,
-} from './proxy-fetch.js'
+export { createInboundClient, InboundClient } from './inbound.js'
+export type { InboundDownloadOptions, ResultBytes } from './inbound.js'
+export { createOutboundClient, OutboundClient } from './outbound.js'
+export { closeSharedProxyAgents } from './proxy-fetch.js'
 export { assertProxyUrl, maskProxyUrl } from './proxy-url.js'
 export {
   bindApimartToSeedProxy,

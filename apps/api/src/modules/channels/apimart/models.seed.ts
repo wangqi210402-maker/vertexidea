@@ -6,6 +6,7 @@ import {
   CAPS_NANO_BANANA_21,
   CAPS_SEEDANCE_25_APIMART,
   CAPS_SEEDREAM_50_PRO_APIMART,
+  CAPS_SEEDREAM_55_APIMART,
   CAPS_WAN30_VIDEO_APIMART,
 } from '@vertexidea/shared'
 
@@ -76,7 +77,7 @@ export const APIMART_SEED: ChannelSeed = {
       sort: 44,
     },
     {
-      // Same family. Detail and edit consistency; model-studio uses this key.
+      // Same family. Detail and edit consistency.
       modelKey: 'gpt-image-2.6-sunburst',
       label: 'GPT Image 2.6 Sunburst',
       modality: 'image',
@@ -91,6 +92,15 @@ export const APIMART_SEED: ChannelSeed = {
       defaultPoints: 2,
       capabilities: { ...CAPS_SEEDREAM_50_PRO_APIMART },
       sort: 50,
+    },
+    {
+      // docs.apimart.ai Seedream 5.5 — n must be 1, default size 2K
+      modelKey: 'seedream-5-5',
+      label: 'Seedream 5.5',
+      modality: 'image',
+      defaultPoints: 2,
+      capabilities: { ...CAPS_SEEDREAM_55_APIMART },
+      sort: 52,
     },
     {
       modelKey: 'wan3.0-video',

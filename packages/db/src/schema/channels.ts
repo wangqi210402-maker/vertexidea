@@ -18,8 +18,12 @@ export const providerChannels = pgTable('provider_channels', {
   enabled: boolean('enabled').notNull().default(false),
   baseUrl: text('base_url').notNull(),
   secretCiphertext: text('secret_ciphertext'),
-  /** Optional egress proxy profile; null = direct. */
+  /** Outbound proxy for the channel origin. Null = direct. */
   proxyId: text('proxy_id').references(() => egressProxies.id, {
+    onDelete: 'set null',
+  }),
+  /** Inbound proxy for result files. Null = direct. */
+  inboundProxyId: text('inbound_proxy_id').references(() => egressProxies.id, {
     onDelete: 'set null',
   }),
   settingsJson: jsonb('settings_json').$type<Record<string, unknown>>().default({}),

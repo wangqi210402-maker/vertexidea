@@ -19,7 +19,7 @@ export function createQixingAdapter(
         ? {
             baseUrl: rt.baseUrl,
             apiKey: rt.apiKey,
-            proxyUrl: rt.proxyUrl,
+            outbound: rt.outbound,
           }
         : null
       return qixingHealth(cfg)

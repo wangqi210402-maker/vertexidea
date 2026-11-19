@@ -15,7 +15,9 @@ import {
   VERTEX_WHITE_BG_CODE,
   assertCreativeInputImageBudget,
   assertCreativeVideogenImageBudget,
+  clampCreativeOutputCount,
   creativeBillableCount,
+  creativeOutputMax,
   creativeRefMax,
   creativeVideogenRefMax,
   effectReplaceBillableCount,
@@ -772,12 +774,13 @@ export class JobService {
       }
     }
 
-    const { input: normalizedInput, expectedOutputCount } =
-      normalizeJobCreateInput({
-        module: body.module,
-        feature: body.feature,
-        input: rawInput,
-      })
+    const normalized = normalizeJobCreateInput({
+      module: body.module,
+      feature: body.feature,
+      input: rawInput,
+    })
+    const normalizedInput = normalized.input
+    let expectedOutputCount = normalized.expectedOutputCount
 
     const input = normalizedInput as {
       modelId?: string
@@ -806,9 +809,18 @@ export class JobService {
             channelId: route.channelId,
             modelId: route.modelId,
           })
-          const max = creativeRefMax(
-            parseImageCapabilities(executed.capabilities),
+          const caps = parseImageCapabilities(executed.capabilities)
+          const max = creativeRefMax(caps)
+          const outputMax = creativeOutputMax(caps)
+          const clamped = clampCreativeOutputCount(
+            normalizedInput.count ?? expectedOutputCount,
+            outputMax,
           )
+          if (clamped !== expectedOutputCount) {
+            normalizedInput.count = clamped
+            normalizedInput.expectedOutputCount = clamped
+            expectedOutputCount = clamped
+          }
           try {
             assertCreativeInputImageBudget(input.refImageUrls ?? [], max)
           } catch (err) {

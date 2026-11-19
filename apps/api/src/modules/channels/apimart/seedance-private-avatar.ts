@@ -9,7 +9,7 @@ import type { ObjectStorePort } from '../../../infra/object-store.js'
 import type { ChannelService } from '../catalog/channel-service.js'
 import { extractTaskId } from '../debug-shared.js'
 import { awaitApimartTaskResult, type ApimartHttpConfig } from './http.js'
-import { fetchViaProxy, mapProxyBodyError } from '../egress/proxy-fetch.js'
+import { mapProxyBodyError } from '../egress/proxy-fetch.js'
 
 export type SeedanceAvatarEnsureDeps = {
   db: Db
@@ -38,7 +38,7 @@ async function resolveApimartCfg(
   return {
     baseUrl: rt.baseUrl,
     apiKey: rt.apiKey,
-    proxyUrl: rt.proxyUrl,
+    outbound: rt.outbound,
   }
 }
 
@@ -50,19 +50,15 @@ async function postPrivateAvatar(
   const url = `${base}/v1/seedance2/private-avatar`
   let res: Response
   try {
-    res = await fetchViaProxy(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${cfg.apiKey}`,
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
+    res = await cfg.outbound.fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
       },
-      cfg.proxyUrl ?? null,
-    )
+      body: JSON.stringify(body),
+    })
   } catch (err) {
     throw mapProxyBodyError(err, 'Seedance 人像入库')
   }

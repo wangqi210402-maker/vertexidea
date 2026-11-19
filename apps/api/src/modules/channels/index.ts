@@ -7,7 +7,10 @@ export { seedChannels } from './catalog/seed.js'
 export { PricingService } from './pricing/pricing-service.js'
 export {
   ProxyService,
-  fetchViaProxy,
+  createInboundClient,
+  createOutboundClient,
+  InboundClient,
+  OutboundClient,
   seedEgressProxies,
 } from './egress/index.js'
 export { CHANNEL_IDS, MODALITIES } from './types.js'

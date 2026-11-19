@@ -62,6 +62,7 @@ export function ChannelsManagePage() {
         baseUrl?: string
         secret?: string
         proxyId?: string | null
+        inboundProxyId?: string | null
       },
     ) => {
       setSavingId(channelId)
@@ -117,7 +118,7 @@ export function ChannelsManagePage() {
     <div className={styles.stack}>
       <div className={styles.pageHead}>
         <p className={styles.hint} style={{ margin: 0 }}>
-          三渠道共用同一行结构 · 密钥只写不回显 · 出站代理可选档案或直连
+          三渠道共用同一行结构 · 密钥只写不回显 · 出站打源站，入站只拉结果文件 · 均可档案或直连 · 连通只测出站
         </p>
         <IconButton
           icon={Refresh}
@@ -144,6 +145,7 @@ export function ChannelsManagePage() {
                 <th>Base URL</th>
                 <th>API 密钥</th>
                 <th>出站代理</th>
+                <th>入站代理</th>
                 <th>连通</th>
                 <th />
               </tr>
