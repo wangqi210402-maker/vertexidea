@@ -104,6 +104,13 @@ export function jobLedgerLabels(
   }
 }
 
+/** Admin task list: Chinese module and feature, same words as the ledger. */
+export function jobPlaceLabel(module: string, feature: string): string {
+  const labels = jobLedgerLabels(module, feature)
+  if (labels.category === labels.projectName) return labels.projectName
+  return `${labels.category} / ${labels.projectName}`
+}
+
 /**
  * Normalize a ledger row for display / CSV.
  * Rewrites legacy `Job debit module/feature` + English category keys.

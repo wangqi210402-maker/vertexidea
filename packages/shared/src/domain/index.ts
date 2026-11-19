@@ -79,6 +79,7 @@ export {
   ADMIN_LEDGER_FLOWS,
   ADMIN_LEDGER_FLOW_LABEL,
   jobLedgerLabels,
+  jobPlaceLabel,
   formatPointsLedgerEntry,
   parseAdminLedgerFlow,
   parseAdminLedgerDay,

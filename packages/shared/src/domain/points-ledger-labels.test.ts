@@ -8,6 +8,7 @@ import {
   parseAdminLedgerDay,
   formatPointsLedgerEntry,
   jobLedgerLabels,
+  jobPlaceLabel,
   type AdminLedgerFlow,
 } from './points-ledger-labels.js'
 
@@ -17,6 +18,9 @@ describe('jobLedgerLabels', () => {
       projectName: '顶点替换',
       category: '顶点创想',
     })
+    expect(jobPlaceLabel('effectgen', 'effect')).toBe('顶点创想 / 顶点替换')
+    expect(jobPlaceLabel('videogen', 'generate')).toBe('视频生成')
+    expect(jobPlaceLabel('videogen', 'creative')).toBe('视频生成 / 创意成片')
     expect(jobLedgerLabels('imagegen', 'one-to-one-replace')).toEqual({
       projectName: '顶点替换',
       category: '顶点创想',

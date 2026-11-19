@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   accountLabel,
+  jobPlaceLabel,
   jobTimelineStepLabelZh,
   type AdminJobDetail,
   type AdminJobRow,
@@ -108,7 +109,7 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
   return (
     <Drawer
       open={open}
-      title={detail ? `${detail.module}/${detail.feature}` : '任务详情'}
+      title={detail ? jobPlaceLabel(detail.module, detail.feature) : '任务详情'}
       description={detail ? detail.id : jobId ?? undefined}
       onClose={onClose}
     >
@@ -151,7 +152,7 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
               </dd>
               <dt>模块</dt>
               <dd>
-                {detail.module}/{detail.feature}
+                {jobPlaceLabel(detail.module, detail.feature)}
               </dd>
               <dt>角色</dt>
               <dd>

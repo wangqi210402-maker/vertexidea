@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   JobStatus,
   accountLabel,
+  jobPlaceLabel,
   jobStatusLabelZh,
   type AdminJobRow,
   type ModuleId,
@@ -228,7 +229,7 @@ export function AdminJobsPage() {
                     <td>
                       <div className={styles.cellMain}>
                         <span className={styles.cellTitle}>
-                          {j.module}/{j.feature}
+                          {jobPlaceLabel(j.module, j.feature)}
                         </span>
                       </div>
                     </td>
