@@ -1,6 +1,15 @@
 /** API base path for development generation v0 (breaking changes allowed). */
 export const API_BASE = '/api/v0' as const
 
+/**
+ * Fastify placeholders (`:code`) must stay literal. Encoding `:` registers
+ * a static path the client never requests. Real segments are encoded.
+ */
+function pathSegment(value: string): string {
+  if (value.startsWith(':')) return value
+  return encodeURIComponent(value)
+}
+
 export const ApiPath = {
   authLogin: `${API_BASE}/auth/login`,
   authSmsCode: `${API_BASE}/auth/sms-code`,
@@ -138,7 +147,7 @@ export const ApiPath = {
   /** Vertex Imagine product per-call prices (not channel model_prices). */
   adminProductPrices: `${API_BASE}/admin/product-prices`,
   adminProductPrice: (code: string) =>
-    `${API_BASE}/admin/product-prices/${encodeURIComponent(code)}`,
+    `${API_BASE}/admin/product-prices/${pathSegment(code)}`,
 } as const
 
 export type ApiPathKey = keyof typeof ApiPath
