@@ -29,6 +29,8 @@ export const users = pgTable(
     exportImageFormat: varchar('export_image_format', { length: 8 })
       .notNull()
       .default('jpg'),
+    /** JSON array of four imagegen shortcut feature ids. Null uses the product default. */
+    imagegenShortcutIds: text('imagegen_shortcut_ids'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

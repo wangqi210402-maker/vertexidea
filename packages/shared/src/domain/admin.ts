@@ -1,11 +1,14 @@
 import type { Job } from '../api/job.js'
 import type { JobTimelineEvent } from '../api/job-timeline.js'
+import type { AdminLedgerFlow } from './points-ledger-labels.js'
 import type { Me, PointsLedgerEntry } from './me.js'
 import type { Template } from './templates.js'
 
 export type AdminUserRow = Me & {
   /** Mock-only account status for oversight UI. */
   status: 'active' | 'suspended'
+  /** Mainland mobile, 11 digits. Admin oversight only; `Me` stays masked. */
+  phone: string | null
 }
 
 /** Site-wide admin job queue row — product Job plus owner display fields. */
@@ -62,6 +65,25 @@ export type ModerateTemplateRequest = {
 }
 
 export type ModerateTemplateResult = AdminTemplateRow
+
+/** Site-wide points ledger row for admin oversight. */
+export type AdminLedgerEntry = {
+  id: string
+  createdAt: string
+  flow: AdminLedgerFlow
+  /** 项目名称 */
+  projectName: string
+  /** 类目. Empty when this flow has none. */
+  itemName: string
+  delta: number
+  balanceAfter: number
+  /** 备注. Operator reason; null for recharge and feature debits. */
+  note: string | null
+  userId: string
+  userDisplayName: string
+  userPhoneMasked?: string | null
+  userEmail?: string | null
+}
 
 export type AdminOverview = {
   userCount: number

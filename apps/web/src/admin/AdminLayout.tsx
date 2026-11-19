@@ -32,17 +32,14 @@ const NAV: SidebarNavGroup[] = [
     items: [
       { id: 'overview', label: '总览', icon: Home },
       { id: 'users', label: '用户', icon: User },
-      { id: 'quota', label: '配额积分', icon: Zap },
+      { id: 'ledger', label: '积分流水', icon: Clipboard },
       { id: 'jobs', label: '任务', icon: Clock },
     ],
   },
   {
     id: 'content',
     label: '内容',
-    items: [
-      { id: 'templates', label: '模板审核', icon: Layers },
-      { id: 'ledger', label: '积分流水', icon: Clipboard },
-    ],
+    items: [{ id: 'templates', label: '模板审核', icon: Layers }],
   },
   {
     id: 'channels',
@@ -73,9 +70,8 @@ const NAV: SidebarNavGroup[] = [
 const TITLES: Record<string, { title: string; description: string }> = {
   '': { title: '管理总览', description: '全站运行状态与待办' },
   users: { title: '用户管理', description: '账号、角色与状态 oversight' },
-  quota: { title: '配额积分', description: '积分余额与并发配额' },
+  ledger: { title: '积分流水', description: '全站充值、扣费与运营调整' },
   jobs: { title: '任务监管', description: '全站任务队列' },
-  ledger: { title: '积分流水', description: '全局 ledger 明细' },
   templates: { title: '模板审核', description: '社区投稿 moderation' },
   channels: {
     title: '渠道管理',

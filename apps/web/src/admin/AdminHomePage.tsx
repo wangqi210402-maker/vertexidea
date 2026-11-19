@@ -87,10 +87,12 @@ export function AdminHomePage() {
                 <button
                   type="button"
                   className={styles.quickLink}
-                  onClick={() => void navigate('/admin/quota')}
+                  onClick={() => void navigate('/admin/ledger')}
                 >
-                  <span className={styles.quickLinkTitle}>配额积分</span>
-                  <span className={styles.quickLinkMeta}>余额与并发</span>
+                  <span className={styles.quickLinkTitle}>积分流水</span>
+                  <span className={styles.quickLinkMeta}>
+                    {data.ledgerEntryCount} 条
+                  </span>
                 </button>
                 <button
                   type="button"

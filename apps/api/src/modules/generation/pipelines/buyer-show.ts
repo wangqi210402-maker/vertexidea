@@ -13,10 +13,7 @@ import {
   imageGenerations,
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
-import {
-  clampTimeoutMs,
-  extractMediaUrls,
-} from '../../channels/debug-shared.js'
+import { extractMediaUrls } from '../../channels/debug-shared.js'
 import {
   fetchViaProxy,
   mapProxyBodyError,
@@ -121,7 +118,6 @@ async function runApimartImage(params: {
   const { taskId, payload } = await awaitApimartTaskResult({
     cfg: params.cfg,
     created,
-    timeoutMs: clampTimeoutMs(undefined, 'image'),
   })
   const urls = extractMediaUrls(payload, 'image')
   if (urls.length === 0) {

@@ -7,6 +7,8 @@ import {
   type AdminAdjustPointsResult,
   type AdminJobDetail,
   type AdminJobRow,
+  type AdminLedgerEntry,
+  type AdminLedgerFlow,
   type AdminOverview,
   type AdminSystemStatus,
   type AdminResetPasswordRequest,
@@ -18,7 +20,6 @@ import {
   type ModerateTemplateRequest,
   type ModerateTemplateResult,
   type Page,
-  type PointsLedgerEntry,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
 
@@ -119,10 +120,28 @@ export function adjustAdminUserPoints(
 
 export function fetchAdminJobs(
   token: string,
-  opts: { q?: string; page?: number; pageSize?: number } = {},
+  opts: {
+    q?: string
+    page?: number
+    pageSize?: number
+    from?: string
+    to?: string
+    status?: string
+    module?: string
+  } = {},
 ): Promise<Page<AdminJobRow>> {
+  const search = new URLSearchParams()
+  const q = opts.q?.trim()
+  if (q) search.set('q', q)
+  if (opts.page) search.set('page', String(opts.page))
+  if (opts.pageSize) search.set('pageSize', String(opts.pageSize))
+  if (opts.from) search.set('from', opts.from)
+  if (opts.to) search.set('to', opts.to)
+  if (opts.status) search.set('status', opts.status)
+  if (opts.module) search.set('module', opts.module)
+  const qs = search.toString()
   return apiFetch<Page<AdminJobRow>>(
-    withQuery(ApiPath.adminJobs, opts.q, opts.page, opts.pageSize),
+    `${ApiPath.adminJobs}${qs ? `?${qs}` : ''}`,
     { method: 'GET', token },
   )
 }
@@ -139,12 +158,56 @@ export function fetchAdminJobDetail(
 
 export function fetchAdminLedger(
   token: string,
-  opts: { page?: number; pageSize?: number } = {},
-): Promise<Page<PointsLedgerEntry>> {
-  return apiFetch<Page<PointsLedgerEntry>>(
-    withQuery(ApiPath.adminLedger, undefined, opts.page, opts.pageSize),
+  opts: {
+    page?: number
+    pageSize?: number
+    from?: string
+    to?: string
+    user?: string
+    flow?: AdminLedgerFlow
+    project?: string
+    item?: string
+  } = {},
+): Promise<Page<AdminLedgerEntry>> {
+  const search = new URLSearchParams()
+  if (opts.page) search.set('page', String(opts.page))
+  if (opts.pageSize) search.set('pageSize', String(opts.pageSize))
+  if (opts.from) search.set('from', opts.from)
+  if (opts.to) search.set('to', opts.to)
+  const user = opts.user?.trim()
+  if (user) search.set('user', user)
+  if (opts.flow) search.set('flow', opts.flow)
+  if (opts.project) search.set('project', opts.project)
+  if (opts.item) search.set('item', opts.item)
+  const qs = search.toString()
+  return apiFetch<Page<AdminLedgerEntry>>(
+    `${ApiPath.adminLedger}${qs ? `?${qs}` : ''}`,
     { method: 'GET', token },
   )
+}
+
+/** Every row matching the admin ledger filters, for Excel export. */
+export async function fetchAllAdminLedger(
+  token: string,
+  opts: {
+    from?: string
+    to?: string
+    user?: string
+    flow?: AdminLedgerFlow
+    project?: string
+    item?: string
+  } = {},
+): Promise<AdminLedgerEntry[]> {
+  const pageSize = 2000
+  const items: AdminLedgerEntry[] = []
+  let total = 0
+  for (let page = 1; page <= 50; page += 1) {
+    const next = await fetchAdminLedger(token, { ...opts, page, pageSize })
+    total = next.total
+    items.push(...next.items)
+    if (next.items.length === 0 || items.length >= total) break
+  }
+  return items
 }
 
 export function fetchAdminTemplates(

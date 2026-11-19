@@ -59,6 +59,15 @@ export {
   isAbnormalJobStatus,
   rollupBatchFromUnits,
 } from './job.js'
+export {
+  type CancelJobRequest,
+  type CancelJobResult,
+  CANCELLABLE_JOB_STATUSES,
+  isCancellableJobStatus,
+  timelineStepMeansUpstreamSubmitted,
+  jobHasUpstreamSubmission,
+  uncommittedReserve,
+} from './job-cancel.js'
 export type { JobRole as JobRoleName } from './job.js'
 
 export {

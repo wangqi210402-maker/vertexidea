@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdminUserRow } from '@vertexidea/shared'
-import { accountLabel, assertPasswordCharset, normalizeCnMobile, stripHan } from '@vertexidea/shared'
+import { assertPasswordCharset, normalizeCnMobile, stripHan } from '@vertexidea/shared'
 import {
   Badge,
   Button,
@@ -19,6 +19,13 @@ import { useAuth } from '../auth/AuthContext'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDate } from '../lib/datetime'
 import styles from './admin.module.css'
+
+function contactLine(user: AdminUserRow): string {
+  const parts = [user.phone, user.email].filter(
+    (part): part is string => Boolean(part && part.trim()),
+  )
+  return parts.join(' · ') || '未绑定'
+}
 
 function roleLabel(role: AdminUserRow['role']): string {
   if (role === 'admin') return '管理员'
@@ -201,7 +208,7 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
       <Drawer
         open={open}
         title={user?.displayName ?? '用户'}
-        description={user ? accountLabel(user) : undefined}
+        description={user ? contactLine(user) : undefined}
         onClose={onClose}
       >
         {user ? (
@@ -225,7 +232,9 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
                 <dt>用户 ID</dt>
                 <dd className={styles.mono}>{user.id}</dd>
                 <dt>手机</dt>
-                <dd>{user.phoneMasked ?? (user.phoneBound ? '已绑定' : '未绑定')}</dd>
+                <dd className={styles.mono}>{user.phone ?? '未绑定'}</dd>
+                <dt>邮箱</dt>
+                <dd>{user.email ?? '未绑定'}</dd>
                 <dt>套餐</dt>
                 <dd>
                   {user.planName}
@@ -404,8 +413,8 @@ export function AdminUserDrawer({ user, onClose, onUserUpdated }: Props) {
         description={
           user
             ? suspending
-              ? `将停用 ${user.displayName}（${accountLabel(user)}）。`
-              : `将恢复 ${user.displayName}（${accountLabel(user)}）。`
+              ? `将停用 ${user.displayName}（${contactLine(user)}）。`
+              : `将恢复 ${user.displayName}（${contactLine(user)}）。`
             : undefined
         }
         confirmLabel={suspending ? '停用' : '恢复'}

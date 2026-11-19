@@ -1,3 +1,4 @@
+import { imagegenModuleEntryPath } from '@vertexidea/shared'
 import { Settings, Sidebar, type SidebarNavGroup } from '@vertexidea/ui'
 import { SITE_NAME } from '../brand'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -32,6 +33,10 @@ export function AppSidebar() {
       icon: resolveNavIcon(mod.nav.icon),
       active: mod.id === activeModule,
       onSelect: () => {
+        if (mod.id === 'imagegen' && user) {
+          void navigate(imagegenModuleEntryPath(user.imagegenShortcutIds))
+          return
+        }
         void navigate(`/${mod.id}`)
       },
     })

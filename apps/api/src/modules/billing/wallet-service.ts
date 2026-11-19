@@ -1,6 +1,14 @@
-import { and, count, desc, eq, gt, gte, lt } from 'drizzle-orm'
-import { wallets, pointsLedger } from '@vertexidea/db'
-import type { PointsLedgerEntry } from '@vertexidea/shared'
+import { and, count, desc, eq, gt, gte, ilike, lt, or } from 'drizzle-orm'
+import { wallets, pointsLedger, users } from '@vertexidea/db'
+import {
+  adminLedgerDayBounds,
+  adminLedgerMatches,
+  classifyAdminLedger,
+  parseAdminLedgerDay,
+  parseAdminLedgerFlow,
+  type AdminLedgerEntry,
+  type PointsLedgerEntry,
+} from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
@@ -234,6 +242,109 @@ export class WalletService {
       page,
       pageSize,
       total,
+    }
+  }
+
+  /**
+   * Every user's ledger. Time and account text narrow in SQL;
+   * flow / project / item use the shared classifier so legacy rows match.
+   */
+  async listAdminLedger(options?: {
+    page?: number
+    pageSize?: number
+    from?: string
+    to?: string
+    user?: string
+    flow?: string
+    project?: string
+    item?: string
+  }): Promise<{
+    items: AdminLedgerEntry[]
+    page: number
+    pageSize: number
+    total: number
+    nextCursor: null
+  }> {
+    const page = Math.max(1, Math.floor(options?.page ?? 1) || 1)
+    const pageSize = Math.min(
+      2000,
+      Math.max(1, Math.floor(options?.pageSize ?? 50) || 50),
+    )
+    const flow = parseAdminLedgerFlow(options?.flow)
+    const project = options?.project?.trim() ?? ''
+    const item = options?.item?.trim() ?? ''
+    const needle = options?.user?.trim() ?? ''
+
+    const filters = []
+    const bounds = adminLedgerDayBounds(
+      parseAdminLedgerDay(options?.from),
+      parseAdminLedgerDay(options?.to),
+    )
+    if (bounds.start) filters.push(gte(pointsLedger.createdAt, bounds.start))
+    if (bounds.end) filters.push(lt(pointsLedger.createdAt, bounds.end))
+    if (needle) {
+      const pattern = `%${needle}%`
+      filters.push(
+        or(
+          ilike(users.displayName, pattern),
+          ilike(users.phoneMasked, pattern),
+          ilike(users.email, pattern),
+          ilike(users.phoneE164, pattern),
+        ),
+      )
+    }
+    const where = filters.length > 0 ? and(...filters) : undefined
+
+    const base = this.db
+      .select({
+        id: pointsLedger.id,
+        delta: pointsLedger.delta,
+        balanceAfter: pointsLedger.balanceAfter,
+        category: pointsLedger.category,
+        reason: pointsLedger.reason,
+        createdAt: pointsLedger.createdAt,
+        userId: pointsLedger.userId,
+        userDisplayName: users.displayName,
+        userPhoneMasked: users.phoneMasked,
+        userEmail: users.email,
+      })
+      .from(pointsLedger)
+      .innerJoin(users, eq(users.id, pointsLedger.userId))
+
+    const rows = await (where ? base.where(where) : base).orderBy(
+      desc(pointsLedger.createdAt),
+    )
+    const matched = rows.filter((row) =>
+      adminLedgerMatches(row, {
+        flow,
+        project: project || undefined,
+        item: item || undefined,
+      }),
+    )
+    const total = matched.length
+    const slice = matched.slice((page - 1) * pageSize, page * pageSize)
+    return {
+      items: slice.map((row) => {
+        const view = classifyAdminLedger(row)
+        return {
+          id: row.id,
+          createdAt: row.createdAt.toISOString(),
+          flow: view.flow,
+          projectName: view.projectName,
+          itemName: view.itemName,
+          delta: row.delta,
+          balanceAfter: row.balanceAfter,
+          note: view.note,
+          userId: row.userId,
+          userDisplayName: row.userDisplayName,
+          userPhoneMasked: row.userPhoneMasked,
+          userEmail: row.userEmail,
+        }
+      }),
+      page,
+      pageSize,
+      total,
+      nextCursor: null,
     }
   }
 }

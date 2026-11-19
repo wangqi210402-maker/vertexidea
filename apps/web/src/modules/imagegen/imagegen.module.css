@@ -445,9 +445,8 @@
 }
 
 .workflows {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   max-width: 920px;
   width: 100%;
@@ -459,7 +458,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 156px;
+  min-width: 0;
+  width: 100%;
   padding: 9px 14px 9px 9px;
   border: 1px solid var(--vi-line);
   border-radius: 14px;
@@ -521,12 +521,17 @@
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wfHint {
   font-size: 11px;
   line-height: 1.3;
   color: var(--vi-fg-mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -543,6 +548,192 @@
 
 .wfOn .wfBeta {
   color: rgb(255 255 255 / 0.55);
+}
+
+.wfPending {
+  cursor: default;
+  pointer-events: none;
+}
+
+.wfPending:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--vi-line);
+}
+
+.wfSkel {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--vi-surface-2);
+}
+
+.wfSkelShort {
+  width: 72%;
+}
+
+.wfSkelTiny {
+  width: 48%;
+  height: 10px;
+  margin-top: 6px;
+}
+
+.moreSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.moreSection + .moreSection {
+  margin-top: 18px;
+}
+
+.moreTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--vi-fg-mute);
+}
+
+.moreHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vi-fg-mute);
+}
+
+.shortcutRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shortcutSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shortcutPick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface);
+  color: var(--vi-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+.shortcutPick:hover {
+  border-color: var(--vi-line-strong);
+}
+
+.shortcutPickOn {
+  border-color: var(--vi-accent);
+  background: var(--vi-accent-soft);
+}
+
+.shortcutIndex {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--vi-fg-mute);
+}
+
+.shortcutName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcutMoves {
+  display: flex;
+  gap: 4px;
+}
+
+.moreCatalog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 12px;
+  border-radius: 14px;
+  background: transparent;
+  transition: background var(--vi-duration) var(--vi-ease-out);
+}
+
+.moreCatalogLive {
+  background: var(--vi-accent-soft);
+}
+
+.moreCatalogLive .moreTitle {
+  color: var(--vi-accent);
+}
+
+.moreFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.moreList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moreListLive .moreItem {
+  background: var(--vi-surface);
+  border-color: var(--vi-line-strong);
+}
+
+.moreItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface);
+  color: var(--vi-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+.moreItem:hover {
+  border-color: var(--vi-line-strong);
+}
+
+.moreItemOn {
+  border-color: var(--vi-accent);
+}
+
+.moreError {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--vi-danger);
 }
 
 .galleryHead {

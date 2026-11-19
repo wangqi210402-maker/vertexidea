@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
-import { accountLabel, type AdminUserRow } from '@vertexidea/shared'
+import type { AdminUserRow } from '@vertexidea/shared'
 import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
 import { fetchAdminUsers } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDate } from '../lib/datetime'
 import { AdminUserDrawer } from './AdminUserDrawer'
 import styles from './admin.module.css'
+
+function contactLine(user: AdminUserRow): string {
+  const parts = [user.phone, user.email].filter(
+    (part): part is string => Boolean(part && part.trim()),
+  )
+  return parts.join(' · ') || '未绑定'
+}
 
 function roleLabel(role: AdminUserRow['role']): string {
   if (role === 'admin') return '管理员'
@@ -54,7 +61,7 @@ export function AdminUsersPage() {
           <SearchField
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索用户名 / 邮箱"
+            placeholder="搜索用户名 / 手机 / 邮箱"
             aria-label="搜索用户"
           />
         </div>
@@ -99,7 +106,9 @@ export function AdminUsersPage() {
                     <td>
                       <div className={styles.cellMain}>
                         <span className={styles.cellTitle}>{u.displayName}</span>
-                        <span className={styles.cellMeta}>{accountLabel(u)}</span>
+                        <span className={styles.cellMeta}>
+                          {contactLine(u)}
+                        </span>
                       </div>
                     </td>
                     <td>

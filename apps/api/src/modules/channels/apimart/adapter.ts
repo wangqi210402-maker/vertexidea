@@ -26,7 +26,7 @@ import type {
   ProviderOutput,
   ProviderPort,
 } from '../../providers/port.js'
-import { clampTimeoutMs, extractMediaUrls } from '../debug-shared.js'
+import { extractMediaUrls } from '../debug-shared.js'
 import { fetchViaProxy, mapProxyBodyError } from '../egress/proxy-fetch.js'
 import type { ChannelRuntimeResolver } from '../types.js'
 import { apimartHealth } from './health.js'
@@ -277,7 +277,6 @@ export function createApimartAdapter(
         const { taskId, payload } = await awaitApimartTaskResult({
           cfg,
           created,
-          timeoutMs: clampTimeoutMs(undefined, 'image'),
           onProgress: async (progress) => {
             await ctx.onEvent({ type: 'progress', progress })
           },
@@ -390,7 +389,6 @@ export function createApimartAdapter(
       const { taskId, payload } = await awaitApimartTaskResult({
         cfg,
         created,
-        timeoutMs: clampTimeoutMs(undefined, 'video'),
         onProgress: async (progress) => {
           await ctx.onEvent({ type: 'progress', progress })
         },

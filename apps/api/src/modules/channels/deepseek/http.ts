@@ -1,3 +1,5 @@
+import { claimUpstreamSubmit } from '../../../infra/upstream-claim.js'
+import { upstreamErrorDetail } from '../upstream-error.js'
 import { fetchViaProxy } from '../egress/proxy-fetch.js'
 
 export type DeepseekHttpConfig = {
@@ -32,11 +34,20 @@ export async function chatCompletions(
   cfg: DeepseekHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await deepseekFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`deepseek chat ${res.status}`)
+  if (!res.ok) {
+    let detail: string | null = null
+    try {
+      detail = upstreamErrorDetail(await res.text())
+    } catch {
+      detail = null
+    }
+    throw new Error(detail ?? `deepseek chat ${res.status}`)
+  }
   return res.json()
 }
 

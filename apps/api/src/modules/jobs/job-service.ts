@@ -3,8 +3,8 @@ import {
   fanoutChildIdGroups,
   fanoutDispatchBullId,
 } from './lifecycle/fanout-presence.js'
-import { eq, desc, and, isNull, asc, inArray } from 'drizzle-orm'
-import { jobs, jobOutputs } from '@vertexidea/db'
+import { eq, desc, and, isNull, asc, inArray, or } from 'drizzle-orm'
+import { jobs, jobOutputs, jobTimelineEvents } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
   getVertexProductForJob,
@@ -54,6 +54,11 @@ import {
   type Page,
   JobTimelinePhase,
   JobTimelineStep,
+  isCancellableJobStatus,
+  jobHasUpstreamSubmission,
+  jobLedgerLabels,
+  uncommittedReserve,
+  type CancelJobResult,
 } from '@vertexidea/shared'
 import { resolvePersistedOutputUrls } from './resolve-persisted-output-urls.js'
 import type { Db } from '../../infra/pg.js'
@@ -66,6 +71,7 @@ import {
   type ReadCache,
 } from '../../infra/read-cache.js'
 import {
+  clearOpenRuntime,
   markQueued,
   overlayJobLive,
   rememberTimeline,
@@ -1138,6 +1144,118 @@ export class JobService {
     return result
   }
 
+  /**
+   * Stop the task-center card.
+   * Not yet sent upstream: cancel and release the reserve.
+   * Already sent: return confirm_required until the user forfeits the charge.
+   */
+  async cancel(
+    auth: AuthContext,
+    jobId: string,
+    body: { forfeit?: boolean },
+  ): Promise<CancelJobResult> {
+    if (!isCacheableId(jobId)) throw AppError.validation('无效的 ID')
+    const decision = await this.db.transaction(async (tx) => {
+      const tree = await lockOwnedJobTree(tx, auth, jobId)
+      const plan = planCancel(tree, body.forfeit === true)
+      if (plan.action === 'refund' || plan.action === 'forfeit-free') {
+        await markJobsCancelled(tx, plan.activeIds, plan.message)
+      }
+      return plan
+    })
+
+    if (decision.action === 'confirm') {
+      return { outcome: 'confirm_required', refunded: false }
+    }
+    if (decision.action === 'already') {
+      return { outcome: 'cancelled', refunded: false }
+    }
+    if (decision.action === 'ended') {
+      throw AppError.conflict('任务已结束')
+    }
+    if (decision.action === 'forfeit') {
+      const ledger = jobLedgerLabels(decision.module, decision.feature)
+      const charged = await this.wallet.commitJobDebit(
+        {
+          orgId: auth.orgId,
+          userId: decision.userId,
+          cost: decision.remaining,
+          jobId: decision.rootId,
+          reason: ledger.projectName,
+          category: ledger.category,
+        },
+        async (tx) => {
+          const tree = await lockOwnedJobTree(tx, auth, jobId)
+          const again = planCancel(tree, true)
+          if (again.action !== 'forfeit') return false
+          await markJobsCancelled(tx, again.activeIds, again.message)
+          return true
+        },
+      )
+      if (!charged) throw AppError.conflict('任务已结束')
+      await this.afterCancel(auth, decision)
+      return { outcome: 'cancelled', refunded: false }
+    }
+
+    if (decision.action === 'refund' && decision.remaining > 0) {
+      await this.wallet.rollbackJobReserve({
+        orgId: auth.orgId,
+        cost: decision.remaining,
+      })
+    }
+    await this.afterCancel(auth, decision)
+    return {
+      outcome: 'cancelled',
+      refunded: decision.action === 'refund' && decision.remaining > 0,
+    }
+  }
+
+  private async afterCancel(
+    auth: AuthContext,
+    plan: CancelPlan,
+  ): Promise<void> {
+    await this.removeWaitingBullJobs(plan.bullRows)
+    await Promise.all(
+      plan.activeIds.map((id) =>
+        clearOpenRuntime(this.redis, id).catch(() => undefined),
+      ),
+    )
+    await this.dropHot(auth)
+    try {
+      await rememberTimeline(this.db, {
+        jobId: plan.rootId,
+        step: JobTimelineStep.Finished,
+        phase: JobTimelinePhase.Succeeded,
+        message: plan.message,
+      })
+    } catch (err) {
+      console.error(`[jobs] cancel timeline ${plan.rootId}`, err)
+    }
+  }
+
+  private async removeWaitingBullJobs(
+    rows: ReadonlyArray<{ id: string; feature: string; input: unknown }>,
+  ): Promise<void> {
+    const ids = new Set<string>()
+    for (const row of rows) {
+      ids.add(row.id)
+      const dispatch = fanoutDispatchBullId(row.id, row.feature)
+      if (dispatch) ids.add(dispatch)
+      for (const group of fanoutChildIdGroups(row.feature, row.id, row.input)) {
+        for (const id of group) ids.add(id)
+      }
+    }
+    await Promise.all(
+      [...ids].map(async (id) => {
+        try {
+          await this.queue.remove(id)
+        } catch {
+          /* an active worker stops at the upstream claim */
+        }
+      }),
+    )
+  }
+
   private toDto(
     row: typeof jobs.$inferSelect,
     outputs: JobOutput[],
@@ -1196,6 +1314,140 @@ function flattenUnitOutputs(units: JobUnitSummary[]): JobOutput[] {
     if (primary) out.push(primary)
   }
   return out
+}
+
+type JobTx = Parameters<Parameters<Db['transaction']>[0]>[0]
+type JobRow = typeof jobs.$inferSelect
+
+type CancelPlan = {
+  action: 'confirm' | 'already' | 'ended' | 'refund' | 'forfeit' | 'forfeit-free'
+  activeIds: string[]
+  remaining: number
+  message: string
+  rootId: string
+  userId: string
+  module: string
+  feature: string
+  bullRows: Array<{ id: string; feature: string; input: unknown }>
+}
+
+async function lockOwnedJobTree(
+  tx: JobTx,
+  auth: AuthContext,
+  jobId: string,
+): Promise<{ root: JobRow; children: JobRow[]; steps: string[] }> {
+  const locked = await tx
+    .select()
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.orgId, auth.orgId),
+        eq(jobs.projectId, auth.projectId),
+        or(eq(jobs.id, jobId), eq(jobs.parentId, jobId)),
+      ),
+    )
+    .orderBy(asc(jobs.id))
+    .for('update')
+  const root = locked.find((row) => row.id === jobId)
+  if (!root) throw AppError.notFound('任务不存在')
+  if (root.parentId) throw AppError.validation('请终止整个任务')
+  const children = locked.filter((row) => row.id !== root.id)
+  const ids = locked.map((row) => row.id)
+  const events =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({ step: jobTimelineEvents.step })
+          .from(jobTimelineEvents)
+          .where(inArray(jobTimelineEvents.jobId, ids))
+  return { root, children, steps: events.map((event) => event.step) }
+}
+
+function planCancel(
+  tree: { root: JobRow; children: JobRow[]; steps: string[] },
+  forfeit: boolean,
+): CancelPlan {
+  const { root, children, steps } = tree
+  const liveChildren = children.filter((row) =>
+    isCancellableJobStatus(row.status),
+  )
+  const stoppable =
+    children.length > 0
+      ? liveChildren.length > 0
+      : isCancellableJobStatus(root.status)
+  const base: Omit<CancelPlan, 'action' | 'message' | 'remaining' | 'activeIds'> = {
+    rootId: root.id,
+    userId: root.userId,
+    module: root.module,
+    feature: root.feature,
+    bullRows: [root, ...liveChildren].map((row) => ({
+      id: row.id,
+      feature: row.feature,
+      input: row.input,
+    })),
+  }
+  if (!stoppable) {
+    return {
+      ...base,
+      action: root.status === 'cancelled' ? 'already' : 'ended',
+      activeIds: [],
+      remaining: 0,
+      message: '',
+    }
+  }
+  const active = (
+    children.length > 0 ? [root, ...liveChildren] : [root]
+  ).filter((row) => isCancellableJobStatus(row.status))
+  const submitted = jobHasUpstreamSubmission({
+    providerRefs: [root, ...children].map((row) => row.providerRef),
+    steps,
+  })
+  const remaining = uncommittedReserve({
+    role: root.role,
+    costPoints: root.costPoints,
+    units: children.map((row) => ({
+      status: row.status,
+      costPoints: row.costPoints,
+    })),
+  })
+  if (submitted && !forfeit) {
+    return {
+      ...base,
+      action: 'confirm',
+      activeIds: active.map((row) => row.id),
+      remaining,
+      message: '',
+    }
+  }
+  const message = submitted ? '已停止，本次不退还积分' : '已终止，积分已退回'
+  return {
+    ...base,
+    action: submitted && remaining > 0 ? 'forfeit' : submitted ? 'forfeit-free' : 'refund',
+    activeIds: active.map((row) => row.id),
+    remaining,
+    message,
+  }
+}
+
+async function markJobsCancelled(
+  tx: JobTx,
+  ids: string[],
+  message: string,
+): Promise<void> {
+  if (ids.length === 0) return
+  await tx
+    .update(jobs)
+    .set({
+      status: 'cancelled',
+      errorMessage: message,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        inArray(jobs.id, ids),
+        inArray(jobs.status, ['queued', 'running', 'partial']),
+      ),
+    )
 }
 
 export function createJobQueue(redisUrl: string): Queue<JobQueuePayload> {

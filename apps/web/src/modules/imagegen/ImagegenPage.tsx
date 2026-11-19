@@ -29,18 +29,13 @@ import {
   type ModelWhiteResolution,
   type WhiteBgAngleId,
   type WhiteBgResolution,
+  type ImagegenShortcutFeatureId,
 } from '@vertexidea/shared'
 import {
-  Copy,
   Dialog,
   Expand,
   IconButton,
-  Image,
-  Layers,
-  Package,
   Page,
-  Sparkles,
-  User,
   cx,
 } from '@vertexidea/ui'
 import { fetchCatalogModels, fetchCatalogProducts } from '../../api/catalog'
@@ -89,34 +84,11 @@ import { whiteBgComposerSlots } from './composer/WhiteBgComposer'
 import { ProductSetWall } from './gallery/ProductSetWall'
 import { ProductSetWorkspace } from './product-set'
 import { vertexProductForImagegenFeature } from './products/bind'
+import { WorkflowBar } from './workflows/WorkflowBar'
+import { useWorkflowSlots } from './workflows/useWorkflowSlots'
 import styles from './imagegen.module.css'
 
-type FeatureKey =
-  | 'creative'
-  | 'product-set'
-  | 'one-to-one-replace'
-  | 'bg-replace'
-  | 'buyer-show'
-  | 'white-bg'
-
-const WORKFLOWS: {
-  id: FeatureKey
-  label: string
-  hint: string
-  icon: typeof Image
-}[] = [
-  {
-    id: 'one-to-one-replace',
-    label: '商品替换',
-    hint: '效果图换鞋',
-    icon: Copy,
-  },
-  { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
-  { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
-  { id: 'bg-replace', label: '白底模特', hint: '站姿 + 坐姿', icon: Layers },
-  { id: 'buyer-show', label: '买家秀', hint: '按说明生成多张', icon: User },
-  { id: 'white-bg', label: '白底图', hint: '按角度出齐', icon: Image },
-]
+type FeatureKey = ImagegenShortcutFeatureId
 
 const HERO: Record<FeatureKey, { title: string; sub: string }> = {
   creative: {
@@ -163,6 +135,17 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   )
   const active = features.find((f) => f.id === featureId) ?? features[0]
   const featureKey = (active?.id ?? 'one-to-one-replace') as FeatureKey
+  const workflow = useWorkflowSlots(featureKey)
+  const selectWorkflow = useCallback(
+    (id: FeatureKey) => {
+      workflow.commit(id)
+      navigate({
+        pathname: `/${module.id}/${id}`,
+        search: searchParams.toString(),
+      })
+    },
+    [workflow.commit, module.id, navigate, searchParams],
+  )
   const hero = HERO[featureKey] ?? HERO['one-to-one-replace']
   const vertexProduct = vertexProductForImagegenFeature(featureKey)
   const isReplace = featureKey === 'one-to-one-replace'
@@ -1082,36 +1065,6 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
   }
 
-  const workflowNav = (
-    <nav className={styles.workflows} aria-label="生图工作流">
-      {WORKFLOWS.map((wf) => {
-        const Icon = wf.icon
-        const on = wf.id === featureKey
-        return (
-          <button
-            key={wf.id}
-            type="button"
-            className={cx(styles.wf, on && styles.wfOn)}
-            onClick={() =>
-              navigate({
-                pathname: `/${module.id}/${wf.id}`,
-                search: searchParams.toString(),
-              })
-            }
-          >
-            <span className={styles.wfIcon}>
-              <Icon size={16} />
-            </span>
-            <span className={styles.wfMeta}>
-              <span className={styles.wfLabel}>{wf.label}</span>
-              <span className={styles.wfHint}>{wf.hint}</span>
-            </span>
-          </button>
-        )
-      })}
-    </nav>
-  )
-
   if (featureKey === 'product-set') {
     return (
       <Page
@@ -1183,7 +1136,13 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         ) : null}
         {ok ? <p className={cx(styles.flash, styles.flashOk)}>{ok}</p> : null}
 
-        {workflowNav}
+        <WorkflowBar
+          ready={workflow.ready}
+          pins={workflow.pins}
+          visible={workflow.visible}
+          featureKey={featureKey}
+          onSelect={selectWorkflow}
+        />
 
         <ProductSetWall
           onConfirmScenes={(payload) => {

@@ -22,10 +22,7 @@ import {
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
 import { ensureSeedanceAvatar } from '../../channels/apimart/seedance-private-avatar.js'
-import {
-  clampTimeoutMs,
-  extractMediaUrls,
-} from '../../channels/debug-shared.js'
+import { extractMediaUrls } from '../../channels/debug-shared.js'
 import {
   fetchViaProxy,
   mapProxyBodyError,
@@ -436,7 +433,6 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
     const { taskId, payload } = await awaitApimartTaskResult({
       cfg: apimart,
       created,
-      timeoutMs: clampTimeoutMs(undefined, 'video'),
       onProgress: async (progress) => {
         const mapped = Math.min(90, 55 + Math.round((progress / 100) * 35))
         await ctx.onEvent({ type: 'progress', progress: mapped })

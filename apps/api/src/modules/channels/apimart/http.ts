@@ -1,3 +1,4 @@
+import { claimUpstreamSubmit } from '../../../infra/upstream-claim.js'
 import { extractTaskId } from '../debug-shared.js'
 import { fetchViaProxy } from '../egress/proxy-fetch.js'
 import { upstreamErrorDetail } from '../upstream-error.js'
@@ -37,8 +38,7 @@ async function apimartHttpError(res: Response, what: string): Promise<Error> {
   } catch {
     detail = null
   }
-  const head = `apimart ${what} ${res.status}`
-  return new Error(detail ? `${head}: ${detail}` : head)
+  return new Error(detail ?? `apimart ${what} ${res.status}`)
 }
 
 /** OpenAI-style chat — Shore-aligned path. */
@@ -47,6 +47,7 @@ export async function chatCompletions(
   body: Record<string, unknown>,
   opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   // APIMart defaults to SSE (`data: {...}`) unless stream is forced off;
   // callers expect a single JSON object via res.json().
   const res = await apimartFetch(cfg, '/v1/chat/completions', {
@@ -63,6 +64,7 @@ export async function imageGenerations(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await apimartFetch(cfg, '/v1/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -76,6 +78,7 @@ export async function videoGenerations(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await apimartFetch(cfg, '/v1/videos/generations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -162,7 +165,7 @@ export function classifyApimartTask(payload: unknown): ApimartTaskClass {
   if (status === 'completed' || status === 'success' || status === 'succeed') {
     return { kind: 'completed', status }
   }
-  // Unknown status — keep polling until timeout rather than false-complete.
+  // Unknown status — keep polling until the task finishes.
   return { kind: 'pending', status: status || 'unknown' }
 }
 
@@ -228,13 +231,15 @@ export async function pollApimartTask(
 }
 
 /**
- * Shared submit-ack → poll path for admin debug and job adapter.
- * Throws on missing taskId, upstream failure, or timeout.
+ * Shared submit-ack → poll path.
+ * Job callers omit `timeoutMs` and wait until upstream finishes or fails.
+ * Admin debug may still pass a finite deadline.
+ * A failed task throws the upstream message.
  */
 export async function awaitApimartTaskResult(params: {
   cfg: ApimartHttpConfig
   created: unknown
-  timeoutMs: number
+  timeoutMs?: number
   startedAt?: number
   onProgress?: (progress: number) => void | Promise<void>
 }): Promise<{ taskId: string; payload: unknown }> {
@@ -245,7 +250,10 @@ export async function awaitApimartTaskResult(params: {
     throw new Error('APIMart 提交成功但未返回 taskId')
   }
 
-  const deadline = startedAt + timeoutMs
+  const bounded =
+    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+  const budget = bounded ? timeoutMs : 0
+  const deadline = bounded ? startedAt + budget : Number.POSITIVE_INFINITY
   const polled = await pollApimartTask(cfg, taskId, deadline, {
     onPoll: async ({ elapsedMs, classification }) => {
       if (!onProgress) return
@@ -254,17 +262,18 @@ export async function awaitApimartTaskResult(params: {
         return
       }
       if (classification.kind === 'failed') return
-      const ratio = Math.min(1, Math.max(0, elapsedMs / timeoutMs))
+      const ratio = bounded
+        ? Math.min(1, Math.max(0, elapsedMs / budget))
+        : 1 - Math.exp(-Math.max(0, elapsedMs) / 180_000)
       await onProgress(Math.min(85, Math.round(10 + ratio * 75)))
     },
   })
 
   if (polled.classification.kind === 'failed') {
-    throw new Error(
-      `APIMart 任务失败 · taskId=${taskId} · ${polled.classification.message}`,
-    )
+    const message = polled.classification.message.trim()
+    throw new Error(message || 'APIMart 任务失败')
   }
-  if (polled.timedOut || polled.classification.kind === 'pending') {
+  if (bounded && (polled.timedOut || polled.classification.kind === 'pending')) {
     throw new Error(`APIMart 任务轮询超时 · taskId=${taskId}`)
   }
   return { taskId, payload: polled.payload }

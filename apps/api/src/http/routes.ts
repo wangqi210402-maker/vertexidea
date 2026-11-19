@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { count, desc, eq, ilike, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm'
 import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
 import {
   ApiPath,
@@ -12,8 +12,10 @@ import {
   type ChangePasswordRequest,
   type AdminAssignPhoneRequest,
   type CreateAssetRequest,
+  type CancelJobRequest,
   type CreateJobBatchRequest,
   type CreateJobRequest,
+  RealtimeEventType,
   type PresignUploadRequest,
   type AddProductAssetsRequest,
   type CreateImageSetGroupRequest,
@@ -56,6 +58,10 @@ import {
   type VerifyCurrentPhoneRequest,
   isPublicEmailPurpose,
   isPublicSmsPurpose,
+  adminLedgerDayBounds,
+  parseAdminLedgerDay,
+  JobStatus,
+  isModuleId,
   maskCnMobile,
   normalizeCnMobile,
   type UpdateAdminMailSettings,
@@ -910,6 +916,42 @@ export async function registerRoutes(
     const envelope = {
       ok: true as const,
       data: job,
+      meta: { requestId: req.requestId },
+    }
+    await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+    return reply.status(200).send(envelope)
+  })
+
+  app.post(ApiPath.jobCancel(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const idemKey = requireIdempotencyKey(req)
+    const { id } = req.params as { id: string }
+    const route = `POST /jobs/${id}/cancel`
+    const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+    if (cached) {
+      return reply.status(cached.status).send(cached.body)
+    }
+    const body = (req.body ?? {}) as CancelJobRequest
+    const result = await ctx.jobs.cancel(auth, id, {
+      forfeit: body.forfeit === true,
+    })
+    if (result.outcome === 'cancelled') {
+      const event = {
+        type: RealtimeEventType.JobProgress,
+        jobId: id,
+        projectId: auth.projectId,
+        payload: { progress: 0 },
+      }
+      try {
+        await ctx.sse.publish(ctx.sse.channelForJob(id), event)
+        await ctx.sse.publish(ctx.sse.channelForUser(auth.userId), event)
+      } catch (err) {
+        console.error(`[jobs] cancel notify ${id}`, err)
+      }
+    }
+    const envelope = {
+      ok: true as const,
+      data: result,
       meta: { requestId: req.requestId },
     }
     await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
@@ -2228,11 +2270,47 @@ export async function registerRoutes(
   app.get(ApiPath.adminJobs, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
-    const q = req.query as { page?: string; pageSize?: string; q?: string }
+    const q = req.query as {
+      page?: string
+      pageSize?: string
+      q?: string
+      from?: string
+      to?: string
+      status?: string
+      module?: string
+    }
     const page = Math.max(1, Number(q.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20))
     const needle = (q.q ?? '').trim()
     const pattern = needle.length > 0 ? `%${needle}%` : null
+    const status = (Object.values(JobStatus) as string[]).includes(q.status ?? '')
+      ? q.status
+      : undefined
+    const moduleId = q.module && isModuleId(q.module) ? q.module : undefined
+    const bounds = adminLedgerDayBounds(
+      parseAdminLedgerDay(q.from),
+      parseAdminLedgerDay(q.to),
+    )
+
+    const filters = []
+    if (pattern) {
+      filters.push(
+        or(
+          ilike(jobs.id, pattern),
+          ilike(jobs.module, pattern),
+          ilike(jobs.feature, pattern),
+          ilike(users.displayName, pattern),
+          ilike(users.phoneMasked, pattern),
+          ilike(users.email, pattern),
+          ilike(users.phoneE164, pattern),
+        ),
+      )
+    }
+    if (bounds.start) filters.push(gte(jobs.updatedAt, bounds.start))
+    if (bounds.end) filters.push(lt(jobs.updatedAt, bounds.end))
+    if (status) filters.push(eq(jobs.status, status))
+    if (moduleId) filters.push(eq(jobs.module, moduleId))
+    const where = filters.length > 0 ? and(...filters) : undefined
 
     const baseQuery = ctx.db
       .select({
@@ -2244,20 +2322,9 @@ export async function registerRoutes(
       .from(jobs)
       .innerJoin(users, eq(users.id, jobs.userId))
 
-    const rows = await (
-      pattern
-        ? baseQuery.where(
-            or(
-              ilike(jobs.id, pattern),
-              ilike(jobs.module, pattern),
-              ilike(jobs.feature, pattern),
-              ilike(users.displayName, pattern),
-              ilike(users.phoneMasked, pattern),
-              ilike(users.email, pattern),
-            ),
-          )
-        : baseQuery
-    ).orderBy(desc(jobs.createdAt))
+    const rows = await (where ? baseQuery.where(where) : baseQuery).orderBy(
+      desc(jobs.updatedAt),
+    )
 
     const total = rows.length
     const slice = rows.slice((page - 1) * pageSize, page * pageSize)
@@ -2330,9 +2397,25 @@ export async function registerRoutes(
   app.get(ApiPath.adminLedger, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
-    const page = await ctx.wallet.listLedger(auth.orgId, auth.userId, {
-      page: 1,
-      pageSize: 50,
+    const q = req.query as {
+      page?: string
+      pageSize?: string
+      from?: string
+      to?: string
+      user?: string
+      flow?: string
+      project?: string
+      item?: string
+    }
+    const page = await ctx.wallet.listAdminLedger({
+      page: q.page ? Number(q.page) : undefined,
+      pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+      from: q.from,
+      to: q.to,
+      user: q.user,
+      flow: q.flow,
+      project: q.project,
+      item: q.item,
     })
     return sendSuccess(reply, page, req.requestId)
   })

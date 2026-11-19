@@ -6,6 +6,7 @@ import {
   displayCompactThumbUrl,
   displayFullUrl,
   isAbnormalJobStatus,
+  isCancellableJobStatus,
   isExportImageFormat,
   type ExportImageFormat,
   type Job,
@@ -16,6 +17,7 @@ import {
   Check,
   Chip,
   Dialog,
+  ModalConfirm,
   Download,
   Field,
   IconButton,
@@ -30,7 +32,7 @@ import {
   Video,
 } from '@vertexidea/ui'
 import { ApiClientError } from '../../api/client'
-import { createJob, fetchJob, fetchJobs } from '../../api/jobs'
+import { cancelJob, createJob, fetchJob, fetchJobs } from '../../api/jobs'
 import { updateMe } from '../../api/me'
 import { subscribeUserEvents } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
@@ -121,6 +123,10 @@ function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean
   if (selected) parts.push(styles.thumbOn)
   if (previewable) parts.push(styles.thumbPreviewable)
   return parts.join(' ')
+}
+
+function canStopJob(job: Job): boolean {
+  return isCancellableJobStatus(job.status)
 }
 
 function canRegenerateJob(job: Job): boolean {
@@ -298,6 +304,8 @@ function JobCard({
   onPreviewSlot,
   onOpenDetail,
   onRegenerate,
+  stopping,
+  onStop,
 }: {
   job: Job
   index: number
@@ -309,6 +317,8 @@ function JobCard({
   onPreviewSlot: (slot: ThumbSlot, title: string, jobId: string) => void
   onOpenDetail: () => void
   onRegenerate?: () => void
+  stopping: boolean
+  onStop?: () => void
 }) {
   const slots = useMemo(() => buildThumbSlots(job), [job])
   const generated = slots.filter(slotSelectable)
@@ -385,6 +395,11 @@ function JobCard({
           查看详情
         </Button>
         <span className={styles.spacer} />
+        {onStop ? (
+          <Button type="button" size="sm" disabled={stopping} onClick={onStop}>
+            {stopping ? '终止中…' : '终止'}
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="sm"
@@ -431,6 +446,8 @@ export default function JobsPage(_props: ModulePageProps) {
   const [exportOpen, setExportOpen] = useState(false)
   const [exportSaving, setExportSaving] = useState(false)
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
+  const [stoppingId, setStoppingId] = useState<string | null>(null)
+  const [stopConfirm, setStopConfirm] = useState<Job | null>(null)
   const [detailJobId, setDetailJobId] = useState<string | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailTitle, setDetailTitle] = useState('')
@@ -656,6 +673,36 @@ export default function JobsPage(_props: ModulePageProps) {
       regeneratingId,
       requireToken,
     ],
+  )
+
+  const stopJob = useCallback(
+    async (job: Job, forfeit: boolean) => {
+      if (!canStopJob(job) || stoppingId) return
+      setStoppingId(job.id)
+      setError(null)
+      try {
+        const auth = requireToken()
+        const result = await cancelJob(
+          auth,
+          job.id,
+          { forfeit },
+          crypto.randomUUID(),
+        )
+        if (result.outcome === 'confirm_required') {
+          setStopConfirm(job)
+          return
+        }
+        setStopConfirm(null)
+        void refreshMe()
+        void recoverRef.current?.run()
+      } catch (err) {
+        setStopConfirm(null)
+        setError(onError(err))
+      } finally {
+        setStoppingId(null)
+      }
+    },
+    [onError, refreshMe, requireToken, stoppingId],
   )
 
   const saveExportFormat = useCallback(
@@ -1062,11 +1109,33 @@ export default function JobsPage(_props: ModulePageProps) {
                     ? () => void regenerateJob(job)
                     : undefined
                 }
+                stopping={stoppingId === job.id}
+                onStop={
+                  canStopJob(job) ? () => void stopJob(job, false) : undefined
+                }
               />
             ))}
           </div>
         )}
       </div>
+
+      <ModalConfirm
+        open={stopConfirm != null}
+        title="确认停止任务？"
+        description="任务已产生扣费，如现在取消则不会退还积分"
+        confirmLabel="停止"
+        cancelLabel="继续等待"
+        danger
+        busy={stoppingId != null}
+        onCancel={() => {
+          if (stoppingId) return
+          setStopConfirm(null)
+        }}
+        onConfirm={() => {
+          if (!stopConfirm) return
+          void stopJob(stopConfirm, true)
+        }}
+      />
 
       <JobDetailDialog
         open={detailJobId != null}

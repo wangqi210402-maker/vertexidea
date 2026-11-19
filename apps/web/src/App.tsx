@@ -8,7 +8,6 @@ import { ModuleRoute } from './routes/ModuleRoute'
 import { AdminLayout } from './admin/AdminLayout'
 import { AdminHomePage } from './admin/AdminHomePage'
 import { AdminUsersPage } from './admin/AdminUsersPage'
-import { AdminQuotaPage } from './admin/AdminQuotaPage'
 import { AdminJobsPage } from './admin/AdminJobsPage'
 import { AdminLedgerPage } from './admin/AdminLedgerPage'
 import { AdminTemplatesPage } from './admin/AdminTemplatesPage'
@@ -39,7 +38,7 @@ export function App() {
         <Route element={<AdminLayout />}>
           <Route index element={<AdminHomePage />} />
           <Route path="users" element={<AdminUsersPage />} />
-          <Route path="quota" element={<AdminQuotaPage />} />
+          <Route path="quota" element={<Navigate to="/admin/ledger" replace />} />
           <Route path="jobs" element={<AdminJobsPage />} />
           <Route path="ledger" element={<AdminLedgerPage />} />
           <Route path="templates" element={<AdminTemplatesPage />} />

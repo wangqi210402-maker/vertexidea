@@ -1,3 +1,5 @@
+import { claimUpstreamSubmit } from '../../../infra/upstream-claim.js'
+import { upstreamErrorDetail } from '../upstream-error.js'
 import { fetchViaProxy } from '../egress/proxy-fetch.js'
 
 export type QixingHttpConfig = {
@@ -28,15 +30,26 @@ async function qixingFetch(
   )
 }
 
+async function qixingHttpError(res: Response, what: string): Promise<Error> {
+  let detail: string | null = null
+  try {
+    detail = upstreamErrorDetail(await res.text())
+  } catch {
+    detail = null
+  }
+  return new Error(detail ?? `qixing ${what} ${res.status}`)
+}
+
 export async function chatCompletions(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`qixing chat ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'chat')
   return res.json()
 }
 
@@ -44,11 +57,12 @@ export async function imageGenerations(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(cfg, '/v1/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`qixing images ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'images')
   return res.json()
 }
 
@@ -58,12 +72,13 @@ export async function geminiGenerateContent(
   body: Record<string, unknown>,
   opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(
     cfg,
     `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     { method: 'POST', body: JSON.stringify(body), signal: opts?.signal },
   )
-  if (!res.ok) throw new Error(`qixing gemini ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'gemini')
   return res.json()
 }
 
@@ -71,11 +86,12 @@ export async function seedreamImages(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(cfg, '/api/v3/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`qixing seedream ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'seedream')
   return res.json()
 }
 
@@ -83,11 +99,12 @@ export async function seedanceCreateTask(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(cfg, '/api/v3/contents/generations/tasks', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`qixing seedance ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'seedance')
   return res.json()
 }
 
@@ -95,11 +112,12 @@ export async function klingMultiImage2Video(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
+  await claimUpstreamSubmit()
   const res = await qixingFetch(cfg, '/kling/v1/videos/multi-image2video', {
     method: 'POST',
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`qixing kling ${res.status}`)
+  if (!res.ok) throw await qixingHttpError(res, 'kling')
   return res.json()
 }
 

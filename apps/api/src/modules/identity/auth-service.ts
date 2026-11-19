@@ -11,11 +11,16 @@ import {
 import {
   PASSWORD_HAN_MESSAGE,
   assertPasswordCharset,
+  imagegenShortcutsFromStored,
+  imagegenShortcutsToStored,
   isExportImageFormat,
+  cnMobileNational,
   maskCnMobile,
   normalizeCnMobile,
+  parseImagegenShortcutIds,
   type AdminUserRow,
   type ExportImageFormat,
+  type ImagegenShortcutFeatureId,
   type Me,
   type LoginResponse,
 } from '@vertexidea/shared'
@@ -209,6 +214,7 @@ export class AuthService {
       displayName?: string
       avatarUrl?: string | null
       exportImageFormat?: ExportImageFormat
+      imagegenShortcutIds?: ImagegenShortcutFeatureId[]
     },
   ): Promise<Me> {
     const [user] = await this.db
@@ -223,6 +229,12 @@ export class AuthService {
     ) {
       throw AppError.validation('导出图片格式无效')
     }
+    let imagegenShortcutIds = user.imagegenShortcutIds
+    if (patch.imagegenShortcutIds !== undefined) {
+      const parsed = parseImagegenShortcutIds(patch.imagegenShortcutIds)
+      if (!parsed) throw AppError.validation('生图快捷栏顺序无效')
+      imagegenShortcutIds = imagegenShortcutsToStored(parsed)
+    }
     await this.db
       .update(users)
       .set({
@@ -236,6 +248,7 @@ export class AuthService {
           patch.exportImageFormat !== undefined
             ? patch.exportImageFormat
             : user.exportImageFormat,
+        imagegenShortcutIds,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId))
@@ -319,9 +332,10 @@ export class AuthService {
     if (!user) throw AppError.notFound('用户不存在')
     const status =
       user.accountStatus === 'suspended' ? 'suspended' : 'active'
+    const phone = user.phoneE164 ? cnMobileNational(user.phoneE164) : null
     try {
       const me = await this.toMe(userId)
-      return { ...me, status }
+      return { ...me, status, phone }
     } catch {
       // Orphan (no org membership) still surfaces account_status as-is.
       return {
@@ -331,6 +345,7 @@ export class AuthService {
         avatarUrl: user.avatarUrl,
         phoneMasked: user.phoneMasked,
         phoneBound: user.phoneBound,
+        phone,
         role: (user.roleGlobal as Me['role']) ?? 'user',
         pointsBalance: 0,
         planName: '—',
@@ -338,6 +353,9 @@ export class AuthService {
         concurrencyImage: 0,
         concurrencyVideo: 0,
         exportImageFormat: normalizeExportImageFormat(user.exportImageFormat),
+        imagegenShortcutIds: imagegenShortcutsFromStored(
+          user.imagegenShortcutIds,
+        ),
         createdAt: user.createdAt.toISOString(),
         status,
       }
@@ -413,6 +431,7 @@ export class AuthService {
       concurrencyImage: org?.concurrencyImage ?? 4,
       concurrencyVideo: org?.concurrencyVideo ?? 2,
       exportImageFormat: normalizeExportImageFormat(user.exportImageFormat),
+      imagegenShortcutIds: imagegenShortcutsFromStored(user.imagegenShortcutIds),
       createdAt: user.createdAt.toISOString(),
     }
   }

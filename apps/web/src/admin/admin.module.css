@@ -148,6 +148,148 @@
   align-items: center;
 }
 
+.ledgerFilters {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ledgerFilters .ledgerFilter {
+  width: 148px;
+  max-width: 100%;
+}
+
+.dateRange {
+  position: relative;
+}
+
+.dateTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--vi-control-h);
+  min-width: 168px;
+  max-width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--vi-line-strong);
+  border-radius: var(--vi-r-xs);
+  background: var(--vi-surface, #fff);
+  color: var(--vi-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dateTriggerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.datePanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 280px;
+  padding: 10px;
+  border: 1px solid var(--vi-line);
+  border-radius: 12px;
+  background: var(--vi-surface, #fff);
+  box-shadow: 0 8px 24px rgba(20, 20, 20, 0.08);
+}
+
+.dateHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.dateTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dateGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dateDow {
+  text-align: center;
+  font-size: 11px;
+  color: var(--vi-fg-mute);
+  line-height: 28px;
+}
+
+.dateDay {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vi-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dateDay:hover {
+  background: var(--vi-surface-2, #f4f4f5);
+}
+
+.dateDayIn {
+  background: var(--vi-accent-soft);
+}
+
+.dateDayOn,
+.dateDayOn:hover {
+  background: var(--vi-accent);
+  color: var(--vi-accent-fg);
+}
+
+.dateFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--vi-fg-mute);
+}
+
+.ledgerFilters .ledgerUser {
+  flex: 1 1 200px;
+  min-width: 180px;
+  max-width: 280px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--vi-line);
+}
+
+.pagerBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.noteCell {
+  max-width: 220px;
+  white-space: normal;
+  line-height: 1.4;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

@@ -1,6 +1,8 @@
 import {
   ApiPath,
   CONTENT_TYPE_JSON,
+  type CancelJobRequest,
+  type CancelJobResult,
   type CreateJobBatchRequest,
   type CreateJobRequest,
   type Job,
@@ -60,6 +62,22 @@ export function createJobBatch(
   idempotencyKey: string,
 ): Promise<Job> {
   return apiFetch<Job>(ApiPath.jobsBatches, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Stop a task. The confirm step must use a new idempotency key. */
+export function cancelJob(
+  token: string,
+  id: string,
+  body: CancelJobRequest,
+  idempotencyKey: string,
+): Promise<CancelJobResult> {
+  return apiFetch<CancelJobResult>(ApiPath.jobCancel(id), {
     method: 'POST',
     token,
     idempotencyKey,

@@ -1,6 +1,7 @@
 export type {
   Me,
   ExportImageFormat,
+  ImagegenShortcutFeatureId,
   PointsLedgerEntry,
   PointsLedgerKind,
   PointsLedgerQuery,
@@ -18,7 +19,19 @@ export type {
 } from './me.js'
 export {
   EXPORT_IMAGE_FORMATS,
+  IMAGEGEN_SHORTCUT_FEATURE_IDS,
+  IMAGEGEN_SHORTCUT_SLOT_COUNT,
+  DEFAULT_IMAGEGEN_SHORTCUTS,
   isExportImageFormat,
+  isImagegenShortcutFeatureId,
+  parseImagegenShortcutIds,
+  normalizeImagegenShortcutIds,
+  imagegenShortcutsFromStored,
+  imagegenShortcutsToStored,
+  imagegenModuleEntryPath,
+  resolveVisibleShortcuts,
+  shouldClearEphemeral,
+  ephemeralAfterSelect,
 } from './me.js'
 export type {
   PayChannel,
@@ -57,10 +70,23 @@ export {
   presentRechargeOrder,
   isAlipayCheckoutUrl,
 } from './wallet.js'
-export type { JobLedgerLabels } from './points-ledger-labels.js'
+export type {
+  JobLedgerLabels,
+  AdminLedgerFlow,
+  AdminLedgerView,
+} from './points-ledger-labels.js'
 export {
+  ADMIN_LEDGER_FLOWS,
+  ADMIN_LEDGER_FLOW_LABEL,
   jobLedgerLabels,
   formatPointsLedgerEntry,
+  parseAdminLedgerFlow,
+  parseAdminLedgerDay,
+  adminLedgerDayBounds,
+  classifyAdminLedger,
+  adminLedgerMatches,
+  adminLedgerProjectOptions,
+  adminLedgerItemOptions,
 } from './points-ledger-labels.js'
 export type { JobSourceLabel } from './job-display-name.js'
 export {
@@ -141,6 +167,7 @@ export type {
   AdminTemplateRow,
   ModerateTemplateRequest,
   ModerateTemplateResult,
+  AdminLedgerEntry,
   AdminOverview,
   AdminSystemComponentId,
   AdminSystemComponentState,

@@ -7,7 +7,7 @@ import { libraryModelSlots } from '@vertexidea/db'
 import type { Db } from '../../../infra/pg.js'
 import type { ObjectStorePort } from '../../../infra/object-store.js'
 import type { ChannelService } from '../catalog/channel-service.js'
-import { clampTimeoutMs, extractTaskId } from '../debug-shared.js'
+import { extractTaskId } from '../debug-shared.js'
 import { awaitApimartTaskResult, type ApimartHttpConfig } from './http.js'
 import { fetchViaProxy, mapProxyBodyError } from '../egress/proxy-fetch.js'
 
@@ -230,7 +230,6 @@ export async function ensureSeedanceAvatar(
     ;({ payload } = await awaitApimartTaskResult({
       cfg,
       created,
-      timeoutMs: clampTimeoutMs(undefined, 'image'),
     }))
   } catch (err) {
     await markSlotFailed(db, slotId, orgId, projectId)

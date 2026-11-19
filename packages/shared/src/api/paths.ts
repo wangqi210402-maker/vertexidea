@@ -77,6 +77,7 @@ export const ApiPath = {
   /** Atomic batch create (parent + N unit children). */
   jobsBatches: `${API_BASE}/jobs/batches`,
   job: (id: string) => `${API_BASE}/jobs/${id}`,
+  jobCancel: (id: string) => `${API_BASE}/jobs/${id}/cancel`,
   /** Routable models for workbench / job pickers (channel gate). */
   catalogModels: `${API_BASE}/catalog/models`,
   /** Vertex product per-call quotes for workbench (enabled rows only). */

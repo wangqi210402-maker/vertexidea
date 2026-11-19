@@ -30,6 +30,7 @@ import type { ProviderRegistry } from '../modules/providers/port.js'
 import type { ProviderExecuteResult } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { Redis } from 'ioredis'
+import { runWithJobUpstreamScope } from '../infra/upstream-claim.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import {
@@ -65,7 +66,7 @@ import {
  * effectgen / videogen shoe-swap are multi-stage pipelines and must not fold into raw ProviderPort.
  * SSE kinds/payloads must match `@vertexidea/shared` realtime contracts.
  */
-export async function processJob(deps: {
+async function processJobScoped(deps: {
   db: Db
   wallet: WalletService
   providers: ProviderRegistry
@@ -432,6 +433,15 @@ async function executeGenerationPipeline(
       }
     },
   })
+}
+
+export function processJob(
+  deps: Parameters<typeof processJobScoped>[0],
+): Promise<void> {
+  return runWithJobUpstreamScope(
+    { db: deps.db, jobId: deps.payload.jobId },
+    () => processJobScoped(deps),
+  )
 }
 
 async function forgetJobHot(deps: {
