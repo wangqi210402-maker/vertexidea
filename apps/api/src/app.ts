@@ -32,6 +32,7 @@ import {
   UploadService,
   UPLOAD_MAX_BYTES,
 } from './modules/catalog/upload-service.js'
+import { ReplicateService } from './modules/replicate/replicate-service.js'
 import {
   normalizeCatalogPublicBase,
   resolveCatalogPublicBase,
@@ -177,6 +178,14 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     hot,
   )
   const uploads = new UploadService(objects)
+  const replicate = new ReplicateService({
+    db: pg.db,
+    objects,
+    uploads,
+    jobs,
+    products,
+    signedUrlTtlSec: config.SIGNED_URL_TTL_SEC,
+  })
   const productSets = new ProductSetCatalogService(
     objects,
     resolveCatalogPublicBase({
@@ -247,6 +256,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     smsCodes,
     emailCodes,
     jobQueue,
+    replicate,
   }
 
   if (config.SEED_ON_BOOT) {

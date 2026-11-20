@@ -58,6 +58,7 @@ const FEATURE_PROJECT: Record<string, string> = {
   'videogen/generate': '视频生成',
   'videogen/creative': '创意成片',
   'replicate/generate': '复刻生成',
+  'replicate/recognize': '复刻识字',
   'effectgen/effect': '效果图',
   'effectgen/boots': '靴筒效果',
   'effectgen/white-bg': '白底图',

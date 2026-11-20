@@ -26,6 +26,7 @@ const FEATURE_NAME: Record<string, string> = {
   'videogen/generate': '视频生成',
   'videogen/creative': '创意成片',
   'replicate/generate': '复刻生成',
+  'replicate/recognize': '复刻识字',
   'replicate/pack': '数据包',
   'replicate/product': '新产品',
   'replicate/template': '模板',

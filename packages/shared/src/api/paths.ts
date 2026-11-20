@@ -21,6 +21,45 @@ export const ApiPath = {
   me: `${API_BASE}/me`,
   /** Authenticated account snapshot for the replica app. Same session as /me. */
   replicaSession: `${API_BASE}/replica/session`,
+  replicatePackets: `${API_BASE}/replicate/packets`,
+  replicatePacket: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}`,
+  replicatePacketPresign: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/presign`,
+  replicatePacketCommit: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/commit`,
+  replicatePacketTree: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/tree`,
+  replicatePacketRole: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/role`,
+  replicatePacketSelection: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/selection`,
+  replicatePacketProduct: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/product`,
+  replicatePacketTemplate: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/template`,
+  replicatePacketCopies: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/copies`,
+  replicatePacketImageText: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/image-text`,
+  replicatePacketImageTextUndo: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/image-text/undo`,
+  replicatePacketGenerate: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/generate`,
+  replicatePacketGallery: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/gallery`,
+  replicatePacketExport: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/export`,
+  replicatePacketDetail: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/details`,
+  replicatePacketDetailUndo: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/details/undo`,
+  replicatePacketDetailFile: (id: string, fileId: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/details/${pathSegment(fileId)}`,
+  replicateProducts: `${API_BASE}/replicate/products`,
+  replicateProductPhotos: (id: string) =>
+    `${API_BASE}/replicate/products/${pathSegment(id)}/photos`,
+  replicateBrands: `${API_BASE}/replicate/brands`,
   mePassword: `${API_BASE}/me/password`,
   mePhoneChallenge: `${API_BASE}/me/phone/challenge`,
   mePhoneChallengeVerify: `${API_BASE}/me/phone/challenge/verify`,

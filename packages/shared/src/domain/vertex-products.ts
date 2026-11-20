@@ -62,6 +62,9 @@ export type VertexProductDef = {
 /** First-party product: 顶点替换 → effectgen still-swap pipeline. */
 export const VERTEX_REPLACE_CODE = 'vertex.replace' as const
 
+/** First-party product: 商品复刻 → replicate still-swap pipeline. Price is per still. */
+export const VERTEX_REPLICATE_CODE = 'vertex.replicate' as const
+
 /** First-party product: 白底图 → one recognition, N angle stills. Price is per angle. */
 export const VERTEX_WHITE_BG_CODE = 'vertex.white-bg' as const
 
@@ -89,6 +92,22 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       count: 1,
     },
     uiEntry: { module: 'imagegen', feature: 'one-to-one-replace' },
+    defaultPoints: 40,
+  },
+  {
+    code: VERTEX_REPLICATE_CODE,
+    category: VertexProductCategory.VertexImagine,
+    displayName: '商品复刻',
+    billMode: 'product',
+    pipeline: { module: 'replicate', feature: 'generate' },
+    composer: 'effect_swap',
+    locks: {
+      ratio: 'auto',
+      ratioLocked: true,
+      defaultResolution: '2K',
+      count: 1,
+    },
+    uiEntry: { module: 'replicate', feature: 'generate' },
     defaultPoints: 40,
   },
   {

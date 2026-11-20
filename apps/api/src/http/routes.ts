@@ -107,6 +107,7 @@ import { pingPg } from '../infra/pg.js'
 import { pingRedis } from '../infra/redis.js'
 import { readRelease } from '../modules/system/release.js'
 import { withWriteIdempotency } from './idempotent-write.js'
+import { registerReplicateRoutes } from './replicate-routes.js'
 import { hashPassword } from '../modules/identity/auth-service.js'
 import { provisionPersonalTenant } from '../modules/identity/provision-user.js'
 import { registerAccount, registerWithEmail } from '../modules/identity/register-account.js'
@@ -2707,6 +2708,7 @@ export async function registerRoutes(
     return reply.status(200).send(envelope)
   })
 
+  await registerReplicateRoutes(app, ctx)
   await registerWalletRoutes(app, ctx)
 }
 

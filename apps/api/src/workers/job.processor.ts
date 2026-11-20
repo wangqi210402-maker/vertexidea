@@ -183,6 +183,7 @@ async function processJobScoped(rawDeps: {
 
   const usePipeline =
     payload.module === 'effectgen' ||
+    payload.module === 'replicate' ||
     (payload.module === 'videogen' && payload.feature !== 'creative')
 
   try {
@@ -389,24 +390,28 @@ async function executeGenerationPipeline(
   }
 
   const input =
-    payload.module === 'videogen'
-      ? parseVideogenJobInput(payload.input)
-      : payload.feature === 'white-bg'
-        ? parseWhiteBgJobInput(payload.input)
-        : payload.feature === 'model-white'
-          ? parseModelWhiteJobInput(payload.input)
-          : payload.feature === 'buyer-show'
-            ? parseBuyerShowJobInput(payload.input)
-            : payload.feature === 'model-studio'
-            ? parseModelStudioJobInput(payload.input)
-            : parseEffectgenJobInput(payload.input)
+    payload.module === 'replicate'
+      ? (payload.input as Record<string, unknown>)
+      : payload.module === 'videogen'
+        ? parseVideogenJobInput(payload.input)
+        : payload.feature === 'white-bg'
+          ? parseWhiteBgJobInput(payload.input)
+          : payload.feature === 'model-white'
+            ? parseModelWhiteJobInput(payload.input)
+            : payload.feature === 'buyer-show'
+              ? parseBuyerShowJobInput(payload.input)
+              : payload.feature === 'model-studio'
+                ? parseModelStudioJobInput(payload.input)
+                : parseEffectgenJobInput(payload.input)
 
   const feature =
     payload.module === 'videogen'
       ? payload.feature || 'generate'
-      : ((input as { feature?: string }).feature ??
-        payload.feature ??
-        'effect')
+      : payload.module === 'replicate'
+        ? payload.feature || 'generate'
+        : ((input as { feature?: string }).feature ??
+          payload.feature ??
+          'effect')
 
   const pipeline = getPipeline(feature, payload.module)
 
@@ -418,6 +423,7 @@ async function executeGenerationPipeline(
     module: payload.module,
     feature,
     input:
+      payload.module === 'replicate' ||
       payload.module === 'videogen' ||
       payload.feature === 'white-bg' ||
       payload.feature === 'model-white' ||

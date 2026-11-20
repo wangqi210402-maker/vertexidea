@@ -555,6 +555,7 @@ export {
   VertexProductCategory,
   VERTEX_PRODUCT_CATEGORY_LABEL,
   VERTEX_REPLACE_CODE,
+  VERTEX_REPLICATE_CODE,
   VERTEX_WHITE_BG_CODE,
   VERTEX_MODEL_WHITE_CODE,
   VERTEX_BUYER_SHOW_CODE,
@@ -566,6 +567,38 @@ export {
   getVertexProductForJob,
 } from './vertex-products.js'
 export type { VertexProductCategory as VertexProductCategoryId } from './vertex-products.js'
+export type {
+  PacketFileKind,
+  PacketImageRole,
+  ReplicateCommitFile,
+  ReplicateCommitRequest,
+  ReplicateCommitText,
+  ReplicateCopyLine,
+  ReplicateExportView,
+  ReplicateGallery,
+  ReplicateGalleryItem,
+  ReplicateGenerateRequest,
+  ReplicateImageTextBox,
+  ReplicatePacketCounts,
+  ReplicatePacketImage,
+  ReplicatePacketTree,
+  ReplicatePacketTreeImage,
+  ReplicatePacketView,
+  ReplicatePresignFile,
+  ReplicatePresignRequest,
+  ReplicatePresignUpload,
+  ReplicateTemplateChoice,
+} from './replicate-packet.js'
+export {
+  PACKET_IMAGE_ROLES,
+  classifyPacketPath,
+  defaultPacketImageRole,
+  isReplicaPacketObjectKey,
+  normalizePacketRelativePath,
+  parseSellerText,
+  parseShopUrl,
+  replicaPacketPrefix,
+} from './replicate-packet.js'
 export type { ReleaseInfo } from './release.js'
 export {
   APP_VERSION,

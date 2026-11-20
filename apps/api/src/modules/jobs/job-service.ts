@@ -774,6 +774,29 @@ export class JobService {
       }
     }
 
+    if (body.module === 'replicate') {
+      const bag =
+        rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)
+          ? (rawInput as Record<string, unknown>)
+          : {}
+      if (body.feature !== 'generate' && body.feature !== 'recognize') {
+        throw AppError.validation('复刻功能无效')
+      }
+      const sourceObjectKey =
+        typeof bag.sourceObjectKey === 'string' ? bag.sourceObjectKey.trim() : ''
+      if (!sourceObjectKey || sourceObjectKey.includes('..')) {
+        throw AppError.validation('缺少复刻原图')
+      }
+      rawInput = {
+        ...bag,
+        sourceObjectKey,
+        count: 1,
+        channelId: body.feature === 'recognize' ? 'deepseek' : 'apimart',
+        modelKey:
+          body.feature === 'recognize' ? 'deepseek-flash' : EFFECT_STILL_SWAP_MODEL_KEY,
+      }
+    }
+
     const normalized = normalizeJobCreateInput({
       module: body.module,
       feature: body.feature,
