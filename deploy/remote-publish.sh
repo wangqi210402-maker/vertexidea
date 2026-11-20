@@ -28,7 +28,9 @@ CI=1 pnpm install --frozen-lockfile=false --filter @vertexidea/api...
 CI=1 pnpm install --frozen-lockfile=false --filter @vertexidea/web...
 
 # REQUIRED: same stamp as release.json — never build without this.
-VITE_APP_RELEASE="$release" pnpm --filter @vertexidea/web exec vite build
+VITE_APP_RELEASE="$release" \
+  VITE_REPLICA_APP_URL="${VITE_REPLICA_APP_URL:-https://replica.ddideo.com}" \
+  pnpm --filter @vertexidea/web exec vite build
 
 if [ "$#" -gt 0 ]; then
   user="$(grep -E '^POSTGRES_USER=' deploy/.env | head -1 | cut -d= -f2- | tr -d '\r"')"

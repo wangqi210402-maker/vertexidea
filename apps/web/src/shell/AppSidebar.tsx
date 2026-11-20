@@ -3,6 +3,7 @@ import { Settings, Sidebar, type SidebarNavGroup } from '@vertexidea/ui'
 import { BrandLockup } from '../brand-lockup'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { openReplicaApp } from '../replica-app'
 import { moduleIndex } from '../registry'
 import { resolveNavIcon } from '../registry/icons'
 import styles from './shell.module.css'
@@ -38,6 +39,10 @@ export function AppSidebar({ collapsed = false, onToggleCollapse }: AppSidebarPr
       icon: resolveNavIcon(mod.nav.icon),
       active: mod.id === activeModule,
       onSelect: () => {
+        if (mod.id === 'replicate') {
+          openReplicaApp()
+          return
+        }
         if (mod.id === 'imagegen' && user) {
           void navigate(imagegenModuleEntryPath(user.imagegenShortcutIds))
           return

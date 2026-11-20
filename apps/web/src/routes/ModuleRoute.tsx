@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, type ComponentType } from 'react'
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { resolveFeatureRoute } from '@vertexidea/shared/algo/client'
 import { Page } from '@vertexidea/ui'
@@ -7,6 +7,7 @@ import {
   moduleIndex,
   type ModulePageProps,
 } from '../registry'
+import { openReplicaApp } from '../replica-app'
 import { ModuleRouteSkeleton } from '../shell/ModuleRouteSkeleton'
 import { RouteErrorBoundary } from '../shell/RouteErrorBoundary'
 
@@ -19,6 +20,13 @@ const lazyCache = new Map<
 export function invalidateLazyModule(moduleId: string): void {
   if (!moduleId) return
   lazyCache.delete(moduleId)
+}
+
+function ReplicaHandoff() {
+  useEffect(() => {
+    openReplicaApp()
+  }, [])
+  return null
 }
 
 function getLazyModule(moduleId: string): ComponentType<ModulePageProps> | null {
@@ -38,6 +46,10 @@ export function ModuleRoute() {
     featureId?: string
   }>()
   const [lazyEpoch, setLazyEpoch] = useState(0)
+
+  if (moduleId === 'replicate') {
+    return <ReplicaHandoff />
+  }
 
   const resolved = resolveFeatureRoute(moduleIndex, moduleId, featureId)
   const LazyPage = getLazyModule(moduleId)

@@ -20,6 +20,7 @@ import {
 } from '@vertexidea/ui'
 import { useAuth } from '../../auth/AuthContext'
 import type { ModulePageProps } from '../../registry'
+import { openReplicaApp } from '../../replica-app'
 import styles from './help.module.css'
 
 type CategoryId = 'workbench' | 'generate' | 'replicate' | 'account' | 'admin'
@@ -155,6 +156,13 @@ const CATEGORY_LABEL: Record<CategoryId, string> = {
 
 export default function HelpPage(_props: ModulePageProps) {
   const navigate = useNavigate()
+  function openHref(href: string) {
+    if (href.startsWith('/replicate')) {
+      openReplicaApp()
+      return
+    }
+    void navigate(href)
+  }
   const { user } = useAuth()
   const canAdmin = user?.role === 'admin'
   const [category, setCategory] = useState<'all' | CategoryId>('all')
@@ -220,7 +228,7 @@ export default function HelpPage(_props: ModulePageProps) {
                   type="button"
                   className={styles.jump}
                   style={{ animationDelay: `${i * 40}ms` }}
-                  onClick={() => navigate(jump.href)}
+                  onClick={() => openHref(jump.href)}
                 >
                   <span className={styles.jumpIcon} aria-hidden>
                     <Icon size={16} />
@@ -339,7 +347,7 @@ export default function HelpPage(_props: ModulePageProps) {
                             size="sm"
                             variant="primary"
                             trailingIcon={<ArrowRight size={14} aria-hidden />}
-                            onClick={() => navigate(item.href)}
+                            onClick={() => openHref(item.href)}
                           >
                             {item.cta}
                           </Button>

@@ -23,6 +23,7 @@ import {
   type ImagegenShortcutFeatureId,
   type Me,
   type LoginResponse,
+  type ReplicaSession,
 } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { hashToken, newAccessToken, newId } from '../../infra/ids.js'
@@ -393,6 +394,21 @@ export class AuthService {
       .set({ email, updatedAt: new Date() })
       .where(eq(users.id, userId))
     return this.toMe(userId)
+  }
+
+  async toReplicaSession(auth: AuthContext): Promise<ReplicaSession> {
+    const me = await this.toMe(auth.userId)
+    return {
+      userId: auth.userId,
+      orgId: auth.orgId,
+      projectId: auth.projectId,
+      displayName: me.displayName,
+      avatarUrl: me.avatarUrl ?? null,
+      phoneMasked: me.phoneMasked ?? null,
+      email: me.email ?? null,
+      planName: me.planName,
+      pointsBalance: me.pointsBalance,
+    }
   }
 
   async toMe(userId: string): Promise<Me> {

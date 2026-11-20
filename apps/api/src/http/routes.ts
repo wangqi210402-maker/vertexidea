@@ -427,6 +427,12 @@ export async function registerRoutes(
     return sendSuccess(reply, me, req.requestId)
   })
 
+  app.get(ApiPath.replicaSession, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const session = await ctx.auth.toReplicaSession(auth)
+    return sendSuccess(reply, session, req.requestId)
+  })
+
   app.patch(ApiPath.me, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const idemKey = requireIdempotencyKey(req)

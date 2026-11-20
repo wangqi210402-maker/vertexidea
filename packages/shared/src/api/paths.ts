@@ -19,6 +19,8 @@ export const ApiPath = {
   authPasswordReset: `${API_BASE}/auth/password/reset`,
   authLogout: `${API_BASE}/auth/logout`,
   me: `${API_BASE}/me`,
+  /** Authenticated account snapshot for the replica app. Same session as /me. */
+  replicaSession: `${API_BASE}/replica/session`,
   mePassword: `${API_BASE}/me/password`,
   mePhoneChallenge: `${API_BASE}/me/phone/challenge`,
   mePhoneChallengeVerify: `${API_BASE}/me/phone/challenge/verify`,

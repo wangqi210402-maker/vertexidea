@@ -1,3 +1,4 @@
+export type { ReplicaSession } from './replica-session.js'
 export type {
   Me,
   ExportImageFormat,

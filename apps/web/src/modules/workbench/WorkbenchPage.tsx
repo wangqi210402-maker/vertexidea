@@ -28,6 +28,7 @@ import { markAllNotificationsRead, fetchWorkbenchSummary } from '../../api/workb
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { formatDateTimeShort } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
+import { openReplicaApp, replicaOrigin } from '../../replica-app'
 import styles from './workbench.module.css'
 
 type LoadState =
@@ -191,10 +192,13 @@ export default function WorkbenchPage(_props: ModulePageProps) {
               <Video size={16} aria-hidden />
               <span>生成视频</span>
             </Link>
-            <Link className={styles.ghostCta} to="/replicate">
+            <a className={styles.ghostCta} href={`${replicaOrigin()}/projects`} onClick={(event) => {
+              event.preventDefault()
+              openReplicaApp()
+            }}>
               <Package size={16} aria-hidden />
               <span>商品复刻</span>
-            </Link>
+            </a>
           </div>
         </div>
         <div className={styles.heroArt} aria-hidden={heroShots.length === 0}>
