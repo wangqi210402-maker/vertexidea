@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   accountLabel,
   jobPlaceLabel,
@@ -51,9 +51,11 @@ function openHint(workload: AdminWorkload): string | undefined {
 export function WorkloadPanel({
   workload,
   tasksOnly = false,
+  tasksAction,
 }: {
   workload: AdminWorkload
   tasksOnly?: boolean
+  tasksAction?: ReactNode
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const slotsDiffer =
@@ -125,16 +127,17 @@ export function WorkloadPanel({
       <div className={styles.panel} style={tasksOnly ? undefined : { marginTop: 14 }}>
         <div className={styles.panelHead}>
           <h2 className={styles.panelTitle}>当前任务</h2>
-          <span className={styles.cellMeta}>
-            {workload.taskTotal == null
-              ? '读不到'
-              : `${workload.taskTotal.toLocaleString('zh-CN')} 条未结束`}
-          </span>
+          <div className={styles.panelHeadAside}>
+            <span className={styles.cellMeta}>
+              {workload.taskTotal == null
+                ? '读不到'
+                : `${workload.taskTotal.toLocaleString('zh-CN')} 条未结束`}
+            </span>
+            {tasksAction}
+          </div>
         </div>
         {workload.taskTotal == null ? (
           <p className={styles.empty}>当前任务暂时读不到。</p>
-        ) : workload.tasks.length === 0 ? (
-          <p className={styles.empty}>当前没有排队、执行中或部分完成的任务。</p>
         ) : (
           <>
             {workload.breakdown.length > 0 ? (
@@ -165,6 +168,13 @@ export function WorkloadPanel({
                   </tr>
                 </thead>
                 <tbody>
+                  {workload.tasks.length === 0 ? (
+                    <tr>
+                      <td className={styles.empty} colSpan={11}>
+                        当前没有排队、执行中或部分完成的任务。
+                      </td>
+                    </tr>
+                  ) : null}
                   {workload.tasks.map((task) => (
                     <tr
                       key={task.id}

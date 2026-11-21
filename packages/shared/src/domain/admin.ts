@@ -85,11 +85,27 @@ export type AdminLedgerEntry = {
   userEmail?: string | null
 }
 
+/**
+ * Operator morning view. Counts are for the Shanghai calendar day in `day`,
+ * except `usersTotal` and `jobsOpen`, which are current totals.
+ * Template moderation is not a stored state, so this payload does not pretend
+ * there is a pending-review queue. Ledger row counts are not included.
+ */
 export type AdminOverview = {
-  userCount: number
-  activeJobCount: number
-  pendingTemplateCount: number
-  ledgerEntryCount: number
+  /** `YYYY-MM-DD` in Asia/Shanghai. */
+  day: string
+  usersTotal: number
+  usersToday: number
+  /** Finished unit jobs. Batch parents are not counted again. */
+  jobsSucceededToday: number
+  jobsFailedToday: number
+  jobsCancelledToday: number
+  /** Queued, running, or partial, including batch parents. */
+  jobsOpen: number
+  /** Points from recharge since Shanghai midnight. */
+  rechargePointsToday: number
+  /** Points spent on work. Operator deductions are not included. */
+  spentPointsToday: number
 }
 
 export type AdminSystemComponentId =

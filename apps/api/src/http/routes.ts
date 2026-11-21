@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { and, count, desc, eq, gte, ilike, lt, or, sql } from 'drizzle-orm'
-import { users, jobs, pointsLedger, templates } from '@vertexidea/db'
+import { users, jobs, templates } from '@vertexidea/db'
 import {
   ApiPath,
   type AdminAdjustPointsRequest,
@@ -91,6 +91,7 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../modules/catalog/upload-service.js'
 import type { AppContext } from '../app-context.js'
+import { collectAdminOverview } from '../modules/admin/overview.js'
 import { collectAdminSystemStatus } from '../modules/system/status.js'
 import { loadTimelineOrSynthetic } from '../modules/jobs/lifecycle/index.js'
 import { sendSuccess } from './envelope.js'
@@ -1994,30 +1995,8 @@ export async function registerRoutes(
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
 
-    const [userCount] = await ctx.db.select({ c: count() }).from(users)
-    const [activeJobCount] = await ctx.db
-      .select({ c: count() })
-      .from(jobs)
-      .where(
-        sql`${jobs.status} in ('queued','running','partial')`,
-      )
-    const [pendingTemplateCount] = await ctx.db
-      .select({ c: count() })
-      .from(templates)
-    const [ledgerEntryCount] = await ctx.db
-      .select({ c: count() })
-      .from(pointsLedger)
-
-    return sendSuccess(
-      reply,
-      {
-        userCount: Number(userCount?.c ?? 0),
-        activeJobCount: Number(activeJobCount?.c ?? 0),
-        pendingTemplateCount: Number(pendingTemplateCount?.c ?? 0),
-        ledgerEntryCount: Number(ledgerEntryCount?.c ?? 0),
-      },
-      req.requestId,
-    )
+    const overview = await collectAdminOverview(ctx.db)
+    return sendSuccess(reply, overview, req.requestId)
   })
 
   app.get(ApiPath.adminSystemStatus, async (req, reply) => {

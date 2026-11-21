@@ -70,7 +70,7 @@ const NAV: SidebarNavGroup[] = [
 ]
 
 const TITLES: Record<string, { title: string; description: string }> = {
-  '': { title: '管理总览', description: '全站运行状态与待办' },
+  '': { title: '管理总览', description: '今天的账、正在跑的任务，以及需要处理的异常' },
   users: { title: '用户管理', description: '账号、角色与状态 oversight' },
   ledger: { title: '积分流水', description: '全站充值、扣费与运营调整' },
   jobs: { title: '任务监管', description: '全站任务队列' },

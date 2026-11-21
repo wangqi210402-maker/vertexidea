@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AdminOverview, AdminSystemStatus } from '@vertexidea/shared'
-import { IconButton, Refresh, Stat } from '@vertexidea/ui'
+import { IconButton, Refresh } from '@vertexidea/ui'
 import { useNavigate } from 'react-router-dom'
 import { fetchAdminOverview, fetchAdminSystemStatus } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
+import { OverviewBoard } from './OverviewBoard'
 import { WorkloadPanel } from './WorkloadPanel'
 import styles from './admin.module.css'
 
@@ -71,81 +72,30 @@ export function AdminHomePage() {
       {error ? <p className={styles.errorText}>{error}</p> : null}
       {statusError ? <p className={styles.errorText}>{statusError}</p> : null}
 
-      {status?.workload ? <WorkloadPanel workload={status.workload} /> : null}
+      <OverviewBoard
+        overview={data}
+        status={status}
+        loading={loading && !data && !status}
+        onOpen={(path) => void navigate(path)}
+      />
 
-      {loading || !data ? (
-        <p className={styles.stateBlock}>加载中…</p>
-      ) : (
-        <>
-          <div className={styles.stats}>
-            <Stat label="用户" value={data.userCount.toLocaleString('zh-CN')} />
-            <Stat
-              label="进行中任务"
-              value={data.activeJobCount.toLocaleString('zh-CN')}
-            />
-            <Stat
-              label="待审模板"
-              value={data.pendingTemplateCount.toLocaleString('zh-CN')}
-              hint={data.pendingTemplateCount > 0 ? '需要处理' : '队列清空'}
-            />
-            <Stat
-              label="积分流水"
-              value={data.ledgerEntryCount.toLocaleString('zh-CN')}
-            />
-          </div>
-
-          <div className={styles.panel} style={{ marginBottom: 14 }}>
-            <div className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>快捷入口</h2>
-            </div>
-            <div className={styles.panelBody} style={{ padding: 12 }}>
-              <div className={styles.quickLinks}>
-                <button
-                  type="button"
-                  className={styles.quickLink}
-                  onClick={() => void navigate('/admin/users')}
-                >
-                  <span className={styles.quickLinkTitle}>用户管理</span>
-                  <span className={styles.quickLinkMeta}>
-                    {data.userCount} 个账号
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickLink}
-                  onClick={() => void navigate('/admin/ledger')}
-                >
-                  <span className={styles.quickLinkTitle}>积分流水</span>
-                  <span className={styles.quickLinkMeta}>
-                    {data.ledgerEntryCount} 条
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickLink}
-                  onClick={() => void navigate('/admin/jobs')}
-                >
-                  <span className={styles.quickLinkTitle}>任务监管</span>
-                  <span className={styles.quickLinkMeta}>
-                    {data.activeJobCount} 进行中
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickLink}
-                  onClick={() => void navigate('/admin/templates')}
-                >
-                  <span className={styles.quickLinkTitle}>模板审核</span>
-                  <span className={styles.quickLinkMeta}>
-                    {data.pendingTemplateCount} 待审
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-        </>
-      )}
+      {status?.workload ? (
+        <div className={styles.overviewTasks}>
+          <WorkloadPanel
+            workload={status.workload}
+            tasksOnly
+            tasksAction={
+              <button
+                type="button"
+                className={styles.textLink}
+                onClick={() => void navigate('/admin/jobs')}
+              >
+                全部任务
+              </button>
+            }
+          />
+        </div>
+      ) : null}
     </div>
   )
 }
