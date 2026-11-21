@@ -5,6 +5,10 @@ import type { Db } from '../../infra/pg.js'
 import type { ObjectStorePort } from '../../infra/object-store.js'
 import type { JobQueuePayload } from '../jobs/job-service.js'
 import { readDisk, readHostCpuPercent } from './host-sample.js'
+import {
+  parseWorkerHeartbeat,
+  WORKER_HEARTBEAT_KEY,
+} from './process-sample.js'
 import { loadRecentFinishedJobs, summarizeJobWindow } from './job-window.js'
 import { oldestWaitingMs } from './queue-wait.js'
 import { summarizeRequests } from './request-window.js'
@@ -77,6 +81,14 @@ function maximum(values: Array<number | null>): number | null {
   return Math.max(...present)
 }
 
+function lastNumber(values: Array<number | null>): number | null {
+  for (let i = values.length - 1; i >= 0; i -= 1) {
+    const value = values[i] ?? null
+    if (numeric(value)) return value
+  }
+  return null
+}
+
 /** Five-minute buckets. CPU and disk are averages; queue and latency keep the peak. */
 export function bucketStatusHistory(
   input: HistoryPoint[],
@@ -94,9 +106,15 @@ export function bucketStatusHistory(
     .map(([at, rows]) => ({
       at,
       cpuPercent: average(rows.map((row) => row.cpuPercent)),
+      workerCpuPercent: average(rows.map((row) => row.workerCpuPercent ?? null)),
       diskUsedPercent: average(rows.map((row) => row.diskUsedPercent)),
+      apiRssMb: average(rows.map((row) => row.apiRssMb ?? null)),
+      workerRssMb: average(rows.map((row) => row.workerRssMb ?? null)),
       queueWaiting: maximum(rows.map((row) => row.queueWaiting)),
+      queueDelayed: maximum(rows.map((row) => row.queueDelayed ?? null)),
       oldestWaitMs: maximum(rows.map((row) => row.oldestWaitMs)),
+      concurrencyActive: maximum(rows.map((row) => row.concurrencyActive ?? null)),
+      concurrencyLimit: lastNumber(rows.map((row) => row.concurrencyLimit ?? null)),
       requestP95: maximum(rows.map((row) => row.requestP95)),
       objectStoreMs: maximum(rows.map((row) => row.objectStoreMs)),
       jobsSucceeded: maximum(rows.map((row) => row.jobsSucceeded)),
@@ -119,11 +137,23 @@ function parseStored(raw: string): HistoryPoint | null {
     return {
       at: value.at,
       cpuPercent: numeric(value.cpuPercent ?? null) ? value.cpuPercent! : null,
+      workerCpuPercent: numeric(value.workerCpuPercent ?? null)
+        ? value.workerCpuPercent!
+        : null,
       diskUsedPercent: numeric(value.diskUsedPercent ?? null)
         ? value.diskUsedPercent!
         : null,
+      apiRssMb: numeric(value.apiRssMb ?? null) ? value.apiRssMb! : null,
+      workerRssMb: numeric(value.workerRssMb ?? null) ? value.workerRssMb! : null,
       queueWaiting: numeric(value.queueWaiting ?? null) ? value.queueWaiting! : null,
+      queueDelayed: numeric(value.queueDelayed ?? null) ? value.queueDelayed! : null,
       oldestWaitMs: numeric(value.oldestWaitMs ?? null) ? value.oldestWaitMs! : null,
+      concurrencyActive: numeric(value.concurrencyActive ?? null)
+        ? value.concurrencyActive!
+        : null,
+      concurrencyLimit: numeric(value.concurrencyLimit ?? null)
+        ? value.concurrencyLimit!
+        : null,
       requestP95: numeric(value.requestP95 ?? null) ? value.requestP95! : null,
       objectStoreMs: numeric(value.objectStoreMs ?? null)
         ? value.objectStoreMs!
@@ -280,17 +310,39 @@ async function writeStatusPoint(deps: StatusHistoryDeps): Promise<void> {
   if (disk) latestDisk = disk
 
   let queueWaiting: number | null = null
+  let queueDelayed: number | null = null
   let oldestWaitMs: number | null = null
+  let concurrencyActive: number | null = null
   try {
-    const counts = await deps.jobQueue.getJobCounts('waiting')
+    const counts = await deps.jobQueue.getJobCounts('waiting', 'delayed', 'active')
     queueWaiting = counts.waiting ?? 0
+    queueDelayed = counts.delayed ?? 0
+    concurrencyActive = counts.active ?? 0
     if (queueWaiting > 0) {
       oldestWaitMs = await oldestWaitingMs(deps.jobQueue, now)
     }
   } catch {
     queueWaiting = null
+    queueDelayed = null
     oldestWaitMs = null
+    concurrencyActive = null
   }
+
+  let workerCpuPercent: number | null = null
+  let workerRssMb: number | null = null
+  let concurrencyLimit: number | null = null
+  try {
+    const raw = await deps.redis.get(WORKER_HEARTBEAT_KEY)
+    const beat = raw ? parseWorkerHeartbeat(raw) : null
+    workerCpuPercent = beat?.host?.cpuPercent ?? null
+    workerRssMb = beat?.sample?.rssMb ?? null
+    concurrencyLimit = beat?.concurrencyLimit ?? null
+  } catch {
+    workerCpuPercent = null
+    workerRssMb = null
+    concurrencyLimit = null
+  }
+  const apiRssMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10
 
   let requestP95: number | null = null
   try {
@@ -320,9 +372,15 @@ async function writeStatusPoint(deps: StatusHistoryDeps): Promise<void> {
   const point: HistoryPoint = {
     at: now,
     cpuPercent,
+    workerCpuPercent,
     diskUsedPercent: disk?.usedPercent ?? null,
+    apiRssMb,
+    workerRssMb,
     queueWaiting,
+    queueDelayed,
     oldestWaitMs,
+    concurrencyActive,
+    concurrencyLimit,
     requestP95,
     objectStoreMs,
     jobsSucceeded,

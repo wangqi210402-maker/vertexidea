@@ -20,6 +20,7 @@ import {
 import { fetchAdminJobs } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDateTime } from '../lib/datetime'
+import { jobSpan, liveStatusLabel, liveStatusTone, taskRoleLabel } from './live-task'
 import { AdminJobDrawer } from './AdminJobDrawer'
 import { LedgerDateRange } from './LedgerDateRange'
 import styles from './admin.module.css'
@@ -43,15 +44,6 @@ const JOB_STATUSES = [
   JobStatus.Archived,
 ] as const
 
-function statusTone(
-  status: AdminJobRow['status'],
-): 'ok' | 'warn' | 'danger' | 'accent' | 'neutral' {
-  if (status === 'succeeded') return 'ok'
-  if (status === 'failed' || status === 'cancelled') return 'danger'
-  if (status === 'running' || status === 'partial') return 'accent'
-  if (status === 'queued') return 'warn'
-  return 'neutral'
-}
 
 export function AdminJobsPage() {
   const { requireToken, onError } = useApiGuard()
@@ -196,10 +188,13 @@ export function AdminJobsPage() {
                   <th>序号</th>
                   <th>用户</th>
                   <th>模块</th>
+                  <th>角色</th>
                   <th>消耗</th>
                   <th>进度</th>
+                  <th>历时</th>
                   <th>更新</th>
                   <th>状态</th>
+                  <th>说明</th>
                   <th className={styles.colActions} />
                 </tr>
               </thead>
@@ -231,15 +226,25 @@ export function AdminJobsPage() {
                         <span className={styles.cellTitle}>
                           {jobPlaceLabel(j.module, j.feature)}
                         </span>
+                        <span className={`${styles.cellMeta} ${styles.mono}`}>
+                          {j.id}
+                        </span>
                       </div>
                     </td>
+                    <td>{taskRoleLabel(j.role, j.parentId)}</td>
                     <td className={styles.mono}>{j.costPoints}</td>
                     <td className={styles.mono}>{j.progress}%</td>
+                    <td>{jobSpan(j.createdAt, j.updatedAt, j.status)}</td>
                     <td className={styles.cellMeta}>
                       {formatDateTime(j.updatedAt)}
                     </td>
                     <td>
-                      <Badge tone={statusTone(j.status)}>{j.status}</Badge>
+                      <Badge tone={liveStatusTone(j.status)}>
+                        {liveStatusLabel(j.status)}
+                      </Badge>
+                    </td>
+                    <td className={styles.noteCell} title={j.errorMessage ?? undefined}>
+                      {j.errorMessage?.trim() || '—'}
                     </td>
                     <td className={styles.colActions}>
                       <IconButton

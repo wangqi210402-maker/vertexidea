@@ -93,7 +93,7 @@ const TITLES: Record<string, { title: string; description: string }> = {
   },
   system: {
     title: '系统管理',
-    description: '进程、依赖与任务队列',
+    description: '一眼看清并发、连接和走势',
   },
   recharge: {
     title: '充值',

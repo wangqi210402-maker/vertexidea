@@ -78,6 +78,19 @@ export class SseHub {
     return `sse:user:${userId}`
   }
 
+  /** Open streams on this API process. */
+  connectionStats(): { total: number; userChannels: number; jobChannels: number } {
+    let total = 0
+    let userChannels = 0
+    let jobChannels = 0
+    for (const [channel, set] of this.subs) {
+      total += set.size
+      if (channel.startsWith('sse:user:')) userChannels += set.size
+      else if (channel.startsWith('sse:job:')) jobChannels += set.size
+    }
+    return { total, userChannels, jobChannels }
+  }
+
   /** Redis Stream key holding recent envelopes for catch-up. */
   bufferKey(channel: string): string {
     return `${channel}:buf`

@@ -1,13 +1,19 @@
 import type {
+  AdminConnectionGroup,
   AdminDiskSample,
   AdminHostSample,
   AdminJobWindow,
+  AdminLiveTask,
   AdminProcessSample,
   AdminRequestWindow,
   AdminSystemComponent,
   AdminSystemStatus,
+  AdminTaskBreakdown,
+  AdminWorkload,
 } from '@vertexidea/shared'
+import { jobs, users } from '@vertexidea/db'
 import type { Queue } from 'bullmq'
+import { count, desc, eq, inArray, sql as drizzleSql } from 'drizzle-orm'
 import type { Redis } from 'ioredis'
 import type postgres from 'postgres'
 import type { ObjectStorePort } from '../../infra/object-store.js'
@@ -45,6 +51,19 @@ const WORKER_OK_MS = 15_000
 export const WORKER_DEGRADED_MS = 30_000
 const OBJECT_STORE_TIMEOUT_MS = 3_000
 
+const OPEN_JOB_STATUSES = ['queued', 'running', 'partial'] as const
+const LIVE_TASK_LIMIT = 80
+
+export type OpenTaskLoad = {
+  tasks: AdminLiveTask[]
+  taskTotal: number
+  queuedJobs: number
+  runningJobs: number
+  partialJobs: number
+  runningUnits: number
+  breakdown: AdminTaskBreakdown[]
+}
+
 export type SystemStatusDeps = {
   sql: ReturnType<typeof postgres>
   redis: Redis
@@ -52,6 +71,13 @@ export type SystemStatusDeps = {
   jobQueue: Queue<JobQueuePayload>
   db?: Db
   loadRecentJobs?: (now: number) => Promise<FinishedJobTiming[]>
+  loadOpenTasks?: (now: number) => Promise<OpenTaskLoad>
+  sseConnections?: () => {
+    total: number
+    userChannels: number
+    jobChannels: number
+  }
+  httpConnections?: () => Promise<number | null>
   now?: number
 }
 
@@ -111,21 +137,26 @@ export async function collectAdminSystemStatus(
   deps: SystemStatusDeps,
 ): Promise<AdminSystemStatus> {
   const now = deps.now ?? Date.now()
-  const [pg, redisPing, store, beat, counts] = await Promise.all([
-    measure(() => pingPg(deps.sql)),
-    measure(() => pingRedis(deps.redis)),
-    measure(() =>
-      withTimeout(() => deps.objects.probe(), OBJECT_STORE_TIMEOUT_MS),
-    ),
-    measure(async () => {
-      const raw = await deps.redis.get(WORKER_HEARTBEAT_KEY)
-      if (!raw) return null
-      return parseWorkerHeartbeat(raw)
-    }),
-    measure(() =>
-      deps.jobQueue.getJobCounts('waiting', 'active', 'failed'),
-    ),
-  ])
+  const [pg, redisPing, store, beat, counts, pgConn, redisConn, httpConn, openTasks] =
+    await Promise.all([
+      measure(() => pingPg(deps.sql)),
+      measure(() => pingRedis(deps.redis)),
+      measure(() =>
+        withTimeout(() => deps.objects.probe(), OBJECT_STORE_TIMEOUT_MS),
+      ),
+      measure(async () => {
+        const raw = await deps.redis.get(WORKER_HEARTBEAT_KEY)
+        if (!raw) return null
+        return parseWorkerHeartbeat(raw)
+      }),
+      measure(() =>
+        deps.jobQueue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+      ),
+      postgresConnections(deps.sql),
+      redisConnections(deps.redis),
+      readHttpConnections(deps),
+      readOpenTasks(deps, now),
+    ])
 
   const postgres: AdminSystemComponent = pg.ok
     ? {
@@ -255,6 +286,16 @@ export async function collectAdminSystemStatus(
       history: series.history,
       historyDay: series.historyDay,
     },
+    workload: buildWorkload({
+      workerState: worker.state,
+      limit: beat.ok ? (beat.value?.concurrencyLimit ?? null) : null,
+      counts: counts.ok ? counts.value : null,
+      postgres: pgConn,
+      redis: redisConn,
+      http: httpConn,
+      sse: readSseConnections(deps),
+      openTasks,
+    }),
   }
 }
 
@@ -371,4 +412,361 @@ function requestWindow(now: number): AdminRequestWindow {
       p95: null,
     }
   }
+}
+
+function countOrNull(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function buildWorkload(input: {
+  workerState: AdminSystemComponent['state']
+  limit: number | null
+  counts: { waiting?: number; active?: number; delayed?: number } | null
+  postgres: AdminConnectionGroup
+  redis: AdminConnectionGroup
+  http: number | null
+  sse: { total: number; userChannels: number; jobChannels: number } | null
+  openTasks: OpenTaskLoad | null
+}): AdminWorkload {
+  const httpGroup: AdminConnectionGroup = {
+    id: 'http',
+    label: '入站连接',
+    total: input.http,
+    detail:
+      input.http == null
+        ? '读不到当前连到 API 的连接'
+        : '当前连到 API 的连接，含页面长连接',
+    rows: input.http == null ? [] : [{ label: '当前连接', count: input.http }],
+  }
+  const sseGroup: AdminConnectionGroup = input.sse
+    ? {
+        id: 'sse',
+        label: '页面长连接',
+        total: input.sse.total,
+        detail: `账号频道 ${input.sse.userChannels} · 任务频道 ${input.sse.jobChannels}`,
+        rows: [
+          { label: '账号频道', count: input.sse.userChannels },
+          { label: '任务频道', count: input.sse.jobChannels },
+        ],
+      }
+    : {
+        id: 'sse',
+        label: '页面长连接',
+        total: null,
+        detail: '未采集',
+        rows: [],
+      }
+  const known = [input.postgres.total, input.redis.total, input.http].filter(
+    (value): value is number => value != null,
+  )
+  const tasks = input.openTasks
+  return {
+    concurrencyLimit: input.limit,
+    concurrencyLimitStale: input.limit != null && input.workerState !== 'ok',
+    concurrencyActive: input.counts ? (input.counts.active ?? 0) : null,
+    concurrencyWaiting: input.counts ? (input.counts.waiting ?? 0) : null,
+    concurrencyDelayed: input.counts ? countOrNull(input.counts.delayed) ?? 0 : null,
+    queuedJobs: tasks?.queuedJobs ?? null,
+    runningJobs: tasks?.runningJobs ?? null,
+    partialJobs: tasks?.partialJobs ?? null,
+    runningUnits: tasks?.runningUnits ?? null,
+    connectionTotal: known.length > 0 ? known.reduce((sum, value) => sum + value, 0) : null,
+    connections: [input.postgres, input.redis, httpGroup, sseGroup],
+    tasks: tasks?.tasks ?? [],
+    taskTotal: tasks?.taskTotal ?? null,
+    breakdown: tasks?.breakdown ?? [],
+  }
+}
+
+function readSseConnections(
+  deps: SystemStatusDeps,
+): { total: number; userChannels: number; jobChannels: number } | null {
+  if (!deps.sseConnections) return null
+  try {
+    const value = deps.sseConnections()
+    if (!value || !Number.isFinite(value.total)) return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+async function readHttpConnections(deps: SystemStatusDeps): Promise<number | null> {
+  if (!deps.httpConnections) return null
+  try {
+    const value = await deps.httpConnections()
+    return typeof value === 'number' && Number.isFinite(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+type PgActivityApp = {
+  application?: unknown
+  state?: unknown
+  n?: unknown
+  max_connections?: unknown
+}
+
+async function postgresConnections(
+  sql: SystemStatusDeps['sql'],
+): Promise<AdminConnectionGroup> {
+  try {
+    const apps = await sql<PgActivityApp[]>`
+      select coalesce(nullif(application_name, ''), '未命名') as application,
+             coalesce(state, '未知') as state,
+             count(*)::int as n,
+             (select setting::int from pg_settings where name = 'max_connections') as max_connections
+      from pg_stat_activity
+      where datname = current_database()
+      group by 1, 2
+      order by 3 desc
+      limit 12
+    `
+    return postgresConnectionGroup(Array.isArray(apps) ? apps : [])
+  } catch (err) {
+    return missingGroup(
+      'postgres',
+      'PostgreSQL',
+      publicDetail(err instanceof Error ? err.message : '读不到数据库连接'),
+    )
+  }
+}
+
+function postgresConnectionGroup(apps: PgActivityApp[]): AdminConnectionGroup {
+  let total = 0
+  let active = 0
+  let idle = 0
+  let idleInTx = 0
+  let max: number | null = null
+  const rows: AdminConnectionGroup['rows'] = []
+  for (const row of apps) {
+    const n = asCount(row.n)
+    if (n == null) continue
+    total += n
+    const state = textOr(row.state, '未知')
+    if (state === 'active') active += n
+    else if (state === 'idle') idle += n
+    else if (state === 'idle in transaction') idleInTx += n
+    if (max == null) max = asCount(row.max_connections)
+    rows.push({
+      label: `${textOr(row.application, '未命名')} · ${pgStateLabel(state)}`,
+      count: n,
+    })
+  }
+  if (total === 0) return missingGroup('postgres', 'PostgreSQL', '读不到数据库连接')
+  if (max != null) rows.push({ label: '连接上限', count: max })
+  const cap = max == null ? '' : ` · 上限 ${max}`
+  return {
+    id: 'postgres',
+    label: 'PostgreSQL',
+    total,
+    detail: `活跃 ${active} · 空闲 ${idle} · 事务中空闲 ${idleInTx}${cap}`,
+    rows,
+  }
+}
+
+function pgStateLabel(state: string): string {
+  if (state === 'active') return '活跃查询'
+  if (state === 'idle') return '空闲'
+  if (state === 'idle in transaction') return '事务中空闲'
+  return state
+}
+
+async function redisConnections(redis: Redis): Promise<AdminConnectionGroup> {
+  const info = (redis as { info?: (section?: string) => Promise<string> }).info
+  if (typeof info !== 'function') {
+    return missingGroup('redis', 'Redis', '读不到客户端数')
+  }
+  try {
+    const raw = await info.call(redis, 'clients')
+    return redisConnectionGroup(typeof raw === 'string' ? raw : '')
+  } catch (err) {
+    return missingGroup(
+      'redis',
+      'Redis',
+      publicDetail(err instanceof Error ? err.message : '读不到客户端数'),
+    )
+  }
+}
+
+function redisConnectionGroup(raw: string): AdminConnectionGroup {
+  const fields = parseInfo(raw)
+  const total = asCount(fields.connected_clients)
+  if (total == null) return missingGroup('redis', 'Redis', '读不到客户端数')
+  const blocked = asCount(fields.blocked_clients)
+  const pubsub = asCount(fields.pubsub_clients)
+  const max = asCount(fields.maxclients)
+  const rows = [
+    { label: '已连接', count: total },
+    ...(blocked == null ? [] : [{ label: '阻塞', count: blocked }]),
+    ...(pubsub == null ? [] : [{ label: '订阅', count: pubsub }]),
+    ...(max == null ? [] : [{ label: '客户端上限', count: max }]),
+  ]
+  const parts = [`已连接 ${total}`]
+  if (blocked != null) parts.push(`阻塞 ${blocked}`)
+  if (pubsub != null) parts.push(`订阅 ${pubsub}`)
+  if (max != null) parts.push(`上限 ${max}`)
+  return {
+    id: 'redis',
+    label: 'Redis',
+    total,
+    detail: parts.join(' · '),
+    rows,
+  }
+}
+
+function parseInfo(raw: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const index = trimmed.indexOf(':')
+    if (index <= 0) continue
+    fields[trimmed.slice(0, index)] = trimmed.slice(index + 1)
+  }
+  return fields
+}
+
+function missingGroup(
+  id: AdminConnectionGroup['id'],
+  label: string,
+  detail: string,
+): AdminConnectionGroup {
+  return { id, label, total: null, detail, rows: [] }
+}
+
+function asCount(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
+}
+
+function textOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback
+}
+
+async function readOpenTasks(
+  deps: SystemStatusDeps,
+  now: number,
+): Promise<OpenTaskLoad | null> {
+  try {
+    if (deps.loadOpenTasks) return await deps.loadOpenTasks(now)
+    if (!deps.db) return null
+    return await queryOpenTasks(deps.db, now)
+  } catch {
+    return null
+  }
+}
+
+async function queryOpenTasks(db: Db, now: number): Promise<OpenTaskLoad> {
+  const grouped = await db
+    .select({
+      module: jobs.module,
+      feature: jobs.feature,
+      status: jobs.status,
+      role: jobs.role,
+      c: count(),
+    })
+    .from(jobs)
+    .where(inArray(jobs.status, [...OPEN_JOB_STATUSES]))
+    .groupBy(jobs.module, jobs.feature, jobs.status, jobs.role)
+
+  let taskTotal = 0
+  let queuedJobs = 0
+  let runningJobs = 0
+  let partialJobs = 0
+  let runningUnits = 0
+  const breakdownMap = new Map<string, AdminTaskBreakdown>()
+  for (const row of grouped) {
+    const n = Number(row.c)
+    if (!Number.isFinite(n)) continue
+    taskTotal += n
+    if (row.status === 'queued') queuedJobs += n
+    if (row.status === 'running') {
+      runningJobs += n
+      if (row.role === 'unit') runningUnits += n
+    }
+    if (row.status === 'partial') partialJobs += n
+    const key = `${row.module}\0${row.feature}\0${row.status}`
+    const current = breakdownMap.get(key)
+    if (current) current.count += n
+    else {
+      breakdownMap.set(key, {
+        module: row.module,
+        feature: row.feature,
+        status: row.status,
+        count: n,
+      })
+    }
+  }
+
+  const rows = await db
+    .select({
+      id: jobs.id,
+      module: jobs.module,
+      feature: jobs.feature,
+      role: jobs.role,
+      status: jobs.status,
+      progress: jobs.progress,
+      costPoints: jobs.costPoints,
+      providerKey: jobs.providerKey,
+      errorMessage: jobs.errorMessage,
+      parentId: jobs.parentId,
+      unitIndex: jobs.unitIndex,
+      createdAt: jobs.createdAt,
+      updatedAt: jobs.updatedAt,
+      userDisplayName: users.displayName,
+      userPhoneMasked: users.phoneMasked,
+      userEmail: users.email,
+    })
+    .from(jobs)
+    .innerJoin(users, eq(users.id, jobs.userId))
+    .where(inArray(jobs.status, [...OPEN_JOB_STATUSES]))
+    .orderBy(
+      drizzleSql`case ${jobs.status} when 'running' then 0 when 'partial' then 1 else 2 end`,
+      desc(jobs.updatedAt),
+    )
+    .limit(LIVE_TASK_LIMIT)
+
+  return {
+    taskTotal,
+    queuedJobs,
+    runningJobs,
+    partialJobs,
+    runningUnits,
+    breakdown: [...breakdownMap.values()].sort((a, b) => b.count - a.count),
+    tasks: rows.map((row) => {
+      const created = row.createdAt.getTime()
+      return {
+        id: row.id,
+        userDisplayName: row.userDisplayName,
+        userPhoneMasked: row.userPhoneMasked,
+        userEmail: row.userEmail,
+        module: row.module,
+        feature: row.feature,
+        role: row.role,
+        status: row.status,
+        progress: row.progress,
+        costPoints: row.costPoints,
+        providerKey: row.providerKey,
+        errorMessage: clipText(row.errorMessage),
+        parentId: row.parentId,
+        unitIndex: row.unitIndex,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        ageMs: Number.isFinite(created) ? Math.max(0, now - created) : 0,
+      }
+    }),
+  }
+}
+
+function clipText(value: string | null): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  return trimmed.length > 300 ? `${trimmed.slice(0, 300)}…` : trimmed
 }

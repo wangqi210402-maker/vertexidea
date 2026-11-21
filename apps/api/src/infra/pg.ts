@@ -12,6 +12,8 @@ export type PgBundle = {
 export type CreatePgOptions = {
   /** Connection pool size (default 10). Worker should use WORKER_CONCURRENCY + 4. */
   max?: number
+  /** Shown in pg_stat_activity so admin can tell API and worker pools apart. */
+  applicationName?: string
 }
 
 export function createPg(
@@ -23,6 +25,9 @@ export function createPg(
     max,
     idle_timeout: 20,
     connect_timeout: 10,
+    connection: {
+      application_name: options.applicationName ?? 'vertexidea',
+    },
   })
   const db = drizzle(sql, { schema })
   return { sql, db }

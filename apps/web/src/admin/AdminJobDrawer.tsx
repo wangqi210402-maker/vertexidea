@@ -11,19 +11,10 @@ import { Badge, Drawer } from '@vertexidea/ui'
 import { fetchAdminJobDetail } from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDateTime } from '../lib/datetime'
+import { liveStatusLabel, liveStatusTone, taskRoleLabel } from './live-task'
 import styles from './admin.module.css'
 
 const POLL_MS = 2500
-
-function statusTone(
-  status: AdminJobRow['status'],
-): 'ok' | 'warn' | 'danger' | 'accent' | 'neutral' {
-  if (status === 'succeeded') return 'ok'
-  if (status === 'failed' || status === 'cancelled') return 'danger'
-  if (status === 'running' || status === 'partial') return 'accent'
-  if (status === 'queued') return 'warn'
-  return 'neutral'
-}
 
 function isOpenStatus(status: AdminJobRow['status']): boolean {
   return status === 'queued' || status === 'running' || status === 'partial'
@@ -120,7 +111,9 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
       {detail ? (
         <div className={styles.drawerStack}>
           <div className={styles.drawerBadges}>
-            <Badge tone={statusTone(detail.status)}>{detail.status}</Badge>
+            <Badge tone={liveStatusTone(detail.status)}>
+              {liveStatusLabel(detail.status)}
+            </Badge>
             <Badge tone="neutral">{detail.progress}%</Badge>
             {timeline.some((e) => e.synthetic) ? (
               <Badge tone="warn">合成时间线</Badge>
@@ -156,9 +149,9 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
               </dd>
               <dt>角色</dt>
               <dd>
-                {detail.role}
+                {taskRoleLabel(detail.role, detail.parentId)}
                 {detail.parentId ? (
-                  <span className={styles.cellMeta}> · parent {detail.parentId}</span>
+                  <span className={styles.cellMeta}> · 属于 {detail.parentId}</span>
                 ) : null}
               </dd>
               <dt>积分</dt>

@@ -2029,6 +2029,13 @@ export async function registerRoutes(
       objects: ctx.objects,
       jobQueue: ctx.jobQueue,
       db: ctx.db,
+      sseConnections: () => ctx.sse.connectionStats(),
+      httpConnections: () =>
+        new Promise((resolve) => {
+          app.server.getConnections((err, count) => {
+            resolve(err ? null : count)
+          })
+        }),
     })
     return sendSuccess(reply, status, req.requestId)
   })

@@ -79,7 +79,7 @@ export type BuiltApp = {
 }
 
 export async function buildApp(config: AppConfig): Promise<BuiltApp> {
-  const pg = createPg(config.DATABASE_URL)
+  const pg = createPg(config.DATABASE_URL, { applicationName: 'vertexidea-api' })
   const redis = createRedis(config.REDIS_URL)
   const objects = await createObjectStoreReady(config)
 

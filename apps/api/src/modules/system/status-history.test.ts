@@ -15,9 +15,15 @@ function point(
   return {
     at,
     cpuPercent: patch.cpu ?? null,
+    workerCpuPercent: null,
     diskUsedPercent: null,
+    apiRssMb: null,
+    workerRssMb: null,
     queueWaiting: patch.queue ?? null,
+    queueDelayed: null,
     oldestWaitMs: null,
+    concurrencyActive: null,
+    concurrencyLimit: null,
     requestP95: patch.p95 ?? null,
     jobsSucceeded: null,
     jobsFailed: null,
@@ -80,5 +86,18 @@ describe('24h status history', () => {
       queueWaiting: 2,
       requestP95: 15,
     })
+  })
+
+  it('keeps the latest concurrency cap and the peak of slots in use', () => {
+    const buckets = bucketStatusHistory(
+      [
+        { ...point(0), concurrencyActive: 2, concurrencyLimit: 24 },
+        { ...point(60_000), concurrencyActive: 8, concurrencyLimit: 16 },
+        { ...point(5 * 60_000), concurrencyActive: 1, concurrencyLimit: 24 },
+      ],
+      5 * 60_000,
+    )
+    expect(buckets[0]).toMatchObject({ concurrencyActive: 8, concurrencyLimit: 16 })
+    expect(buckets[1]).toMatchObject({ concurrencyActive: 1, concurrencyLimit: 24 })
   })
 })

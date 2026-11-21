@@ -52,6 +52,7 @@ async function main(): Promise<void> {
   configureMediaIngest(config.MEDIA_INGEST_CONCURRENCY)
   const pg = createPg(config.DATABASE_URL, {
     max: config.WORKER_CONCURRENCY + 4,
+    applicationName: 'vertexidea-worker',
   })
   const redis = createRedis(config.REDIS_URL)
   const objects = await createObjectStoreReady(config)
@@ -218,7 +219,9 @@ async function main(): Promise<void> {
   console.info('[worker] listening on', JOB_QUEUE_NAME)
 
   const writeHeartbeat = async () => {
-    const body = await encodeWorkerHeartbeat()
+    const body = await encodeWorkerHeartbeat({
+      concurrencyLimit: config.WORKER_CONCURRENCY,
+    })
     await redis.set(WORKER_HEARTBEAT_KEY, body)
   }
   await writeHeartbeat()

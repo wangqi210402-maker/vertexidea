@@ -48,13 +48,18 @@ export type ParsedWorkerHeartbeat = {
   at: number
   sample: ProcessSampleNumbers | null
   host: WorkerHostNumbers | null
+  /** Worker slot cap. Null on heartbeats that did not report it. */
+  concurrencyLimit: number | null
 }
 
 function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export async function encodeWorkerHeartbeat(now = Date.now()): Promise<string> {
+export async function encodeWorkerHeartbeat(
+  options: { now?: number; concurrencyLimit?: number } = {},
+): Promise<string> {
+  const now = options.now ?? Date.now()
   const sample = readProcessSample()
   let cpuPercent: number | null = null
   let diskUsedPercent: number | null = null
@@ -75,6 +80,7 @@ export async function encodeWorkerHeartbeat(now = Date.now()): Promise<string> {
     diskFreeMb = null
     diskTotalMb = null
   }
+  const concurrencyLimit = positiveInt(options.concurrencyLimit)
   return JSON.stringify({
     t: now,
     ...sample,
@@ -82,7 +88,13 @@ export async function encodeWorkerHeartbeat(now = Date.now()): Promise<string> {
     diskUsedPercent,
     diskFreeMb,
     diskTotalMb,
+    ...(concurrencyLimit == null ? {} : { concurrencyLimit }),
   })
+}
+
+function positiveInt(value: number | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value <= 0) return null
+  return Math.floor(value)
 }
 
 /** Numeric timestamps stay readable. JSON adds the process sample. */
@@ -104,14 +116,25 @@ export function parseWorkerHeartbeat(raw: string): ParsedWorkerHeartbeat | null 
         eventLoopDelayMs == null
           ? null
           : { uptimeSec, rssMb, heapUsedMb, eventLoopDelayMs }
-      return { at, sample, host: hostFrom(value) }
+      return {
+        at,
+        sample,
+        host: hostFrom(value),
+        concurrencyLimit: positiveLimit(value.concurrencyLimit),
+      }
     } catch {
       return null
     }
   }
   const at = Number(trimmed)
   if (!Number.isFinite(at)) return null
-  return { at, sample: null, host: null }
+  return { at, sample: null, host: null, concurrencyLimit: null }
+}
+
+function positiveLimit(value: unknown): number | null {
+  const n = finite(value)
+  if (n == null || n <= 0) return null
+  return Math.floor(n)
 }
 
 function hostFrom(value: Record<string, unknown>): WorkerHostNumbers | null {

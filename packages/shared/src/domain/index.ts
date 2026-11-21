@@ -183,6 +183,11 @@ export type {
   AdminHostSample,
   AdminJobWindow,
   AdminStatusHistoryPoint,
+  AdminConnectionRow,
+  AdminConnectionGroup,
+  AdminLiveTask,
+  AdminTaskBreakdown,
+  AdminWorkload,
 } from './admin.js'
 export type {
   NotificationKind,

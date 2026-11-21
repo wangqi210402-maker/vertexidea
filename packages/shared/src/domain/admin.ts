@@ -159,9 +159,18 @@ export type AdminJobWindow = {
 export type AdminStatusHistoryPoint = {
   at: string
   cpuPercent: number | null
+  /** Worker host CPU from its heartbeat. Null before that field was sampled. */
+  workerCpuPercent: number | null
   diskUsedPercent: number | null
+  apiRssMb: number | null
+  workerRssMb: number | null
   queueWaiting: number | null
+  queueDelayed: number | null
   oldestWaitMs: number | null
+  /** Jobs the worker is executing. */
+  concurrencyActive: number | null
+  /** Worker slot cap. Null when the heartbeat did not report it. */
+  concurrencyLimit: number | null
   requestP95: number | null
   objectStoreMs: number | null
   jobsSucceeded: number | null
@@ -184,11 +193,78 @@ export type AdminSystemPerformance = {
   historyDay: AdminStatusHistoryPoint[]
 }
 
+export type AdminConnectionRow = {
+  label: string
+  count: number
+}
+
+/** One connection family. `total` is null when that family could not be read. */
+export type AdminConnectionGroup = {
+  id: 'postgres' | 'redis' | 'http' | 'sse'
+  label: string
+  total: number | null
+  detail: string
+  rows: AdminConnectionRow[]
+}
+
+/** An open generation job. No input payload and no signed media. */
+export type AdminLiveTask = {
+  id: string
+  userDisplayName: string
+  userPhoneMasked: string | null
+  userEmail: string | null
+  module: string
+  feature: string
+  role: string
+  status: string
+  progress: number
+  costPoints: number
+  providerKey: string | null
+  errorMessage: string | null
+  parentId: string | null
+  unitIndex: number | null
+  createdAt: string
+  updatedAt: string
+  ageMs: number
+}
+
+export type AdminTaskBreakdown = {
+  module: string
+  feature: string
+  status: string
+  count: number
+}
+
+/**
+ * Live capacity, connections, and open jobs.
+ * `connectionTotal` adds database, Redis, and inbound sockets.
+ * Page streams are already inside the inbound count, so they are not added again.
+ */
+export type AdminWorkload = {
+  concurrencyLimit: number | null
+  concurrencyLimitStale: boolean
+  concurrencyActive: number | null
+  concurrencyWaiting: number | null
+  concurrencyDelayed: number | null
+  queuedJobs: number | null
+  runningJobs: number | null
+  partialJobs: number | null
+  /** `role=unit` rows whose status is running. */
+  runningUnits: number | null
+  connectionTotal: number | null
+  connections: AdminConnectionGroup[]
+  tasks: AdminLiveTask[]
+  /** Open jobs in the database. Null when the count could not be read. */
+  taskTotal: number | null
+  breakdown: AdminTaskBreakdown[]
+}
+
 /** Admin-only snapshot. No secrets, proxy URLs, or connection strings. */
 export type AdminSystemStatus = {
   checkedAt: string
   components: AdminSystemComponent[]
   performance: AdminSystemPerformance
+  workload: AdminWorkload
 }
 
 export type { Job, PointsLedgerEntry }
