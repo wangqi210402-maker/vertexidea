@@ -275,7 +275,9 @@ export class RechargeService {
         .for('update')
         .limit(1)
       if (!order) return { kind: 'missing' as const }
-      if (order.status === 'paid') {
+      // paidAt survives a status overwrite. A retry must not credit again
+      // just because expiry or close replaced `paid` with `expired`.
+      if (order.status === 'paid' || order.paidAt) {
         return { kind: 'duplicate' as const }
       }
       if (!paymentAmountMatches(order.amountFen, input.amountFen)) {
@@ -484,7 +486,10 @@ export class RechargeService {
         throw AppError.validation('暂时无法关闭，请稍后再试')
       }
     }
-    await this.patch(row.id, { status: 'closed', codeUrl: null })
+    const closed = await this.patch(row.id, { status: 'closed', codeUrl: null })
+    if (closed) return
+    const fresh = await this.mustGet(row.id)
+    if (fresh.status === 'paid') throw AppError.validation('这笔订单已支付')
   }
 
   private async findOpen(orgId: string): Promise<RechargeOrderRow | null> {
@@ -584,6 +589,12 @@ export class RechargeService {
     }
   }
 
+  /**
+   * Close, expire, and failure writes must not land on a row a payment
+   * notify already marked paid. Crediting is exactly-once only while that
+   * paid status stays put; writing `closed` or `expired` over it lets the
+   * provider retry credit the wallet again.
+   */
   private async patch(
     id: string,
     set: {
@@ -592,11 +603,18 @@ export class RechargeService {
       providerTradeNo?: string | null
       failureReason?: string | null
     },
-  ): Promise<void> {
-    await this.db
+  ): Promise<boolean> {
+    const updated = await this.db
       .update(rechargeOrders)
       .set({ ...set, updatedAt: new Date() })
-      .where(eq(rechargeOrders.id, id))
+      .where(
+        and(
+          eq(rechargeOrders.id, id),
+          inArray(rechargeOrders.status, [...OPEN_STATUSES]),
+        ),
+      )
+      .returning({ id: rechargeOrders.id })
+    return updated.length > 0
   }
 }
 
