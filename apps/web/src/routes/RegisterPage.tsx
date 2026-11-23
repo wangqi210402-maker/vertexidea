@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { assertPasswordCharset, normalizeCnMobile, stripHan } from '@vertexidea/shared'
 import { Button, Field, Input } from '@vertexidea/ui'
 import { ApiClientError } from '../api/client'
@@ -17,6 +17,13 @@ function codeDigits(value: string): string {
   return value.replace(/\D/g, '').slice(0, 6)
 }
 
+function inviteCodeText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^23456789abcdefghjkmnpqrstuvwxyz]/g, '')
+    .slice(0, 8)
+}
+
 function plausibleEmail(value: string): boolean {
   const email = value.trim().toLowerCase()
   return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -25,6 +32,7 @@ function plausibleEmail(value: string): boolean {
 export function RegisterPage() {
   const { status, register } = useAuth()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const sms = useSmsCode('register')
   const emailCode = useEmailCode('register')
   const idempotencyKey = useRef(crypto.randomUUID())
@@ -35,6 +43,9 @@ export function RegisterPage() {
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [inviteCode, setInviteCode] = useState(() =>
+    inviteCodeText(params.get('code') ?? ''),
+  )
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -96,12 +107,14 @@ export function RegisterPage() {
               code,
               password,
               ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+              ...(inviteCode ? { inviteCode } : {}),
             }
           : {
               email: email.trim(),
               code,
               password,
               ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+              ...(inviteCode ? { inviteCode } : {}),
             },
         idempotencyKey.current,
       )
@@ -196,6 +209,20 @@ export function RegisterPage() {
             onInvalid={onInvalidZh}
             minLength={8}
             required
+          />
+        </Field>
+        <Field label="邀请码（选填）" htmlFor="register-invite">
+          <Input
+            id="register-invite"
+            value={inviteCode}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={8}
+            placeholder="通过邀请链接打开时会自动填入"
+            onChange={(ev) => {
+              clearValidity(ev)
+              setInviteCode(inviteCodeText(ev.target.value))
+            }}
           />
         </Field>
         <Field label="显示名" htmlFor="register-name">

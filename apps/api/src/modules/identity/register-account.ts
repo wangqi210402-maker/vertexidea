@@ -1,6 +1,7 @@
 import {
   cnMobileNational,
   normalizeCnMobile,
+  readInviteCode,
   type EmailRegisterRequest,
   type LoginResponse,
 } from '@vertexidea/shared'
@@ -14,14 +15,17 @@ export async function registerAccount(
     code: string
     password: string
     displayName?: string
+    inviteCode?: string
   },
   deps: {
     phoneTaken: (phoneE164: string) => Promise<boolean>
     consumeCode: (phoneE164: string, code: string) => Promise<boolean>
+    resolveInviter?: (code: string) => Promise<string>
     provision: (input: {
       phoneE164: string
       password: string
       displayName: string
+      invitedByUserId: string | null
     }) => Promise<string>
     issueSession: (userId: string) => Promise<LoginResponse>
   },
@@ -34,6 +38,7 @@ export async function registerAccount(
   }
   const code = input.code?.trim() ?? ''
   if (!/^\d{6}$/.test(code)) throw AppError.validation('验证码格式不正确')
+  const invitedByUserId = await resolveInvitedBy(input.inviteCode, deps.resolveInviter)
   const consumed = await deps.consumeCode(phoneE164, code)
   if (!consumed) throw AppError.validation('验证码错误或已过期')
   if (await deps.phoneTaken(phoneE164)) throw AppError.conflict('该手机号已注册')
@@ -48,6 +53,7 @@ export async function registerAccount(
       phoneE164,
       password: input.password,
       displayName,
+      invitedByUserId,
     })
   } catch (err) {
     if (isUniqueViolation(err)) throw AppError.conflict('该手机号已注册')
@@ -61,10 +67,12 @@ export async function registerWithEmail(
   deps: {
     emailTaken: (email: string) => Promise<boolean>
     consumeCode: (email: string, code: string) => Promise<boolean>
+    resolveInviter?: (code: string) => Promise<string>
     provision: (input: {
       email: string
       password: string
       displayName: string
+      invitedByUserId: string | null
     }) => Promise<string>
     issueSession: (userId: string) => Promise<LoginResponse>
     normalize: (email: string) => string | null
@@ -78,6 +86,7 @@ export async function registerWithEmail(
   }
   const code = input.code?.trim() ?? ''
   if (!/^\d{6}$/.test(code)) throw AppError.validation('验证码格式不正确')
+  const invitedByUserId = await resolveInvitedBy(input.inviteCode, deps.resolveInviter)
   const consumed = await deps.consumeCode(email, code)
   if (!consumed) throw AppError.validation('验证码错误或已过期')
   if (await deps.emailTaken(email)) throw AppError.conflict('该邮箱已注册')
@@ -89,10 +98,22 @@ export async function registerWithEmail(
       email,
       password: input.password,
       displayName,
+      invitedByUserId,
     })
   } catch (err) {
     if (isUniqueViolation(err)) throw AppError.conflict('该邮箱已注册')
     throw err
   }
   return deps.issueSession(userId)
+}
+
+async function resolveInvitedBy(
+  inviteCode: string | undefined,
+  resolveInviter: ((code: string) => Promise<string>) | undefined,
+): Promise<string | null> {
+  const invite = readInviteCode(inviteCode)
+  if (!invite.ok) throw AppError.validation('邀请码不正确')
+  if (!invite.code) return null
+  if (!resolveInviter) throw AppError.internal('邀请码校验缺失')
+  return resolveInviter(invite.code)
 }

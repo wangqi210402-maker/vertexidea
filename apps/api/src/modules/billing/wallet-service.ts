@@ -4,11 +4,14 @@ import {
   adminLedgerDayBounds,
   adminLedgerMatches,
   classifyAdminLedger,
+  nextAdminGrantedBalance,
   parseAdminLedgerDay,
   parseAdminLedgerFlow,
+  splitCommissionableSpend,
   type AdminLedgerEntry,
   type PointsLedgerEntry,
 } from '@vertexidea/shared'
+import { creditInviteReward } from '../referral/reward.js'
 import type { Db } from '../../infra/pg.js'
 import { newId } from '../../infra/ids.js'
 import { AppError } from '../../http/errors.js'
@@ -90,16 +93,19 @@ export class WalletService {
         })
       }
       const balanceAfter = w.pointsBalance - cost
+      const split = splitCommissionableSpend(w.adminGrantedBalance ?? 0, cost)
+      const ledgerId = newId('led')
       await tx
         .update(wallets)
         .set({
           pointsBalance: balanceAfter,
+          adminGrantedBalance: split.adminGrantedAfter,
           version: w.version + 1,
           updatedAt: new Date(),
         })
         .where(eq(wallets.orgId, params.orgId))
       await tx.insert(pointsLedger).values({
-        id: newId('led'),
+        id: ledgerId,
         orgId: params.orgId,
         userId: params.userId,
         delta: -cost,
@@ -107,6 +113,11 @@ export class WalletService {
         category: params.category,
         reason: params.reason,
         jobId: params.jobId,
+      })
+      await creditInviteReward(tx, {
+        spenderUserId: params.userId,
+        commissionable: split.commissionable,
+        sourceLedgerId: ledgerId,
       })
       return true
     })
@@ -160,10 +171,15 @@ export class WalletService {
           delta,
         })
       }
+      const adminGrantedBalance = nextAdminGrantedBalance(
+        w.adminGrantedBalance ?? 0,
+        delta,
+      )
       await tx
         .update(wallets)
         .set({
           pointsBalance: next,
+          adminGrantedBalance,
           version: w.version + 1,
           updatedAt: new Date(),
         })

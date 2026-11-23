@@ -144,4 +144,47 @@ describe('registerAccount', () => {
     expect(provisions).toBe(1)
     expect(second).toEqual(first)
   })
+
+  it('resolves an invite code before consuming the verification code', async () => {
+    const order: string[] = []
+    await registerAccount(
+      { ...input, inviteCode: 'DEMU234A' },
+      {
+        phoneTaken: async () => false,
+        resolveInviter: async (code) => {
+          order.push(`invite:${code}`)
+          return 'parent'
+        },
+        consumeCode: async () => {
+          order.push('code')
+          return true
+        },
+        provision: async (provisioned) => {
+          order.push(`parent:${provisioned.invitedByUserId}`)
+          return 'user_1'
+        },
+        issueSession: async () => session,
+      },
+    )
+    expect(order).toEqual(['invite:demu234a', 'code', 'parent:parent'])
+  })
+
+  it('rejects a malformed invite code before consuming the verification code', async () => {
+    let consumed = 0
+    await expect(
+      registerAccount(
+        { ...input, inviteCode: 'nope' },
+        {
+          phoneTaken: async () => false,
+          consumeCode: async () => {
+            consumed += 1
+            return true
+          },
+          provision: async () => 'user_1',
+          issueSession: async () => session,
+        },
+      ),
+    ).rejects.toThrow('邀请码不正确')
+    expect(consumed).toBe(0)
+  })
 })

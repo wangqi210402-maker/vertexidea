@@ -17,6 +17,10 @@ import {
   type AdminUserRow,
   type AdminUserStatusRequest,
   type AdminUserStatusResult,
+  type InviteLedgerPage,
+  type ReferralSettings,
+  type UpdateReferralSettingsRequest,
+  type UpdateUserReferralRateRequest,
   type ModerateTemplateRequest,
   type ModerateTemplateResult,
   type Page,
@@ -219,6 +223,57 @@ export function fetchAdminTemplates(
 ): Promise<Page<AdminTemplateRow>> {
   return apiFetch<Page<AdminTemplateRow>>(
     withQuery(ApiPath.adminTemplates, undefined, opts.page, opts.pageSize),
+    { method: 'GET', token },
+  )
+}
+
+export function fetchAdminReferralSettings(
+  token: string,
+): Promise<ReferralSettings> {
+  return apiFetch<ReferralSettings>(ApiPath.adminReferralSettings, {
+    method: 'GET',
+    token,
+  })
+}
+
+export function patchAdminReferralSettings(
+  token: string,
+  body: UpdateReferralSettingsRequest,
+  idempotencyKey: string,
+): Promise<ReferralSettings> {
+  return apiFetch<ReferralSettings>(ApiPath.adminReferralSettings, {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function patchAdminUserReferralRate(
+  token: string,
+  id: string,
+  body: UpdateUserReferralRateRequest,
+  idempotencyKey: string,
+): Promise<AdminUserRow> {
+  return apiFetch<AdminUserRow>(ApiPath.adminUserReferralRate(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchAdminInviteLedger(
+  token: string,
+  id: string,
+  page = 1,
+): Promise<InviteLedgerPage> {
+  const search = new URLSearchParams()
+  search.set('page', String(page))
+  return apiFetch<InviteLedgerPage>(
+    `${ApiPath.adminUserInviteLedger(id)}?${search.toString()}`,
     { method: 'GET', token },
   )
 }

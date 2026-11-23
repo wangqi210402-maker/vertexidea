@@ -9,6 +9,15 @@ export type AdminUserRow = Me & {
   status: 'active' | 'suspended'
   /** Mainland mobile, 11 digits. Admin oversight only; `Me` stays masked. */
   phone: string | null
+  inviteCode: string
+  /** Display name of the direct inviter. */
+  invitedByDisplayName: string | null
+  directInviteeCount: number
+  /** Null follows the global invite rate. */
+  referralRatePercent: number | null
+  effectiveReferralRatePercent: number
+  /** Withdrawable invite points, separate from generation points. */
+  invitePointsBalance: number
 }
 
 /** Site-wide admin job queue row — product Job plus owner display fields. */

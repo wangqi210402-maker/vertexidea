@@ -3,6 +3,7 @@ import type {
   AdminLedgerEntry,
   AdminLedgerFlow,
   AdminUserRow,
+  InviteLedgerEntry,
 } from '@vertexidea/shared'
 import {
   ADMIN_LEDGER_FLOW_LABEL,
@@ -10,6 +11,7 @@ import {
   adminLedgerItemOptions,
   adminLedgerProjectOptions,
   assertPasswordCharset,
+  formatInviteYuan,
   jobLedgerLabels,
   normalizeCnMobile,
   stripHan,
@@ -30,7 +32,9 @@ import { ApiClientError } from '../api/client'
 import {
   adjustAdminUserPoints,
   assignAdminUserPhone,
+  fetchAdminInviteLedger,
   fetchAdminLedger,
+  patchAdminUserReferralRate,
   patchAdminUserStatus,
   resetAdminUserPassword,
 } from '../api/admin'
@@ -58,6 +62,7 @@ function contactLine(user: AdminUserRow): string {
 
 function roleLabel(role: AdminUserRow['role']): string {
   if (role === 'admin') return '管理员'
+  if (role === 'agent') return '代理'
   if (role === 'operator') return '运营'
   return '用户'
 }
@@ -127,7 +132,7 @@ function UserOpsDialog({
   const [actionError, setActionError] = useState<string | null>(null)
   const [avatarOk, setAvatarOk] = useState(true)
   const [ledgerReload, setLedgerReload] = useState(0)
-  const [panel, setPanel] = useState<'account' | 'ledger'>('account')
+  const [panel, setPanel] = useState<'account' | 'ledger' | 'invite'>('account')
 
   const isSelf = me != null && me.id === user.id
   const suspending = user.status === 'active'
@@ -158,6 +163,13 @@ function UserOpsDialog({
     { label: '到期', value: formatDate(user.planExpiresAt), mono: true },
     { label: '导出', value: user.exportImageFormat.toUpperCase(), mono: true },
     { label: '创建', value: formatDateTime(user.createdAt), mono: true },
+    { label: '邀请码', value: user.inviteCode, mono: true },
+    { label: '上级', value: user.invitedByDisplayName || '无' },
+    { label: '直属下级', value: String(user.directInviteeCount) },
+    {
+      label: '邀请积分',
+      value: `${formatPoints(user.invitePointsBalance)}（${formatInviteYuan(user.invitePointsBalance)}）`,
+    },
     { label: '快捷', value: shortcutNames(user.imagegenShortcutIds), wide: true },
   ]
 
@@ -318,6 +330,19 @@ function UserOpsDialog({
             >
               积分流水
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === 'invite'}
+              className={
+                panel === 'invite'
+                  ? `${styles.userTab} ${styles.userTabOn}`
+                  : styles.userTab
+              }
+              onClick={() => setPanel('invite')}
+            >
+              邀请积分
+            </button>
           </div>
 
           {panel === 'account' ? (
@@ -341,7 +366,15 @@ function UserOpsDialog({
                 </div>
               </div>
               <div className={styles.userSideBadges}>
-                <Badge tone={user.role === 'admin' ? 'accent' : 'neutral'}>
+                <Badge
+                  tone={
+                    user.role === 'admin'
+                      ? 'accent'
+                      : user.role === 'agent'
+                        ? 'ok'
+                        : 'neutral'
+                  }
+                >
                   {roleLabel(user.role)}
                 </Badge>
                 <Badge tone={user.status === 'active' ? 'ok' : 'warn'}>
@@ -555,9 +588,16 @@ function UserOpsDialog({
             </form>
           </div>
           </div>
-          ) : (
+          ) : panel === 'ledger' ? (
           <div className={styles.userTabPanel} role="tabpanel">
             <UserLedger userId={user.id} reloadToken={ledgerReload} />
+          </div>
+          ) : (
+          <div className={styles.userTabPanel} role="tabpanel">
+            <UserInvite
+              user={user}
+              onUserUpdated={onUserUpdated}
+            />
           </div>
           )}
         </div>
@@ -857,6 +897,189 @@ function UserLedger({
       )}
 
       {items.length > 0 ? (
+        <div className={styles.pager}>
+          <span className={styles.cellMeta}>
+            共 {total} 条 · 第 {page} / {totalPages} 页
+          </span>
+          <div className={styles.pagerBtns}>
+            <IconButton
+              icon={ChevronLeft}
+              aria-label="上一页"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            />
+            <IconButton
+              icon={ChevronRight}
+              aria-label="下一页"
+              disabled={page >= totalPages || loading}
+              onClick={() =>
+                setPage((current) => Math.min(totalPages, current + 1))
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function UserInvite({
+  user,
+  onUserUpdated,
+}: {
+  user: AdminUserRow
+  onUserUpdated: (next: AdminUserRow) => void
+}) {
+  const { token, onError } = useApiGuard()
+  const rateStamp = `${user.id}:${user.referralRatePercent ?? ''}`
+  const [seenRate, setSeenRate] = useState(rateStamp)
+  const [rateText, setRateText] = useState(
+    user.referralRatePercent == null ? '' : String(user.referralRatePercent),
+  )
+  if (rateStamp !== seenRate) {
+    setSeenRate(rateStamp)
+    setRateText(
+      user.referralRatePercent == null ? '' : String(user.referralRatePercent),
+    )
+  }
+  const [rateBusy, setRateBusy] = useState(false)
+  const [rateMsg, setRateMsg] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const [items, setItems] = useState<InviteLedgerEntry[]>([])
+  const [total, setTotal] = useState(0)
+  const [pageSize, setPageSize] = useState(20)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false)
+      return
+    }
+    let alive = true
+    setLoading(true)
+    void fetchAdminInviteLedger(token, user.id, page)
+      .then((next) => {
+        if (!alive) return
+        setItems(next.items)
+        setTotal(next.total)
+        setPageSize(next.pageSize)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (!alive) return
+        setError(err instanceof ApiClientError ? err.message : onError(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [token, user.id, page, onError])
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+
+  const saveRate = async () => {
+    const trimmed = rateText.trim()
+    const ratePercent =
+      trimmed === ''
+        ? null
+        : Number(trimmed)
+    if (
+      ratePercent !== null &&
+      (!Number.isInteger(ratePercent) || ratePercent < 0 || ratePercent > 100)
+    ) {
+      setRateMsg('比例须为 0 到 100 的整数，留空则跟随全局')
+      return
+    }
+    if (!token) return
+    setRateBusy(true)
+    setRateMsg(null)
+    try {
+      const next = await patchAdminUserReferralRate(
+        token,
+        user.id,
+        { ratePercent },
+        crypto.randomUUID(),
+      )
+      onUserUpdated(next)
+      setRateMsg(ratePercent == null ? '已改为跟随全局' : '已保存单独比例')
+    } catch (err) {
+      setRateMsg(err instanceof ApiClientError ? err.message : onError(err))
+    } finally {
+      setRateBusy(false)
+    }
+  }
+
+  return (
+    <section>
+      <form
+        className={styles.inviteRate}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void saveRate()
+        }}
+      >
+        <span className={styles.cellMeta}>
+          单独比例，当前生效 {user.effectiveReferralRatePercent}%
+        </span>
+        <Input
+          aria-label="单独邀请赠送比例"
+          inputMode="numeric"
+          className={styles.rateInput}
+          value={rateText}
+          placeholder="跟随全局"
+          onChange={(event) =>
+            setRateText(event.target.value.replace(/\D/g, '').slice(0, 3))
+          }
+        />
+        <span className={styles.cellMeta}>%</span>
+        <Button size="sm" type="submit" disabled={rateBusy}>
+          {rateBusy ? '保存中…' : '保存'}
+        </Button>
+        {rateMsg ? <span className={styles.cellMeta}>{rateMsg}</span> : null}
+      </form>
+      {error ? <p className={styles.errorText}>{error}</p> : null}
+      {loading && items.length === 0 ? (
+        <p className={styles.stateBlock}>加载中…</p>
+      ) : items.length === 0 ? (
+        <p className={styles.empty}>还没有邀请赠送</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>下级</th>
+                <th>消费积分</th>
+                <th>赠送积分</th>
+                <th>折合</th>
+                <th>邀请余额</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row) => (
+                <tr key={row.id}>
+                  <td className={styles.mono}>{formatDateTime(row.createdAt)}</td>
+                  <td>{row.spenderDisplayName}</td>
+                  <td className={styles.mono}>
+                    {row.spentPoints.toLocaleString('zh-CN')}
+                  </td>
+                  <td className={styles.mono}>
+                    {row.giftPoints.toLocaleString('zh-CN')}
+                  </td>
+                  <td className={styles.mono}>{formatInviteYuan(row.giftPoints)}</td>
+                  <td className={styles.mono}>
+                    {row.balanceAfter.toLocaleString('zh-CN')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {total > pageSize ? (
         <div className={styles.pager}>
           <span className={styles.cellMeta}>
             共 {total} 条 · 第 {page} / {totalPages} 页

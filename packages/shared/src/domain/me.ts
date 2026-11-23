@@ -142,7 +142,7 @@ export type Me = {
   /** Masked phone for display, e.g. `138****5678`. Never full secret. */
   phoneMasked?: string | null
   phoneBound: boolean
-  role: 'user' | 'admin' | 'operator'
+  role: 'user' | 'admin' | 'operator' | 'agent'
   /** Integer points balance; server authority only. */
   pointsBalance: number
   /** Plan display name, e.g. 年度企业版. */

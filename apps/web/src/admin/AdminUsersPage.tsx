@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AdminUserRow } from '@vertexidea/shared'
-import { Badge, IconButton, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
-import { fetchAdminUsers } from '../api/admin'
+import { Badge, Button, IconButton, Input, MoreHorizontal, Refresh, SearchField } from '@vertexidea/ui'
+import {
+  fetchAdminReferralSettings,
+  fetchAdminUsers,
+  patchAdminReferralSettings,
+} from '../api/admin'
 import { useApiGuard } from '../hooks/useApiGuard'
 import { formatDate } from '../lib/datetime'
 import { AdminUserDrawer } from './AdminUserDrawer'
@@ -16,6 +20,7 @@ function contactLine(user: AdminUserRow): string {
 
 function roleLabel(role: AdminUserRow['role']): string {
   if (role === 'admin') return '管理员'
+  if (role === 'agent') return '代理'
   if (role === 'operator') return '运营'
   return '用户'
 }
@@ -27,13 +32,20 @@ export function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [globalRate, setGlobalRate] = useState('10')
+  const [rateBusy, setRateBusy] = useState(false)
+  const [rateMsg, setRateMsg] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const token = requireToken()
-      const page = await fetchAdminUsers(token, { q, pageSize: 50 })
+      const [page, settings] = await Promise.all([
+        fetchAdminUsers(token, { q, pageSize: 50 }),
+        fetchAdminReferralSettings(token),
+      ])
       setItems(page.items)
+      setGlobalRate(String(settings.ratePercent))
       setError(null)
     } catch (err) {
       setError(onError(err))
@@ -73,6 +85,51 @@ export function AdminUsersPage() {
           onClick={() => void load()}
         />
       </div>
+      <form
+        className={styles.toolbar}
+        onSubmit={(event) => {
+          event.preventDefault()
+          const parsed = Number(globalRate)
+          if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+            setRateMsg('比例须为 0 到 100 的整数')
+            return
+          }
+          setRateBusy(true)
+          setRateMsg(null)
+          void (async () => {
+            try {
+              const token = requireToken()
+              const next = await patchAdminReferralSettings(
+                token,
+                { ratePercent: parsed },
+                crypto.randomUUID(),
+              )
+              setGlobalRate(String(next.ratePercent))
+              setRateMsg('已保存')
+            } catch (err) {
+              setRateMsg(onError(err))
+            } finally {
+              setRateBusy(false)
+            }
+          })()
+        }}
+      >
+        <span className={styles.cellMeta}>全局邀请赠送比例</span>
+        <Input
+          aria-label="全局邀请赠送比例"
+          inputMode="numeric"
+          className={styles.rateInput}
+          value={globalRate}
+          onChange={(event) =>
+            setGlobalRate(event.target.value.replace(/\D/g, '').slice(0, 3))
+          }
+        />
+        <span className={styles.cellMeta}>%</span>
+        <Button size="sm" type="submit" disabled={rateBusy}>
+          {rateBusy ? '保存中…' : '保存'}
+        </Button>
+        {rateMsg ? <span className={styles.cellMeta}>{rateMsg}</span> : null}
+      </form>
 
       {error ? <p className={styles.errorText}>{error}</p> : null}
 
@@ -112,7 +169,15 @@ export function AdminUsersPage() {
                       </div>
                     </td>
                     <td>
-                      <Badge tone={u.role === 'admin' ? 'accent' : 'neutral'}>
+                      <Badge
+                        tone={
+                          u.role === 'admin'
+                            ? 'accent'
+                            : u.role === 'agent'
+                              ? 'ok'
+                              : 'neutral'
+                        }
+                      >
                         {roleLabel(u.role)}
                       </Badge>
                     </td>

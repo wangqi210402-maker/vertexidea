@@ -111,6 +111,7 @@ import { withWriteIdempotency } from './idempotent-write.js'
 import { registerReplicateRoutes } from './replicate-routes.js'
 import { hashPassword } from '../modules/identity/auth-service.js'
 import { provisionPersonalTenant } from '../modules/identity/provision-user.js'
+import { resolveActiveInviter } from '../modules/referral/referral-service.js'
 import { registerAccount, registerWithEmail } from '../modules/identity/register-account.js'
 import { issueRecoveryCode, resolveRecoveryTarget } from '../modules/identity/recovery-code.js'
 import { resetPassword } from '../modules/identity/reset-password.js'
@@ -136,6 +137,7 @@ import { isPlausibleEmail, normalizeEmail } from '../modules/mail/email.js'
 import { requireCnMobile } from '../modules/sms/phone.js'
 import { isUniqueViolation } from '../infra/pg-errors.js'
 import { registerWalletRoutes } from './wallet-routes.js'
+import { registerReferralRoutes } from './referral-routes.js'
 
 export async function registerRoutes(
   app: FastifyInstance,
@@ -291,6 +293,7 @@ export async function registerRoutes(
               code: body && 'code' in body ? body.code : '',
               password: body?.password ?? '',
               displayName: body?.displayName,
+              inviteCode: body?.inviteCode,
             },
             {
               normalize: (value) => {
@@ -307,12 +310,14 @@ export async function registerRoutes(
               },
               consumeCode: (normalized, code) =>
                 ctx.emailCodes.consume(normalized, 'register', code),
+              resolveInviter: (code) => resolveActiveInviter(ctx.db, code),
               provision: async (input) => {
                 const passwordHash = await hashPassword(input.password)
                 return provisionPersonalTenant(ctx.db, ctx.redis, {
                   email: input.email,
                   passwordHash,
                   displayName: input.displayName,
+                  invitedByUserId: input.invitedByUserId,
                 })
               },
               issueSession: (userId) => ctx.auth.issueSession(userId),
@@ -335,6 +340,7 @@ export async function registerRoutes(
             code: body && 'code' in body ? body.code : '',
             password: body?.password ?? '',
             displayName: body?.displayName,
+            inviteCode: body?.inviteCode,
           },
           {
           phoneTaken: async (normalized) => {
@@ -347,6 +353,7 @@ export async function registerRoutes(
           },
           consumeCode: (normalized, code) =>
             ctx.smsCodes.consume(normalized, 'register', code),
+          resolveInviter: (code) => resolveActiveInviter(ctx.db, code),
           provision: async (input) => {
             const passwordHash = await hashPassword(input.password)
             return provisionPersonalTenant(ctx.db, ctx.redis, {
@@ -354,6 +361,7 @@ export async function registerRoutes(
               phoneMasked: maskCnMobile(input.phoneE164),
               passwordHash,
               displayName: input.displayName,
+              invitedByUserId: input.invitedByUserId,
             })
           },
           issueSession: (userId) => ctx.auth.issueSession(userId),
@@ -2696,6 +2704,7 @@ export async function registerRoutes(
 
   await registerReplicateRoutes(app, ctx)
   await registerWalletRoutes(app, ctx)
+  await registerReferralRoutes(app, ctx)
 }
 
 function sanitizeDownloadFilename(raw: string): string {

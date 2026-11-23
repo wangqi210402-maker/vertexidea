@@ -22,28 +22,28 @@ function fakeDb(balance: number) {
   const db = {
     async transaction(fn: (tx: WalletTx) => Promise<boolean>) {
       const local = { balance: state.balance, debited: false }
+      let selects = 0
       const tx = {
         select() {
-          order.push('select')
-          return {
-            from() {
-              return {
-                where() {
-                  return {
-                    async limit() {
-                      return [
-                        {
-                          orgId: params.orgId,
-                          pointsBalance: local.balance,
-                          version: 3,
-                        },
-                      ]
-                    },
-                  }
+          selects += 1
+          const walletRow = selects === 1
+          if (walletRow) order.push('select')
+          const rows = walletRow
+            ? [
+                {
+                  orgId: params.orgId,
+                  pointsBalance: local.balance,
+                  version: 3,
                 },
-              }
-            },
+              ]
+            : []
+          const chain = {
+            from: () => chain,
+            where: () => chain,
+            for: () => chain,
+            limit: async () => rows,
           }
+          return chain
         },
         update() {
           return {

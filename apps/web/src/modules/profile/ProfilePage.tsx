@@ -34,6 +34,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { formatDate } from '../../lib/datetime'
 import type { ModulePageProps } from '../../registry'
+import { InviteRewardPanel } from './InviteRewardPanel'
 import styles from './profile.module.css'
 
 type ModalKind = 'phone' | 'email' | 'password' | null
@@ -502,6 +503,7 @@ export default function ProfilePage(_props: ModulePageProps) {
           </dl>
         </section>
 
+        <InviteRewardPanel />
       </div>
 
       {modal === 'phone' ? (

@@ -5,8 +5,11 @@ import {
   timestamp,
   varchar,
   boolean,
+  integer,
   uniqueIndex,
+  index,
   check,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 export const users = pgTable(
@@ -31,6 +34,15 @@ export const users = pgTable(
       .default('jpg'),
     /** JSON array of four imagegen shortcut feature ids. Null uses the product default. */
     imagegenShortcutIds: text('imagegen_shortcut_ids'),
+    /** Public invite code. Lowercase, unique. */
+    inviteCode: varchar('invite_code', { length: 16 }).notNull(),
+    /** Direct inviter. Null when the account registered without a code. */
+    invitedByUserId: text('invited_by_user_id').references(
+      (): AnyPgColumn => users.id,
+      { onDelete: 'restrict' },
+    ),
+    /** Null follows the global invite rate. Otherwise 0–100. */
+    referralRatePercent: integer('referral_rate_percent'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -48,6 +60,12 @@ export const users = pgTable(
     check(
       'users_login_id_chk',
       sql`${t.email} is not null or ${t.phoneE164} is not null`,
+    ),
+    uniqueIndex('users_invite_code_uidx').on(t.inviteCode),
+    index('users_invited_by_idx').on(t.invitedByUserId),
+    check(
+      'users_referral_rate_percent_chk',
+      sql`${t.referralRatePercent} is null or (${t.referralRatePercent} >= 0 and ${t.referralRatePercent} <= 100)`,
     ),
   ],
 )

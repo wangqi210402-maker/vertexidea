@@ -65,6 +65,8 @@ export type PhoneRegisterRequest = {
   code: string
   password: string
   displayName?: string
+  /** Optional direct-inviter code. Empty registers with no parent. */
+  inviteCode?: string
 }
 
 export type EmailRegisterRequest = {
@@ -72,6 +74,8 @@ export type EmailRegisterRequest = {
   code: string
   password: string
   displayName?: string
+  /** Optional direct-inviter code. Empty registers with no parent. */
+  inviteCode?: string
 }
 
 export type RegisterRequest = PhoneRegisterRequest | EmailRegisterRequest

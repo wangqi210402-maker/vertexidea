@@ -70,6 +70,7 @@ export const ApiPath = {
   meEmailCode: `${API_BASE}/me/email/code`,
   meEmail: `${API_BASE}/me/email`,
   mePointsLedger: `${API_BASE}/me/points-ledger`,
+  meReferral: `${API_BASE}/me/referral`,
   wallet: `${API_BASE}/wallet`,
   walletRecharges: `${API_BASE}/wallet/recharges`,
   walletRecharge: (id: string) => `${API_BASE}/wallet/recharges/${id}`,
@@ -162,6 +163,11 @@ export const ApiPath = {
   adminUserPassword: (id: string) => `${API_BASE}/admin/users/${id}/password`,
   adminUserPhone: (id: string) => `${API_BASE}/admin/users/${id}/phone`,
   adminUserPoints: (id: string) => `${API_BASE}/admin/users/${id}/points`,
+  adminReferralSettings: `${API_BASE}/admin/referral-settings`,
+  adminUserReferralRate: (id: string) =>
+    `${API_BASE}/admin/users/${id}/referral-rate`,
+  adminUserInviteLedger: (id: string) =>
+    `${API_BASE}/admin/users/${id}/invite-ledger`,
   adminJobs: `${API_BASE}/admin/jobs`,
   adminJobDetail: (id: string) => `${API_BASE}/admin/jobs/${id}`,
   adminLedger: `${API_BASE}/admin/points-ledger`,

@@ -27,6 +27,7 @@ import {
 } from '@vertexidea/shared'
 import type { Db } from '../../infra/pg.js'
 import { hashToken, newAccessToken, newId } from '../../infra/ids.js'
+import { loadAdminReferralFacts } from '../referral/referral-service.js'
 import { AppError } from '../../http/errors.js'
 import { syncQuotaBalance } from '../../infra/quota.js'
 import type { Redis } from 'ioredis'
@@ -334,9 +335,10 @@ export class AuthService {
     const status =
       user.accountStatus === 'suspended' ? 'suspended' : 'active'
     const phone = user.phoneE164 ? cnMobileNational(user.phoneE164) : null
+    const referral = await loadAdminReferralFacts(this.db, user)
     try {
       const me = await this.toMe(userId)
-      return { ...me, status, phone }
+      return { ...me, status, phone, ...referral }
     } catch {
       // Orphan (no org membership) still surfaces account_status as-is.
       return {
@@ -359,6 +361,7 @@ export class AuthService {
         ),
         createdAt: user.createdAt.toISOString(),
         status,
+        ...referral,
       }
     }
   }

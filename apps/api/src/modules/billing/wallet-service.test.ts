@@ -87,8 +87,25 @@ function createWalletDb(initial: { balance: number; version: number }) {
     select: plainSelect,
     transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
       const mine: Array<() => void> = []
+      let held = false
       const tx = {
-        select,
+        select() {
+          const query = select()
+          const originalThen = query.then.bind(query)
+          query.then = (onFulfilled, onRejected) => {
+            if (held) {
+              return Promise.resolve([{ ...wallet }]).then(onFulfilled, onRejected)
+            }
+            return originalThen(
+              (rows) => {
+                held = true
+                return onFulfilled(rows)
+              },
+              onRejected,
+            )
+          }
+          return query
+        },
         update: () => ({
           set: (values: { pointsBalance: number; version: number }) => ({
             where: async () => {

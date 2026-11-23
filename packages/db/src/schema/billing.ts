@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   pgTable,
   text,
@@ -5,21 +6,42 @@ import {
   integer,
   varchar,
   index,
+  check,
 } from 'drizzle-orm/pg-core'
 import { organizations } from './organizations.js'
 import { users } from './users.js'
 
-export const wallets = pgTable('wallets', {
-  orgId: text('org_id')
-    .primaryKey()
-    .references(() => organizations.id, { onDelete: 'cascade' }),
-  pointsBalance: integer('points_balance').notNull().default(0),
-  /** Optimistic lock version for concurrent debit/credit. */
-  version: integer('version').notNull().default(0),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-})
+export const wallets = pgTable(
+  'wallets',
+  {
+    orgId: text('org_id')
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    pointsBalance: integer('points_balance').notNull().default(0),
+    /**
+     * Generation points that came from an admin grant.
+     * Spends consume this pool first, and that portion pays no invite reward.
+     */
+    adminGrantedBalance: integer('admin_granted_balance').notNull().default(0),
+    /** Withdrawable invite points. Not spendable on generation. */
+    invitePointsBalance: integer('invite_points_balance').notNull().default(0),
+    /** Optimistic lock version for concurrent debit/credit. */
+    version: integer('version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'wallets_admin_granted_balance_chk',
+      sql`${t.adminGrantedBalance} >= 0 and ${t.adminGrantedBalance} <= ${t.pointsBalance}`,
+    ),
+    check(
+      'wallets_invite_points_balance_chk',
+      sql`${t.invitePointsBalance} >= 0`,
+    ),
+  ],
+)
 
 export const pointsLedger = pgTable(
   'points_ledger',
