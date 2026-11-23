@@ -287,6 +287,7 @@ export type {
   AdminChannelModel,
   UpdateChannelModelRequest,
   UpsertModelPriceRequest,
+  UpsertModelCostRequest,
   ChannelHealthResult,
   AdminDebugChatRole,
   AdminDebugChatMessage,
@@ -567,6 +568,9 @@ export {
   MODEL_STUDIO_PRESET_MAX,
   MODEL_STUDIO_DEFAULT_COUNT,
   MODEL_STUDIO_IMAGE_MODEL_KEY,
+  MODEL_STUDIO_WIRE_MODEL,
+  MODEL_STUDIO_WIRE_VERSION,
+  modelStudioWireResolution,
   modelStudioImageRequest,
   parseModelStudioZhText,
   modelStudioBillableCount,
@@ -595,8 +599,34 @@ export {
   listVertexProductsByCategory,
   resolveProductCodeForJob,
   getVertexProductForJob,
+  productBillingResolutions,
+  matchProductResolution,
+  quoteProductTier,
 } from './vertex-products.js'
 export type { VertexProductCategory as VertexProductCategoryId } from './vertex-products.js'
+export type {
+  ModelCostTier,
+  CostCard,
+  KnownModelCost,
+  ProductCostLine,
+  ProductCostView,
+  PricedCostLine,
+  PricedCostView,
+} from './model-cost.js'
+export {
+  DEEPSEEK_RECOGNITION_MODEL_KEY,
+  productCostViews,
+  costCardFromStored,
+  presentChannelCost,
+  knownModelCost,
+  priceProductCostView,
+  costFenToPoints,
+  formatCostYuan,
+  formatCostBesidePrice,
+  yuanInputToFen,
+  fenToYuanInput,
+  preferredCostResolution,
+} from './model-cost.js'
 export type {
   PacketFileKind,
   PacketImageRole,

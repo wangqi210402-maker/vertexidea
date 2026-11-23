@@ -345,6 +345,58 @@
   color: var(--vi-accent);
 }
 
+.angleTrigger:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: 2px;
+}
+
+.countPanel {
+  width: 168px;
+  padding: 6px;
+}
+
+.countList {
+  display: flex;
+  flex-direction: column;
+}
+
+.countOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vi-fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.countOption:hover,
+.countOption:focus-visible {
+  background: var(--vi-surface-2);
+}
+
+.countOption:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: -2px;
+}
+
+.countOptionOn {
+  color: var(--vi-accent);
+  font-weight: 650;
+}
+
+.countCustom {
+  padding: 6px 4px 4px;
+}
+
 .composerInlineError {
   margin: 0;
   font-size: 12.5px;

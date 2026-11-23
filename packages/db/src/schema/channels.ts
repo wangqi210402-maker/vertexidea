@@ -83,6 +83,25 @@ export const modelPrices = pgTable('model_prices', {
     .defaultNow(),
 })
 
+/**
+ * Upstream cost card for a catalog model.
+ * `cost_fen` is the per-call amount, or the default resolution's unit cost.
+ * 1 fen = ¥0.01. At 100 points per yuan this is the same integer as a selling point.
+ * `tiers_json` maps capability resolution tokens to fen. Null means per call.
+ */
+export const modelCosts = pgTable('model_costs', {
+  modelId: text('model_id')
+    .primaryKey()
+    .references(() => providerModels.id, { onDelete: 'cascade' }),
+  billUnit: varchar('bill_unit', { length: 32 }).notNull().default('per_call'),
+  costFen: integer('cost_fen').notNull().default(0),
+  tiersJson: jsonb('tiers_json').$type<Record<string, number> | null>(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+})
+
 export type ProviderChannel = typeof providerChannels.$inferSelect
 export type ProviderModel = typeof providerModels.$inferSelect
 export type ModelPrice = typeof modelPrices.$inferSelect
+export type ModelCost = typeof modelCosts.$inferSelect

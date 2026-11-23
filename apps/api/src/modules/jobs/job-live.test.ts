@@ -8,6 +8,7 @@ import {
   overlayJobLive,
   readJobLives,
   setJobLive,
+  touchJobBeat,
   type JobLiveRedis,
 } from './job-live.js'
 
@@ -16,19 +17,26 @@ class MemoryLiveRedis implements JobLiveRedis {
   ttl: number | null = null
 
   async eval(
-    _script: string,
+    script: string,
     _numKeys: number,
     key: string,
-    status: string | number,
-    progress: string | number,
-    ttl: string | number,
+    a: string | number,
+    b: string | number,
+    ttl?: string | number,
   ): Promise<number> {
+    if (script.includes('beatAt')) {
+      const current = this.hashes.get(key) ?? {}
+      this.hashes.set(key, { ...current, beatAt: String(a) })
+      this.ttl = Number(b)
+      return 1
+    }
     const current = this.hashes.get(key) ?? {}
     const merged = mergeJobLive(current, {
-      status: String(status),
-      progress: Number(progress),
+      status: String(a),
+      progress: Number(b),
     })
     this.hashes.set(key, {
+      ...current,
       status: merged.status,
       progress: String(merged.progress),
     })
@@ -85,6 +93,19 @@ describe('job live redis', () => {
 
     await clearJobLive(redis, 'job_1')
     expect((await readJobLives(redis, ['job_1'])).size).toBe(0)
+  })
+
+  it('refreshes beatAt without moving progress', async () => {
+    const redis = new MemoryLiveRedis()
+    await setJobLive(redis, 'job_1', { status: 'running', progress: 30 })
+    await touchJobBeat(redis, 'job_1', 1_700_000_000_000)
+    const live = await readJobLives(redis, ['job_1'])
+    expect(live.get('job_1')).toEqual({
+      status: 'running',
+      progress: 30,
+      beatAt: 1_700_000_000_000,
+    })
+    expect(redis.ttl).toBe(JOB_LIVE_TTL_SEC)
   })
 })
 

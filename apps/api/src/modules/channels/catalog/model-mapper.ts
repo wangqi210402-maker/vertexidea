@@ -1,4 +1,6 @@
 import {
+  costCardFromStored,
+  presentChannelCost,
   presentChannelPrice,
   priceCardFromStored,
   type AdminChannel,
@@ -8,6 +10,7 @@ import {
   type ModelModality,
 } from '@vertexidea/shared'
 import type {
+  ModelCost,
   ModelPrice,
   ProviderChannel,
   ProviderModel,
@@ -52,8 +55,14 @@ function presentedPrice(model: ProviderModel, price: ModelPrice | null | undefin
 export function toAdminChannelModel(
   model: ProviderModel,
   price: ModelPrice | null | undefined,
+  cost: ModelCost | null | undefined,
 ): AdminChannelModel {
   const capabilities = (model.capabilitiesJson as Record<string, unknown>) ?? {}
+  const presentedCost = presentChannelCost(
+    model.modality as ModelModality,
+    capabilities,
+    cost ? costCardFromStored(cost.costFen, cost.tiersJson) : null,
+  )
   return {
     id: model.id,
     channelId: model.channelId as ChannelId,
@@ -64,6 +73,7 @@ export function toAdminChannelModel(
     capabilities,
     sort: model.sort,
     ...presentedPrice(model, price),
+    ...presentedCost,
   }
 }
 

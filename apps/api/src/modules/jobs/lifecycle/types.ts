@@ -6,6 +6,8 @@ export type JobLiveStatus = 'queued' | 'running'
 export type JobLive = {
   status: JobLiveStatus
   progress: number
+  /** Last worker heartbeat on this open job, unix ms. Absent until the worker touches it. */
+  beatAt?: number
 }
 
 export type QueuePresence =
@@ -36,7 +38,8 @@ export type JobRuntimeInput = {
   bullPresence: QueuePresence
   /**
    * Age hint for missing / waiting jobs.
-   * Missing: ms since PG `updatedAt`. Waiting: ms since Bull enqueue timestamp.
+   * Missing: ms since Redis `beatAt`, or `createdAt` when the worker has not touched Redis.
+   * Waiting: ms since Bull enqueue timestamp.
    * `null` = unknown / not applicable.
    */
   ageMs: number | null

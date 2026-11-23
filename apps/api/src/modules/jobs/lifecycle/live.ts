@@ -44,6 +44,13 @@ redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 return nextProgress
 `
 
+/** Refresh liveness only. Does not create a status or move progress. */
+const TOUCH_JOB_BEAT_LUA = `
+redis.call('HSET', KEYS[1], 'beatAt', ARGV[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+return 1
+`
+
 export function jobLiveKey(jobId: string): string {
   return `jobs:live:${jobId}`
 }
@@ -89,6 +96,24 @@ export async function setJobLive(
   )
 }
 
+export async function touchJobBeat(
+  redis: Pick<JobLiveRedis, 'eval'>,
+  jobId: string,
+  now = Date.now(),
+): Promise<void> {
+  try {
+    await redis.eval(
+      TOUCH_JOB_BEAT_LUA,
+      1,
+      jobLiveKey(jobId),
+      String(now),
+      String(JOB_LIVE_TTL_SEC),
+    )
+  } catch (err) {
+    console.error(`[jobs] live beat ${jobId}`, err)
+  }
+}
+
 export async function rememberJobLive(
   redis: Pick<JobLiveRedis, 'eval'>,
   jobId: string,
@@ -113,9 +138,11 @@ export async function readJobLives(
   )
   for (const [id, hash] of rows) {
     if (!hash || (hash.status !== 'queued' && hash.status !== 'running')) continue
+    const beatAt = Number(hash.beatAt)
     out.set(id, {
       status: hash.status,
       progress: clampJobProgress(hash.progress),
+      ...(Number.isFinite(beatAt) ? { beatAt } : {}),
     })
   }
   return out

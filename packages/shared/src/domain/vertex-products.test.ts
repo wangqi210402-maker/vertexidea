@@ -3,10 +3,12 @@ import {
   VERTEX_BUYER_SHOW_CODE,
   VERTEX_MODEL_STUDIO_CODE,
   VERTEX_MODEL_WHITE_CODE,
+  VERTEX_PRODUCTS,
   VERTEX_REPLACE_CODE,
   VERTEX_WHITE_BG_CODE,
   getVertexProduct,
   getVertexProductForJob,
+  quoteProductTier,
   resolveProductCodeForJob,
 } from './vertex-products.js'
 
@@ -82,5 +84,46 @@ describe('vertex-products registry', () => {
     expect(
       getVertexProductForJob('effectgen', 'model-studio')?.locks,
     ).toMatchObject({ ratio: '2:3', count: 2 })
+  })
+
+  it('bills each product only at the resolutions its composer offers', () => {
+    for (const product of VERTEX_PRODUCTS) {
+      expect(product.locks.resolutions).toContain(product.locks.defaultResolution)
+    }
+    expect(getVertexProduct(VERTEX_WHITE_BG_CODE)?.locks.resolutions).toEqual([
+      '2K',
+      '4K',
+    ])
+    expect(getVertexProduct(VERTEX_MODEL_STUDIO_CODE)?.locks.resolutions).toEqual([
+      '1K',
+      '2K',
+    ])
+  })
+
+  it('quotes the selected resolution and keeps a flat price until tiers exist', () => {
+    expect(
+      quoteProductTier({
+        code: VERTEX_WHITE_BG_CODE,
+        points: 40,
+        tiers: null,
+        resolution: '4K',
+      }),
+    ).toEqual({ points: 40, resolution: '4K' })
+    expect(
+      quoteProductTier({
+        code: VERTEX_WHITE_BG_CODE,
+        points: 40,
+        tiers: { '2K': 40, '4K': 70 },
+        resolution: '4k',
+      }),
+    ).toEqual({ points: 70, resolution: '4K' })
+    expect(
+      quoteProductTier({
+        code: VERTEX_WHITE_BG_CODE,
+        points: 40,
+        tiers: { '2K': 40, '4K': 70 },
+        resolution: '1K',
+      }),
+    ).toBeNull()
   })
 })

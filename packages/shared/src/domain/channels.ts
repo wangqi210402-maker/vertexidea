@@ -59,6 +59,12 @@ export type AdminChannelModel = {
   billUnit: BillUnit
   /** Priced resolutions. Empty when the model bills per call. */
   priceTiers: ModelPriceTier[]
+  /** False until an operator saves a cost card. A saved zero is a real cost. */
+  costSaved: boolean
+  /** Per-call cost, or the default resolution's unit cost, in fen. */
+  costFen: number
+  /** Saved resolution costs. Empty when the model bills per call or nothing is saved. */
+  costTiers: { resolution: string; fen: number }[]
 }
 
 export type UpdateChannelModelRequest = {
@@ -66,6 +72,16 @@ export type UpdateChannelModelRequest = {
   enabled?: boolean
   sort?: number
   capabilities?: Record<string, unknown>
+}
+
+export type UpsertModelCostRequest = {
+  /** Required when the model bills per call. Ignored for resolution tiers. Fen. */
+  fen?: number
+  /**
+   * Required for image and video models that list resolutions.
+   * Values are fen. Keys must match the capability table exactly.
+   */
+  tiers?: Record<string, number>
 }
 
 export type UpsertModelPriceRequest = {

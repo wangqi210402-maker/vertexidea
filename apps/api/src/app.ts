@@ -159,7 +159,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     },
     {
       quoteChannel: (input) => pricing.quoteChannel(input),
-      quoteProduct: (code) => productPricing.quote(code),
+      quoteProduct: (code, resolution) => productPricing.quote(code, resolution),
     },
     channels,
   )

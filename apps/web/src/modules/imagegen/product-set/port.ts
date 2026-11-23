@@ -35,6 +35,6 @@ export type ProductSetPort = {
    * Each job bills as vertex.replace (server authority).
    */
   generate(req: ProductSetGenerateRequest): Promise<ProductSetGenerateResult>
-  /** Catalog quote for vertex.replace points (fallback to defaultPoints). */
-  quoteReplacePoints(): Promise<number>
+  /** Catalog quote for one vertex.replace task at this resolution. */
+  quoteReplacePoints(resolution?: string): Promise<number>
 }

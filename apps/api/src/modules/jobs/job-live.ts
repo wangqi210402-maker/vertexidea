@@ -6,6 +6,7 @@ export {
   isDurableJobStatus,
   mergeJobLive,
   setJobLive,
+  touchJobBeat,
   rememberJobLive,
   readJobLives,
   clearJobLive,

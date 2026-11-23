@@ -31,6 +31,7 @@ export {
   isDurableJobStatus,
   mergeJobLive,
   setJobLive,
+  touchJobBeat,
   rememberJobLive,
   readJobLives,
   clearJobLive,
@@ -87,5 +88,6 @@ export {
   synthesizeTimeline,
   loadTimelineOrSynthetic,
   rememberPipelineMessage,
+  fillTimelineStep,
   type TimelineRecordInput,
 } from './timeline.js'

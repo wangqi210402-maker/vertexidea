@@ -14,6 +14,7 @@ import { AdminTemplatesPage } from './admin/AdminTemplatesPage'
 import { ChannelsManagePage } from './admin/channels/ChannelsManagePage'
 import { ChannelDebugPage } from './admin/channels/ChannelDebugPage'
 import { PricingPage } from './admin/channels/PricingPage'
+import { CostPage } from './admin/channels/CostPage'
 import { ProxiesPage } from './admin/proxies/ProxiesPage'
 import { SystemPage } from './admin/SystemPage'
 import { MailSettingsPage } from './admin/mail/MailSettingsPage'
@@ -43,6 +44,7 @@ export function App() {
           <Route path="ledger" element={<AdminLedgerPage />} />
           <Route path="templates" element={<AdminTemplatesPage />} />
           <Route path="channels" element={<ChannelsManagePage />} />
+          <Route path="costs" element={<CostPage />} />
           <Route path="pricing" element={<PricingPage />} />
           <Route path="debug" element={<ChannelDebugPage />} />
           <Route path="proxies" element={<ProxiesPage />} />
@@ -56,6 +58,7 @@ export function App() {
             path="channels/:channelId"
             element={<Navigate to="/admin/channels" replace />}
           />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
       </Route>
 

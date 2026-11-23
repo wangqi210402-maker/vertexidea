@@ -11,6 +11,7 @@ import { HotResource, type ReadCache } from '../../../infra/read-cache.js'
 import type { WalletService } from '../../billing/wallet-service.js'
 import type { SseHub } from '../../realtime/sse-hub.js'
 import { localizeFailureForUser } from '../error-localize.js'
+import { rememberFinishedJob } from '../../system/job-window.js'
 import { clearInflight } from './inflight.js'
 import { forgetJobLive } from './live.js'
 import { rememberTimeline } from './timeline.js'
@@ -107,12 +108,13 @@ export async function settleQueueFailedJob(deps: {
 }): Promise<SettleQueueFailureResult> {
   const base = queueTerminalFailureMessage(deps.reason)
   const errorMessage = await localizeFailureForUser(base)
+  const finishedAt = new Date()
   const updated = await deps.db
     .update(jobs)
     .set({
       status: 'failed',
       errorMessage,
-      updatedAt: new Date(),
+      updatedAt: finishedAt,
     })
     .where(
       and(eq(jobs.id, deps.jobId), inArray(jobs.status, [...ACTIVE_STATUSES])),
@@ -123,6 +125,7 @@ export async function settleQueueFailedJob(deps: {
       projectId: jobs.projectId,
       userId: jobs.userId,
       costPoints: jobs.costPoints,
+      createdAt: jobs.createdAt,
     })
 
   const row = updated[0]
@@ -167,6 +170,28 @@ export async function settleQueueFailedJob(deps: {
     } catch {
       /* hot keys expire on their own */
     }
+  }
+  const writer = deps.redis
+  if (
+    row.createdAt instanceof Date &&
+    writer &&
+    'zadd' in writer &&
+    'zremrangebyscore' in writer &&
+    typeof writer.zadd === 'function' &&
+    typeof writer.zremrangebyscore === 'function'
+  ) {
+    await rememberFinishedJob(
+      {
+        zadd: writer.zadd.bind(writer),
+        zremrangebyscore: writer.zremrangebyscore.bind(writer),
+      },
+      {
+        jobId: row.id,
+        status: 'failed',
+        createdAt: row.createdAt,
+        finishedAt,
+      },
+    )
   }
   await releaseLive(deps.redis, deps.jobId)
   return 'settled'

@@ -33,6 +33,7 @@ import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { Redis } from 'ioredis'
 import { runWithJobUpstreamScope } from '../infra/upstream-claim.js'
 import { rollupBatchAfterUnit } from '../modules/jobs/batch-rollup.js'
+import { rememberFinishedJob } from '../modules/system/job-window.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
 import {
   clearOpenRuntime,
@@ -219,6 +220,8 @@ async function processJobScoped(rawDeps: {
     // Status, output rows, and the point debit commit together. A debit
     // failure rolls the success back so settleQueueFailedJob can still
     // release the reserve.
+    let enqueuedAt: Date | null = null
+    const finishedAt = new Date()
     const charged = await wallet.commitJobDebit(
       {
         orgId,
@@ -238,7 +241,7 @@ async function processJobScoped(rawDeps: {
               ? 'apimart'
               : (providers.get(payload.providerKey).key ?? null),
             providerRef: result.providerRef ?? null,
-            updatedAt: new Date(),
+            updatedAt: finishedAt,
           })
           .where(
             and(
@@ -246,8 +249,9 @@ async function processJobScoped(rawDeps: {
               inArray(jobs.status, ['queued', 'running']),
             ),
           )
-          .returning({ id: jobs.id })
+          .returning({ id: jobs.id, createdAt: jobs.createdAt })
         if (!claimed[0]) return false
+        enqueuedAt = claimed[0].createdAt
         for (const item of preparedOutputs) {
           await tx.insert(jobOutputs).values({
             id: item.id,
@@ -273,6 +277,14 @@ async function processJobScoped(rawDeps: {
       await forgetJobHot(deps)
       await clearOpenRuntime(redis, jobId)
       return
+    }
+    if (enqueuedAt) {
+      await rememberFinishedJob(redis, {
+        jobId,
+        status: 'succeeded',
+        createdAt: enqueuedAt,
+        finishedAt,
+      })
     }
     if (persisted) {
       await rememberTimeline(db, {

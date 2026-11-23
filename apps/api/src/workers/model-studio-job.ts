@@ -36,12 +36,15 @@ import type { LibraryService } from '../modules/library/library-service.js'
 import {
   clearOpenRuntime,
   markExecuting,
+  touchJobBeat,
   rememberPipelineMessage,
+  fillTimelineStep,
   rememberTimeline,
   reportProgress,
   settleQueueFailedJob,
 } from '../modules/jobs/lifecycle/index.js'
 import type { JobQueuePayload } from '../modules/jobs/job-service.js'
+import { rememberFinishedJob } from '../modules/system/job-window.js'
 import type { ProviderOutput } from '../modules/providers/port.js'
 import type { SseHub } from '../modules/realtime/sse-hub.js'
 import type { WhiteBgJobQueue } from './white-bg-job.js'
@@ -181,12 +184,7 @@ async function failModelStudio(deps: Deps, err: unknown): Promise<void> {
 }
 
 async function touchOpen(deps: Deps): Promise<void> {
-  await deps.db
-    .update(jobs)
-    .set({ updatedAt: new Date() })
-    .where(
-      and(eq(jobs.id, deps.payload.jobId), inArray(jobs.status, [...ACTIVE])),
-    )
+  await touchJobBeat(deps.redis, deps.payload.jobId)
 }
 
 function pulseOpen(deps: Deps): () => void {
@@ -228,6 +226,20 @@ export async function processModelStudioRecognize(deps: Deps): Promise<void> {
 
     const stills = await prepareModelStudioStills(pipelineCtx(deps, input), input)
     await saveModelStudioPrepared(deps.redis, deps.payload.jobId, { stills })
+    await fillTimelineStep(deps.db, {
+      jobId: deps.payload.jobId,
+      step: '撰写提示词',
+      phase: JobTimelinePhase.Succeeded,
+      message: `已写好 ${stills.length} 条提示词`,
+      detail: {
+        stills: stills.map((still, index) => ({
+          index,
+          label: still.label,
+          poseName: still.poseName,
+          prompt: still.prompt,
+        })),
+      },
+    })
     for (let index = 0; index < stills.length; index++) {
       await deps.queue.add(
         'execute',
@@ -422,6 +434,8 @@ async function maybeFinish(deps: Deps): Promise<void> {
   })
 
   const ledger = jobLedgerLabels(deps.payload.module, deps.payload.feature)
+  let enqueuedAt: Date | null = null
+  const finishedAt = new Date()
   const charged = await deps.wallet.commitJobDebit(
     {
       orgId: deps.payload.orgId,
@@ -439,7 +453,7 @@ async function maybeFinish(deps: Deps): Promise<void> {
           progress: 100,
           providerKey: 'apimart',
           providerRef: 'apimart',
-          updatedAt: new Date(),
+          updatedAt: finishedAt,
         })
         .where(
           and(
@@ -447,11 +461,20 @@ async function maybeFinish(deps: Deps): Promise<void> {
             inArray(jobs.status, [...ACTIVE]),
           ),
         )
-        .returning({ id: jobs.id })
+        .returning({ id: jobs.id, createdAt: jobs.createdAt })
+      enqueuedAt = claimed[0]?.createdAt ?? null
       return Boolean(claimed[0])
     },
   )
   if (!charged) return
+  if (enqueuedAt) {
+    await rememberFinishedJob(deps.redis, {
+      jobId: deps.payload.jobId,
+      status: 'succeeded',
+      createdAt: enqueuedAt,
+      finishedAt,
+    })
+  }
   await publish(deps, RealtimeEventType.JobSucceeded, {
     outputIds: storedRows.map((row) => row.id),
   })

@@ -43,12 +43,13 @@ export async function chatCompletions(
   body: Record<string, unknown>,
   opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  const chatBody = { ...body, stream: false }
+  await claimUpstreamSubmit({ path: '/v1/chat/completions', body: chatBody })
   // APIMart defaults to SSE (`data: {...}`) unless stream is forced off;
   // callers expect a single JSON object via res.json().
   const res = await apimartFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
-    body: JSON.stringify({ ...body, stream: false }),
+    body: JSON.stringify(chatBody),
     signal: opts?.signal,
   })
   if (!res.ok) throw await apimartHttpError(res, 'chat')
@@ -60,7 +61,7 @@ export async function imageGenerations(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/v1/images/generations', body })
   const res = await apimartFetch(cfg, '/v1/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -74,7 +75,7 @@ export async function videoGenerations(
   cfg: ApimartHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/v1/videos/generations', body })
   const res = await apimartFetch(cfg, '/v1/videos/generations', {
     method: 'POST',
     body: JSON.stringify(body),

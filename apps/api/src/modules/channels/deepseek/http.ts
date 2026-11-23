@@ -30,7 +30,7 @@ export async function chatCompletions(
   cfg: DeepseekHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/v1/chat/completions', body })
   const res = await deepseekFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),

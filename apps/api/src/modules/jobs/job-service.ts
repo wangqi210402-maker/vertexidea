@@ -147,8 +147,8 @@ export function estimateCost(req: CreateJobRequest): number {
 
 export type JobPricingPort = {
   quoteChannel(input: ChannelQuoteInput): Promise<number>
-  /** Vertex product per-call quote (product_prices). */
-  quoteProduct?(code: string): Promise<number | null>
+  /** Vertex product per-task quote at one resolution (product_prices). */
+  quoteProduct?(code: string, resolution: string): Promise<number | null>
 }
 
 export type JobChannelPort = {
@@ -258,7 +258,10 @@ export class JobService {
       if (!this.pricing?.quoteProduct) {
         throw AppError.internal('产品定价服务未配置')
       }
-      const points = await this.pricing.quoteProduct(product.code)
+      const input = (body.input ?? {}) as Record<string, unknown>
+      const resolution =
+        readString(input.resolution) ?? product.locks.defaultResolution
+      const points = await this.pricing.quoteProduct(product.code, resolution)
       if (points == null) {
         throw AppError.validation(
           `产品「${product.displayName}」未配置按次积分或已停用（管理后台 → 顶点创想）`,

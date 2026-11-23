@@ -1,4 +1,4 @@
-import { asc, eq, max } from 'drizzle-orm'
+import { and, asc, desc, eq, max } from 'drizzle-orm'
 import { jobTimelineEvents, jobs } from '@vertexidea/db'
 import {
   JobTimelinePhase,
@@ -203,6 +203,55 @@ export async function rememberPipelineMessage(
     channelId: extras?.channelId,
     modelKey: extras?.modelKey,
     message: message ?? null,
-    detail: extras?.progress != null ? { progress: extras.progress } : null,
+    detail: null,
   })
+}
+
+/**
+ * Write the step's real payload onto the existing row.
+ * Prompt writing first records an empty start; the finished text replaces it.
+ */
+export async function fillTimelineStep(
+  db: Db,
+  input: {
+    jobId: string
+    step: string
+    phase: JobTimelinePhaseName
+    message?: string | null
+    detail: Record<string, unknown>
+  },
+): Promise<void> {
+  try {
+    const [row] = await db
+      .select({ id: jobTimelineEvents.id })
+      .from(jobTimelineEvents)
+      .where(
+        and(
+          eq(jobTimelineEvents.jobId, input.jobId),
+          eq(jobTimelineEvents.step, input.step),
+        ),
+      )
+      .orderBy(desc(jobTimelineEvents.seq))
+      .limit(1)
+    if (!row) {
+      await rememberTimeline(db, {
+        jobId: input.jobId,
+        step: input.step,
+        phase: input.phase,
+        message: input.message,
+        detail: input.detail,
+      })
+      return
+    }
+    await db
+      .update(jobTimelineEvents)
+      .set({
+        phase: input.phase,
+        message: input.message ?? null,
+        detail: input.detail,
+      })
+      .where(eq(jobTimelineEvents.id, row.id))
+  } catch (err) {
+    console.error(`[lifecycle] timeline fill ${input.jobId}/${input.step}`, err)
+  }
 }

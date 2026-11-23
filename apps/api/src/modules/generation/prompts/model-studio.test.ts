@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildModelStudioPromptWriterMessages,
+  parseModelStudioPlainPrompt,
   parseModelStudioWriterResponse,
 } from './model-studio.js'
 import { assignModelStudioNames } from './model-studio-names.js'
-import { assignModelStudioLooks } from './model-studio-looks.js'
 
 describe('buildModelStudioPromptWriterMessages', () => {
   it('marks empty description and random params', () => {
@@ -16,25 +16,42 @@ describe('buildModelStudioPromptWriterMessages', () => {
     expect(messages).toHaveLength(2)
     expect(messages[0]!.role).toBe('system')
     expect(messages[0]!.content).toContain('PRIORITY')
-    expect(messages[0]!.content).toContain('exactly 2')
-    expect(messages[0]!.content).toContain('DIFFERENT woman')
-    expect(messages[0]!.content).toContain('"prompt"')
+    expect(messages[0]!.content).toContain('plain text')
+    expect(messages[0]!.content).toContain('No JSON')
+    expect(messages[0]!.content).not.toContain('exactly 2')
     expect(messages[0]!.content).toContain('高知女性')
-    expect(messages[0]!.content).toContain('Do NOT lock the face')
+    expect(messages[0]!.content).toContain('narrow face')
+    expect(messages[0]!.content).toContain('Real skin')
+    expect(messages[1]!.content).toContain('肩放松')
     expect(messages[0]!.content).toContain('adds no fixed sentences')
     expect(messages[0]!.content).not.toContain('face MUST')
-    expect(messages[0]!.content).toContain('placeholder')
     expect(messages[0]!.content).not.toContain('林晚')
-    expect(messages[0]!.content).toContain('Never a 50/50 torso-and-leg split')
-    expect(messages[0]!.content).toContain('one hand on the hip')
-    expect(messages[0]!.content).toContain('slow step')
-    expect(messages[0]!.content).toContain('plain solid-color dress')
-    expect(messages[0]!.content).not.toContain('silk blouse')
-    expect(messages[0]!.content).toContain('long trousers')
+    expect(messages[0]!.content).toContain('early twenties')
+    expect(messages[0]!.content).toContain('long elegant legs')
+    expect(messages[0]!.content).toContain('1:1')
+    expect(messages[0]!.content).toContain('twice the torso')
+    expect(messages[0]!.content).toContain('light-skinned European')
+    expect(messages[0]!.content).toContain('both feet planted')
+    expect(messages[0]!.content).toContain('one hand in a pocket')
+    expect(messages[0]!.content).toContain('not walking')
+    expect(messages[1]!.content).toContain('不要迈步')
+    expect(messages[0]!.content).toContain('sells shoes')
+    expect(messages[0]!.content).toContain('worn down')
+    expect(messages[0]!.content).toContain('loafers')
+    expect(messages[1]!.content).toContain('长发松松披着')
+    expect(messages[1]!.content).toContain('眼睛对着镜头')
+    expect(messages[1]!.content).toContain('腿修长')
+    expect(messages[0]!.content).toContain('does not choose clothes')
+    expect(messages[0]!.content).not.toContain('wardrobe:')
+    expect(messages[1]!.content).not.toContain('wardrobe:')
     expect(messages[0]!.content).not.toContain('share the same face')
     expect(messages[1]!.content).toContain('（无）')
     expect(messages[1]!.content).toContain('人种: 随机')
-    expect(messages[1]!.content).toContain('张数: 2')
+    expect(messages[1]!.content).toContain('二十出头')
+    expect(messages[0]!.content).not.toContain('120 English words')
+    expect(messages[1]!.content).not.toContain('120 个英文词')
+    expect(messages[1]!.content).toContain('不要 JSON')
+    expect(messages[1]!.content).not.toContain('张数:')
   })
 
   it('includes user description and structured hints', () => {
@@ -54,8 +71,27 @@ describe('buildModelStudioPromptWriterMessages', () => {
     expect(user).toContain('年龄: 四十岁以上')
     expect(user).toContain('发型: 长发')
     expect(user).toContain('身材: 苗条')
-    expect(messages[0]!.content).toContain('exactly 3')
-    expect(messages[0]!.content).toContain('DIFFERENT woman')
+    expect(messages[0]!.content).toContain('四十岁以上')
+    expect(messages[0]!.content).toContain('East Asian')
+    expect(messages[0]!.content).not.toContain('She is young, early twenties')
+    expect(messages[0]!.content).not.toContain('defaults to 欧美')
+    expect(messages[0]!.content).not.toContain('exactly 3')
+    expect(messages[1]!.content).toContain('中国面孔')
+  })
+})
+
+describe('parseModelStudioPlainPrompt', () => {
+  it('keeps plain text and unwraps one leftover prompt field', () => {
+    expect(parseModelStudioPlainPrompt('  A young model on white.  ')).toBe(
+      'A young model on white.',
+    )
+    expect(
+      parseModelStudioPlainPrompt('```text\nA young model on white.\n```'),
+    ).toBe('A young model on white.')
+    expect(
+      parseModelStudioPlainPrompt('{"prompt":"A young model on white."}'),
+    ).toBe('A young model on white.')
+    expect(() => parseModelStudioPlainPrompt('   ')).toThrow(/提示词为空/)
   })
 })
 
@@ -220,18 +256,6 @@ describe('parseModelStudioWriterResponse', () => {
     expect(() =>
       parseModelStudioWriterResponse(JSON.stringify({ stills: [] }), 1),
     ).toThrow(/0 位/)
-  })
-})
-
-describe('assignModelStudioLooks', () => {
-  it('draws different garments for one batch', () => {
-    let n = 0
-    const looks = assignModelStudioLooks(4, () => {
-      n += 1
-      return (n % 9) / 9
-    })
-    expect(new Set(looks.map((look) => look.wardrobe)).size).toBe(4)
-    expect(looks.every((look) => look.accessory.length > 0)).toBe(true)
   })
 })
 

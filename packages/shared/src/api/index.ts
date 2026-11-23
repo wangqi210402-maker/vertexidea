@@ -114,6 +114,7 @@ export { API_BASE, ApiPath, type ApiPathKey } from './paths.js'
 export type {
   CatalogProduct,
   AdminProductPrice,
+  AdminProductPriceTier,
   UpsertProductPriceRequest,
   ListProductPricesQuery,
 } from './product-pricing.js'

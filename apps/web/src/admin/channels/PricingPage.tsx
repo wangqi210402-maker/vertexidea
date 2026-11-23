@@ -6,7 +6,7 @@ import type {
   ModelModality,
   UpsertModelPriceRequest,
 } from '@vertexidea/shared'
-import { IconButton, Refresh } from '@vertexidea/ui'
+import { IconButton, Input, Refresh } from '@vertexidea/ui'
 import {
   fetchAdminChannelModels,
   fetchAdminChannels,
@@ -34,7 +34,8 @@ export function PricingPage() {
   const [models, setModels] = useState<AdminChannelModel[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
   const loadChannels = useCallback(async () => {
     const token = requireToken()
@@ -92,7 +93,7 @@ export function PricingPage() {
   const savePrice = useCallback(
     async (modelId: string, body: UpsertModelPriceRequest) => {
       if (!channelId) return
-      setSaving(true)
+      setSavingId(modelId)
       try {
         const token = requireToken()
         await putAdminChannelModelPrice(
@@ -108,7 +109,7 @@ export function PricingPage() {
         setError(onError(err))
         throw err
       } finally {
-        setSaving(false)
+        setSavingId(null)
       }
     },
     [channelId, loadModels, onError, requireToken],
@@ -117,7 +118,7 @@ export function PricingPage() {
   const toggleModel = useCallback(
     async (modelId: string, enabled: boolean) => {
       if (!channelId) return
-      setSaving(true)
+      setSavingId(modelId)
       try {
         const token = requireToken()
         await patchAdminChannelModel(
@@ -133,7 +134,7 @@ export function PricingPage() {
         setError(onError(err))
         throw err
       } finally {
-        setSaving(false)
+        setSavingId(null)
       }
     },
     [channelId, loadModels, onError, requireToken],
@@ -180,6 +181,14 @@ export function PricingPage() {
                 ))}
               </div>
               <ModalityTabs value={modality} onChange={setModality} compact />
+              <Input
+                className={styles.finder}
+                type="search"
+                value={query}
+                placeholder="搜索模型"
+                aria-label="搜索模型"
+                onChange={(e) => setQuery(e.target.value)}
+              />
             </>
           ) : null}
         </div>
@@ -188,7 +197,7 @@ export function PricingPage() {
             icon={Refresh}
             aria-label="刷新"
             iconSize={16}
-            disabled={loading || saving}
+            disabled={loading || savingId != null}
             onClick={() => void reload()}
           />
         ) : null}
@@ -202,15 +211,14 @@ export function PricingPage() {
           {loading ? (
             <p className={styles.stateBlock}>加载中…</p>
           ) : (
-            <div className={styles.tableWrap}>
-              <ModelPriceTable
-                modality={modality}
-                models={models}
-                saving={saving}
-                onSavePrice={savePrice}
-                onToggle={toggleModel}
-              />
-            </div>
+            <ModelPriceTable
+              modality={modality}
+              models={models}
+              query={query}
+              savingId={savingId}
+              onSavePrice={savePrice}
+              onToggle={toggleModel}
+            />
           )}
         </>
       )}

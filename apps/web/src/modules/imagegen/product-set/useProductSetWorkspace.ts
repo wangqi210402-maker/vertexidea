@@ -336,18 +336,7 @@ export function useProductSetWorkspace(
       }
     })()
 
-    const pointsTask = (async () => {
-      try {
-        const pts = token
-          ? await port.quoteReplacePoints()
-          : REPLACE.defaultPoints
-        setPointsPerJob(pts)
-      } catch {
-        /* soft — quote failure must not block panes */
-      }
-    })()
-
-    await Promise.all([productsTask, scenesTask, pointsTask])
+    await Promise.all([productsTask, scenesTask])
     setCatalogLoading(false)
 
     if (hardErrors.length > 0) {
@@ -362,6 +351,23 @@ export function useProductSetWorkspace(
     }
     setError(null)
   }, [port])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!getSessionToken()) {
+      setPointsPerJob(REPLACE.defaultPoints)
+      return
+    }
+    void port
+      .quoteReplacePoints(resolution)
+      .then((pts) => {
+        if (!cancelled) setPointsPerJob(pts)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [port, resolution, catalogTick])
 
   const refreshCatalogCoreRef = useRef(refreshCatalogCore)
   refreshCatalogCoreRef.current = refreshCatalogCore

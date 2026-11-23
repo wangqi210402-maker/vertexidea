@@ -105,18 +105,20 @@ describe('modelStudioLibraryName', () => {
 })
 
 describe('modelStudioImageRequest', () => {
-  it('uses Seedream 5.5 at 2:3 and drops unsupported 4K', () => {
+  it('calls GPT-Image-2.6 Ext Sunburst and bills the existing 2.6 tier', () => {
     const body = modelStudioImageRequest('a fashion model', '2K')
-    expect(body.model).toBe(MODEL_STUDIO_IMAGE_MODEL_KEY)
-    expect(body.model).toBe('seedream-5-5')
-    expect(body.resolution).toBe('2K')
+    expect(MODEL_STUDIO_IMAGE_MODEL_KEY).toBe('gpt-image-2.6-sunburst')
+    expect(body.model).toBe('gpt-image-2.6-ext')
+    expect(body.version).toBe('sunburst')
+    expect(body.resolution).toBe('2k')
     expect(body.size).toBe('2:3')
     expect(body.n).toBe(1)
+    expect(body.quality).toBe('high')
     expect(modelStudioImageRequest('a fashion model', '1K').resolution).toBe(
-      '1K',
+      '1k',
     )
     expect(modelStudioImageRequest('a fashion model', '4K').resolution).toBe(
-      '2K',
+      '4k',
     )
   })
 })

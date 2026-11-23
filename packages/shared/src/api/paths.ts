@@ -182,6 +182,8 @@ export const ApiPath = {
     `${API_BASE}/admin/channels/${channelId}/models/${modelId}`,
   adminChannelModelPrice: (channelId: string, modelId: string) =>
     `${API_BASE}/admin/channels/${channelId}/models/${modelId}/price`,
+  adminChannelModelCost: (channelId: string, modelId: string) =>
+    `${API_BASE}/admin/channels/${channelId}/models/${modelId}/cost`,
   adminChannelHealth: (id: string) =>
     `${API_BASE}/admin/channels/${id}/health`,
   adminModelDebug: (modelId: string) =>

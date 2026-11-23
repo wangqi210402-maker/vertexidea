@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Filter,
   Mail,
+  Coins,
   Package,
   Settings,
   Sidebar,
@@ -48,6 +49,7 @@ const NAV: SidebarNavGroup[] = [
     label: '渠道',
     items: [
       { id: 'channels', label: '渠道管理', icon: Package },
+      { id: 'costs', label: '成本', icon: Coins },
       { id: 'pricing', label: '定价', icon: Zap },
       { id: 'debug', label: '调试', icon: Filter },
     ],
@@ -78,6 +80,10 @@ const TITLES: Record<string, { title: string; description: string }> = {
   channels: {
     title: '渠道管理',
     description: '上游渠道开关、Base URL、密钥与连通性',
+  },
+  costs: {
+    title: '成本',
+    description: '填写各渠道模型的上游成本，单位是元',
   },
   pricing: {
     title: '定价',

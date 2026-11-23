@@ -1,7 +1,8 @@
+import { DEEPSEEK_RECOGNITION_MODEL_KEY } from '@vertexidea/shared'
 import { chatCompletions, type DeepseekHttpConfig } from './http.js'
 
 /** Official Flash model — native multimodal (text + images). */
-export const DEEPSEEK_RECOGNITION_MODEL = 'deepseek-flash'
+export const DEEPSEEK_RECOGNITION_MODEL = DEEPSEEK_RECOGNITION_MODEL_KEY
 
 /**
  * deepseek-flash maximum output (Models & Pricing: 384K).

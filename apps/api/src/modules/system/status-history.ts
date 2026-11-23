@@ -355,7 +355,7 @@ async function writeStatusPoint(deps: StatusHistoryDeps): Promise<void> {
   let jobsFailed: number | null = null
   let jobP95: number | null = null
   try {
-    const jobs = summarizeJobWindow(await loadRecentFinishedJobs(deps.db, now))
+    const jobs = summarizeJobWindow(await loadRecentFinishedJobs(deps.redis, now))
     jobsSucceeded = jobs.succeeded
     jobsFailed = jobs.failed
     jobP95 = jobs.p95

@@ -5,6 +5,7 @@
  */
 
 import type { ModuleId } from '../modules/ids.js'
+import { isPointsAmount } from './model-billing.js'
 
 export const VertexProductCategory = {
   VertexImagine: 'vertex_imagine',
@@ -33,6 +34,7 @@ export type VertexProductLocks = {
   ratio: string
   ratioLocked: boolean
   defaultResolution: '1K' | '2K' | '4K'
+  resolutions: readonly ('1K' | '2K' | '4K')[]
   count: number
 }
 
@@ -89,6 +91,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: 'auto',
       ratioLocked: true,
       defaultResolution: '2K',
+      resolutions: ['1K', '2K', '4K'],
       count: 1,
     },
     uiEntry: { module: 'imagegen', feature: 'one-to-one-replace' },
@@ -105,6 +108,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: 'auto',
       ratioLocked: true,
       defaultResolution: '2K',
+      resolutions: ['1K', '2K', '4K'],
       count: 1,
     },
     uiEntry: { module: 'replicate', feature: 'generate' },
@@ -121,6 +125,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: '1:1',
       ratioLocked: true,
       defaultResolution: '2K',
+      resolutions: ['2K', '4K'],
       count: 6,
     },
     uiEntry: { module: 'imagegen', feature: 'white-bg' },
@@ -137,6 +142,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: '2:3',
       ratioLocked: true,
       defaultResolution: '2K',
+      resolutions: ['1K', '2K', '4K'],
       count: 2,
     },
     uiEntry: { module: 'imagegen', feature: 'bg-replace' },
@@ -153,6 +159,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: 'auto',
       ratioLocked: false,
       defaultResolution: '2K',
+      resolutions: ['1K', '2K', '4K'],
       count: 4,
     },
     uiEntry: { module: 'imagegen', feature: 'buyer-show' },
@@ -169,6 +176,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
       ratio: '2:3',
       ratioLocked: true,
       defaultResolution: '2K',
+      resolutions: ['1K', '2K'],
       count: 2,
     },
     uiEntry: { module: 'library', feature: 'model-studio' },
@@ -213,4 +221,44 @@ export function getVertexProductForJob(
 ): VertexProductDef | undefined {
   const code = resolveProductCodeForJob(module, feature)
   return code ? getVertexProduct(code) : undefined
+}
+
+export type ProductBillingResolution = '1K' | '2K' | '4K'
+
+/** Resolutions the composer offers for this product. Unknown products return none. */
+export function productBillingResolutions(
+  code: string,
+): readonly ProductBillingResolution[] {
+  return getVertexProduct(code)?.locks.resolutions ?? []
+}
+
+/** Canonical resolution when it is one this product sells. */
+export function matchProductResolution(
+  code: string,
+  resolution?: string | null,
+): ProductBillingResolution | null {
+  const wanted = resolution?.trim().toUpperCase()
+  if (!wanted) return null
+  return (
+    productBillingResolutions(code).find((item) => item.toUpperCase() === wanted) ??
+    null
+  )
+}
+
+/**
+ * Per-task points at one resolution.
+ * No saved tiers means the flat points apply. A resolution the product does not offer is null.
+ */
+export function quoteProductTier(input: {
+  code: string
+  points: number
+  tiers: Record<string, number> | null
+  resolution?: string | null
+}): { points: number; resolution: ProductBillingResolution } | null {
+  const resolution = matchProductResolution(input.code, input.resolution)
+  if (!resolution) return null
+  if (!input.tiers) return { points: input.points, resolution }
+  const points = input.tiers[resolution]
+  if (!isPointsAmount(points)) return null
+  return { points, resolution }
 }

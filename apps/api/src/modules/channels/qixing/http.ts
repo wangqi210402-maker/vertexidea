@@ -40,7 +40,7 @@ export async function chatCompletions(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/v1/chat/completions', body })
   const res = await qixingFetch(cfg, '/v1/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -53,7 +53,7 @@ export async function imageGenerations(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/v1/images/generations', body })
   const res = await qixingFetch(cfg, '/v1/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -68,7 +68,10 @@ export async function geminiGenerateContent(
   body: Record<string, unknown>,
   opts?: { signal?: AbortSignal },
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({
+    path: `/v1beta/models/${model}:generateContent`,
+    body,
+  })
   const res = await qixingFetch(
     cfg,
     `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -82,7 +85,7 @@ export async function seedreamImages(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/api/v3/images/generations', body })
   const res = await qixingFetch(cfg, '/api/v3/images/generations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -95,7 +98,7 @@ export async function seedanceCreateTask(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/api/v3/contents/generations/tasks', body })
   const res = await qixingFetch(cfg, '/api/v3/contents/generations/tasks', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -108,7 +111,7 @@ export async function klingMultiImage2Video(
   cfg: QixingHttpConfig,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  await claimUpstreamSubmit()
+  await claimUpstreamSubmit({ path: '/kling/v1/videos/multi-image2video', body })
   const res = await qixingFetch(cfg, '/kling/v1/videos/multi-image2video', {
     method: 'POST',
     body: JSON.stringify(body),

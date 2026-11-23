@@ -18,7 +18,7 @@ import {
   listInflightIds,
   queuePresence,
 } from './inflight.js'
-import { forgetJobLive, readJobLives } from './live.js'
+import { forgetJobLive, readJobLives, type JobLive } from './live.js'
 import { requeueMissingJob } from './requeue.js'
 import { settleQueueFailedJob } from './settle.js'
 import { deriveTruth } from './truth.js'
@@ -91,14 +91,26 @@ async function loadQueueMessage(
   return finished
 }
 
+/** Age of a queue message that disappeared. Redis beat wins; otherwise the durable enqueue time. */
+export function missingJobAgeMs(args: {
+  now: number
+  beatAt?: number | null
+  createdAt: number
+}): number {
+  const beat = args.beatAt
+  const anchor =
+    typeof beat === 'number' && Number.isFinite(beat) ? beat : args.createdAt
+  return Math.max(0, args.now - anchor)
+}
+
 async function inspectPresence(
   deps: ReconcileTickDeps,
   jobId: string,
   now: number,
+  live: JobLive | null,
 ): Promise<{ presence: QueuePresence; ageMs: number | null; pgStatus: string }> {
   const [row] = await deps.db
     .select({
-      updatedAt: jobs.updatedAt,
       status: jobs.status,
       createdAt: jobs.createdAt,
       feature: jobs.feature,
@@ -135,7 +147,11 @@ async function inspectPresence(
     }
     return {
       presence: 'missing',
-      ageMs: now - row.updatedAt.getTime(),
+      ageMs: missingJobAgeMs({
+        now,
+        beatAt: live?.beatAt,
+        createdAt: row.createdAt.getTime(),
+      }),
       pgStatus,
     }
   }
@@ -190,7 +206,12 @@ export async function reconcileTick(deps: ReconcileTickDeps): Promise<{
   let released = 0
 
   for (const jobId of ids) {
-    const inspected = await inspectPresence(deps, jobId, now)
+    const inspected = await inspectPresence(
+      deps,
+      jobId,
+      now,
+      lives.get(jobId) ?? null,
+    )
     const truth = deriveTruth({
       pgStatus: inspected.pgStatus,
       bullPresence: inspected.presence,

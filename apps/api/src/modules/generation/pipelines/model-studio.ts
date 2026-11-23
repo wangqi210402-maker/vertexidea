@@ -58,6 +58,7 @@ async function runApimartTextImage(params: {
   prompt: string
   resolution: string
 }): Promise<{ taskId: string; imageUrl: string }> {
+  // Ext Sunburst on the wire. Cost and routing stay on gpt-image-2.6-sunburst.
   const body = modelStudioImageRequest(params.prompt, params.resolution)
   const created = await imageGenerations(params.cfg, body)
   const { taskId, payload } = await awaitApimartTaskResult({
@@ -118,6 +119,9 @@ export async function renderModelStudioStill(
         label: built.label,
         poseName: built.poseName,
         index,
+        taskId,
+        prompt: built.prompt,
+        request: modelStudioImageRequest(built.prompt, input.resolution),
       },
     }
   })

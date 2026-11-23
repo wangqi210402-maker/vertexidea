@@ -22,6 +22,7 @@ import {
   creativeOutputMax,
   creativeRefMax,
   modelWhiteBillablePoseCount,
+  quoteProductTier,
   whiteBgBillableAngleCount,
   defaultImageAspectRatio,
   defaultImageResolution,
@@ -284,7 +285,24 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const productCostHint = useMemo(() => {
     if (!vertexProduct) return null
     const quoted = catalogProducts.find((p) => p.code === vertexProduct.code)
-    const points = quoted?.points ?? vertexProduct.defaultPoints
+    const selectedResolution = isWhiteBg
+      ? whiteBgResolution
+      : isModelWhite
+        ? modelWhiteResolution
+        : isBuyerShow
+          ? buyerResolution
+          : isReplace
+            ? replaceResolution
+            : vertexProduct.locks.defaultResolution
+    const points =
+      quoteProductTier({
+        code: vertexProduct.code,
+        points: quoted?.points ?? vertexProduct.defaultPoints,
+        tiers: quoted?.tiers ?? null,
+        resolution: selectedResolution,
+      })?.points ??
+      quoted?.points ??
+      vertexProduct.defaultPoints
     if (isWhiteBg) {
       return `约 ${points * whiteBgBillableAngleCount({ angles: whiteBgAngles, rounds: whiteBgRounds })} 积分`
     }
@@ -316,6 +334,10 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     buyerCustomCount,
     whiteBgAngles,
     whiteBgRounds,
+    whiteBgResolution,
+    modelWhiteResolution,
+    buyerResolution,
+    replaceResolution,
   ])
 
   const loadCatalogBody = useCallback(async () => {

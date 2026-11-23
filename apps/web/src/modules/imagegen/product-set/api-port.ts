@@ -10,6 +10,7 @@ import {
   displayCompactThumbUrl,
   collectSourceLabels,
   getVertexProduct,
+  quoteProductTier,
   type EffectgenJobInput,
   type ImageSetDetail,
   type ImageSetListResponse,
@@ -464,12 +465,20 @@ export const apiProductSetPort: ProductSetPort = {
     throw new Error('套图包场景不可删除')
   },
 
-  async quoteReplacePoints() {
+  async quoteReplacePoints(resolution?: string) {
     try {
       const token = requireToken()
       const { items } = await fetchCatalogProducts(token)
       const hit = items.find((p) => p.code === VERTEX_REPLACE_CODE)
-      return hit?.points ?? REPLACE.defaultPoints
+      if (!hit) return REPLACE.defaultPoints
+      return (
+        quoteProductTier({
+          code: VERTEX_REPLACE_CODE,
+          points: hit.points,
+          tiers: hit.tiers,
+          resolution: resolution ?? REPLACE.locks.defaultResolution,
+        })?.points ?? REPLACE.defaultPoints
+      )
     } catch {
       return REPLACE.defaultPoints
     }

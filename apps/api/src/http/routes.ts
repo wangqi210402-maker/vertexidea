@@ -79,6 +79,7 @@ import {
   type UpdateProductRequest,
   type TrimMediaRequest,
   type UpdateProxyRequest,
+  type UpsertModelCostRequest,
   type UpsertModelPriceRequest,
   type UpsertProductPriceRequest,
   VertexProductCategory,
@@ -86,6 +87,7 @@ import {
 } from '@vertexidea/shared'
 import { MediaTrimService } from '../modules/catalog/media-trim-service.js'
 import { canSignObjectKey } from '../modules/catalog/object-key-access.js'
+import { refreshStoredMediaUrls } from '../modules/catalog/refresh-stored-media.js'
 import {
   assertTenantObjectKey,
   UPLOAD_MAX_BYTES,
@@ -837,6 +839,14 @@ export async function registerRoutes(
         category: r.category,
         name: r.name,
         points: r.points,
+        tiers: (() => {
+          if (r.flat) return null
+          const tiers: Record<string, number> = {}
+          for (const tier of r.tiers) {
+            if (tier.points != null) tiers[tier.resolution] = tier.points
+          }
+          return Object.keys(tiers).length > 0 ? tiers : null
+        })(),
         billUnit: r.billUnit,
       }))
     return sendSuccess(reply, { items }, req.requestId)
@@ -2367,11 +2377,17 @@ export async function registerRoutes(
       userId: row.job.userId,
     }
     const job = await ctx.jobs.get(scope, row.job.id)
+    const input = await refreshStoredMediaUrls(
+      job.input,
+      { orgId: row.job.orgId, projectId: row.job.projectId },
+      (key) => ctx.objects.getSignedUrl(key, ctx.config.SIGNED_URL_TTL_SEC),
+    )
     const timeline = await loadTimelineOrSynthetic(ctx.db, row.job.id)
     return sendSuccess(
       reply,
       {
         ...job,
+        input,
         userId: row.job.userId,
         userDisplayName: row.userDisplayName,
         userPhoneMasked: row.userPhoneMasked,
@@ -2628,6 +2644,36 @@ export async function registerRoutes(
     },
   )
 
+  app.put(
+    ApiPath.adminChannelModelCost(':channelId', ':modelId'),
+    async (req, reply) => {
+      const auth = await requireAuth(ctx, req)
+      if (auth.role !== 'admin') throw AppError.forbidden()
+      const idemKey = requireIdempotencyKey(req)
+      const { channelId, modelId } = req.params as {
+        channelId: string
+        modelId: string
+      }
+      const models = await ctx.channels.listModels(channelId)
+      if (!models.some((m) => m.id === modelId)) {
+        throw AppError.notFound('模型不存在')
+      }
+      const route = `PUT /admin/channels/${channelId}/models/${modelId}/cost`
+      const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
+      if (cached) return reply.status(cached.status).send(cached.body)
+
+      const body = (req.body ?? {}) as UpsertModelCostRequest
+      const cost = await ctx.pricing.upsertCost(modelId, body)
+      const envelope = {
+        ok: true as const,
+        data: cost,
+        requestId: req.requestId,
+      }
+      await ctx.idempotency.set(auth.userId, route, idemKey, 200, envelope)
+      return reply.status(200).send(envelope)
+    },
+  )
+
   app.get(ApiPath.adminProductPrices, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     if (auth.role !== 'admin') throw AppError.forbidden()
@@ -2654,8 +2700,12 @@ export async function registerRoutes(
     if (cached) return reply.status(cached.status).send(cached.body)
 
     const body = req.body as UpsertProductPriceRequest
-    if (body?.points == null) {
-      throw AppError.validation('请填写积分')
+    if (
+      body?.tiers == null ||
+      typeof body.tiers !== 'object' ||
+      Array.isArray(body.tiers)
+    ) {
+      throw AppError.validation('请按分辨率填写积分')
     }
     const price = await ctx.productPricing.upsert(code, body)
     const envelope = {

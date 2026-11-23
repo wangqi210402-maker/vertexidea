@@ -20,6 +20,10 @@ import {
   setJobLive,
   type JobLiveRedis,
 } from './lifecycle/live.js'
+import {
+  rememberFinishedJob,
+  type FinishedWindowWriteRedis,
+} from '../system/job-window.js'
 
 /**
  * Recompute batch parent status/progress from children and emit SSE on the parent.
@@ -31,7 +35,8 @@ export async function rollupBatchAfterUnit(deps: {
   sse?: Pick<SseHub, 'publish' | 'channelForJob' | 'channelForUser'>
   hot?: ReadCache
   /** Present in the worker. Parent progress stays here until the batch finishes. */
-  redis?: Pick<JobLiveRedis, 'eval' | 'hgetall' | 'del'>
+  redis?: Pick<JobLiveRedis, 'eval' | 'hgetall' | 'del'> &
+    Partial<FinishedWindowWriteRedis>
 }): Promise<{ parentId: string; status: JobStatus; progress: number } | null> {
   const [unit] = await deps.db
     .select({
@@ -93,13 +98,13 @@ export async function rollupBatchAfterUnit(deps: {
       console.error(`[jobs] batch live ${unit.parentId}`, err)
     }
   } else {
-    const now = new Date()
-    await deps.db
+    const finishedAt = new Date()
+    const saved = await deps.db
       .update(jobs)
       .set({
         status: rolled.status,
         progress: rolled.progress,
-        updatedAt: now,
+        updatedAt: finishedAt,
         ...(rolled.status === 'failed'
           ? { errorMessage: '批次内全部单元失败' }
           : rolled.status === 'partial'
@@ -109,6 +114,30 @@ export async function rollupBatchAfterUnit(deps: {
               : {}),
       })
       .where(eq(jobs.id, unit.parentId))
+      .returning({ createdAt: jobs.createdAt })
+
+    const createdAt = saved[0]?.createdAt
+    const writer = deps.redis
+    if (
+      (rolled.status === 'succeeded' || rolled.status === 'failed') &&
+      createdAt instanceof Date &&
+      writer &&
+      typeof writer.zadd === 'function' &&
+      typeof writer.zremrangebyscore === 'function'
+    ) {
+      await rememberFinishedJob(
+        {
+          zadd: writer.zadd.bind(writer),
+          zremrangebyscore: writer.zremrangebyscore.bind(writer),
+        },
+        {
+          jobId: unit.parentId,
+          status: rolled.status,
+          createdAt,
+          finishedAt,
+        },
+      )
+    }
 
     if (deps.hot) {
       try {

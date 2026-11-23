@@ -10,6 +10,7 @@ import {
   type ModelModality,
   type UpdateChannelModelRequest,
   type UpdateChannelRequest,
+  type UpsertModelCostRequest,
   type UpsertModelPriceRequest,
 } from '@vertexidea/shared'
 import { apiFetch } from './client'
@@ -92,6 +93,27 @@ export function putAdminChannelModelPrice(
   tiers: Record<string, number> | null
 }> {
   return apiFetch(ApiPath.adminChannelModelPrice(channelId, modelId), {
+    method: 'PUT',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function putAdminChannelModelCost(
+  token: string,
+  channelId: ChannelId,
+  modelId: string,
+  body: UpsertModelCostRequest,
+  idempotencyKey: string,
+): Promise<{
+  modelId: string
+  points: number
+  billUnit: string
+  tiers: Record<string, number> | null
+}> {
+  return apiFetch(ApiPath.adminChannelModelCost(channelId, modelId), {
     method: 'PUT',
     token,
     idempotencyKey,

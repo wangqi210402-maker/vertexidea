@@ -28,15 +28,126 @@ describe('resolveCostPoints', () => {
         channelQuotes += 1
         return 999
       },
-      quoteProduct: async () => 10,
+      quoteProduct: async (_code, resolution) => {
+        expect(resolution).toBe('4K')
+        return 12
+      },
     })
     const points = await jobs.resolveCostPoints({
       module: 'effectgen',
       feature: 'effect',
       input: { count: 1, modelId: 'mdl_image', resolution: '4K' },
     })
-    expect(points).toBe(10)
+    expect(points).toBe(12)
     expect(channelQuotes).toBe(0)
+  })
+
+  it('bills every product job at the resolution that job submitted', async () => {
+    const cases = [
+      {
+        module: 'effectgen' as const,
+        feature: 'white-bg',
+        code: 'vertex.white-bg',
+        resolution: '4K',
+        input: {
+          feature: 'white-bg',
+          resolution: '4K',
+          angles: ['front'],
+          rounds: 1,
+        },
+        unit: 70,
+        total: 70,
+      },
+      {
+        module: 'effectgen' as const,
+        feature: 'model-white',
+        code: 'vertex.model-white',
+        resolution: '1K',
+        input: { feature: 'model-white', resolution: '1K', rounds: 1 },
+        unit: 15,
+        total: 30,
+      },
+      {
+        module: 'effectgen' as const,
+        feature: 'buyer-show',
+        code: 'vertex.buyer-show',
+        resolution: '4K',
+        input: { feature: 'buyer-show', resolution: '4K', count: 3 },
+        unit: 9,
+        total: 27,
+      },
+      {
+        module: 'imagegen' as const,
+        feature: 'one-to-one-replace',
+        code: 'vertex.replace',
+        resolution: '1K',
+        input: { resolution: '1K', count: 1 },
+        unit: 11,
+        total: 11,
+      },
+      {
+        module: 'replicate' as const,
+        feature: 'generate',
+        code: 'vertex.replicate',
+        resolution: '4K',
+        input: { resolution: '4K', count: 1 },
+        unit: 8,
+        total: 8,
+      },
+    ]
+    for (const row of cases) {
+      const jobs = service({
+        quoteChannel: async () => 999,
+        quoteProduct: async (code, resolution) => {
+          expect(code).toBe(row.code)
+          expect(resolution).toBe(row.resolution)
+          return row.unit
+        },
+      })
+      await expect(
+        jobs.resolveCostPoints({
+          module: row.module,
+          feature: row.feature,
+          input: row.input,
+        }),
+      ).resolves.toBe(row.total)
+    }
+  })
+
+  it('bills 商品复刻 at 2K when the submit omits resolution', async () => {
+    const jobs = service({
+      quoteChannel: async () => 999,
+      quoteProduct: async (code, resolution) => {
+        expect(code).toBe('vertex.replicate')
+        expect(resolution).toBe('2K')
+        return 40
+      },
+    })
+    await expect(
+      jobs.resolveCostPoints({
+        module: 'replicate',
+        feature: 'generate',
+        input: { packName: '春季' },
+      }),
+    ).resolves.toBe(40)
+  })
+
+  it('bills each virtual-model still at the selected resolution', async () => {
+    const jobs = service({
+      quoteChannel: async () => 999,
+      quoteProduct: async (code, resolution) => {
+        expect(code).toBe('vertex.model-studio')
+        expect(resolution).toBe('2K')
+        return 40
+      },
+    })
+    await expect(
+      jobs.resolveCostPoints({
+        module: 'effectgen',
+        feature: 'model-studio',
+        input: { feature: 'model-studio', count: 2, resolution: '2K' },
+      }),
+    ).resolves.toBe(80)
   })
 
   it('uses the flat fallback only when the job names no model', async () => {

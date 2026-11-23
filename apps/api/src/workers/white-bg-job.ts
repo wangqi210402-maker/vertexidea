@@ -18,6 +18,7 @@ import {
   type WhiteBgDeliverySlot,
 } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
+import { rememberFinishedJob } from '../modules/system/job-window.js'
 import type { Db } from '../infra/pg.js'
 import { resolveStillImageThumb } from '../infra/image-thumb.js'
 import { withMediaIngest } from '../infra/media-ingest.js'
@@ -370,6 +371,8 @@ async function maybeFinish(deps: Deps, expected: number): Promise<void> {
   if (done < expected) return
 
   const ledger = jobLedgerLabels(deps.payload.module, deps.payload.feature)
+  let enqueuedAt: Date | null = null
+  const finishedAt = new Date()
   const charged = await deps.wallet.commitJobDebit(
     {
       orgId: deps.payload.orgId,
@@ -387,7 +390,7 @@ async function maybeFinish(deps: Deps, expected: number): Promise<void> {
           progress: 100,
           providerKey: 'apimart',
           providerRef: 'apimart',
-          updatedAt: new Date(),
+          updatedAt: finishedAt,
         })
         .where(
           and(
@@ -395,11 +398,20 @@ async function maybeFinish(deps: Deps, expected: number): Promise<void> {
             inArray(jobs.status, [...ACTIVE]),
           ),
         )
-        .returning({ id: jobs.id })
+        .returning({ id: jobs.id, createdAt: jobs.createdAt })
+      enqueuedAt = claimed[0]?.createdAt ?? null
       return Boolean(claimed[0])
     },
   )
   if (!charged) return
+  if (enqueuedAt) {
+    await rememberFinishedJob(deps.redis, {
+      jobId: deps.payload.jobId,
+      status: 'succeeded',
+      createdAt: enqueuedAt,
+      finishedAt,
+    })
+  }
   const stored = await deps.db
     .select({ id: jobOutputs.id })
     .from(jobOutputs)

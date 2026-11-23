@@ -1,5 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import {
+  modelCosts,
   modelPrices,
   providerChannels,
   providerModels,
@@ -199,9 +200,11 @@ export class ChannelService {
       .select({
         model: providerModels,
         price: modelPrices,
+        cost: modelCosts,
       })
       .from(providerModels)
       .leftJoin(modelPrices, eq(modelPrices.modelId, providerModels.id))
+      .leftJoin(modelCosts, eq(modelCosts.modelId, providerModels.id))
       .where(
         modality
           ? and(
@@ -212,7 +215,7 @@ export class ChannelService {
       )
       .orderBy(asc(providerModels.sort), asc(providerModels.label))
 
-    return rows.map((r) => toAdminChannelModel(r.model, r.price))
+    return rows.map((r) => toAdminChannelModel(r.model, r.price, r.cost))
   }
 
   async updateModel(
@@ -246,12 +249,17 @@ export class ChannelService {
       .from(modelPrices)
       .where(eq(modelPrices.modelId, modelId))
       .limit(1)
+    const [cost] = await this.db
+      .select()
+      .from(modelCosts)
+      .where(eq(modelCosts.modelId, modelId))
+      .limit(1)
     const [updated] = await this.db
       .select()
       .from(providerModels)
       .where(eq(providerModels.id, modelId))
       .limit(1)
-    return toAdminChannelModel(updated!, price)
+    return toAdminChannelModel(updated!, price, cost)
   }
 
   async resolveRuntime(channelId: string): Promise<ChannelRuntime | null> {

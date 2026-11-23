@@ -344,13 +344,10 @@ async function jobWindow(
     if (deps.loadRecentJobs) {
       return summarizeJobWindow(await deps.loadRecentJobs(now))
     }
-    if (deps.db) {
-      return summarizeJobWindow(await loadRecentFinishedJobs(deps.db, now))
-    }
+    return summarizeJobWindow(await loadRecentFinishedJobs(deps.redis, now))
   } catch {
     return emptyJobWindow()
   }
-  return emptyJobWindow()
 }
 
 function formatAge(ms: number): string {

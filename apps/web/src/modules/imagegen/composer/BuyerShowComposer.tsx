@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   BUYER_SHOW_ASPECT_RATIOS,
   BUYER_SHOW_COUNT_MAX,
@@ -7,7 +8,7 @@ import {
   buyerShowAspectLabel,
   type BuyerShowResolution,
 } from '@vertexidea/shared'
-import { Grid, Input, Layers, Package, Select, User, cx } from '@vertexidea/ui'
+import { Check, ChevronDown, Grid, Input, Layers, Package, Select, User, cx } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
   mediaAttachStyles,
@@ -43,6 +44,124 @@ export function resolveBuyerShowCount(
     return null
   }
   return value
+}
+
+function countTriggerLabel(choice: BuyerShowCountChoice, custom: string): string {
+  if (choice === 'custom') {
+    const trimmed = custom.trim()
+    return trimmed ? `${trimmed} 张` : '自定义'
+  }
+  return `${choice} 张`
+}
+
+function BuyerShowCountPicker({
+  choice,
+  custom,
+  pending,
+  onChoice,
+  onCustom,
+}: {
+  choice: BuyerShowCountChoice
+  custom: string
+  pending: boolean
+  onChoice: (value: BuyerShowCountChoice) => void
+  onCustom: (value: string) => void
+}) {
+  const panelId = useId()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (open && choice === 'custom') inputRef.current?.focus()
+  }, [open, choice])
+
+  return (
+    <div ref={rootRef} className={cx(styles.anglePicker, open && styles.anglePickerOpen)}>
+      <button
+        type="button"
+        className={cx(styles.chip, styles.angleTrigger, open && styles.chipOn)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label="张数"
+        disabled={pending}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className={styles.angleTriggerValue}>{countTriggerLabel(choice, custom)}</span>
+        <ChevronDown size={14} className={styles.angleChevron} aria-hidden />
+      </button>
+      {open ? (
+        <div
+          id={panelId}
+          className={cx(styles.anglePanel, styles.countPanel)}
+          role="dialog"
+          aria-label="选择张数"
+        >
+          <div className={styles.countList} role="radiogroup" aria-label="张数">
+            {BUYER_SHOW_COUNT_PRESETS.map((item) => {
+              const on = choice === item
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={cx(styles.countOption, on && styles.countOptionOn)}
+                  onClick={() => {
+                    onChoice(item)
+                    setOpen(false)
+                  }}
+                >
+                  <span>{item} 张</span>
+                  {on ? <Check size={14} aria-hidden /> : null}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={choice === 'custom'}
+              className={cx(styles.countOption, choice === 'custom' && styles.countOptionOn)}
+              onClick={() => onChoice('custom')}
+            >
+              <span>自定义</span>
+              {choice === 'custom' ? <Check size={14} aria-hidden /> : null}
+            </button>
+          </div>
+          {choice === 'custom' ? (
+            <div className={styles.countCustom}>
+              <Input
+                ref={inputRef}
+                value={custom}
+                inputMode="numeric"
+                aria-label="自定义张数"
+                disabled={pending}
+                placeholder={`${BUYER_SHOW_COUNT_MIN}–${BUYER_SHOW_COUNT_MAX}`}
+                onChange={(e) => onCustom(e.target.value.replace(/[^\d]/g, ''))}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 type Props = {
@@ -179,46 +298,13 @@ export function buyerShowComposerSlots({
             </option>
           ))}
         </Select>
-        <div className={styles.swapModeGroup} role="radiogroup" aria-label="张数">
-          {BUYER_SHOW_COUNT_PRESETS.map((item) => {
-            const on = countChoice === item
-            return (
-              <button
-                key={item}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                className={cx(styles.chip, on && styles.chipOn)}
-                disabled={pending}
-                onClick={() => onCountChoice(item)}
-              >
-                {item} 张
-              </button>
-            )
-          })}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={countChoice === 'custom'}
-            className={cx(styles.chip, countChoice === 'custom' && styles.chipOn)}
-            disabled={pending}
-            onClick={() => onCountChoice('custom')}
-          >
-            自定义
-          </button>
-          {countChoice === 'custom' ? (
-            <span className={styles.countField}>
-              <Input
-                value={customCount}
-                inputMode="numeric"
-                aria-label="自定义张数"
-                disabled={pending}
-                placeholder="1–8"
-                onChange={(e) => onCustomCount(e.target.value.replace(/[^\d]/g, ''))}
-              />
-            </span>
-          ) : null}
-        </div>
+        <BuyerShowCountPicker
+          choice={countChoice}
+          custom={customCount}
+          pending={pending}
+          onChoice={onCountChoice}
+          onCustom={onCustomCount}
+        />
         <Select
           id="buyer-show-resolution"
           className={styles.footSelect}
