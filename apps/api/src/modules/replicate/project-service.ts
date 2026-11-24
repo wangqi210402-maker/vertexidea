@@ -338,8 +338,21 @@ export class ProjectService {
     return { ok: true, op: last.op, fileId: last.file.id }
   }
 
-  async listProducts(auth: AuthContext) {
-    const page = await this.products.list(auth, { page: 1, pageSize: 100 })
+  async listProducts(
+    auth: AuthContext,
+    query: {
+      q?: string
+      category?: string
+      page?: number
+      pageSize?: number
+    } = {},
+  ) {
+    const page = await this.products.list(auth, {
+      q: query.q,
+      category: query.category,
+      page: query.page,
+      pageSize: query.pageSize ?? 100,
+    })
     return {
       items: page.items.map((item) => ({
         id: item.id,
@@ -347,7 +360,11 @@ export class ProjectService {
         sku: item.sku,
         category: item.category,
         coverUrl: item.coverUrl ?? null,
+        assetCount: item.assetCount,
       })),
+      total: page.total,
+      page: page.page,
+      pageSize: page.pageSize,
     }
   }
 

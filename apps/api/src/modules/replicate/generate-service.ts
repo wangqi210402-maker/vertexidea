@@ -59,11 +59,11 @@ export class GenerateService {
       .update(replicaPackets)
       .set({ state: 'generating', errorMessage: null, updatedAt: new Date() })
       .where(eq(replicaPackets.id, packet.id))
-    for (const file of targets) {
-      if (!file.objectKey) continue
-      const job = await this.jobs.create(auth, {
-        module: 'replicate',
-        feature,
+    const ready = targets.filter((file) => file.objectKey)
+    const batch = await this.jobs.createBatch(auth, {
+      module: 'replicate',
+      feature,
+      items: ready.map((file) => ({
         input: {
           mode,
           sourceObjectKey: file.objectKey,
@@ -74,10 +74,18 @@ export class GenerateService {
           fileId: file.id,
           count: 1,
         },
-      })
+      })),
+    })
+    const units = batch.units ?? []
+    if (units.length !== ready.length) {
+      throw AppError.internal('复刻批次和图片数量不一致')
+    }
+    for (let index = 0; index < ready.length; index += 1) {
+      const file = ready[index]!
+      const unit = units[index]!
       await this.db
         .update(replicaPacketFiles)
-        .set({ jobId: job.id, previousJobId: file.jobId, approved: false })
+        .set({ jobId: unit.id, previousJobId: file.jobId, approved: false })
         .where(eq(replicaPacketFiles.id, file.id))
     }
     return this.gallery(auth, packet.id)

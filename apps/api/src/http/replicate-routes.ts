@@ -274,7 +274,17 @@ export async function registerReplicateRoutes(
 
   app.get(ApiPath.replicateProducts, async (req, reply) => {
     const auth = await requireAuth(ctx, req)
-    return sendSuccess(reply, await replicate.projects.listProducts(auth), req.requestId)
+    const query = req.query as { q?: string; category?: string; page?: string; pageSize?: string }
+    return sendSuccess(
+      reply,
+      await replicate.projects.listProducts(auth, {
+        q: query.q,
+        category: query.category,
+        page: positiveQuery(query.page),
+        pageSize: positiveQuery(query.pageSize),
+      }),
+      req.requestId,
+    )
   })
 
   app.post(ApiPath.replicateProducts, async (req, reply) => {
@@ -311,4 +321,11 @@ export async function registerReplicateRoutes(
       201,
     )
   })
+}
+
+function positiveQuery(value: string | undefined): number | undefined {
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 1) return undefined
+  return Math.floor(parsed)
 }
