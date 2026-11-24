@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   accountLabel,
   jobPlaceLabel,
@@ -224,7 +225,9 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
     if (timelineRef.current) timelineRef.current.open = revealTimeline
   }, [jobId, revealTimeline])
 
-  return (
+  // Portal past AppShell overflow/sidebar stacking: shared Dialog is
+  // position:fixed without its own portal (same pattern as AssetsPage).
+  return createPortal(
     <Dialog
       open={open}
       size="lg"
@@ -443,6 +446,7 @@ export function AdminJobDrawer({ jobId, onClose }: Props) {
 
         </div>
       ) : null}
-    </Dialog>
+    </Dialog>,
+    document.body,
   )
 }

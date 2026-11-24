@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   assertPasswordCharset,
   normalizeCnMobile,
@@ -506,6 +507,10 @@ export default function ProfilePage(_props: ModulePageProps) {
         <InviteRewardPanel />
       </div>
 
+      {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+          in-tree position:fixed is trapped under .slotEnter — same pattern as Assets. */}
+      {createPortal(
+        <>
       {modal === 'phone' ? (
         <div
           className={styles.backdrop}
@@ -792,6 +797,9 @@ export default function ProfilePage(_props: ModulePageProps) {
           </form>
         </div>
       ) : null}
+        </>,
+        document.body,
+      )}
     </Page>
   )
 }

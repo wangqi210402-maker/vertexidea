@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DEFAULT_IMAGEGEN_SHORTCUTS,
   parseImagegenShortcutIds,
@@ -98,7 +99,9 @@ export function WorkflowMoreDialog({ pins, onClose, onUse }: Props) {
     }
   }
 
-  return (
+  // Portal past shell page-transition `transform` (vi-fade-up forwards):
+  // shared Dialog uses position:fixed without its own portal.
+  return createPortal(
     <Dialog
       open
       size="lg"
@@ -204,6 +207,7 @@ export function WorkflowMoreDialog({ pins, onClose, onUse }: Props) {
           {error}
         </p>
       ) : null}
-    </Dialog>
+    </Dialog>,
+    document.body,
   )
 }

@@ -867,7 +867,8 @@
 .alertRoot {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* Above shared Dialog (1100) / ModalConfirm (1150); match lightbox / Models alert tier. */
+  z-index: 1200;
   display: grid;
   place-items: center;
   background: rgb(0 0 0 / 0.35);

@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type {
   CatalogModel,
@@ -1165,26 +1166,31 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             }
           />
         </div>
-        {isReplace ? null : (
-          <Dialog
-            open={promptOpen}
-            size="lg"
-            title="提示词"
-            onClose={() => setPromptOpen(false)}
-          >
-            <textarea
-              className={styles.promptDialog}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={
-                isBuyerShow
-                  ? '选填。写出想要的买家秀，例如冬天通勤、不要露正脸、在咖啡馆。提交后系统按张数写成互不相同的提示词。'
-                  : '描述你要的画面，可上传参考图，或纯文生图…'
-              }
-              aria-label="提示词"
-            />
-          </Dialog>
-        )}
+        {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+            shared Dialog / MediaPicker use position:fixed without their own portal. */}
+        {isReplace
+          ? null
+          : createPortal(
+              <Dialog
+                open={promptOpen}
+                size="lg"
+                title="提示词"
+                onClose={() => setPromptOpen(false)}
+              >
+                <textarea
+                  className={styles.promptDialog}
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={
+                    isBuyerShow
+                      ? '选填。写出想要的买家秀，例如冬天通勤、不要露正脸、在咖啡馆。提交后系统按张数写成互不相同的提示词。'
+                      : '描述你要的画面，可上传参考图，或纯文生图…'
+                  }
+                  aria-label="提示词"
+                />
+              </Dialog>,
+              document.body,
+            )}
 
         {error ? (
           <p className={cx(styles.flash, styles.flashErr)}>{error}</p>
@@ -1226,34 +1232,37 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         />
       </div>
 
-      <MediaPickerDrawer
-        open={pickerOpen}
-        slot={pickSlot}
-        selectedIds={selectedInPicker}
-        requireToken={requireToken}
-        onError={onError}
-        onClose={() => setPickerOpen(false)}
-        onPick={applyPickedRefs}
-        maxSelect={
-          pickSlot === 'ref'
-            ? Math.max(0, refMax - refAssets.length)
-            : isBuyerShow &&
-                (pickSlot === 'effectModel' ||
-                  pickSlot === 'effectGarment' ||
-                  pickSlot === 'effectBackground')
-              ? 1
-              : isBuyerShow && pickSlot === 'product'
-                ? Math.max(
-                    0,
-                    EFFECT_STILL_MAX_INPUT_IMAGES -
-                      (buyerModel ? 1 : 0) -
-                      (buyerGarment ? 1 : 0) -
-                      (buyerBackground ? 1 : 0) -
-                      buyerProducts.length,
-                  )
-                : undefined
-        }
-      />
+      {createPortal(
+        <MediaPickerDrawer
+          open={pickerOpen}
+          slot={pickSlot}
+          selectedIds={selectedInPicker}
+          requireToken={requireToken}
+          onError={onError}
+          onClose={() => setPickerOpen(false)}
+          onPick={applyPickedRefs}
+          maxSelect={
+            pickSlot === 'ref'
+              ? Math.max(0, refMax - refAssets.length)
+              : isBuyerShow &&
+                  (pickSlot === 'effectModel' ||
+                    pickSlot === 'effectGarment' ||
+                    pickSlot === 'effectBackground')
+                ? 1
+                : isBuyerShow && pickSlot === 'product'
+                  ? Math.max(
+                      0,
+                      EFFECT_STILL_MAX_INPUT_IMAGES -
+                        (buyerModel ? 1 : 0) -
+                        (buyerGarment ? 1 : 0) -
+                        (buyerBackground ? 1 : 0) -
+                        buyerProducts.length,
+                    )
+                  : undefined
+          }
+        />,
+        document.body,
+      )}
     </Page>
   )
 }

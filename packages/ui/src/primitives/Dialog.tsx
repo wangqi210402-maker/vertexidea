@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent } from 'react';
 import { X } from '../icons';
 import { cx } from '../utils/cx';
+import { portalToBody } from '../utils/portal';
 import { IconButton } from './IconButton';
 import styles from './primitives.module.css';
 
@@ -61,7 +62,7 @@ export function Dialog({
 
   const showBody = hasDialogBody(children);
 
-  return (
+  return portalToBody(
     <div className={styles.dialogRoot} role="presentation">
       <button
         type="button"
@@ -101,6 +102,6 @@ export function Dialog({
           <footer className={styles.dialogFooter}>{footer}</footer>
         ) : null}
       </div>
-    </div>
+    </div>,
   );
 }

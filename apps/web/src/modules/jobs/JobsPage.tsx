@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   EXPORT_IMAGE_FORMATS,
@@ -1121,73 +1122,80 @@ export default function JobsPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <ModalConfirm
-        open={stopConfirm != null}
-        title="确认停止任务？"
-        description="任务已产生扣费，如现在取消则不会退还积分"
-        confirmLabel="停止"
-        cancelLabel="继续等待"
-        danger
-        busy={stoppingId != null}
-        onCancel={() => {
-          if (stoppingId) return
-          setStopConfirm(null)
-        }}
-        onConfirm={() => {
-          if (!stopConfirm) return
-          void stopJob(stopConfirm, true)
-        }}
-      />
-
-      <JobDetailDialog
-        open={detailJobId != null}
-        title={detailTitle || '任务'}
-        loading={detailLoading}
-        rows={detailRows}
-        onClose={closeDetail}
-        onPreviewRef={previewDetailRef}
-        onPreviewResult={previewDetailResult}
-      />
-
-      {mediaLb.host}
-
-      <Dialog
-        open={exportOpen}
-        title="导出设置"
-        description="图片下载时在本地转成所选格式。视频仍为 MP4。"
-        onClose={() => {
-          if (!exportSaving) setExportOpen(false)
-        }}
-        size="sm"
-        footer={
-          <Button
-            variant="ghost"
-            disabled={exportSaving}
-            onClick={() => setExportOpen(false)}
-          >
-            关闭
-          </Button>
-        }
-      >
-        <Field label="图片导出格式" htmlFor={exportFormatId}>
-          <Select
-            id={exportFormatId}
-            aria-label="图片导出格式"
-            value={imageFormat}
-            disabled={exportSaving}
-            onChange={(e) => {
-              const next = e.target.value
-              if (isExportImageFormat(next)) void saveExportFormat(next)
+      {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+          shared Dialog/ModalConfirm use position:fixed without their own portal. */}
+      {createPortal(
+        <>
+          <ModalConfirm
+            open={stopConfirm != null}
+            title="确认停止任务？"
+            description="任务已产生扣费，如现在取消则不会退还积分"
+            confirmLabel="停止"
+            cancelLabel="继续等待"
+            danger
+            busy={stoppingId != null}
+            onCancel={() => {
+              if (stoppingId) return
+              setStopConfirm(null)
             }}
+            onConfirm={() => {
+              if (!stopConfirm) return
+              void stopJob(stopConfirm, true)
+            }}
+          />
+
+          <JobDetailDialog
+            open={detailJobId != null}
+            title={detailTitle || '任务'}
+            loading={detailLoading}
+            rows={detailRows}
+            onClose={closeDetail}
+            onPreviewRef={previewDetailRef}
+            onPreviewResult={previewDetailResult}
+          />
+
+          {mediaLb.host}
+
+          <Dialog
+            open={exportOpen}
+            title="导出设置"
+            description="图片下载时在本地转成所选格式。视频仍为 MP4。"
+            onClose={() => {
+              if (!exportSaving) setExportOpen(false)
+            }}
+            size="sm"
+            footer={
+              <Button
+                variant="ghost"
+                disabled={exportSaving}
+                onClick={() => setExportOpen(false)}
+              >
+                关闭
+              </Button>
+            }
           >
-            {EXPORT_IMAGE_FORMATS.map((fmt) => (
-              <option key={fmt} value={fmt}>
-                {FORMAT_LABEL[fmt]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </Dialog>
+            <Field label="图片导出格式" htmlFor={exportFormatId}>
+              <Select
+                id={exportFormatId}
+                aria-label="图片导出格式"
+                value={imageFormat}
+                disabled={exportSaving}
+                onChange={(e) => {
+                  const next = e.target.value
+                  if (isExportImageFormat(next)) void saveExportFormat(next)
+                }}
+              >
+                {EXPORT_IMAGE_FORMATS.map((fmt) => (
+                  <option key={fmt} value={fmt}>
+                    {FORMAT_LABEL[fmt]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Dialog>
+        </>,
+        document.body,
+      )}
     </Page>
   )
 }

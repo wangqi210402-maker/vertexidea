@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   displayCompactThumbUrl,
   getVertexProduct,
@@ -1121,31 +1122,39 @@ export function ProductSetWorkspace({ onBack }: Props) {
         </div>
       </footer>
 
-      <UploadProductDialog
-        open={productUploadOpen}
-        token={token}
-        onOpenChange={setProductUploadOpen}
-        onCreated={(product) => {
-          if (!activeGroup) return
-          ws.ingestCreatedProduct(activeGroup.id, product)
-        }}
-      />
-      <CreateImageSetDialog
-        open={imageSetUploadOpen}
-        token={token}
-        groups={imageSetGroups}
-        onOpenChange={setImageSetUploadOpen}
-        onCreated={(set) => {
-          if (!activeGroup) return
-          ws.ingestCreatedImageSet(activeGroup.id, set)
-        }}
-        onGroupsChanged={() => {
-          if (!token) return
-          void fetchImageSetGroups(token)
-            .then((res) => setImageSetGroups(res.items))
-            .catch(() => setImageSetGroups([]))
-        }}
-      />
+      {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+          shared Dialog uses position:fixed without its own portal. */}
+      {createPortal(
+        <UploadProductDialog
+          open={productUploadOpen}
+          token={token}
+          onOpenChange={setProductUploadOpen}
+          onCreated={(product) => {
+            if (!activeGroup) return
+            ws.ingestCreatedProduct(activeGroup.id, product)
+          }}
+        />,
+        document.body,
+      )}
+      {createPortal(
+        <CreateImageSetDialog
+          open={imageSetUploadOpen}
+          token={token}
+          groups={imageSetGroups}
+          onOpenChange={setImageSetUploadOpen}
+          onCreated={(set) => {
+            if (!activeGroup) return
+            ws.ingestCreatedImageSet(activeGroup.id, set)
+          }}
+          onGroupsChanged={() => {
+            if (!token) return
+            void fetchImageSetGroups(token)
+              .then((res) => setImageSetGroups(res.items))
+              .catch(() => setImageSetGroups([]))
+          }}
+        />,
+        document.body,
+      )}
     </div>
   )
 }

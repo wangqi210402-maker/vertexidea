@@ -867,7 +867,8 @@
 .createAlertRoot {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* Above shared Dialog/Drawer (1100) and ModalConfirm (1150); match lightbox tier. */
+  z-index: 1200;
   display: grid;
   place-items: center;
   padding: 24px;

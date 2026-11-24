@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   AdminLedgerEntry,
   AdminLedgerFlow,
@@ -289,7 +290,9 @@ function UserOpsDialog({
     }
   }
 
-  return (
+  // Portal past AppShell overflow/sidebar stacking: shared Dialog/ModalConfirm
+  // are position:fixed without their own portal (same pattern as AssetsPage).
+  return createPortal(
     <>
       <Dialog
         open
@@ -617,7 +620,8 @@ function UserOpsDialog({
         onConfirm={() => void confirmStatus()}
         onCancel={() => setStatusConfirmOpen(false)}
       />
-    </>
+    </>,
+    document.body,
   )
 }
 

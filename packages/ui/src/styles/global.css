@@ -135,7 +135,8 @@ svg {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    /* `none` — avoid fill-mode leaving a transform that traps position:fixed overlays. */
+    transform: none;
   }
 }
 
@@ -160,7 +161,8 @@ svg {
 @keyframes vi-nav-fade-down {
   from {
     opacity: 1;
-    transform: translateY(0);
+    /* Resting enter state (also used reversed) must not leave a transform trap. */
+    transform: none;
   }
   to {
     opacity: 0;
@@ -175,7 +177,7 @@ svg {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 

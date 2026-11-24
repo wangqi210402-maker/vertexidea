@@ -317,7 +317,8 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  /* Match shared Dialog (.dialogRoot 1100); portal escapes page-transition transform. */
+  z-index: 1100;
   display: grid;
   place-items: center;
   padding: 24px;

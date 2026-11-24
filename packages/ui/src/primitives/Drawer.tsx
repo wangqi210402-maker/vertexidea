@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent } from 'react';
 import { X } from '../icons';
 import { cx } from '../utils/cx';
+import { portalToBody } from '../utils/portal';
 import { IconButton } from './IconButton';
 import styles from './primitives.module.css';
 
@@ -39,7 +40,7 @@ export function Drawer({
 
   if (!open) return null;
 
-  return (
+  return portalToBody(
     <div className={styles.drawerRoot} role="presentation">
       <button
         type="button"
@@ -67,6 +68,6 @@ export function Drawer({
         <div className={styles.drawerBody}>{children}</div>
         {footer != null ? <footer className={styles.drawerFooter}>{footer}</footer> : null}
       </aside>
-    </div>
+    </div>,
   );
 }

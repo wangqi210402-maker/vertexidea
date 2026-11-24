@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import {
   displayFullUrl,
   displayCompactThumbUrl,
@@ -520,83 +521,88 @@ export default function AssetsPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <Drawer
-        open={fileSelected != null}
-        title={fileSelected?.name ?? '素材预览'}
-        description={
-          fileSelected
-            ? `${KIND_LABEL[fileSelected.kind]} · ${fileSelected.sku?.trim() || '未关联货号'} · ${formatBytes(fileSelected.sizeBytes)}`
-            : undefined
-        }
-        onClose={() => setFilePreviewId(null)}
-        footer={
-          <div className={styles.nav}>
-            <IconButton
-              icon={ChevronLeft}
-              aria-label="上一个"
-              disabled={fileIndex <= 0}
-              onClick={() => stepFile(-1)}
-            />
-            <span className={styles.navCount}>
-              {fileIndex >= 0 ? `${fileIndex + 1} / ${fileItems.length}` : '—'}
-            </span>
-            <IconButton
-              icon={ChevronRight}
-              aria-label="下一个"
-              disabled={fileIndex < 0 || fileIndex >= fileItems.length - 1}
-              onClick={() => stepFile(1)}
-            />
-            <span className={styles.navSpacer} />
-            <Button variant="ghost" onClick={() => setFilePreviewId(null)}>
-              关闭
-            </Button>
-          </div>
-        }
-      >
-        {fileSelected ? (
-          <div className={styles.preview}>
-            <div className={styles.stage}>
-              <div className={styles.stageFallback}>
-                <Folder size={22} />
-                <span>{KIND_LABEL[fileSelected.kind]}</span>
+      {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+          shared Drawer/ModalConfirm use position:fixed without their own portal. */}
+      {createPortal(
+        <Drawer
+          open={fileSelected != null}
+          title={fileSelected?.name ?? '素材预览'}
+          description={
+            fileSelected
+              ? `${KIND_LABEL[fileSelected.kind]} · ${fileSelected.sku?.trim() || '未关联货号'} · ${formatBytes(fileSelected.sizeBytes)}`
+              : undefined
+          }
+          onClose={() => setFilePreviewId(null)}
+          footer={
+            <div className={styles.nav}>
+              <IconButton
+                icon={ChevronLeft}
+                aria-label="上一个"
+                disabled={fileIndex <= 0}
+                onClick={() => stepFile(-1)}
+              />
+              <span className={styles.navCount}>
+                {fileIndex >= 0 ? `${fileIndex + 1} / ${fileItems.length}` : '—'}
+              </span>
+              <IconButton
+                icon={ChevronRight}
+                aria-label="下一个"
+                disabled={fileIndex < 0 || fileIndex >= fileItems.length - 1}
+                onClick={() => stepFile(1)}
+              />
+              <span className={styles.navSpacer} />
+              <Button variant="ghost" onClick={() => setFilePreviewId(null)}>
+                关闭
+              </Button>
+            </div>
+          }
+        >
+          {fileSelected ? (
+            <div className={styles.preview}>
+              <div className={styles.stage}>
+                <div className={styles.stageFallback}>
+                  <Folder size={22} />
+                  <span>{KIND_LABEL[fileSelected.kind]}</span>
+                </div>
+              </div>
+              <div className={styles.detailRows}>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>货号</span>
+                  <span className={cx(styles.detailValue, styles.mono)}>
+                    {fileSelected.sku?.trim() || '—'}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>尺寸</span>
+                  <span className={styles.detailValue}>
+                    {fileSelected.width ?? '—'} × {fileSelected.height ?? '—'}
+                    {formatDuration(fileSelected.durationMs)
+                      ? ` · ${formatDuration(fileSelected.durationMs)}`
+                      : ''}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>时间</span>
+                  <span className={styles.detailValue}>
+                    {formatDateTimeShort(fileSelected.createdAt)}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>标签</span>
+                  <span className={styles.detailValue}>
+                    {fileSelected.tags.length ? fileSelected.tags.join(' · ') : '—'}
+                  </span>
+                </div>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailLabel}>ID</span>
+                  <span className={cx(styles.detailValue, styles.mono)}>{fileSelected.id}</span>
+                </div>
               </div>
             </div>
-            <div className={styles.detailRows}>
-              <div className={styles.detailRow}>
-                <span className={styles.detailLabel}>货号</span>
-                <span className={cx(styles.detailValue, styles.mono)}>
-                  {fileSelected.sku?.trim() || '—'}
-                </span>
-              </div>
-              <div className={styles.detailRow}>
-                <span className={styles.detailLabel}>尺寸</span>
-                <span className={styles.detailValue}>
-                  {fileSelected.width ?? '—'} × {fileSelected.height ?? '—'}
-                  {formatDuration(fileSelected.durationMs)
-                    ? ` · ${formatDuration(fileSelected.durationMs)}`
-                    : ''}
-                </span>
-              </div>
-              <div className={styles.detailRow}>
-                <span className={styles.detailLabel}>时间</span>
-                <span className={styles.detailValue}>
-                  {formatDateTimeShort(fileSelected.createdAt)}
-                </span>
-              </div>
-              <div className={styles.detailRow}>
-                <span className={styles.detailLabel}>标签</span>
-                <span className={styles.detailValue}>
-                  {fileSelected.tags.length ? fileSelected.tags.join(' · ') : '—'}
-                </span>
-              </div>
-              <div className={styles.detailRow}>
-                <span className={styles.detailLabel}>ID</span>
-                <span className={cx(styles.detailValue, styles.mono)}>{fileSelected.id}</span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </Drawer>
+          ) : null}
+        </Drawer>,
+        document.body,
+      )}
 
       {mediaPreview?.kind === 'image' ? (
         <ImageLightbox
@@ -615,23 +621,26 @@ export default function AssetsPage(_props: ModulePageProps) {
         />
       ) : null}
 
-      <ModalConfirm
-        open={pendingDelete != null}
-        title="删除素材"
-        description={
-          pendingDelete
-            ? `确认删除素材「${pendingDelete.name}」？此操作不可恢复。`
-            : undefined
-        }
-        confirmLabel="删除"
-        cancelLabel="取消"
-        danger
-        busy={deleteBusy}
-        onConfirm={() => void confirmDelete()}
-        onCancel={() => {
-          if (!deleteBusy) setPendingDelete(null)
-        }}
-      />
+      {createPortal(
+        <ModalConfirm
+          open={pendingDelete != null}
+          title="删除素材"
+          description={
+            pendingDelete
+              ? `确认删除素材「${pendingDelete.name}」？此操作不可恢复。`
+              : undefined
+          }
+          confirmLabel="删除"
+          cancelLabel="取消"
+          danger
+          busy={deleteBusy}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => {
+            if (!deleteBusy) setPendingDelete(null)
+          }}
+        />,
+        document.body,
+      )}
     </Page>
   )
 }

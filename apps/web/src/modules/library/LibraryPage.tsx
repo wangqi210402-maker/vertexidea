@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   displayFullUrl,
   type LibraryGarmentDetail,
@@ -424,91 +425,98 @@ export default function LibraryPage(_props: ModulePageProps) {
         )}
       </div>
 
-      <ModelEditorDialog
-        open={editorOpen && tab === 'models'}
-        token={token}
-        editing={editingModel}
-        onOpenChange={(open) => {
-          setEditorOpen(open)
-          if (!open) setEditingModel(null)
-        }}
-        onSaved={() => reload()}
-        onFailed={(message) => setError(message)}
-        onDelete={
-          editingModel?.deletable
-            ? () => requestDeleteModel(editingModel, true)
-            : undefined
-        }
-        onCategoriesChanged={() => {
-          void reload()
-        }}
-      />
+      {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+          shared Dialog/ModalConfirm use position:fixed without their own portal. */}
+      {createPortal(
+        <>
+          <ModelEditorDialog
+            open={editorOpen && tab === 'models'}
+            token={token}
+            editing={editingModel}
+            onOpenChange={(open) => {
+              setEditorOpen(open)
+              if (!open) setEditingModel(null)
+            }}
+            onSaved={() => reload()}
+            onFailed={(message) => setError(message)}
+            onDelete={
+              editingModel?.deletable
+                ? () => requestDeleteModel(editingModel, true)
+                : undefined
+            }
+            onCategoriesChanged={() => {
+              void reload()
+            }}
+          />
 
-      <GarmentEditorDialog
-        open={editorOpen && tab === 'garments'}
-        token={token}
-        editing={editingGarment}
-        onOpenChange={(open) => {
-          setEditorOpen(open)
-          if (!open) setEditingGarment(null)
-        }}
-        onSaved={() => {
-          void reload()
-        }}
-        onFailed={(message) => setError(message)}
-        onCategoriesChanged={() => {
-          void reload()
-        }}
-      />
+          <GarmentEditorDialog
+            open={editorOpen && tab === 'garments'}
+            token={token}
+            editing={editingGarment}
+            onOpenChange={(open) => {
+              setEditorOpen(open)
+              if (!open) setEditingGarment(null)
+            }}
+            onSaved={() => {
+              void reload()
+            }}
+            onFailed={(message) => setError(message)}
+            onCategoriesChanged={() => {
+              void reload()
+            }}
+          />
 
-      <SceneEditorDialog
-        open={editorOpen && tab === 'scenes'}
-        token={token}
-        editing={editingScene}
-        onOpenChange={(open) => {
-          setEditorOpen(open)
-          if (!open) setEditingScene(null)
-        }}
-        onSaved={() => {
-          void reload()
-        }}
-        onFailed={(message) => setError(message)}
-        onCategoriesChanged={() => {
-          void reload()
-        }}
-      />
+          <SceneEditorDialog
+            open={editorOpen && tab === 'scenes'}
+            token={token}
+            editing={editingScene}
+            onOpenChange={(open) => {
+              setEditorOpen(open)
+              if (!open) setEditingScene(null)
+            }}
+            onSaved={() => {
+              void reload()
+            }}
+            onFailed={(message) => setError(message)}
+            onCategoriesChanged={() => {
+              void reload()
+            }}
+          />
 
-      <LibraryCategoryDialog
-        open={categoryManageOpen}
-        token={token}
-        kind={kind}
-        onOpenChange={setCategoryManageOpen}
-        onChanged={() => {
-          // Deleting the active chip would leave a dangling filter id.
-          if (
-            categoryFilter !== 'all' &&
-            categoryFilter !== 'uncategorized'
-          ) {
-            setCategoryFilter('all')
-          }
-          void reload()
-        }}
-      />
+          <LibraryCategoryDialog
+            open={categoryManageOpen}
+            token={token}
+            kind={kind}
+            onOpenChange={setCategoryManageOpen}
+            onChanged={() => {
+              // Deleting the active chip would leave a dangling filter id.
+              if (
+                categoryFilter !== 'all' &&
+                categoryFilter !== 'uncategorized'
+              ) {
+                setCategoryFilter('all')
+              }
+              void reload()
+            }}
+          />
 
-      <ModalConfirm
-        open={!!pendingDelete}
-        title="确认删除"
-        description={
-          pendingDelete
-            ? `删除「${pendingDelete.name}」后，图片文件会一起去掉，不能恢复。`
-            : undefined
-        }
-        confirmLabel="删除"
-        danger
-        busy={deleteBusy}
-        onConfirm={() => void confirmDelete()}
-        onCancel={cancelDelete}
-      />
+          <ModalConfirm
+            open={!!pendingDelete}
+            title="确认删除"
+            description={
+              pendingDelete
+                ? `删除「${pendingDelete.name}」后，图片文件会一起去掉，不能恢复。`
+                : undefined
+            }
+            confirmLabel="删除"
+            danger
+            busy={deleteBusy}
+            onConfirm={() => void confirmDelete()}
+            onCancel={cancelDelete}
+          />
+        </>,
+        document.body,
+      )}
 
       <ImageLightbox
         preview={imagePreview}

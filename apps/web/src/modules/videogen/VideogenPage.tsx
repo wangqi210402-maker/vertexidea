@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import type { CatalogModel, Template } from '@vertexidea/shared'
 import {
@@ -1053,73 +1054,82 @@ export default function VideogenPage({
           </div>
         </div>
 
-        <Dialog
-          open={limitOpen}
-          size="sm"
-          title={
-            trimBounds
-              ? `参考视频超过 ${trimBounds.maxSec} 秒`
-              : '参考视频超过模型上限'
-          }
-          description={limitMessage ?? undefined}
-          onClose={() => setLimitOpen(false)}
-          footer={
-            <>
-              <Button
-                variant={offerSeedance ? 'ghost' : 'primary'}
-                onClick={() => {
-                  setTrimError(null)
-                  setLimitOpen(false)
-                  setTrimOpen(true)
-                }}
-              >
-                我去裁剪
-              </Button>
-              {offerSeedance && seedanceModel ? (
+        {/* Portal past shell page-transition `transform` (vi-fade-up forwards):
+            shared Dialog / MediaPicker use position:fixed without their own portal. */}
+        {createPortal(
+          <Dialog
+            open={limitOpen}
+            size="sm"
+            title={
+              trimBounds
+                ? `参考视频超过 ${trimBounds.maxSec} 秒`
+                : '参考视频超过模型上限'
+            }
+            description={limitMessage ?? undefined}
+            onClose={() => setLimitOpen(false)}
+            footer={
+              <>
                 <Button
-                  variant="primary"
+                  variant={offerSeedance ? 'ghost' : 'primary'}
                   onClick={() => {
-                    setModelId(seedanceModel.id)
+                    setTrimError(null)
                     setLimitOpen(false)
+                    setTrimOpen(true)
                   }}
                 >
-                  改用 Seedance 2.5
+                  我去裁剪
                 </Button>
-              ) : null}
-            </>
-          }
-        />
+                {offerSeedance && seedanceModel ? (
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setModelId(seedanceModel.id)
+                      setLimitOpen(false)
+                    }}
+                  >
+                    改用 Seedance 2.5
+                  </Button>
+                ) : null}
+              </>
+            }
+          />,
+          document.body,
+        )}
 
-        {trimBounds && videoAsset ? (
-          <VideoTrimDialog
-            open={trimOpen}
-            src={videoAsset.url}
-            durationSec={rawDurationSec}
-            minSec={trimBounds.minSec}
-            maxSec={trimBounds.maxSec}
-            modelLabel={selectedModel?.label ?? '当前模型'}
-            pending={trimPending}
-            error={trimError}
-            onClose={() => {
-              setTrimOpen(false)
-              if (refTooLong) setLimitOpen(true)
-            }}
-            onConfirm={(range) => {
-              void confirmTrim(range)
-            }}
-          />
-        ) : null}
+        {trimBounds && videoAsset
+          ? createPortal(
+              <VideoTrimDialog
+                open={trimOpen}
+                src={videoAsset.url}
+                durationSec={rawDurationSec}
+                minSec={trimBounds.minSec}
+                maxSec={trimBounds.maxSec}
+                modelLabel={selectedModel?.label ?? '当前模型'}
+                pending={trimPending}
+                error={trimError}
+                onClose={() => {
+                  setTrimOpen(false)
+                  if (refTooLong) setLimitOpen(true)
+                }}
+                onConfirm={(range) => {
+                  void confirmTrim(range)
+                }}
+              />,
+              document.body,
+            )
+          : null}
 
-        <Dialog
-          open={promptOpen}
-          size="lg"
-          title="提示词"
-          onClose={() => setPromptOpen(false)}
-        >
-          <textarea
-            className={styles.promptDialog}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+        {createPortal(
+          <Dialog
+            open={promptOpen}
+            size="lg"
+            title="提示词"
+            onClose={() => setPromptOpen(false)}
+          >
+            <textarea
+              className={styles.promptDialog}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
               placeholder={
                 isCreative
                   ? '描述你要的视频，可上传参考图，或纯文生视频…'
@@ -1128,8 +1138,10 @@ export default function VideogenPage({
                     : '选填补充需求。上传鞋子图，替换参考视频里的鞋。'
               }
               aria-label="提示词"
-          />
-        </Dialog>
+            />
+          </Dialog>,
+          document.body,
+        )}
 
         {error ? (
           <p className={cx(styles.flash, styles.flashErr)}>{error}</p>
@@ -1165,15 +1177,18 @@ export default function VideogenPage({
         />
       </div>
 
-      <MediaPickerDrawer
-        open={pickerOpen}
-        slot={pickSlot}
-        selectedIds={selectedInPicker}
-        requireToken={requireToken}
-        onError={onError}
-        onClose={() => setPickerOpen(false)}
-        onPick={applyPickedRefs}
-      />
+      {createPortal(
+        <MediaPickerDrawer
+          open={pickerOpen}
+          slot={pickSlot}
+          selectedIds={selectedInPicker}
+          requireToken={requireToken}
+          onError={onError}
+          onClose={() => setPickerOpen(false)}
+          onPick={applyPickedRefs}
+        />,
+        document.body,
+      )}
     </Page>
   )
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { cx } from '../utils/cx';
+import { portalToBody } from '../utils/portal';
 import { Button } from './Button';
 import styles from './primitives.module.css';
 
@@ -40,7 +41,7 @@ export function ModalConfirm({
 
   if (!open) return null;
 
-  return (
+  return portalToBody(
     <div className={styles.modalBackdrop} role="presentation" onClick={onCancel}>
       <div
         role="alertdialog"
@@ -62,6 +63,6 @@ export function ModalConfirm({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
   );
 }

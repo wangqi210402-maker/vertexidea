@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   defaultTitleForAngle,
   type ProductAssetAngle,
@@ -382,16 +383,19 @@ export function UploadProductDialog({
         </form>
       </Dialog>
 
-      {alertMessage ? (
-        <div className={styles.alertRoot} role="alertdialog">
-          <div className={styles.alertCard}>
-            <p>{alertMessage}</p>
-            <Button variant="primary" onClick={() => setAlertMessage(null)}>
-              知道了
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      {alertMessage
+        ? createPortal(
+            <div className={styles.alertRoot} role="alertdialog">
+              <div className={styles.alertCard}>
+                <p>{alertMessage}</p>
+                <Button variant="primary" onClick={() => setAlertMessage(null)}>
+                  知道了
+                </Button>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   )
 }
