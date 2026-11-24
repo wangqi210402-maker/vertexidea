@@ -24,6 +24,7 @@ import { isTransientError, RECOVERING_MESSAGE } from '../../lib/auto-recover-loa
 import { formatDateTime } from '../../lib/datetime'
 import { CancelOrderButton } from './CancelOrderButton'
 import { formatMoney, formatPoints, formatRemain } from './format'
+import { PayChannelMark } from './PayChannelMark'
 import { useWalletHome } from './useWalletHome'
 import styles from './wallet.module.css'
 
@@ -45,12 +46,37 @@ export function PayPage() {
   const [now, setNow] = useState(() => Date.now())
   const [leaving, setLeaving] = useState(false)
   const creating = useRef(false)
-  const jumped = useRef(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    const onReturn = () => setLeaving(false)
+    window.addEventListener('pageshow', onReturn)
+    return () => window.removeEventListener('pageshow', onReturn)
+  }, [])
+
+  const checkoutUrl =
+    order?.codeUrl && isAlipayCheckoutUrl(order.codeUrl) ? order.codeUrl : null
+  const payable = order ? rechargeOrderPayable(order, now) : false
+  const jumpOrderId = order?.id ?? ''
+
+  useEffect(() => {
+    if (!checkoutUrl || !jumpOrderId || !payable || blocked) return
+    if (hasAlipayJump(jumpOrderId)) return
+    setLeaving(true)
+    const timer = window.setTimeout(() => {
+      try {
+        sessionStorage.setItem(alipayJumpKey(jumpOrderId), '1')
+      } catch {
+        // Private mode still navigates; a later visit may jump once more.
+      }
+      window.location.assign(checkoutUrl)
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [blocked, checkoutUrl, jumpOrderId, payable])
 
   useEffect(() => {
     if (validId || !channelParam || yuanParam == null) return
@@ -81,6 +107,12 @@ export function PayPage() {
           idempotencyKey,
         )
         if (stop) return
+        forgetPayAttempt(channelParam, yuanParam, attempt)
+        const stillOpen = created.status === 'pending' || created.status === 'scanned'
+        if (!stillOpen && attempt < 1) {
+          setAttempt(1)
+          return
+        }
         setOrder(created)
         setError(null)
         setLoading(false)
@@ -174,27 +206,27 @@ export function PayPage() {
   const points =
     order?.points ??
     (yuanParam != null ? pointsForYuan(yuanParam, home?.pointsPerYuan) : null)
-  const payable = order ? rechargeOrderPayable(order, now) : false
-  const checkoutUrl =
-    order?.codeUrl && isAlipayCheckoutUrl(order.codeUrl) ? order.codeUrl : null
   const remain = order ? new Date(order.expiresAt).getTime() - now : 0
-
-  useEffect(() => {
-    if (!validId || !checkoutUrl || !order || !payable || jumped.current) return
-    const key = `vertexidea.alipay.goto.${order.id}`
-    try {
-      if (sessionStorage.getItem(key) === '1') return
-      sessionStorage.setItem(key, '1')
-    } catch {
-      /* private mode still jumps once per page load */
-    }
-    jumped.current = true
-    setLeaving(true)
-    window.location.assign(checkoutUrl)
-  }, [validId, checkoutUrl, order, payable])
+  const returned = Boolean(jumpOrderId && hasAlipayJump(jumpOrderId) && !leaving)
 
   const waiting =
     !order && !blocked && !error && (loading || homeLoading) && Boolean(channel)
+  const handoff = channel === 'alipay' && (Boolean(checkoutUrl) || !order?.codeUrl)
+  const statusLine = blocked
+    ? blocked
+    : order?.status === 'scanned'
+      ? '已扫码，请在手机上确认'
+      : order && remain <= 0
+        ? '正在确认订单是否失效'
+        : leaving
+          ? '正在打开收银台'
+          : returned
+            ? '收银台已打开'
+            : order
+              ? RECHARGE_STATUS_LABEL[order.status]
+            : error
+              ? '没能生成收款码'
+              : `正在向${title}申请收款码`
 
   return (
     <Page
@@ -298,27 +330,114 @@ export function PayPage() {
             </div>
           </section>
         ) : (
+          handoff ? (
+          <section className={`${styles.panel} ${styles.handoff}`}>
+            <div className={styles.handoffTop}>
+              {channel ? <PayChannelMark channel={channel} /> : null}
+              <div>
+                <p className={styles.handoffName}>{title}</p>
+                <p className={styles.handoffState}>{statusLine}</p>
+              </div>
+              {order ? (
+                <p className={styles.handoffClock}>
+                  <span>剩余</span>
+                  {remain > 0 ? formatRemain(remain) : '确认中'}
+                </p>
+              ) : null}
+            </div>
+            <p className={styles.balanceLabel}>应付金额</p>
+            <p className={styles.payAmount}>
+              {amountFen == null ? '¥—' : `¥${formatMoney(amountFen)}`}
+            </p>
+            <p className={styles.payMeta}>
+              {points == null ? '到账积分确认中' : `到账 ${formatPoints(points)} 积分`}
+            </p>
+            {order ? (
+              <dl className={`${styles.facts} ${styles.handoffFacts}`}>
+                <div className={styles.fact}>
+                  <dt>下单</dt>
+                  <dd>{formatDateTime(order.createdAt)}</dd>
+                </div>
+                <div className={styles.fact}>
+                  <dt>订单</dt>
+                  <dd className={styles.mono}>
+                    {order.id}
+                    <IconButton
+                      icon={Copy}
+                      aria-label="复制订单号"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(order.id)
+                      }}
+                    />
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+            <div className={styles.handoffDock}>
+              <p className={styles.handoffNote}>
+                {blocked
+                  ? '这个渠道还不能收款。'
+                  : leaving
+                    ? '正在打开支付宝收银台。请用付款人的支付宝登录。'
+                    : returned
+                      ? '如果没有看到收银台，再前往一次。'
+                      : '即将打开支付宝收银台。请用付款人的支付宝登录。'}
+              </p>
+              <div className={styles.handoffActions}>
+                {order && (order.status === 'pending' || order.status === 'scanned') ? (
+                  <CancelOrderButton
+                    orderId={order.id}
+                    onDone={setOrder}
+                    onError={setError}
+                    size="md"
+                    variant="default"
+                    className={styles.handoffBtn}
+                  />
+                ) : null}
+                {checkoutUrl ? (
+                  <Button
+                    variant="primary"
+                    className={styles.handoffGo}
+                    onClick={() => {
+                      setLeaving(true)
+                      try {
+                        sessionStorage.setItem(alipayJumpKey(order?.id ?? jumpOrderId), '1')
+                      } catch {
+                        // Navigation still proceeds.
+                      }
+                      window.location.assign(checkoutUrl)
+                    }}
+                  >
+                    {leaving ? '正在打开支付宝…' : returned ? '继续前往支付宝' : '前往支付宝付款'}
+                  </Button>
+                ) : !order && error ? (
+                  <Button
+                    variant="primary"
+                    className={styles.handoffGo}
+                    onClick={() => {
+                      setError(null)
+                      setLoading(true)
+                      setAttempt((current) => current + 1)
+                    }}
+                  >
+                    重试
+                  </Button>
+                ) : (
+                  <Button variant="primary" className={styles.handoffGo} disabled>
+                    正在准备收银台…
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : (
           <section className={`${styles.panel} ${styles.pay}`}>
             <div>
               <p className={styles.balanceLabel}>应付金额</p>
               <p className={styles.payAmount}>
                 {amountFen == null ? '¥—' : `¥${formatMoney(amountFen)}`}
               </p>
-              <p className={styles.payStatus}>
-                {blocked
-                  ? blocked
-                  : order?.status === 'scanned'
-                    ? '已扫码，请在手机上确认'
-                    : order && remain <= 0
-                      ? '正在确认订单是否失效'
-                      : order && checkoutUrl && leaving
-                        ? '正在前往支付宝'
-                        : order
-                        ? RECHARGE_STATUS_LABEL[order.status]
-                        : error
-                          ? '没能生成收款码'
-                          : `正在向${title}申请收款码`}
-              </p>
+              <p className={styles.payStatus}>{statusLine}</p>
               <dl className={styles.facts}>
                 <div className={styles.fact}>
                   <dt>渠道</dt>
@@ -379,50 +498,50 @@ export function PayPage() {
               </div>
             </div>
             <div>
-              {checkoutUrl ? (
-                <div className={styles.openActions}>
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setLeaving(true)
-                      window.location.assign(checkoutUrl)
-                    }}
-                  >
-                    前往支付宝付款
-                  </Button>
-                </div>
-              ) : (
-                <div className={styles.qrFrame}>
-                  {order?.codeUrl ? (
-                    <QrImage value={order.codeUrl} label={`${title}收款码`} />
-                  ) : (
-                    <div className={styles.qrWait}>
-                      {blocked
-                        ? '渠道开通后，这里会出现收款码'
-                        : error
-                          ? '收款码没有生成'
-                          : `正在向${title}申请收款码…`}
-                    </div>
-                  )}
-                </div>
-              )}
+              <div className={styles.qrFrame}>
+                {order?.codeUrl ? (
+                  <QrImage value={order.codeUrl} label={`${title}收款码`} />
+                ) : (
+                  <div className={styles.qrWait}>
+                    {blocked
+                      ? '渠道开通后，这里会出现收款码'
+                      : error
+                        ? '收款码没有生成'
+                        : `正在向${title}申请收款码…`}
+                  </div>
+                )}
+              </div>
               <p className={styles.scan}>
-                {checkoutUrl
-                  ? '将打开支付宝收银台。请用付款人的支付宝登录。'
-                  : channel
-                    ? PAY_CHANNEL_SCAN[channel]
-                    : '扫码完成充值'}
+                {channel ? PAY_CHANNEL_SCAN[channel] : '扫码完成充值'}
               </p>
             </div>
           </section>
+        )
         )}
       </div>
     </Page>
   )
 }
 
+function alipayJumpKey(orderId: string): string {
+  return `vertexidea.alipay.goto.${orderId}`
+}
+
+function hasAlipayJump(orderId: string): boolean {
+  try {
+    return sessionStorage.getItem(alipayJumpKey(orderId)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function payAttemptStorageKey(channel: PayChannel, yuan: number, attempt: number): string {
+  return `vertexidea.pay.${channel}.${yuan}.${attempt}`
+}
+
+/** Same key across a remounted create. Dropped once that create returns. */
 function payAttemptKey(channel: PayChannel, yuan: number, attempt: number): string {
-  const storageKey = `vertexidea.pay.${channel}.${yuan}.${attempt}`
+  const storageKey = payAttemptStorageKey(channel, yuan, attempt)
   try {
     const existing = sessionStorage.getItem(storageKey)
     if (existing) return existing
@@ -431,6 +550,14 @@ function payAttemptKey(channel: PayChannel, yuan: number, attempt: number): stri
     return next
   } catch {
     return crypto.randomUUID()
+  }
+}
+
+function forgetPayAttempt(channel: PayChannel, yuan: number, attempt: number): void {
+  try {
+    sessionStorage.removeItem(payAttemptStorageKey(channel, yuan, attempt))
+  } catch {
+    // sessionStorage can throw in private mode.
   }
 }
 

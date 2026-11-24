@@ -2,12 +2,17 @@ import { Readable } from 'node:stream'
 import type { FastifyInstance } from 'fastify'
 import {
   ApiPath,
+  VertexErrorCode,
   isRechargeOrderId,
   parsePayChannel,
   parseRechargeYuan,
   yuanStringToFen,
   type RechargeOrderListFilter,
 } from '@vertexidea/shared'
+import {
+  rechargeAttemptIsOpen,
+  replayedRechargeId,
+} from '../modules/billing/recharge-replay.js'
 import type { AppContext } from '../app-context.js'
 import { AppError } from './errors.js'
 import { requireAuth, requireIdempotencyKey } from './auth-hook.js'
@@ -74,7 +79,10 @@ export async function registerWalletRoutes(
     const idemKey = requireIdempotencyKey(req)
     const route = 'POST /wallet/recharges'
     const cached = await ctx.idempotency.get(auth.userId, route, idemKey)
-    if (cached) return reply.status(cached.status).send(cached.body)
+    if (cached) {
+      const replay = await replayCachedRecharge(ctx, auth.orgId, cached, req.requestId)
+      if (replay) return reply.status(replay.status).send(replay.body)
+    }
 
     const body = (req.body ?? {}) as { yuan?: unknown; channel?: unknown }
     const yuan = parseRechargeYuan(body.yuan)
@@ -211,6 +219,32 @@ export async function registerWalletRoutes(
     if (result === 'mismatch' || result === 'missing') return fail()
     return ack()
   })
+}
+
+async function replayCachedRecharge(
+  ctx: AppContext,
+  orgId: string,
+  cached: { status: number; body: unknown },
+  requestId: string,
+): Promise<{ status: number; body: unknown } | null> {
+  if (cached.status !== 200) return cached
+  const orderId = replayedRechargeId(cached.body)
+  if (!orderId) return cached
+  try {
+    const current = await ctx.recharge.get(orgId, orderId)
+    if (!rechargeAttemptIsOpen(current.status)) return null
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        data: current,
+        meta: { requestId },
+      },
+    }
+  } catch (err) {
+    if (err instanceof AppError && err.code === VertexErrorCode.NOT_FOUND) return null
+    throw err
+  }
 }
 
 function parseFilter(value: string | undefined): RechargeOrderListFilter {

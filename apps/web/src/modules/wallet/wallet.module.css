@@ -69,6 +69,127 @@
   box-shadow: var(--vi-shadow-1);
 }
 
+.panel.statement,
+.panel.flowPanel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pageActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.statementHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--vi-line);
+  background: var(--vi-surface-2);
+}
+
+.statementHead .panelTitle {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.statementState {
+  padding: 14px;
+}
+
+.statement .empty,
+.flowPanel .empty {
+  border: 0;
+  border-radius: 0;
+}
+
+.flowPanel .tools {
+  margin-bottom: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--vi-line);
+}
+
+.flowPanel .pager {
+  margin-top: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--vi-line);
+}
+
+.tableWrap {
+  width: 100%;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.table th,
+.table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--vi-line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--vi-surface-2);
+  color: var(--vi-fg-mute);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover td {
+  background: color-mix(in srgb, var(--vi-surface-2) 55%, var(--vi-surface));
+}
+
+.cellTitle {
+  font-weight: 600;
+  color: var(--vi-fg);
+}
+
+.cellMeta {
+  font-size: 11.5px;
+  color: var(--vi-fg-mute);
+}
+
+.noteCell {
+  max-width: 220px;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.deltaPos {
+  color: var(--vi-ok);
+  font-family: var(--vi-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.deltaNeg {
+  color: var(--vi-danger);
+  font-family: var(--vi-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .panelHead {
   display: flex;
   align-items: baseline;
@@ -93,9 +214,18 @@
 
 .balance {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
+}
+
+.sheet .rechargeBtn {
+  height: 44px;
+  padding: 0 28px;
+  border-radius: var(--vi-r);
+  font-size: 16px;
+  font-weight: 650;
+  flex: 0 0 auto;
 }
 
 .balanceLabel {
@@ -215,6 +345,11 @@
 .mono {
   font-family: var(--vi-font-mono);
   font-size: 12px;
+}
+
+.table .mono {
+  font-variant-numeric: tabular-nums;
+  color: var(--vi-fg-dim);
 }
 
 .columns {
@@ -387,13 +522,20 @@
 .mark {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   flex: 0 0 auto;
-  border: 1px solid var(--vi-line);
-  border-radius: var(--vi-r-sm);
-  background: var(--vi-surface-2);
-  color: var(--vi-fg);
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+}
+
+.markAlipay {
+  background: #1677ff;
+}
+
+.markWechat {
+  background: #07c160;
 }
 
 .pay {
@@ -401,6 +543,90 @@
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 28px;
   align-items: start;
+}
+
+.panel.handoff {
+  padding: 22px 24px 0;
+}
+
+.handoffTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.handoffName {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.handoffState {
+  margin: 2px 0 0;
+  color: var(--vi-fg-mute);
+  font-size: 12.5px;
+}
+
+.handoffClock {
+  margin: 0 0 0 auto;
+  text-align: right;
+  font-family: var(--vi-font-mono);
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.handoffClock span {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--vi-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--vi-fg-mute);
+}
+
+.handoffDock {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 0 0 22px;
+}
+
+.handoffActions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.handoffActions .handoffBtn,
+.handoffActions .handoffGo {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: var(--vi-r);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.handoffActions .handoffGo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.handoffNote {
+  margin: 0;
+  color: var(--vi-fg-dim);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.handoffFacts {
+  margin: 0;
+  padding: 4px 0 8px;
 }
 
 .payAmount {
@@ -612,6 +838,15 @@
 @media (max-width: 980px) {
   .pay {
     grid-template-columns: 1fr;
+  }
+
+  .handoffActions {
+    flex-direction: column-reverse;
+  }
+
+  .handoffActions .handoffBtn,
+  .handoffActions .handoffGo {
+    width: 100%;
   }
 
   .stats {

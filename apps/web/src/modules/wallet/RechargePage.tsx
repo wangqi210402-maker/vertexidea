@@ -4,8 +4,9 @@ import {
   PAY_CHANNEL_TITLE,
   type PayChannel,
 } from '@vertexidea/shared'
-import { Button, Field, Input, Page, QrCode, Skeleton } from '@vertexidea/ui'
+import { Button, Field, Input, Page, Skeleton } from '@vertexidea/ui'
 import { formatMoney, formatPoints } from './format'
+import { PayChannelMark } from './PayChannelMark'
 import { useWalletHome } from './useWalletHome'
 import styles from './wallet.module.css'
 
@@ -187,9 +188,7 @@ export function RechargePage() {
                     aria-pressed={pending === offer.channel}
                     onClick={() => pay(offer.channel)}
                   >
-                    <span className={styles.mark} aria-hidden>
-                      <QrCode size={18} />
-                    </span>
+                    <PayChannelMark channel={offer.channel} />
                     <span>
                       <span className={styles.windowName}>
                         {pending === offer.channel ? '正在打开…' : offer.title}

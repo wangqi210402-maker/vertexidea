@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  formatPointsLedgerEntry,
+  ADMIN_LEDGER_FLOW_LABEL,
+  classifyAdminLedger,
   type PointsLedgerEntry,
   type PointsLedgerKind,
 } from '@vertexidea/shared'
@@ -19,12 +20,12 @@ import {
 import { ApiClientError } from '../../api/client'
 import { fetchPointsLedger } from '../../api/me'
 import { useApiGuard } from '../../hooks/useApiGuard'
-import { formatDate, formatDateTime, formatDateTimeShort } from '../../lib/datetime'
+import { formatDate, formatDateTime } from '../../lib/datetime'
 import {
   createAutoRecoverLoad,
   RECOVERING_MESSAGE,
 } from '../../lib/auto-recover-load'
-import { formatDelta, formatPoints } from './format'
+import { PointsFlowTable } from './PointsFlowTable'
 import styles from './wallet.module.css'
 
 const PAGE_SIZE = 8
@@ -42,15 +43,17 @@ function parseKind(value: string | null): PointsLedgerKind {
 }
 
 function exportCsv(rows: PointsLedgerEntry[]): void {
-  const header = ['时间', '项目名称', '类目', '变动', '余额']
+  const header = ['时间', '类别', '项目名称', '类目', '变动', '余额', '备注']
   const lines = rows.map((row) => {
-    const label = formatPointsLedgerEntry(row)
+    const view = classifyAdminLedger(row)
     return [
       formatDateTime(row.createdAt),
-      label.projectName,
-      label.category,
+      ADMIN_LEDGER_FLOW_LABEL[view.flow],
+      view.projectName,
+      view.itemName,
       String(row.delta),
       String(row.balanceAfter),
+      view.note ?? '',
     ]
       .map((cell) => `"${cell.replaceAll('"', '""')}"`)
       .join(',')
@@ -166,8 +169,9 @@ export function LedgerPage() {
       title="积分明细"
       description="充值与消耗"
       actions={
-        <>
+        <div className={styles.pageActions}>
           <Button
+            size="sm"
             variant="ghost"
             onClick={() => {
               void navigate('/wallet')
@@ -183,14 +187,14 @@ export function LedgerPage() {
           >
             {exporting ? '导出中…' : '导出账单'}
           </Button>
-        </>
+        </div>
       }
       data-nav-enter="fade"
       data-nav-exit="fade"
     >
       <div className={styles.stack}>
         {error ? <p className={`${styles.flash} ${styles.flashErr}`}>{error}</p> : null}
-        <section className={styles.panel}>
+        <section className={`${styles.panel} ${styles.flowPanel}`}>
           <div className={styles.tools}>
             {KIND_OPTIONS.map((opt) => (
               <Chip
@@ -213,47 +217,15 @@ export function LedgerPage() {
             <span className={styles.toolsGrow} />
           </div>
           {loading && rows.length === 0 ? (
-            <Skeleton height={220} />
+            <div className={styles.statementState}>
+              <Skeleton height={220} />
+            </div>
           ) : rows.length === 0 ? (
             <div className={styles.empty}>
               {token ? '这个条件下没有记录' : '登录后查看明细'}
             </div>
           ) : (
-            <div className={styles.ledger}>
-              <div className={`${styles.ledgerHead} ${styles.ledgerHeadBill}`} aria-hidden>
-                <span>项目名称</span>
-                <span>类目</span>
-                <span>时间</span>
-                <span>变动</span>
-                <span>余额</span>
-              </div>
-              {rows.map((row) => {
-                const label = formatPointsLedgerEntry(row)
-                return (
-                  <div
-                    key={row.id}
-                    className={`${styles.ledgerRow} ${styles.ledgerRowBill}`}
-                  >
-                    <div className={styles.ledgerMain}>
-                      <span className={styles.ledgerProject}>{label.projectName}</span>
-                      {row.jobId ? (
-                        <span className={styles.ledgerMeta}>任务 {row.jobId}</span>
-                      ) : null}
-                    </div>
-                    <span className={styles.ledgerCategory}>{label.category}</span>
-                    <span className={styles.ledgerMeta}>
-                      {formatDateTimeShort(row.createdAt)}
-                    </span>
-                    <span className={`${styles.amt} ${row.delta > 0 ? styles.amtUp : ''}`}>
-                      {formatDelta(row.delta)}
-                    </span>
-                    <span className={`${styles.amt} ${styles.cellMute}`}>
-                      {formatPoints(row.balanceAfter)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+            <PointsFlowTable rows={rows} />
           )}
           <div className={styles.pager}>
             <span>

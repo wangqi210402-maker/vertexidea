@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  PAY_CHANNEL_TITLE,
-  formatPointsLedgerEntry,
-} from '@vertexidea/shared'
+import { PAY_CHANNEL_TITLE } from '@vertexidea/shared'
 import { Button, Page, Skeleton } from '@vertexidea/ui'
 import { useAuth } from '../../auth/AuthContext'
-import { formatDateTimeShort } from '../../lib/datetime'
 import { CancelOrderButton } from './CancelOrderButton'
 import { formatDelta, formatMoney, formatPoints, formatRemain } from './format'
+import { PointsFlowTable } from './PointsFlowTable'
 import { useWalletHome } from './useWalletHome'
 import styles from './wallet.module.css'
 
@@ -38,16 +35,6 @@ export function WalletHome() {
     <Page
       title="钱包"
       description="余额、近 30 日收支与最近明细"
-      actions={
-        <Button
-          variant="primary"
-          onClick={() => {
-            void navigate('/wallet/recharge')
-          }}
-        >
-          充值
-        </Button>
-      }
       data-nav-enter="fade"
       data-nav-exit="fade"
     >
@@ -57,15 +44,28 @@ export function WalletHome() {
       ) : null}
       <div className={styles.desk}>
           <section className={`${styles.panel} ${styles.sheet}`}>
-            <p className={styles.balanceLabel}>当前积分</p>
-            {loading && balance == null ? (
-              <Skeleton width={220} height={48} />
-            ) : (
-              <p className={styles.balanceValue}>
-                {balance == null ? '—' : formatPoints(balance)}
-                <span className={styles.balanceUnit}>积分</span>
-              </p>
-            )}
+            <div className={styles.balance}>
+              <div>
+                <p className={styles.balanceLabel}>当前积分</p>
+                {loading && balance == null ? (
+                  <Skeleton width={220} height={48} />
+                ) : (
+                  <p className={styles.balanceValue}>
+                    {balance == null ? '—' : formatPoints(balance)}
+                    <span className={styles.balanceUnit}>积分</span>
+                  </p>
+                )}
+              </div>
+              <Button
+                variant="primary"
+                className={styles.rechargeBtn}
+                onClick={() => {
+                  void navigate('/wallet/recharge')
+                }}
+              >
+                充值
+              </Button>
+            </div>
             <div className={styles.stats}>
               <Stat
                 label="近 30 日消耗"
@@ -92,11 +92,8 @@ export function WalletHome() {
           </section>
 
           <section className={`${styles.panel} ${styles.statement}`}>
-            <div className={styles.panelHead}>
-              <div>
-                <h2 className={styles.panelTitle}>最近明细</h2>
-                <p className={styles.panelHint}>按时间排列，消耗与入账在同一张账单里</p>
-              </div>
+            <div className={styles.statementHead}>
+              <h2 className={styles.panelTitle}>最近明细</h2>
               <Button
                 size="sm"
                 variant="ghost"
@@ -108,44 +105,15 @@ export function WalletHome() {
               </Button>
             </div>
             {loading && !home ? (
-              <Skeleton height={280} />
+              <div className={styles.statementState}>
+                <Skeleton height={280} />
+              </div>
             ) : (home?.recent?.length ?? 0) === 0 ? (
               <div className={styles.empty}>
                 {user ? '还没有积分变动' : '登录后查看明细'}
               </div>
             ) : (
-              <div className={styles.ledger}>
-                <div className={`${styles.ledgerHead} ${styles.ledgerHeadBill}`} aria-hidden>
-                  <span>项目</span>
-                  <span>类目</span>
-                  <span>时间</span>
-                  <span>变动</span>
-                  <span>余额</span>
-                </div>
-                {home?.recent?.map((row) => {
-                  const label = formatPointsLedgerEntry(row)
-                  return (
-                    <div
-                      key={row.id}
-                      className={`${styles.ledgerRow} ${styles.ledgerRowBill}`}
-                    >
-                      <div className={styles.ledgerMain}>
-                        <span className={styles.ledgerProject}>{label.projectName}</span>
-                      </div>
-                      <span className={styles.ledgerCategory}>{label.category}</span>
-                      <span className={styles.ledgerMeta}>
-                        {formatDateTimeShort(row.createdAt)}
-                      </span>
-                      <span className={`${styles.amt} ${row.delta > 0 ? styles.amtUp : ''}`}>
-                        {formatDelta(row.delta)}
-                      </span>
-                      <span className={`${styles.amt} ${styles.cellMute}`}>
-                        {formatPoints(row.balanceAfter)}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
+              <PointsFlowTable rows={home?.recent ?? []} />
             )}
           </section>
 

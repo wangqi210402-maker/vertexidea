@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { RechargeOrder } from '@vertexidea/shared'
 import { Button, ModalConfirm } from '@vertexidea/ui'
 import { cancelRecharge } from '../../api/wallet'
@@ -8,10 +9,16 @@ export function CancelOrderButton({
   orderId,
   onDone,
   onError,
+  size = 'sm',
+  variant = 'ghost',
+  className,
 }: {
   orderId: string
   onDone: (order: RechargeOrder) => void
   onError: (message: string) => void
+  size?: 'md' | 'sm'
+  variant?: 'default' | 'ghost' | 'danger'
+  className?: string
 }) {
   const { requireToken, onError: guardError } = useApiGuard()
   const [open, setOpen] = useState(false)
@@ -36,22 +43,26 @@ export function CancelOrderButton({
 
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+      <Button size={size} variant={variant} className={className} onClick={() => setOpen(true)}>
         取消订单
       </Button>
-      <ModalConfirm
-        open={open}
-        title="取消这笔充值？"
-        description="收款码会失效。已经支付的金额仍会入账。"
-        confirmLabel={busy ? '取消中…' : '取消订单'}
-        cancelLabel="留下"
-        danger
-        busy={busy}
-        onConfirm={confirm}
-        onCancel={() => {
-          if (!busy) setOpen(false)
-        }}
-      />
+      {/* ModalConfirm is inline fixed; shell overflow/transform traps it — portal like ImageLightbox. */}
+      {createPortal(
+        <ModalConfirm
+          open={open}
+          title="取消这笔充值？"
+          description="收款码会失效。已经支付的金额仍会入账。"
+          confirmLabel={busy ? '取消中…' : '取消订单'}
+          cancelLabel="留下"
+          danger
+          busy={busy}
+          onConfirm={confirm}
+          onCancel={() => {
+            if (!busy) setOpen(false)
+          }}
+        />,
+        document.body,
+      )}
     </>
   )
 }

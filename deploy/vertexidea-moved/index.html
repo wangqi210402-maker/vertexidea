@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>顶点创想已更换域名</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f4f7;
+      --surface: #fff;
+      --line: #e4e7ee;
+      --fg: #111318;
+      --dim: #5c616c;
+      --mute: #8a909c;
+      --accent: #2563eb;
+      --warn: #a16207;
+      --warn-soft: #fff7e8;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+    }
+    main {
+      width: min(440px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: 0 1px 0 rgb(17 19 24 / 0.03), 0 10px 28px rgb(17 19 24 / 0.07);
+      padding: 28px 28px 24px;
+    }
+    .brand {
+      margin: 0;
+      font-size: 13px;
+      color: var(--mute);
+    }
+    h1 {
+      margin: 10px 0 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.018em;
+      line-height: 1.28;
+    }
+    .lead {
+      margin: 12px 0 0;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--dim);
+    }
+    .notice {
+      margin: 18px 0 0;
+      padding: 12px 14px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-radius: 9px;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .domain {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+    .domain span {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--mute);
+    }
+    .domain a {
+      color: var(--fg);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.018em;
+      text-decoration: none;
+    }
+    .go {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 40px;
+      margin-top: 18px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .go:focus-visible {
+      outline: 3px solid #eef3ff;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">顶点创想</p>
+    <h1>请改用新域名</h1>
+    <p class="lead">网站已迁到新地址。请从新域名继续使用，并把书签换成新的。</p>
+    <p class="notice">旧域名 vertexidea.com 将于 2026年11月30日停止服务。</p>
+    <div class="domain">
+      <span>新域名</span>
+      <a id="host" href="https://ddideo.com/">ddideo.com</a>
+    </div>
+    <a class="go" id="go" href="https://ddideo.com/">前往新域名</a>
+  </main>
+  <script>
+    var next = "https://ddideo.com" + location.pathname + location.search + location.hash
+    document.getElementById("go").href = next
+    document.getElementById("host").href = next
+  </script>
+</body>
+</html>
