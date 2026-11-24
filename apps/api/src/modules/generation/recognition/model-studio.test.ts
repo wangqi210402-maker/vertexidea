@@ -42,6 +42,30 @@ describe('writeModelStudioStillPrompts', () => {
     expect(stills[0]!.poseName).not.toBe(stills[1]!.poseName)
   })
 
+  it('asks the model to invent each face and leaves the prompt unchanged', async () => {
+    const calls: { role: string; content: string }[][] = []
+    const written = 'She stands with both shoes visible in a white studio.'
+    const stills = await writeModelStudioStillPrompts(
+      { feature: 'model-studio', count: 2, resolution: '2K' },
+      {
+        random: () => 0,
+        complete: async (messages) => {
+          calls.push(messages)
+          return written
+        },
+      },
+    )
+    const codeOf = (messages: { role: string; content: string }[]) =>
+      messages.find((message) => message.role === 'user')?.content.match(/区别码是(\d+)/)?.[1]
+    expect(codeOf(calls[0]!)).toBe('1000')
+    expect(codeOf(calls[1]!)).toBe('1001')
+    expect(calls[0]!.map((message) => message.content).join('\n')).not.toContain(
+      'platinum-blonde',
+    )
+    expect(stills[0]!.prompt).toBe(written)
+    expect(stills[1]!.prompt).toBe(written)
+  })
+
   it('fails when complete returns empty', async () => {
     await expect(
       writeModelStudioStillPrompts(

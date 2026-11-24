@@ -105,20 +105,21 @@ describe('modelStudioLibraryName', () => {
 })
 
 describe('modelStudioImageRequest', () => {
-  it('calls GPT-Image-2.6 Ext Sunburst and bills the existing 2.6 tier', () => {
+  it('calls Seedream 5.5 at 2:3 and bills that model', () => {
     const body = modelStudioImageRequest('a fashion model', '2K')
-    expect(MODEL_STUDIO_IMAGE_MODEL_KEY).toBe('gpt-image-2.6-sunburst')
-    expect(body.model).toBe('gpt-image-2.6-ext')
-    expect(body.version).toBe('sunburst')
-    expect(body.resolution).toBe('2k')
+    expect(MODEL_STUDIO_IMAGE_MODEL_KEY).toBe('seedream-5-5')
+    expect(body.model).toBe('seedream-5-5')
+    expect(body.resolution).toBe('2K')
     expect(body.size).toBe('2:3')
     expect(body.n).toBe(1)
-    expect(body.quality).toBe('high')
     expect(modelStudioImageRequest('a fashion model', '1K').resolution).toBe(
-      '1k',
+      '1K',
+    )
+    expect(modelStudioImageRequest('a fashion model', '1.5K').resolution).toBe(
+      '1.5K',
     )
     expect(modelStudioImageRequest('a fashion model', '4K').resolution).toBe(
-      '4k',
+      '2K',
     )
   })
 })

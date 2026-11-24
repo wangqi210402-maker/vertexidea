@@ -253,18 +253,18 @@ export function modelStudioLibraryName(
   return raw.length > 128 ? raw.slice(0, 128) : raw
 }
 
-/** Catalog key for routing and 2.6 Sunburst cost tiers. The wire call uses Ext. */
-export const MODEL_STUDIO_IMAGE_MODEL_KEY = 'gpt-image-2.6-sunburst' as const
+/** Catalog key for routing and Seedream 5.5 cost tiers. The wire model is the same key. */
+export const MODEL_STUDIO_IMAGE_MODEL_KEY = 'seedream-5-5' as const
 
-/** APIMart GPT-Image-2.6 Ext. Sunburst is selected with `version`, not the model name. */
-export const MODEL_STUDIO_WIRE_MODEL = 'gpt-image-2.6-ext' as const
-export const MODEL_STUDIO_WIRE_VERSION = 'sunburst' as const
+/** APIMart Seedream 5.5. Aspect goes in `size`; resolution is 1K / 1.5K / 2K. */
+export const MODEL_STUDIO_WIRE_MODEL = 'seedream-5-5' as const
 
-/** GPT-Image-2.6 resolution tokens are lowercase. */
-export function modelStudioWireResolution(resolution: string): '1k' | '2k' | '4k' {
+/** Seedream 5.5 resolution tokens. 4K is not a tier, so it falls back to 2K. */
+export function modelStudioWireResolution(resolution: string): '1K' | '1.5K' | '2K' {
   const tier = resolution.trim().toLowerCase()
-  if (tier === '1k' || tier === '4k') return tier
-  return '2k'
+  if (tier === '1k') return '1K'
+  if (tier === '1.5k') return '1.5K'
+  return '2K'
 }
 
 export function modelStudioImageRequest(
@@ -272,21 +272,17 @@ export function modelStudioImageRequest(
   resolution: string,
 ): {
   model: typeof MODEL_STUDIO_WIRE_MODEL
-  version: typeof MODEL_STUDIO_WIRE_VERSION
   prompt: string
   n: 1
   size: '2:3'
-  resolution: '1k' | '2k' | '4k'
-  quality: 'high'
+  resolution: '1K' | '1.5K' | '2K'
 } {
   return {
     model: MODEL_STUDIO_WIRE_MODEL,
-    version: MODEL_STUDIO_WIRE_VERSION,
     prompt,
     n: 1,
     size: '2:3',
     resolution: modelStudioWireResolution(resolution),
-    quality: 'high',
   }
 }
 

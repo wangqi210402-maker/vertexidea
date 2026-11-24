@@ -569,7 +569,6 @@ export {
   MODEL_STUDIO_DEFAULT_COUNT,
   MODEL_STUDIO_IMAGE_MODEL_KEY,
   MODEL_STUDIO_WIRE_MODEL,
-  MODEL_STUDIO_WIRE_VERSION,
   modelStudioWireResolution,
   modelStudioImageRequest,
   parseModelStudioZhText,

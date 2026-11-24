@@ -8,7 +8,7 @@ import {
   DEEPSEEK_RECOGNITION_MODEL,
 } from '../../channels/deepseek/recognize.js'
 import {
-  assignModelStudioPoses,
+  assignModelStudioVariations,
   buildModelStudioPromptWriterMessages,
   parseModelStudioPlainPrompt,
   type ModelStudioBuiltPrompt,
@@ -39,7 +39,7 @@ export async function writeModelStudioStillPrompts(
   deps: ModelStudioPromptWriterDeps = {},
 ): Promise<ModelStudioBuiltPrompt[]> {
   const random = deps.random ?? Math.random
-  const poses = assignModelStudioPoses(input.count, random)
+  const variations = assignModelStudioVariations(input.count, random)
   const complete =
     deps.complete ??
     (async (msgs: { role: string; content: string }[]) => {
@@ -56,11 +56,13 @@ export async function writeModelStudioStillPrompts(
     })
 
   const written = await Promise.all(
-    poses.map(async (pose) => {
-      const raw = await complete(buildModelStudioPromptWriterMessages(input, pose))
+    variations.map(async (variation, index) => {
+      const raw = await complete(
+        buildModelStudioPromptWriterMessages(input, variation),
+      )
       return {
         prompt: parseModelStudioPlainPrompt(raw),
-        poseName: pose.poseName,
+        poseName: `第${index + 1}张`,
       }
     }),
   )

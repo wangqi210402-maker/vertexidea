@@ -107,10 +107,10 @@ describe('product cost', () => {
     expect(priced.lines.find((line) => line.scope === 'task')?.calls).toBe(1)
   })
 
-  it('prices a virtual-model still on the GPT Image 2.6 tier token', () => {
+  it('prices a virtual-model still on the Seedream 5.5 tier token', () => {
     const [view] = productCostViews(VERTEX_MODEL_STUDIO_CODE, '2K')
     const still = view?.lines.find((line) => line.scope === 'task')
-    expect(still?.modelKey).toBe('gpt-image-2.6-sunburst')
-    expect(still?.resolution).toBe('2k')
+    expect(still?.modelKey).toBe('seedream-5-5')
+    expect(still?.resolution).toBe('2K')
   })
 })

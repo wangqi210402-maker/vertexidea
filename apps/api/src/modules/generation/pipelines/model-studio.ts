@@ -58,7 +58,7 @@ async function runApimartTextImage(params: {
   prompt: string
   resolution: string
 }): Promise<{ taskId: string; imageUrl: string }> {
-  // Ext Sunburst on the wire. Cost and routing stay on gpt-image-2.6-sunburst.
+  // Seedream 5.5. Routing and cost use the same model key.
   const body = modelStudioImageRequest(params.prompt, params.resolution)
   const created = await imageGenerations(params.cfg, body)
   const { taskId, payload } = await awaitApimartTaskResult({

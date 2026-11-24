@@ -1,6 +1,6 @@
 /**
- * Virtual model studio — DeepSeek writes the full English image prompt.
- * The server sends that prompt on unchanged.
+ * Virtual model studio. DeepSeek writes the entire English image prompt.
+ * The server passes the user's choices and does not add a face, a pose, or an outfit.
  */
 import type { ModelStudioJobInput } from '@vertexidea/shared'
 import { assignModelStudioNames } from './model-studio-names.js'
@@ -49,89 +49,66 @@ function paramLine(
   return `${label}: ${map?.[value] ?? value}`
 }
 
-export type ModelStudioPoseSlot = {
-  poseName: string
-  instruction: string
-}
-
-const MODEL_STUDIO_POSES: readonly ModelStudioPoseSlot[] = [
-  {
-    poseName: '正面插袋',
-    instruction:
-      'standing almost front, one hand in a pocket, the other arm down, both feet flat',
-  },
-  {
-    poseName: '正面自然站立',
-    instruction:
-      'standing front, both arms relaxed at her sides, both feet flat, one foot a short step ahead but still planted',
-  },
-  {
-    poseName: '微侧扶胯',
-    instruction:
-      'a slight three-quarter, one hand on the hip with a soft elbow, the other arm down, weight on one leg, the front knee soft, both heels down',
-  },
-  {
-    poseName: '微侧垂手',
-    instruction:
-      'a slight three-quarter, both arms down, hands just away from the thighs, both feet flat',
-  },
-]
-
-/** One pose per still. Calls do not see each other's prompts. */
-export function assignModelStudioPoses(
+/**
+ * A different number per still. Calls do not share a conversation.
+ * The number is not a face, a pose, or an outfit.
+ */
+export function assignModelStudioVariations(
   count: number,
   random: () => number = Math.random,
-): ModelStudioPoseSlot[] {
-  const size = MODEL_STUDIO_POSES.length
-  const start = Math.floor(random() * size) % size
-  return Array.from({ length: count }, (_, index) => {
-    return MODEL_STUDIO_POSES[(start + index) % size]!
-  })
+): number[] {
+  const start = 1000 + Math.floor(random() * 9000)
+  return Array.from({ length: count }, (_, index) => start + index)
 }
 
 /**
  * DeepSeek messages for one still. The caller sends one request per image.
+ * Visual decisions stay in DeepSeek's reply.
  */
 export function buildModelStudioPromptWriterMessages(
   input: ModelStudioJobInput,
-  pose: ModelStudioPoseSlot = MODEL_STUDIO_POSES[0]!,
+  variation: string | number = 1000,
 ): ModelStudioChatMessage[] {
   const userPrompt = input.userPrompt?.trim() ?? ''
   const ageLock =
     input.age === '40s'
-      ? '年龄 is 四十岁以上. Follow that age. Keep the straight catalog camera and the leg proportion.'
+      ? '年龄 is 四十岁以上. Follow that age.'
       : input.age === '30s'
-        ? '年龄 is 三十岁. She is in her thirties, still a fashion model. Do not make her elderly.'
-        : '年龄 is 随机 or 二十出头. She is young, early twenties. Fresh skin, no forehead lines, no settled or middle-aged face. Do not write a woman in her thirties or forties.'
+        ? '年龄 is 三十岁. She is in her thirties. Do not make her elderly.'
+        : '年龄 is 随机. She is young, early twenties. Do not write a woman in her thirties or forties.'
   const regionLock =
     input.region === 'chinese'
-      ? '人种 is 中国面孔. She is East Asian, with Chinese features. Follow a different ethnicity only when the user description explicitly names one.'
-      : '人种 defaults to 欧美. She is a light-skinned European fashion model, with European features, like a Western lookbook. Do not write a Black, African, or East Asian woman unless the user description explicitly names that ethnicity.'
+      ? '人种 is 中国面孔. She is East Asian. Follow a different ethnicity only when the user description explicitly names one.'
+      : '人种 defaults to 欧美. She is a light-skinned European supermodel. Do not write a Black, African, or East Asian woman unless the user description explicitly names that ethnicity.'
+  const hairLock = input.hairStyle
+    ? '发型 is set in the structured fields. Keep that hair. Choose the color and the styling only where the user did not name them.'
+    : '发型 is 随机. You choose the hair.'
+  const bodyLock =
+    input.body === 'curvy'
+      ? '身材 is 丰满. Keep the nine-head proportion and the very narrow waist, then add a fuller bust and hip. The waist stays clearly smaller than both.'
+      : input.body
+        ? '身材 is set in the structured fields. Keep it, and keep the nine-head proportion and the very narrow waist.'
+        : '身材 is 随机. She has a nine-head proportion and a very narrow waist.'
   const system = [
-    'You write one English image prompt. The server sends that prompt on unchanged and adds no fixed sentences.',
+    'You write the entire English image prompt. The server sends that prompt on unchanged and adds no fixed sentences.',
     'Output plain text only. No JSON, no markdown fences, no labels, and no commentary.',
-    'The prompt is flowing English. Do not use HAIR / WARDROBE / CAMERA labels. Do not leave the character, body, or studio for the server to add.',
-    'She is a real model from a luxury fashion lookbook: young, calm, and photographed, with 高知女性 stillness. Real skin texture, a faint shadow on the floor. Not a beauty-filter face, not plastic skin, and not a stock photo.',
+    'You decide the face, the hair, the body wording, the clothes, the shoes, and the jewelry. The server does not choose clothes. Invent a different outfit for this call. Do not repeat a plain top with a plain skirt. The camera is fixed. The stance rules are fixed, and the pose changes with the variation number. Write the camera and this call\'s pose into the prompt.',
+    'The clothes have to show her figure through the cut, not by baring skin. The waist of the garment pulls in with her waist, so the waist stays the narrowest part of the figure. A long or covered garment is fine when the waist, the hip, and the length of the legs still read. A loose shape through the middle that erases the waist is wrong.',
+    'Dress her as a fashion model in a lookbook. 高知女性 is her temperament, not a business wardrobe. Read the last digit of the variation number, and do not write that digit into the image prompt. Digits 0 to 6: fashion-model clothes, not a power-woman suit, not a floor-length coat, and not long trousers or a long skirt. Digits 7 and 8: long trousers or a long skirt are allowed. Digit 9: a tailored power-woman look is allowed, and only then. A long coat with wide trousers on any other digit is wrong.',
+    'Both shoes stay fully visible on every digit: the upper, the heel, and the toe. The hem or the trouser cuff stops above the shoe. A pant leg that covers the shoe is wrong.',
+    'Open the image prompt with her proportions, and repeat the waist and the legs once when you describe the body. Use positive words only. Leave average, ordinary, normal, and seven-head out of the image prompt. She is a nine-head runway supermodel: a small head, a long neck, slim sloping shoulders, a slim ribcage, and a very narrow waist that pulls in sharply and is clearly smaller than her hips. She has legs clearly longer than the torso, long from the hip to the knee and from the knee to the ankle, with a slim thigh, a narrow knee, a slender calf, and a fine ankle.',
+    'The picture is one very tall young supermodel with 高知女性 temperament: striking, fashionable, calm, and aware of the camera. Real skin. She is not an ordinary pretty woman. The picture sells shoes.',
+    'Stance rules, every call: both feet planted, not walking, both heels down, her face and eyes toward the lens, shoulders dropped, legs not crossed, not a stiff square stance. Change the pose with the number: the weight, how far she turns, and where her arms and hands rest. An even tens digit keeps both hands away from the waist. An odd tens digit lifts one arm. A hand in a pocket or a hand on the hip is allowed only for last digit 9.',
+    'Fixed camera: level, at her eye height, full body on a white seamless, both shoes on the floor, soft even light. Not a low angle, not a high angle, not a tilted camera, and not a worm\'s-eye view.',
     ageLock,
     regionLock,
-    'The face stays a fashion-model face. Write a narrow face, a long neck, calm closed mouth, chin level. Her eyes meet the lens as if a photographer just said her name. Not a blank passport stare, not a round face, not full cheeks, and not a beauty-influencer face. Do not copy one stock eye shape.',
-    'Body proportion is the lookbook in the reference: a small head, a long neck, narrow shoulders, a natural fashion-model torso, and long elegant legs. This picture sells shoes, so the leg and the whole shoe stay easy to read. The joints look real. Never a 1:1 everyday body and never short legs. Do not stretch her into a cartoon, do not put the hip above the midpoint, and do not write the legs as twice the torso.',
-    'When 身材 is 丰满, keep the long elegant legs and only then add a fuller bust and hip.',
-    'When 发型 is 随机, her hair is worn down, long, loose, and a little undone, with a soft wave framing the face. Not a salon blowout, not a tight bun, and not slicked back. Choose one color for this still.',
-    'The server does not choose clothes, shoes, hair ornaments, or jewelry. Invent the outfit for this still. The register is quiet contemporary fashion in ivory, sand, taupe, black, bronze, or chocolate, with one real design: sheer, lace, sequin, velvet, a peplum, a full sleeve, or a slit. Not black office trousers, not a pretty blouse with plain pants, not a costume, not loafers, and not ballet flats. Shoes are delicate pointed slingbacks or pumps. A skirt may end above the knee. Longer clothes are fine when the leg line and the whole shoe still read.',
-    'If the user description names a garment, a hair ornament, or a piece of jewelry, follow that and invent the rest.',
-    'The camera matches a straight fashion-catalog still. It is level, at her eye height, full body centered on a white seamless, with both shoes on the floor. Light is soft and even. Not a low angle, not a high angle, not a tilted camera, not a side-lit editorial, and not a worm\'s-eye view.',
-    'The pose is a still catalog stance, both feet planted, and it has camera presence. Her body turns a little, her face stays toward the lens, and her shoulders are relaxed. If a hand rests on the hip, the elbow is soft, not a stiff triangle. She is not walking, not mid-step, and her legs are not crossed. One knee may soften, but the heel stays down. Name both feet and both hands. Do not twist the torso, do not lift a heel, do not put a hand under the jaw or in the hair, and do not look back over the shoulder.',
-    `Use this pose and no other: ${pose.instruction}. Both shoes stay visible. Never a side profile and never turned away.`,
-    'Write one specific woman.',
-    'Every prompt MUST obey the user description and every structured field that is not 随机.',
-    '年龄 marked 随机 means early twenties on this still. 身材 marked 随机 still uses the fashion-model proportion. 人种 marked 随机 means a European model on this still, unless the user description names an ethnicity. 发型 marked 随机 means hair worn down. Choose one color and texture for this still.',
-    'Locked fields stay locked. If hair is 长发, this woman has long hair. Color, parting, and texture are still yours to choose.',
-    'Order inside the prompt: expression and gaze, then the pose sentence, then the proportion, then clothes and hair, then the studio. Also say in your own words: a pure white seamless studio, full body, both shoes flat on the floor and visible from toe to heel, camera level, she looks into the lens. Vary the wording. Do not drop these.',
+    hairLock,
+    bodyLock,
+    `Variation ${variation} is not a face. Use its last digit for the length of the clothes, and its tens digit for the arms. Do not write the number into the image prompt. Invent a specific woman for it.`,
     'PRIORITY: If the user description is non-empty, it is the primary source of truth.',
-    'Structured fields only fill gaps the description does not specify, or gently reinforce it.',
+    'Structured fields only fill gaps the description does not specify.',
     'Never override an explicit detail in the user description when it conflicts with a structured field.',
-    'If the user description is empty, invent the clothes, shoes, hair, hair ornament, and jewelry yourself. Use only the pose given for this still.',
+    'If the user description is empty, invent the woman yourself.',
   ].join('\n')
 
   const user = [
@@ -145,20 +122,14 @@ export function buildModelStudioPromptWriterMessages(
     paramLine('身材', input.body, BODY_ZH),
     '',
     [
-      '姓名由服务端指定。只输出这一张的英文提示词，不要 JSON。',
-      input.age
-        ? '年龄以结构化参数为准。'
-        : '年龄是随机时按二十出头来写，不要写成三十岁或四十岁。',
+      '只输出这一张的英文提示词，不要 JSON。',
+      input.age ? '年龄以结构化参数为准。' : '年龄是随机时按二十出头来写。',
       input.region === 'chinese'
         ? '人种按窗口里的中国面孔；只有用户描述另写了人种才改。'
         : input.region === 'western'
           ? '人种按窗口里的欧美面孔；只有用户描述另写了人种才改。'
-          : '人种没有在窗口或用户描述里指定时，写成欧美白人模特，不要写成黑人。',
-      '姿势站定，两只脚都踩在地上，不要迈步，不要交叉腿。身体轻微侧一点，脸和眼睛对着镜头，肩放松。扶胯时手肘是松的，不要支成一个僵硬的三角形。机位水平、全身、光线均匀。',
-      '身材按时装模特来：头小、脖子长、腿修长，关节自然。不要把腰拉到画面中线以上，也不要把腿写成躯干的两倍。长发松松披着。衣服用米白、沙色、黑、青铜、巧克力，要有设计，不要黑西裤配上衣的上班套装。鞋是精致的尖头露跟，整只鞋露出来。',
-      '必须是纯文本，不要 JSON。',
-      `这一张的姿势是${pose.poseName}。`,
-      '不要输出服装清单。这一张的服装、鞋、发饰、首饰由你自己写。',
+          : '人种没有指定时写成欧美白人超模，不要写成黑人。',
+      `区别码是${variation}。看末位决定衣服长短，看十位决定手的位置，不要把数字写进英文。末位 0 到 6：时装模特穿搭，不要女强人套装，不要及地长外套，也不要长裤或长裙。末位 7 和 8：可以穿长裤或长裙。末位 9：才可以是时尚女强人。十位是偶数时双手离开腰，十位是奇数时抬起一只手臂；只有末位 9 可以插袋或扶胯。脸、头发、衣服和鞋由你写，每次换一套。衣服不必露肤，但剪裁要体现出身材，腰、胯和腿的长度要看得出来。不管长短，鞋子都要完整露出来，裤脚停在鞋子上方，鞋面、鞋跟和鞋头不能被挡住。英文开头就用正面的话把比例写死，写身体时再写一遍腰和腿，不要把普通、平均、七头身写进英文：九头身超模，头小、脖子长、肩窄、肋骨细、腰很细而且明显比胯窄，腿比上身长，大腿瘦、膝盖窄、小腿细、脚踝细。衣服要在这根细腰上收进去，腰是全身最细的地方。站姿规则固定：两脚踩实、不迈步、鞋跟落地、眼睛对着镜头、腿不交叉。镜头固定为水平、平视、全身、白底、光线均匀。以描述为准。`,
     ].join(''),
   ].join('\n')
 
