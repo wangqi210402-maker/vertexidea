@@ -18,6 +18,7 @@ import type { AuthContext } from '../identity/auth-service.js'
 import type { ProductService } from '../catalog/product-service.js'
 import { assertTenantObjectKey } from '../catalog/upload-service.js'
 import { listPacketFiles, parentFolder, requirePacket } from './access.js'
+import { transitionPacket } from './packet-phase.js'
 import type { PacketService } from './packet-service.js'
 
 type DetailSnapshot = {
@@ -119,11 +120,10 @@ export class ProjectService {
         productPhotoKeys: photoKeys,
         spec,
         paramImage: body.paramImage === true,
-        state: 'product_ready',
-        errorMessage: null,
         updatedAt: new Date(),
       })
       .where(eq(replicaPackets.id, packet.id))
+    await transitionPacket(this.db, packet, 'PRODUCT_SAVED')
     return this.packets.view(auth, packet.id)
   }
 

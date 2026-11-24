@@ -5,7 +5,6 @@ import {
   jobs,
   productAssets,
   replicaPacketFiles,
-  replicaPackets,
   type ReplicaPacketFileRow,
 } from '@vertexidea/db'
 import {
@@ -21,7 +20,13 @@ import type { ObjectStorePort } from '../../infra/object-store.js'
 import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { JobService } from '../jobs/job-service.js'
-import { asStringRecord, listPacketFiles, parentFolder, requirePacket } from './access.js'
+import { asStringRecord, listPacketFiles, parentFolder, reconcilePacket, requirePacket } from './access.js'
+import {
+  applyPacketEvent,
+  packetExportRefusal,
+  savePacketPhase,
+  transitionPacket,
+} from './packet-phase.js'
 import type { PacketService } from './packet-service.js'
 import { storeZip } from './zip.js'
 
@@ -55,10 +60,7 @@ export class GenerateService {
       .filter(Boolean)
       .join('\n')
     const feature = mode === 'recognize' ? 'recognize' : 'generate'
-    await this.db
-      .update(replicaPackets)
-      .set({ state: 'generating', errorMessage: null, updatedAt: new Date() })
-      .where(eq(replicaPackets.id, packet.id))
+    await transitionPacket(this.db, packet, 'GENERATION_STARTED')
     const ready = targets.filter((file) => file.objectKey)
     const batch = await this.jobs.createBatch(auth, {
       module: 'replicate',
@@ -168,6 +170,9 @@ export class GenerateService {
   ): Promise<ReplicateExportView> {
     const packet = await requirePacket(this.db, auth, id)
     const files = await listPacketFiles(this.db, packet.id)
+    const settled = await reconcilePacket(this.db, packet, files)
+    const refusal = packetExportRefusal(settled.state)
+    if (refusal) throw AppError.validation(refusal)
     const picked = new Set(fileIds.filter((item) => typeof item === 'string'))
     const chosen = files.filter((file) => file.kind === 'image' && picked.has(file.id))
     if (!chosen.length) throw AppError.validation('请选择要导出的图片')
@@ -219,23 +224,17 @@ export class GenerateService {
       fileIds: chosen.map((file) => file.id),
       files: members.map((item) => ({ relativePath: item.name, source: item.source })),
     }
-    await this.db
-      .update(replicaPackets)
-      .set({
-        state: 'packed',
-        export: {
-          id: exportId,
-          status: 'ready',
-          objectKey: zipKey,
-          longObjectKey: longKey,
-          fileIds: chosen.map((file) => file.id),
-          diff,
-          errorMessage: null,
-        },
+    await savePacketPhase(this.db, packet.id, applyPacketEvent(settled.state, 'EXPORT_FINISHED'), null, {
+      export: {
+        id: exportId,
+        status: 'ready',
+        objectKey: zipKey,
+        longObjectKey: longKey,
+        fileIds: chosen.map((file) => file.id),
+        diff,
         errorMessage: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(replicaPackets.id, packet.id))
+      },
+    })
     return this.readExport(auth, packet.id)
   }
 

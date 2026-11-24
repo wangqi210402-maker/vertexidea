@@ -9,6 +9,7 @@ import {
 import type { Db } from '../../infra/pg.js'
 import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
+import { phaseError, savePacketPhase, settlePacketPhase } from './packet-phase.js'
 
 export async function requirePacket(
   db: Db,
@@ -46,41 +47,32 @@ export async function listPacketFiles(
     )
 }
 
-const ACTIVE_JOB = new Set(['queued', 'running'])
-
-/** When every queued still has finished, unlock the next wizard step. */
+/** Lift or keep the phase from the jobs linked on the packet files. */
 export async function reconcilePacket(
   db: Db,
   packet: ReplicaPacketRow,
   files: ReplicaPacketFileRow[],
 ): Promise<ReplicaPacketRow> {
-  if (packet.state !== 'generating') return packet
   const jobIds = files.flatMap((file) => (file.jobId ? [file.jobId] : []))
-  if (!jobIds.length) return packet
-  const rows = await db
-    .select({
-      id: jobs.id,
-      status: jobs.status,
-      errorMessage: jobs.errorMessage,
-    })
-    .from(jobs)
-    .where(and(eq(jobs.orgId, packet.orgId), inArray(jobs.id, jobIds)))
-  const mine = rows
-  if (!mine.length || mine.some((row) => ACTIVE_JOB.has(row.status))) {
-    return packet
-  }
-  const failed = mine.filter(
-    (row) => row.status === 'failed' || row.status === 'cancelled',
-  )
-  const next = failed.length === mine.length ? 'failed' : 'reviewing'
-  const errorMessage =
-    next === 'failed' ? (failed[0]?.errorMessage ?? '生成失败') : null
-  const [updated] = await db
-    .update(replicaPackets)
-    .set({ state: next, errorMessage, updatedAt: new Date() })
-    .where(eq(replicaPackets.id, packet.id))
-    .returning()
-  return updated ?? { ...packet, state: next, errorMessage }
+  const rows = jobIds.length
+    ? await db
+        .select({
+          id: jobs.id,
+          status: jobs.status,
+          errorMessage: jobs.errorMessage,
+        })
+        .from(jobs)
+        .where(and(eq(jobs.orgId, packet.orgId), inArray(jobs.id, jobIds)))
+    : []
+  const snapshots = rows.map((row) => ({
+    status: row.status,
+    errorMessage: row.errorMessage,
+  }))
+  const next = settlePacketPhase(packet.state, snapshots)
+  const errorMessage = phaseError(next, snapshots, packet.errorMessage)
+  if (next === packet.state && errorMessage === packet.errorMessage) return packet
+  await savePacketPhase(db, packet.id, next, errorMessage)
+  return { ...packet, state: next, errorMessage }
 }
 
 export function parentFolder(relativePath: string): string {

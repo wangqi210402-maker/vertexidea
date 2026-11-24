@@ -28,6 +28,7 @@ import {
   reconcilePacket,
   requirePacket,
 } from './access.js'
+import { createdPacketPhase, transitionPacket } from './packet-phase.js'
 
 const MAX_FILES = 400
 const MAX_TEXT_CHARS = 200_000
@@ -52,7 +53,7 @@ export class PacketService {
       projectId: auth.projectId,
       userId: auth.userId,
       name: title,
-      state: 'imported',
+      state: createdPacketPhase(),
       createdAt: now,
       updatedAt: now,
     })
@@ -247,14 +248,13 @@ export class PacketService {
     await this.db
       .update(replicaPackets)
       .set({
-        state: 'learned',
         sellerText,
         shopUrl,
         fields,
-        errorMessage: null,
         updatedAt: now,
       })
       .where(eq(replicaPackets.id, packet.id))
+    await transitionPacket(this.db, packet, 'FILES_COMMITTED')
     return this.view(auth, packet.id)
   }
 
