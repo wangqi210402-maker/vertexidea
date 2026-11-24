@@ -50,6 +50,12 @@
   background: var(--vi-surface-2);
 }
 
+.viewerCount {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vi-fg);
+}
+
 .viewerHint {
   margin-left: auto;
   font-size: 12px;
@@ -81,6 +87,50 @@
 
 .viewerStageGrab:active {
   cursor: grabbing;
+}
+
+.viewerNav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.92);
+  color: var(--vi-fg);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.viewerNav:hover {
+  background: #fff;
+}
+
+.viewerNav:focus-visible {
+  outline: 2px solid var(--vi-accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.viewerNavOff {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.viewerNavOff:hover {
+  background: rgb(255 255 255 / 0.92);
+}
+
+.viewerNavPrev {
+  left: 16px;
+}
+
+.viewerNavNext {
+  right: 16px;
 }
 
 .viewerImg {

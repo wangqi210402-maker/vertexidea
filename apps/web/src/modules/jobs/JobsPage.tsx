@@ -44,7 +44,11 @@ import {
   RECOVERING_MESSAGE,
   type AutoRecoverController,
 } from '../../lib/auto-recover-load'
-import { ensureMediaSignPairsUntilThumb } from '../../lib/media-sign-pair'
+import {
+  ensureMediaSignPairs,
+  ensureMediaSignPairsUntilThumb,
+  getMediaPair,
+} from '../../lib/media-sign-pair'
 import { isSignedUrlFresh } from '../../lib/signed-url-cache'
 import { exportImageExt } from '../../lib/reencode-image'
 import type { ModulePageProps } from '../../registry'
@@ -115,6 +119,28 @@ function slotSelectable(slot: ThumbSlot): boolean {
 /** Ready outputs with a playable/viewable original — image or video. */
 function canPreviewSlot(slot: ThumbSlot): boolean {
   return slot.phase === 'ready' && Boolean(slotFullUrl(slot))
+}
+
+function slotObjectKey(slot: ThumbSlot): string | null {
+  const direct = slot.output?.objectKey?.trim()
+  if (direct) return direct
+  const full = slotFullUrl(slot)
+  return full ? objectKeyFromMediaUrl(full) : null
+}
+
+type StillGalleryItem = { id: string; url: string; alt: string }
+
+function stillGallery(slots: ThumbSlot[], alt: string): StillGalleryItem[] {
+  const items: StillGalleryItem[] = []
+  for (const slot of slots) {
+    if (!canPreviewSlot(slot) || slot.isVideo) continue
+    const objectKey = slotObjectKey(slot)
+    const signed = objectKey ? getMediaPair(objectKey)?.url : null
+    const url = signed || slotFullUrl(slot)
+    if (!url) continue
+    items.push({ id: slot.key, url, alt })
+  }
+  return items
 }
 
 function thumbClassName(slot: ThumbSlot, selected: boolean, previewable: boolean): string {
@@ -772,35 +798,21 @@ export default function JobsPage(_props: ModulePageProps) {
   const openPreviewSlot = useCallback(
     async (slot: ThumbSlot, title: string, jobId: string) => {
       const auth = requireToken()
-      const objectKey =
-        slot.output?.objectKey?.trim() ||
-        objectKeyFromMediaUrl(slotFullUrl(slot) ?? '') ||
-        null
+      const label = `${title} 产出`
+      const objectKey = slotObjectKey(slot)
 
-      if (objectKey) {
-        const label = `${title} 产出`
-        if (slot.isVideo) {
+      if (slot.isVideo) {
+        if (objectKey) {
           await mediaLb.openVideoByKey({
             token: auth,
             objectKey,
             title: label,
           })
-        } else {
-          await mediaLb.openStillByKey({
-            token: auth,
-            objectKey,
-            title: label,
-          })
+          return
         }
-        return
-      }
-
-      // Output without objectKey: refresh DTO signatures then present.
-      const ready = await resolvePreviewSlot(slot, jobId)
-      const fullUrl = slotFullUrl(ready)
-      if (!fullUrl) return
-      const label = `${title} 产出`
-      if (ready.isVideo) {
+        const ready = await resolvePreviewSlot(slot, jobId)
+        const fullUrl = slotFullUrl(ready)
+        if (!fullUrl) return
         mediaLb.presentVideo({
           url: fullUrl,
           title: label,
@@ -820,9 +832,46 @@ export default function JobsPage(_props: ModulePageProps) {
         })
         return
       }
+
+      const job = items.find((item) => item.id === jobId)
+      const stills = (job ? buildThumbSlots(job) : [slot]).filter(
+        (item) => canPreviewSlot(item) && !item.isVideo,
+      )
+      const keys = stills.flatMap((item) => {
+        const key = slotObjectKey(item)
+        return key ? [key] : []
+      })
+      if (keys.length) {
+        try {
+          await ensureMediaSignPairs(auth, keys)
+        } catch {
+          /* keep the output URLs already on the card */
+        }
+      }
+      const gallery = stillGallery(stills, label)
+      const index = gallery.findIndex((item) => item.id === slot.key)
+      if (gallery.length > 0 && index >= 0) {
+        mediaLb.presentStillGallery(
+          gallery.map((item) => ({ url: item.url, alt: item.alt })),
+          index,
+        )
+        return
+      }
+
+      if (objectKey) {
+        await mediaLb.openStillByKey({
+          token: auth,
+          objectKey,
+          title: label,
+        })
+        return
+      }
+      const ready = await resolvePreviewSlot(slot, jobId)
+      const fullUrl = slotFullUrl(ready)
+      if (!fullUrl) return
       mediaLb.presentStill({ url: fullUrl, alt: label })
     },
-    [mediaLb, requireToken, resolvePreviewSlot],
+    [items, mediaLb, requireToken, resolvePreviewSlot],
   )
 
   const closeDetail = useCallback(() => {
@@ -966,24 +1015,18 @@ export default function JobsPage(_props: ModulePageProps) {
         result.objectKey?.trim() ||
         (result.fullUrl ? objectKeyFromMediaUrl(result.fullUrl) : null)
 
-      if (key) {
-        if (result.kind === 'video') {
+      if (result.kind === 'video') {
+        if (key) {
           await mediaLb.openVideoByKey({ token: auth, objectKey: key, title })
-        } else {
-          await mediaLb.openStillByKey({ token: auth, objectKey: key, title })
+          return
         }
-        return
-      }
-
-      if (!result.fullUrl) return
-      // Output without objectKey: refresh job DTO then present API-fresh URLs.
-      const fresh = await refreshJobInList(row.jobId)
-      const next =
-        (fresh
-          ? buildJobDetailRows(fresh).find((r) => r.key === row.key)?.result
-          : null) ?? result
-      if (!next.fullUrl) return
-      if (next.kind === 'video') {
+        if (!result.fullUrl) return
+        const fresh = await refreshJobInList(row.jobId)
+        const next =
+          (fresh
+            ? buildJobDetailRows(fresh).find((item) => item.key === row.key)?.result
+            : null) ?? result
+        if (!next.fullUrl) return
         mediaLb.presentVideo({
           url: next.fullUrl,
           title,
@@ -994,9 +1037,55 @@ export default function JobsPage(_props: ModulePageProps) {
         })
         return
       }
+
+      const stillRows = detailRows.filter(
+        (item) => item.result.kind !== 'video' && (item.result.fullUrl || item.result.objectKey),
+      )
+      const keys = stillRows.flatMap((item) => {
+        const objectKey =
+          item.result.objectKey?.trim() ||
+          (item.result.fullUrl ? objectKeyFromMediaUrl(item.result.fullUrl) : null)
+        return objectKey ? [objectKey] : []
+      })
+      if (keys.length) {
+        try {
+          await ensureMediaSignPairs(auth, keys)
+        } catch {
+          /* keep the output URLs already on the detail row */
+        }
+      }
+      const gallery = stillRows.flatMap((item) => {
+        const objectKey =
+          item.result.objectKey?.trim() ||
+          (item.result.fullUrl ? objectKeyFromMediaUrl(item.result.fullUrl) : null)
+        const signed = objectKey ? getMediaPair(objectKey)?.url : null
+        const url = signed || item.result.fullUrl
+        if (!url) return []
+        return [{ id: item.key, url, alt: `${detailTitle} · #${item.index}` }]
+      })
+      const index = gallery.findIndex((item) => item.id === row.key)
+      if (gallery.length > 0 && index >= 0) {
+        mediaLb.presentStillGallery(
+          gallery.map((item) => ({ url: item.url, alt: item.alt })),
+          index,
+        )
+        return
+      }
+
+      if (key) {
+        await mediaLb.openStillByKey({ token: auth, objectKey: key, title })
+        return
+      }
+      if (!result.fullUrl) return
+      const fresh = await refreshJobInList(row.jobId)
+      const next =
+        (fresh
+          ? buildJobDetailRows(fresh).find((item) => item.key === row.key)?.result
+          : null) ?? result
+      if (!next.fullUrl) return
       mediaLb.presentStill({ url: next.fullUrl, alt: title })
     },
-    [detailTitle, mediaLb, refreshJobInList, requireToken],
+    [detailRows, detailTitle, mediaLb, refreshJobInList, requireToken],
   )
 
   return (

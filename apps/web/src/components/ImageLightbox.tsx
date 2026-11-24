@@ -6,7 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { createIcon, IconButton, Plus, X } from '@vertexidea/ui'
+import { ChevronLeft, ChevronRight, createIcon, IconButton, Plus, X } from '@vertexidea/ui'
 import styles from './image-lightbox.module.css'
 
 const Minus = createIcon(<path d="M5 12h14" />, 'Minus')
@@ -18,11 +18,19 @@ const DBL_ZOOM = 2.5
 
 export type ImagePreview = { url: string; alt: string }
 
+export type ImageLightboxGallery = {
+  index: number
+  count: number
+  onStep: (delta: -1 | 1) => void
+}
+
 export type ImageLightboxProps = {
   preview: ImagePreview | null
   onClose: () => void
   /** Dialog accessible name. */
   label?: string
+  /** When more than one image is open, step within that set. */
+  gallery?: ImageLightboxGallery
 }
 
 type View = { scale: number; x: number; y: number }
@@ -74,6 +82,7 @@ export function ImageLightbox({
   preview,
   onClose,
   label = '全屏预览',
+  gallery,
 }: ImageLightboxProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(INITIAL_VIEW)
@@ -122,6 +131,10 @@ export function ImageLightbox({
   bumpZoomRef.current = bumpZoom
 
   const previewUrl = preview?.url ?? ''
+  const galleryCount = gallery && gallery.count > 1 ? gallery.count : 0
+  const galleryIndex = gallery?.index ?? 0
+  const onStepRef = useRef(gallery?.onStep)
+  onStepRef.current = gallery?.onStep
 
   useEffect(() => {
     setView(INITIAL_VIEW)
@@ -143,6 +156,13 @@ export function ImageLightbox({
         onClose()
         return
       }
+      if (galleryCount > 1 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault()
+        const delta = event.key === 'ArrowLeft' ? -1 : 1
+        const next = galleryIndex + delta
+        if (next >= 0 && next < galleryCount) onStepRef.current?.(delta)
+        return
+      }
       if (event.key === '+' || event.key === '=') {
         event.preventDefault()
         bumpZoomRef.current(ZOOM_STEP)
@@ -160,7 +180,7 @@ export function ImageLightbox({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, preview, resetView])
+  }, [galleryCount, galleryIndex, onClose, preview, resetView])
 
   // Non-passive so preventDefault can block page scroll while zooming.
   useEffect(() => {
@@ -322,6 +342,16 @@ export function ImageLightbox({
   const canZoomOut = view.scale > MIN_SCALE + 0.001
   const canZoomIn = view.scale < MAX_SCALE - 0.001
   const grabbing = view.scale > 1.001
+  const showNav = galleryCount > 1 && gallery != null
+  const atStart = galleryIndex <= 0
+  const atEnd = galleryIndex >= galleryCount - 1
+
+  const stepBy = (delta: -1 | 1) => (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (delta < 0 && atStart) return
+    if (delta > 0 && atEnd) return
+    gallery?.onStep(delta)
+  }
 
   // Must portal to body: shell page-transition keeps `transform` on ancestors
   // (vi-fade-up fill-mode), which makes `position:fixed` cover only the main
@@ -357,6 +387,11 @@ export function ImageLightbox({
             onClick={() => bumpZoom(ZOOM_STEP)}
           />
         </div>
+        {showNav ? (
+          <span className={styles.viewerCount} aria-live="polite">
+            {galleryIndex + 1} / {galleryCount}
+          </span>
+        ) : null}
         <span className={styles.viewerHint}>滚轮缩放 · 拖拽平移 · 双击切换</span>
         <IconButton
           className={styles.viewerClose}
@@ -377,6 +412,32 @@ export function ImageLightbox({
         onPointerCancel={endPointer}
         onDoubleClick={onDoubleClick}
       >
+        {showNav ? (
+          <>
+            <button
+              type="button"
+              className={atStart ? `${styles.viewerNav} ${styles.viewerNavOff} ${styles.viewerNavPrev}` : `${styles.viewerNav} ${styles.viewerNavPrev}`}
+              aria-label="上一张"
+              aria-disabled={atStart}
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              onClick={stepBy(-1)}
+            >
+              <ChevronLeft size={22} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className={atEnd ? `${styles.viewerNav} ${styles.viewerNavOff} ${styles.viewerNavNext}` : `${styles.viewerNav} ${styles.viewerNavNext}`}
+              aria-label="下一张"
+              aria-disabled={atEnd}
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              onClick={stepBy(1)}
+            >
+              <ChevronRight size={22} aria-hidden />
+            </button>
+          </>
+        ) : null}
         <img
           className={styles.viewerImg}
           src={preview.url}
