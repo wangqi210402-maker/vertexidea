@@ -58,14 +58,14 @@ describe('vertex-products registry', () => {
     )
   })
 
-  it('resolves 买家秀 by pipeline and the imagegen entry', () => {
+  it('resolves 种草素材 by pipeline and the imagegen entry', () => {
     expect(resolveProductCodeForJob('effectgen', 'buyer-show')).toBe(
       VERTEX_BUYER_SHOW_CODE,
     )
     expect(resolveProductCodeForJob('imagegen', 'buyer-show')).toBe(
       VERTEX_BUYER_SHOW_CODE,
     )
-    expect(getVertexProduct(VERTEX_BUYER_SHOW_CODE)?.displayName).toBe('买家秀')
+    expect(getVertexProduct(VERTEX_BUYER_SHOW_CODE)?.displayName).toBe('种草素材')
     expect(getVertexProductForJob('effectgen', 'buyer-show')?.locks).toMatchObject(
       { ratio: 'auto', ratioLocked: false, count: 4 },
     )

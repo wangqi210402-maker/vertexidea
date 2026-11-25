@@ -622,7 +622,7 @@ export class JobService {
       throw AppError.validation('白底模特请提交 effectgen/model-white')
     }
     if (body.module === 'imagegen' && body.feature === 'buyer-show') {
-      throw AppError.validation('买家秀请提交 effectgen/buyer-show')
+      throw AppError.validation('种草素材请提交 effectgen/buyer-show')
     }
 
     // effectgen / videogen: validate shape before debit/enqueue.
@@ -667,7 +667,7 @@ export class JobService {
       } catch (err) {
         if (err instanceof AppError) throw err
         throw AppError.validation(
-          err instanceof Error ? err.message : '买家秀参数无效',
+          err instanceof Error ? err.message : '种草素材参数无效',
         )
       }
     } else if (body.module === 'effectgen' && body.feature === 'model-studio') {

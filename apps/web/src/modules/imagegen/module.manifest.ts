@@ -39,11 +39,11 @@ export const imagegenManifest = {
     },
     {
       id: 'buyer-show',
-      title: '买家秀',
+      title: '种草素材',
       route: 'buyer-show',
       status: 'live',
       order: 5,
-      description: '商品图生成多张买家秀，可附模特、服装和场景',
+      description: '商品图生成多张种草素材，可附模特、服装和场景',
     },
     {
       id: 'white-bg',

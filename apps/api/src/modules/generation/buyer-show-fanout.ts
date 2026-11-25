@@ -11,7 +11,8 @@ const DOSSIER_TTL_SEC = 24 * 60 * 60
 export type BuyerShowPrepared = {
   dossier: BuyerShowDossier
   refs: string[]
-  shots: BuyerShowShotPrompt[]
+  /** Present only for jobs recognized before prompts were written per shot. */
+  shots?: BuyerShowShotPrompt[]
 }
 
 type RedisDossier = Pick<Redis, 'get' | 'set' | 'del'>
@@ -78,7 +79,9 @@ export async function loadBuyerShowPrepared(
     return null
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-  const record = parsed as Partial<BuyerShowPrepared>
+  const record = parsed as Partial<BuyerShowPrepared> & {
+    dossier?: Partial<BuyerShowDossier>
+  }
   const dossier = record.dossier
   if (
     !dossier ||
@@ -87,25 +90,37 @@ export async function loadBuyerShowPrepared(
     typeof dossier.colorName !== 'string' ||
     typeof dossier.material !== 'string' ||
     typeof dossier.structure !== 'string' ||
-    !Array.isArray(record.refs) ||
-    !Array.isArray(record.shots)
+    !Array.isArray(record.refs)
   ) {
     return null
   }
-  const shots = record.shots.filter(
-    (shot): shot is BuyerShowShotPrompt =>
-      Boolean(shot) &&
-      typeof shot === 'object' &&
-      typeof shot.id === 'string' &&
-      shot.id.trim().length > 0 &&
-      typeof shot.prompt === 'string' &&
-      shot.prompt.trim().length > 0,
-  )
-  if (shots.length !== record.shots.length) return null
+  const shotsRaw = record.shots
+  let shots: BuyerShowShotPrompt[] | undefined
+  if (shotsRaw != null) {
+    if (!Array.isArray(shotsRaw)) return null
+    const parsedShots = shotsRaw.filter(
+      (shot): shot is BuyerShowShotPrompt =>
+        Boolean(shot) &&
+        typeof shot === 'object' &&
+        typeof shot.id === 'string' &&
+        shot.id.trim().length > 0 &&
+        typeof shot.prompt === 'string' &&
+        shot.prompt.trim().length > 0,
+    )
+    if (parsedShots.length !== shotsRaw.length) return null
+    shots = parsedShots
+  }
   return {
-    dossier,
+    dossier: {
+      primaryIndex: dossier.primaryIndex,
+      colorHex: dossier.colorHex,
+      colorName: dossier.colorName,
+      material: dossier.material,
+      structure: dossier.structure,
+      reading: typeof dossier.reading === 'string' ? dossier.reading.trim() : '',
+    },
     refs: record.refs.filter((url): url is string => typeof url === 'string' && url.length > 0),
-    shots,
+    ...(shots ? { shots } : {}),
   }
 }
 

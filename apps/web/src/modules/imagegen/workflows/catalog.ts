@@ -18,7 +18,7 @@ export const IMAGEGEN_WORKFLOWS: readonly WorkflowItem[] = [
   { id: 'product-set', label: '商品套图', hint: '多角度主图', icon: Package },
   { id: 'creative', label: '创意生图', hint: '参考 / 文生图', icon: Sparkles },
   { id: 'bg-replace', label: '白底模特', hint: '站姿 + 坐姿', icon: Layers },
-  { id: 'buyer-show', label: '买家秀', hint: '按说明生成多张', icon: User },
+  { id: 'buyer-show', label: '种草素材', hint: '按说明生成多张', icon: User },
   { id: 'white-bg', label: '白底图', hint: '按角度出齐', icon: Image },
 ]
 

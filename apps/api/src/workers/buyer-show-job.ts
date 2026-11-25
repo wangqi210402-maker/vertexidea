@@ -34,6 +34,7 @@ import {
 import {
   recognizeBuyerShow,
   renderBuyerShowShot,
+  writeBuyerShowShotPrompt,
 } from '../modules/generation/pipelines/buyer-show.js'
 import type { GenerationPipelineContext } from '../modules/generation/types.js'
 import {
@@ -98,7 +99,7 @@ async function advanceProgress(deps: Deps, progress: number): Promise<boolean> {
 
 function pipelineCtx(deps: Deps, input: unknown): GenerationPipelineContext {
   if (!deps.objects || !deps.channels) {
-    throw new Error('买家秀需要对象存储和渠道运行时')
+    throw new Error('种草素材需要对象存储和渠道运行时')
   }
   return {
     jobId: deps.payload.jobId,
@@ -137,7 +138,7 @@ function shotIdsForCleanup(input: unknown): string[] {
 }
 
 async function failBuyerShow(deps: Deps, err: unknown): Promise<void> {
-  const message = err instanceof Error ? err.message : '买家秀失败'
+  const message = err instanceof Error ? err.message : '种草素材失败'
   await settleQueueFailedJob({
     db: deps.db,
     wallet: deps.wallet,
@@ -173,7 +174,7 @@ async function jobStillActive(deps: Deps): Promise<boolean> {
   return row != null && (ACTIVE as readonly string[]).includes(row.status)
 }
 
-/** Recognition message: one prompt list, then one queue message per still. */
+/** Recognition message: one dossier, then one queue message per still. */
 export async function processBuyerShowRecognize(deps: Deps): Promise<void> {
   try {
     await markExecuting(deps.redis, deps.payload.jobId, 1)
@@ -184,22 +185,22 @@ export async function processBuyerShowRecognize(deps: Deps): Promise<void> {
       message: 'Worker 领取任务',
     })
     const input = parseBuyerShowJobInput(deps.payload.input)
-    if (!deps.queue) throw new Error('买家秀分发需要队列')
+    if (!deps.queue) throw new Error('种草素材分发需要队列')
     const owned = await advanceProgress(deps, 5)
     if (!owned) return
     await publish(deps, RealtimeEventType.JobProgress, { progress: 5 })
 
     const prepared = await recognizeBuyerShow(pipelineCtx(deps, input), input)
     await saveBuyerShowPrepared(deps.redis, deps.payload.jobId, prepared)
-    for (const shot of prepared.shots) {
+    for (const shotId of buyerShowShotIds(input.count)) {
       await deps.queue.add(
         'execute',
         {
           ...deps.payload,
-          buyerShow: { phase: 'shot', shot: shot.id },
+          buyerShow: { phase: 'shot', shot: shotId },
         },
         {
-          jobId: buyerShowShotBullId(deps.payload.jobId, shot.id),
+          jobId: buyerShowShotBullId(deps.payload.jobId, shotId),
           removeOnComplete: 1000,
           removeOnFail: 5000,
           attempts: 1,
@@ -229,14 +230,21 @@ export async function processBuyerShowShot(deps: Deps): Promise<void> {
     if (!(await jobStillActive(deps))) return
 
     const prepared = await loadBuyerShowPrepared(deps.redis, deps.payload.jobId)
-    const shot = prepared?.shots.find((item) => item.id === shotId)
-    if (!prepared || prepared.refs.length < 1 || !shot) {
+    if (!prepared || prepared.refs.length < 1) {
       throw new Error('识图档案已失效，请重新提交')
     }
     if (await shotAlreadyStored(deps, shotId)) {
       await maybeFinish(deps)
       return
     }
+    const shot =
+      prepared.shots?.find((item) => item.id === shotId) ??
+      (await writeBuyerShowShotPrompt(
+        pipelineCtx(deps, input),
+        input,
+        prepared,
+        shotId,
+      ))
 
     const rendered = await renderBuyerShowShot(
       pipelineCtx(deps, input),

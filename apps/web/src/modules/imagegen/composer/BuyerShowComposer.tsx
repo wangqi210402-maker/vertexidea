@@ -228,7 +228,7 @@ export function buyerShowComposerSlots({
 
   return {
     attach: (
-      <div className={mediaAttachStyles.attachStrip} aria-label="买家秀素材">
+      <div className={mediaAttachStyles.attachStrip} aria-label="种草素材">
         <MediaAttachSlot
           label="商品图"
           icon={Package}
@@ -271,8 +271,8 @@ export function buyerShowComposerSlots({
           data-prompt
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
-          placeholder="选填。写出想要的买家秀，例如冬天通勤、不要露正脸、在咖啡馆。提交后系统按张数写成互不相同的提示词。"
-          aria-label="买家秀说明（选填）"
+          placeholder="选填。写出想要的种草素材，例如冬天通勤、不要露正脸、在咖啡馆。提交后按张分别写提示词再逐张生成。"
+          aria-label="种草素材说明（选填）"
         />
         {overLimit ? (
           <p className={styles.composerInlineError} role="alert">
@@ -283,7 +283,7 @@ export function buyerShowComposerSlots({
       </div>
     ),
     foot: (
-      <div className={styles.composerFoot} role="group" aria-label="买家秀参数">
+      <div className={styles.composerFoot} role="group" aria-label="种草素材参数">
         <Select
           id="buyer-show-aspect"
           className={styles.footSelect}

@@ -1,6 +1,7 @@
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
+  buyerShowShotIds,
   buyerShowWireAspect,
   parseBuyerShowJobInput,
   type BuyerShowJobInput,
@@ -24,8 +25,10 @@ import {
   BuyerShowPromptError,
   buildBuyerShowImagePrompt,
   buildBuyerShowRecognitionPrompt,
+  buildBuyerShowShotPrompt,
   buyerShowRefUrls,
-  parseBuyerShowRecognition,
+  parseBuyerShowDossier,
+  parseBuyerShowShotPrompt,
   type BuyerShowDossier,
   type BuyerShowShotPrompt,
 } from '../prompts/buyer-show.js'
@@ -97,41 +100,87 @@ async function runApimartImage(params: {
 export type BuyerShowPrepared = {
   dossier: BuyerShowDossier
   refs: string[]
-  shots: BuyerShowShotPrompt[]
 }
 
-/** One DeepSeek call. A bad prompt list is retried once. */
+async function askDeepSeek(
+  ctx: GenerationPipelineContext,
+  prompt: string,
+  imageUrls: string[],
+): Promise<string> {
+  const deepseekCfg = await resolveDeepseekCfg(ctx)
+  return recognizeDeepSeekImages(deepseekCfg, {
+    prompt,
+    imageUrls,
+  } satisfies DeepSeekRecognitionInput)
+}
+
+/** One DeepSeek call. Reads the references and does not write shot prompts. */
 export async function recognizeBuyerShow(
   ctx: GenerationPipelineContext,
   input: BuyerShowJobInput,
 ): Promise<BuyerShowPrepared> {
-  const deepseekCfg = await resolveDeepseekCfg(ctx)
   const refs = buyerShowRefUrls(input)
   const prompt = buildBuyerShowRecognitionPrompt(input)
   let lastError: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await recognizeDeepSeekImages(deepseekCfg, {
-      prompt,
-      imageUrls: refs,
-    } satisfies DeepSeekRecognitionInput)
+    const text = await askDeepSeek(ctx, prompt, refs)
     try {
-      const parsed = parseBuyerShowRecognition(text, input)
+      const dossier = parseBuyerShowDossier(text, input)
       console.info(
         JSON.stringify({
-          event: 'buyer_show_prompts_ready',
+          event: 'buyer_show_dossier_ready',
           jobId: ctx.jobId,
           images: refs.length,
-          shots: parsed.shots.length,
           attempt,
         }),
       )
-      return { ...parsed, refs }
+      return { dossier, refs }
     } catch (err) {
       if (!(err instanceof BuyerShowPromptError) || attempt === 1) throw err
       lastError = err
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('买家秀提示词无效')
+  throw lastError instanceof Error ? lastError : new Error('种草素材提示词无效')
+}
+
+/** One DeepSeek call for this still. A bad prompt is retried once. */
+export async function writeBuyerShowShotPrompt(
+  ctx: GenerationPipelineContext,
+  input: BuyerShowJobInput,
+  prepared: BuyerShowPrepared,
+  shotId: string,
+): Promise<BuyerShowShotPrompt> {
+  if (!buyerShowShotIds(input.count).includes(shotId)) {
+    throw new Error('镜头无效')
+  }
+  if (prepared.refs.length < 1) {
+    throw new Error('识图档案已失效，请重新提交')
+  }
+  const prompt = buildBuyerShowShotPrompt({
+    input,
+    dossier: prepared.dossier,
+    shotId,
+  })
+  let lastError: unknown
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const text = await askDeepSeek(ctx, prompt, prepared.refs)
+    try {
+      const shot = parseBuyerShowShotPrompt(text, shotId)
+      console.info(
+        JSON.stringify({
+          event: 'buyer_show_shot_prompt_ready',
+          jobId: ctx.jobId,
+          shot: shotId,
+          attempt,
+        }),
+      )
+      return shot
+    } catch (err) {
+      if (!(err instanceof BuyerShowPromptError) || attempt === 1) throw err
+      lastError = err
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('种草素材提示词无效')
 }
 
 /** One APIMart still. Does not write job progress; the caller owns that. */
@@ -188,8 +237,8 @@ export async function renderBuyerShowShot(
 }
 
 /**
- * Legacy single-message path: write the prompts, then each still in order.
- * Phased queue messages call recognizeBuyerShow / renderBuyerShowShot.
+ * Fallback path: one dossier, then one prompt call and one still per count.
+ * The live queue calls recognizeBuyerShow, then writeBuyerShowShotPrompt per shot.
  */
 export const buyerShowPipeline: GenerationPipeline = {
   id: 'buyer_show',
@@ -199,16 +248,18 @@ export const buyerShowPipeline: GenerationPipeline = {
     const input = parseBuyerShowJobInput(ctx.input)
     await ctx.onEvent({ type: 'progress', progress: 5, message: '识别中' })
     const prepared = await recognizeBuyerShow(ctx, input)
+    const shotIds = buyerShowShotIds(input.count)
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []
-    for (let index = 0; index < prepared.shots.length; index++) {
-      const shot = prepared.shots[index]!
-      const base = 20 + Math.round((index / prepared.shots.length) * 70)
+    for (let index = 0; index < shotIds.length; index++) {
+      const shotId = shotIds[index]!
+      const base = 20 + Math.round((index / shotIds.length) * 70)
       await ctx.onEvent({
         type: 'progress',
         progress: base,
-        message: `第${shot.id}张`,
+        message: `第${shotId}张`,
       })
+      const shot = await writeBuyerShowShotPrompt(ctx, input, prepared, shotId)
       const rendered = await renderBuyerShowShot(ctx, input, prepared, shot)
       outputs.push(rendered.output)
       taskIds.push(rendered.taskId)

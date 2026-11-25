@@ -38,11 +38,11 @@ describe('jobLedgerLabels', () => {
       category: '顶点创想',
     })
     expect(jobLedgerLabels('effectgen', 'buyer-show')).toEqual({
-      projectName: '买家秀',
+      projectName: '种草素材',
       category: '顶点创想',
     })
     expect(jobLedgerLabels('imagegen', 'buyer-show')).toEqual({
-      projectName: '买家秀',
+      projectName: '种草素材',
       category: '顶点创想',
     })
     expect(jobLedgerLabels('effectgen', 'model-studio')).toEqual({

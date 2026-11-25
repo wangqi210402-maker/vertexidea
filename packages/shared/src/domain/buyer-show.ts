@@ -113,7 +113,7 @@ export function buyerShowCount(raw?: unknown): number {
     value < BUYER_SHOW_COUNT_MIN ||
     value > BUYER_SHOW_COUNT_MAX
   ) {
-    throw new Error('买家秀张数仅支持 1–8')
+    throw new Error('种草素材张数仅支持 1–8')
   }
   return value
 }
@@ -161,7 +161,7 @@ function normalizeResolution(raw: unknown): BuyerShowResolution {
   if (raw == null || raw === '') return '2K'
   const value = String(raw).trim().toUpperCase()
   if (value === '1K' || value === '2K' || value === '4K') return value
-  throw new Error('买家秀清晰度仅支持 1K / 2K / 4K')
+  throw new Error('种草素材清晰度仅支持 1K / 2K / 4K')
 }
 
 function normalizeAspect(raw: unknown): string {
@@ -171,7 +171,7 @@ function normalizeAspect(raw: unknown): string {
     return BUYER_SHOW_DEFAULT_ASPECT
   }
   if (!ASPECT_SET.has(value)) {
-    throw new Error('买家秀画幅不在当前生图模型支持的比例里')
+    throw new Error('种草素材画幅不在当前生图模型支持的比例里')
   }
   return value
 }
@@ -182,11 +182,11 @@ function normalizeAspect(raw: unknown): string {
  */
 export function parseBuyerShowJobInput(raw: unknown): BuyerShowJobInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('买家秀参数无效')
+    throw new Error('种草素材参数无效')
   }
   const o = raw as Record<string, unknown>
   if (o.feature != null && o.feature !== 'buyer-show') {
-    throw new Error('买家秀 feature 必须是 buyer-show')
+    throw new Error('种草素材 feature 必须是 buyer-show')
   }
 
   const productImageUrls = asUrlList(o.productImageUrls ?? o.imageUrls)

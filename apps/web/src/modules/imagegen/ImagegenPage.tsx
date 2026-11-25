@@ -111,8 +111,8 @@ const HERO: Record<FeatureKey, { title: string; sub: string }> = {
     sub: '选择商品图和模特，服装可选。模特和服装都可以直接上传，或从模板快速选择。默认 1 次，每次一张站姿、一张坐白方块，最多 4 次。',
   },
   'buyer-show': {
-    title: '同一双鞋，生成买家随手拍',
-    sub: '上传或选择商品图，可再附模特、服装和场景。写下想要的画面并选择张数，系统写成互不相同的提示词后逐张生成。自动画幅为 3:4。',
+    title: '同一双鞋，生成种草素材',
+    sub: '上传或选择商品图，可再附模特、服装和场景。写下想要的画面并选择张数，系统按张分别写提示词再逐张生成。自动画幅为 3:4。',
   },
   'white-bg': {
     title: '白底原生照',
@@ -994,7 +994,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         return
       }
       if (count == null) {
-        setError('买家秀张数仅支持 1–8')
+        setError('种草素材张数仅支持 1–8')
         return
       }
       const refCount =
@@ -1183,7 +1183,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={
                     isBuyerShow
-                      ? '选填。写出想要的买家秀，例如冬天通勤、不要露正脸、在咖啡馆。提交后系统按张数写成互不相同的提示词。'
+                      ? '选填。写出想要的种草素材，例如冬天通勤、不要露正脸、在咖啡馆。提交后按张分别写提示词再逐张生成。'
                       : '描述你要的画面，可上传参考图，或纯文生图…'
                   }
                   aria-label="提示词"
