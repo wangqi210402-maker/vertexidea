@@ -12,6 +12,7 @@ import {
   parseVideoCapabilities,
   resolveImageWireParams,
   resolveVideoWireParams,
+  scrubSeedanceReferencePrompt,
   toApimartWanReferencePrompt,
   type ModelModality,
 } from '@vertexidea/shared'
@@ -285,21 +286,19 @@ export function createApimartAdapter(
       const seedance25 = isApimartSeedance25ModelKey(model.modelKey)
       const videoBody: Record<string, unknown> = {
         model: model.modelKey,
-        prompt: wan30 ? toApimartWanReferencePrompt(prompt) : prompt,
+        prompt: wan30
+          ? toApimartWanReferencePrompt(prompt)
+          : seedance25
+            ? scrubSeedanceReferencePrompt(prompt)
+            : prompt,
       }
-      if (seedance25) {
-        videoBody.size = 'adaptive'
-        videoBody.aspect_ratio = 'adaptive'
-        videoBody.duration = -1
-      } else {
-        if (wire.size) {
-          videoBody.size = wire.size
-          videoBody.aspect_ratio = wire.size
-        } else if (wire.aspectRatio) {
-          videoBody.aspect_ratio = wire.aspectRatio
-        }
-        if (wire.duration != null) videoBody.duration = wire.duration
+      if (wire.size) {
+        videoBody.size = wire.size
+        videoBody.aspect_ratio = wire.size
+      } else if (wire.aspectRatio) {
+        videoBody.aspect_ratio = wire.aspectRatio
       }
+      if (wire.duration != null) videoBody.duration = wire.duration
       if (wire.resolution) videoBody.resolution = wire.resolution
       if (typeof wire.generateAudio === 'boolean') {
         videoBody.generate_audio = wire.generateAudio
@@ -334,8 +333,8 @@ export function createApimartAdapter(
           videoBody.video_urls = refVideos.map((r) => r.url)
         }
       } else if (seedance25) {
-        if (refVideos.length > 0) {
-          videoBody.omni_reference_task_type = 'edit'
+        if (refImages.length > 0 || refVideos.length > 0) {
+          videoBody.omni_reference_task_type = 'reference'
         }
         if (refImages.length > 0) {
           videoBody.image_urls = refImages.map((r) => r.url)

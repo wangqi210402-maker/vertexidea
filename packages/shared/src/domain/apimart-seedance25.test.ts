@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   assertSeedance25ReferenceVideoDuration,
   isApimartSeedance25ModelKey,
-  toApimartSeedanceEditPrompt,
+  scrubSeedanceReferencePrompt,
+  toApimartSeedanceReferencePrompt,
 } from './apimart-seedance25.js'
 
 describe('isApimartSeedance25ModelKey', () => {
@@ -29,23 +30,26 @@ describe('assertSeedance25ReferenceVideoDuration', () => {
   })
 })
 
-describe('toApimartSeedanceEditPrompt', () => {
-  it('prepends edit lead when missing', () => {
-    const out = toApimartSeedanceEditPrompt({
+describe('toApimartSeedanceReferencePrompt', () => {
+  it('leads with reference wording and keeps the generation opening', () => {
+    const out = toApimartSeedanceReferencePrompt({
       mode: 'shoe',
-      prompt: '生成一条12秒、9:16的写实女鞋短视频。人物走路。',
+      prompt: '生成一条12秒、9:16的写实女鞋短视频。将鞋子替换为新款。',
     })
-    expect(out).toMatch(/^编辑视频：/)
-    expect(out).toContain('@视频1')
-    expect(out).not.toMatch(/^生成一条/)
+    expect(out).toMatch(/^参考@视频1/)
+    expect(out).toContain('生成一条12秒')
+    expect(out).toContain('@图片')
+    expect(out).not.toMatch(/编辑|替换|删除|修改|增加|去掉|换成|延长|续写/)
   })
 
-  it('keeps @图片 tokens', () => {
-    const out = toApimartSeedanceEditPrompt({
+  it('keeps @图片 tokens after scrubbing edit wording', () => {
+    const out = toApimartSeedanceReferencePrompt({
       mode: 'shoe_face',
       prompt: '编辑视频：用@图片2换脸，鞋跟@图片1，@视频1运镜。',
     })
     expect(out).toContain('@图片1')
+    expect(out).toContain('@图片2')
     expect(out).toContain('@视频1')
+    expect(scrubSeedanceReferencePrompt(out)).toBe(out)
   })
 })

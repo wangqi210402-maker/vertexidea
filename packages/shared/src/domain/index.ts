@@ -369,7 +369,8 @@ export {
 } from './apimart-wan30.js'
 export {
   isApimartSeedance25ModelKey,
-  toApimartSeedanceEditPrompt,
+  scrubSeedanceReferencePrompt,
+  toApimartSeedanceReferencePrompt,
   assertSeedance25ReferenceVideoDuration,
   SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
   SEEDANCE25_MIN_REFERENCE_VIDEO_DURATION_SEC,

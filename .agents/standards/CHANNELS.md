@@ -48,7 +48,7 @@ Admin `/admin/debug` video tab **must** drive duration / aspect / resolution / g
 
 APIMart family notes (docs.apimart.ai):
 
-- `seedance-2.5` — `POST /v1/videos/generations`; size aspects include `adaptive` + `21:9`; resolution **only** `480p`/`720p`/`1080p` (2.0’s `4k` is **not** on 2.5); duration 4–30 or `-1`; refs ≤30 images / ≤10 videos (ref video 2–30s). **Videogen shoe-swap = 视频编辑**: `omni_reference_task_type: "edit"`, `image_urls` / `video_urls`, force `size=adaptive` + `duration=-1`, prompt keeps `@图片N`/`@视频N` with edit-intent wording. **人像库** (`POST /v1/seedance2/private-avatar` → `asset://`) is **only** for 模特库 (+ videogen face slot = model); shoe / apparel / scene / video stay public HTTPS.
+- `seedance-2.5` — `POST /v1/videos/generations`; size aspects include `adaptive` + `21:9`; resolution **only** `480p`/`720p`/`1080p` (2.0’s `4k` is **not** on 2.5); duration 4–30 or `-1`; refs ≤30 images / ≤10 videos (ref video 2–30s). **Videogen shoe-swap = 多参（参考生视频）**: `omni_reference_task_type: "reference"`, `image_urls` / `video_urls`, chosen `size` + measured `duration` (not `edit` / `duration=-1`). Prompt keeps `@图片N`/`@视频N` and must not use edit-intent wording（编辑 / 替换 / 删除 / 修改 / 增加）. **人像库** (`POST /v1/seedance2/private-avatar` → `asset://`) is **only** for 模特库 (+ videogen face slot = model); shoe / apparel / scene / video stay public HTTPS.
 - `wan3.0-video` (+ prime) — same endpoint; resolution enums uppercase (`480P`…); duration 2–30 or `-1`. **参考生视频** wire: `generation_type: "reference"`, `image_urls` (≤10), `video_urls` (≤5, each 1–15s, total ≤15s); prompt labels `图N` / `视频N`; with video input, input+output duration ≤30s. Do **not** send Seedance-style `images`/`videos` role arrays for Wan.
 
 A model is **routable** iff **all** hold:

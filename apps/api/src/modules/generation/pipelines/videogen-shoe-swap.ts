@@ -8,7 +8,7 @@ import {
   resolveVideoWireParams,
   resolveVideogenReferenceDurationSec,
   SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
-  toApimartSeedanceEditPrompt,
+  toApimartSeedanceReferencePrompt,
   toApimartWanReferencePrompt,
   WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
   type VideogenJobInput,
@@ -289,15 +289,12 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       )
     }
 
-    // Seedance edit / Wan reference: force adaptive when unset or for edit.
     const aspectForWire =
-      seedance25
-        ? 'adaptive'
-        : input.aspect?.trim() || (wan30 ? 'adaptive' : undefined)
+      input.aspect?.trim() || (wan30 || seedance25 ? 'adaptive' : undefined)
     const wire = resolveVideoWireParams(caps, {
       aspectRatio: aspectForWire,
       resolution: input.resolution,
-      duration: seedance25 ? -1 : durationSec,
+      duration: durationSec,
       generateAudio:
         input.generateAudio != null
           ? input.generateAudio
@@ -311,7 +308,7 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
     if (wan30) {
       generationPrompt = toApimartWanReferencePrompt(generationPromptRaw)
     } else if (seedance25) {
-      generationPrompt = toApimartSeedanceEditPrompt({
+      generationPrompt = toApimartSeedanceReferencePrompt({
         prompt: generationPromptRaw,
         mode: input.mode,
       })
@@ -365,12 +362,9 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       videoBody.image_urls = refImages.map((i) => i.url)
       videoBody.video_urls = refVideos.map((v) => v.url)
     } else if (seedance25) {
-      videoBody.omni_reference_task_type = 'edit'
+      videoBody.omni_reference_task_type = 'reference'
       videoBody.image_urls = seedanceImageUrls
       videoBody.video_urls = refVideos.map((v) => v.url)
-      videoBody.size = 'adaptive'
-      videoBody.aspect_ratio = 'adaptive'
-      videoBody.duration = -1
       videoBody.output_format = 'mp4'
     } else {
       videoBody.images = refImages.map((i) => ({
@@ -383,15 +377,13 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       }))
     }
 
-    if (!seedance25) {
-      if (wire.size) {
-        videoBody.size = wire.size
-        videoBody.aspect_ratio = wire.size
-      } else if (wire.aspectRatio) {
-        videoBody.aspect_ratio = wire.aspectRatio
-      }
-      videoBody.duration = durationSec
+    if (wire.size) {
+      videoBody.size = wire.size
+      videoBody.aspect_ratio = wire.size
+    } else if (wire.aspectRatio) {
+      videoBody.aspect_ratio = wire.aspectRatio
     }
+    videoBody.duration = seedance25 ? wire.duration : durationSec
     if (wire.resolution) videoBody.resolution = wire.resolution
     if (typeof wire.generateAudio === 'boolean') {
       videoBody.generate_audio = wire.generateAudio

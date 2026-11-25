@@ -206,7 +206,7 @@ export default function VideogenPage({
       : (durationRange?.min ?? durationHoldRef.current)
   const audioCapable = videoCaps.generateAudio === true
   const refMax = creativeVideogenRefMax(videoCaps)
-  const seedanceEdit = Boolean(
+  const seedance25 = Boolean(
     selectedModel && isApimartSeedance25ModelKey(selectedModel.modelKey),
   )
   const wan30 = Boolean(
@@ -252,10 +252,6 @@ export default function VideogenPage({
         })
       : null
   const hero = isCreative ? HERO_CREATIVE : HERO
-
-  useEffect(() => {
-    if (!isCreative && seedanceEdit) setAspect('adaptive')
-  }, [isCreative, seedanceEdit, modelId])
 
   const loadCatalogBody = useCallback(async () => {
     const page = await fetchCatalogModels(token, 'video')
@@ -607,7 +603,7 @@ export default function VideogenPage({
     }
     if (
       smart &&
-      seedanceEdit &&
+      seedance25 &&
       faceAssets.some(
         (a) => a.source !== 'library-model' || !a.libraryModelId?.trim(),
       )

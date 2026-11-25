@@ -1,7 +1,7 @@
 /**
  * Documented video capability tables for seeded catalog rows.
  * Sources: APIMart docs (docs.apimart.ai seedance-2.5 / wan3.0-video);
- * Seedance 2.5 refs ≤30 images / ≤10 videos; videogen shoe-swap uses edit mode.
+ * Seedance 2.5 refs ≤30 images / ≤10 videos; videogen shoe-swap uses reference mode.
  * Wan 3.0 reference mode: ≤10 images / ≤5 videos / reference video total ≤15s.
  */
 import type { VideoModelCapabilities } from './video-capabilities.js'
@@ -11,7 +11,7 @@ import type { VideoModelCapabilities } from './video-capabilities.js'
  * size = aspect (adaptive default); resolution 480p|720p|1080p (no 4k);
  * duration 4–30 or -1; generate_audio default true.
  * Refs: ≤30 images / ≤10 videos / ≤10 audio; ref video total ≤30s.
- * Videogen shoe-swap uses omni_reference_task_type=edit (adaptive + duration -1).
+ * Videogen shoe-swap uses omni_reference_task_type=reference (chosen size + duration).
  */
 export const CAPS_SEEDANCE_25_APIMART: VideoModelCapabilities = {
   sizeWire: 'size_as_aspect',
