@@ -77,8 +77,7 @@
 }
 
 .primaryCta,
-.secondaryCta,
-.ghostCta {
+.secondaryCta {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -120,18 +119,6 @@
   background: var(--vi-surface-2);
   border-color: var(--vi-fg-mute);
   transform: translateY(-1px);
-}
-
-.ghostCta {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--vi-fg-dim);
-}
-
-.ghostCta:hover {
-  text-decoration: none;
-  background: var(--vi-surface);
-  color: var(--vi-fg);
 }
 
 .heroArt {

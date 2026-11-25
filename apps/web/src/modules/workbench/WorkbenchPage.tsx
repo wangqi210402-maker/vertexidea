@@ -207,7 +207,7 @@ export default function WorkbenchPage(_props: ModulePageProps) {
               <Video size={16} aria-hidden />
               <span>生成视频</span>
             </Link>
-            <a className={styles.ghostCta} href={`${replicaOrigin()}/projects`} onClick={(event) => {
+            <a className={styles.secondaryCta} href={`${replicaOrigin()}/projects`} onClick={(event) => {
               event.preventDefault()
               openReplicaApp()
             }}>
