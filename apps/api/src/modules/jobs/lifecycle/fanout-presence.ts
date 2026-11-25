@@ -4,7 +4,7 @@ import {
   parseModelWhiteJobInput,
   parseWhiteBgJobInput,
   buyerShowShotIds,
-  modelWhitePosesForRounds,
+  modelWhiteSlotsForRounds,
   whiteBgDeliverySlots,
 } from '@vertexidea/shared'
 import { bullCustomJobId } from '../bull-custom-id.js'
@@ -100,7 +100,7 @@ export function fanoutChildIdGroups(
     }
     if (feature === 'model-white') {
       const parsed = parseModelWhiteJobInput(input)
-      return modelWhitePosesForRounds(parsed.rounds).map((pose) =>
+      return modelWhiteSlotsForRounds(parsed.rounds).map((pose) =>
         modelWhitePoseBullIdCandidates(jobId, pose),
       )
     }

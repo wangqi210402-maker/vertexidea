@@ -70,7 +70,7 @@ export const VERTEX_REPLICATE_CODE = 'vertex.replicate' as const
 /** First-party product: 白底图 → one recognition, N angle stills. Price is per angle. */
 export const VERTEX_WHITE_BG_CODE = 'vertex.white-bg' as const
 
-/** First-party product: 白底模特 → one shoe recognition, stand + sit. Price is per pose. */
+/** First-party product: 白底模特 → one shoe recognition, then DeepSeek writes each stand and sit. Price is per still. */
 export const VERTEX_MODEL_WHITE_CODE = 'vertex.model-white' as const
 
 /** First-party product: 种草素材 → 一次识图，每张单独写提示词再出图. Price is per still. */

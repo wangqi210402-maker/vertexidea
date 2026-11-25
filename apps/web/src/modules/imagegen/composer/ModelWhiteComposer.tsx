@@ -114,7 +114,7 @@ export function modelWhiteComposerSlots({
           data-prompt
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
-          placeholder="选填。默认 1 次，每次一张站姿、一张坐姿。不选服装时穿着模特原来的衣服。默认按图1取色；可写覆盖说明。"
+          placeholder="选填。每次一张站姿、一张坐姿，姿势由模型现写，坐姿随机坐凳子或沙发。不选服装时穿着模特原来的衣服。默认按图1取色。"
           aria-label="白底模特补充说明（选填）"
         />
         {overLimit ? (

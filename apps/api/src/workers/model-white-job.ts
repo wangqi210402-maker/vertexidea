@@ -4,17 +4,14 @@ import {
   JobTimelinePhase,
   JobTimelineStep,
   MODEL_WHITE_GENERATE_PROGRESS,
-  MODEL_WHITE_POSE_IDS,
   RealtimeEventType,
-  isModelWhitePoseId,
+  isModelWhiteSlotId,
   jobLedgerLabels,
   modelWhiteBillablePoseCount,
-  modelWhitePosesForRounds,
   parseModelWhiteJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
   type JobSucceededPayload,
-  type ModelWhitePoseId,
   type RealtimeEventType as RealtimeEventTypeName,
 } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
@@ -29,6 +26,7 @@ import type { ChannelService } from '../modules/channels/catalog/channel-service
 import {
   deleteModelWhitePrepared,
   loadModelWhitePrepared,
+  modelWhiteCancelPoseIds,
   modelWhitePoseBullId,
   modelWhitePoseBullIdCandidates,
   saveModelWhitePrepared,
@@ -36,6 +34,7 @@ import {
 import {
   recognizeModelWhite,
   renderModelWhitePose,
+  writeModelWhiteStills,
 } from '../modules/generation/pipelines/model-white.js'
 import type { GenerationPipelineContext } from '../modules/generation/types.js'
 import {
@@ -143,7 +142,7 @@ async function failModelWhite(deps: Deps, err: unknown): Promise<void> {
   })
   if (deps.queue) {
     await Promise.all(
-      MODEL_WHITE_POSE_IDS.map(async (pose) => {
+      modelWhiteCancelPoseIds().map(async (pose) => {
         for (const id of modelWhitePoseBullIdCandidates(
           deps.payload.jobId,
           pose,
@@ -170,7 +169,7 @@ async function jobStillActive(deps: Deps): Promise<boolean> {
   return row != null && (ACTIVE as readonly string[]).includes(row.status)
 }
 
-/** Recognition message: shoe dossier, then one queue message per pose. */
+/** Recognition message: shoe dossier, one prompt pass, then one queue message per still. */
 export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
   try {
     await markExecuting(deps.redis, deps.payload.jobId, 1)
@@ -187,20 +186,24 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
     await publish(deps, RealtimeEventType.JobProgress, { progress: 5 })
 
     const prepared = await recognizeModelWhite(pipelineCtx(deps, input), input)
-    const poses = modelWhitePosesForRounds(input.rounds)
+    const stills = await writeModelWhiteStills(
+      pipelineCtx(deps, input),
+      input,
+      prepared.dossier,
+    )
     await saveModelWhitePrepared(deps.redis, deps.payload.jobId, {
       ...prepared,
-      poses,
+      stills,
     })
-    for (const pose of poses) {
+    for (const still of stills) {
       await deps.queue.add(
         'execute',
         {
           ...deps.payload,
-          modelWhite: { phase: 'pose', pose },
+          modelWhite: { phase: 'pose', pose: still.id },
         },
         {
-          jobId: modelWhitePoseBullId(deps.payload.jobId, pose),
+          jobId: modelWhitePoseBullId(deps.payload.jobId, still.id),
           removeOnComplete: 1000,
           removeOnFail: 5000,
           attempts: 1,
@@ -218,17 +221,18 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
   }
 }
 
-/** One pose message. The parent succeeds only when both poses have an output. */
+/** One still. The parent succeeds only when every written pose has an output. */
 export async function processModelWhitePose(deps: Deps): Promise<void> {
   const step = deps.payload.modelWhite
   const pose = step?.phase === 'pose' ? step.pose : ''
   try {
-    if (!isModelWhitePoseId(pose)) throw new Error('姿势无效')
     const input = parseModelWhiteJobInput(deps.payload.input)
+    if (!isModelWhiteSlotId(pose, input.rounds)) throw new Error('姿势无效')
     if (!(await jobStillActive(deps))) return
 
     const prepared = await loadModelWhitePrepared(deps.redis, deps.payload.jobId)
-    if (!prepared || prepared.refs.length < 2) {
+    const still = prepared?.stills.find((item) => item.id === pose)
+    if (!prepared || prepared.refs.length < 2 || !still) {
       throw new Error('识图档案已失效，请重新提交')
     }
     if (await poseAlreadyStored(deps, pose)) {
@@ -240,7 +244,7 @@ export async function processModelWhitePose(deps: Deps): Promise<void> {
       pipelineCtx(deps, input),
       input,
       prepared,
-      pose,
+      still,
     )
     if (!(await jobStillActive(deps))) return
     if (await poseAlreadyStored(deps, pose)) {
@@ -254,10 +258,7 @@ export async function processModelWhitePose(deps: Deps): Promise<void> {
   }
 }
 
-async function poseAlreadyStored(
-  deps: Deps,
-  pose: ModelWhitePoseId,
-): Promise<boolean> {
+async function poseAlreadyStored(deps: Deps, pose: string): Promise<boolean> {
   const rows = await deps.db
     .select({ meta: jobOutputs.meta })
     .from(jobOutputs)

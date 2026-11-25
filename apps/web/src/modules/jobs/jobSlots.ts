@@ -11,7 +11,7 @@ import {
   buyerShowCount,
   buyerShowShotIds,
   buyerShowThumbViews,
-  modelWhitePosesForRounds,
+  modelWhiteSlotsForRounds,
   modelWhiteRounds,
   modelWhiteThumbViews,
   resolveExpectedOutputCount,
@@ -243,7 +243,7 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
   const views = modelWhiteThumbViews({
     status: job.status,
     progress: job.progress,
-    poses: modelWhitePosesForRounds(modelWhiteRounds(job.input)),
+    poses: modelWhiteSlotsForRounds(modelWhiteRounds(job.input)),
     outputs: job.outputs,
   })
   return views.map((view) => {

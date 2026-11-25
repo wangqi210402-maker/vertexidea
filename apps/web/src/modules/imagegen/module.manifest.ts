@@ -35,7 +35,7 @@ export const imagegenManifest = {
       route: 'bg-replace',
       status: 'live',
       order: 4,
-      description: '商品 + 模特，可选服装，每次站姿与坐姿各一张',
+      description: '商品 + 模特，可选服装，每次由模型写一张站姿和一张坐姿',
     },
     {
       id: 'buyer-show',

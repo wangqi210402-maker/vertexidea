@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isModelWhiteSlotId,
   modelWhiteBillablePoseCount,
+  modelWhiteSlotsForRounds,
   modelWhiteThumbViews,
   parseModelWhiteJobInput,
 } from './model-white.js'
@@ -55,15 +57,44 @@ describe('parseModelWhiteJobInput', () => {
   })
 })
 
+describe('modelWhiteSlotsForRounds', () => {
+  it('opens one standing slot and one sitting slot per round', () => {
+    expect(modelWhiteSlotsForRounds(1)).toEqual(['stand-1', 'sit-1'])
+    expect(modelWhiteSlotsForRounds(2)).toEqual([
+      'stand-1',
+      'stand-2',
+      'sit-1',
+      'sit-2',
+    ])
+    expect(isModelWhiteSlotId('stand-1', 1)).toBe(true)
+    expect(isModelWhiteSlotId('stand-2', 1)).toBe(false)
+    expect(isModelWhiteSlotId('P1-1')).toBe(false)
+  })
+})
+
 describe('modelWhiteThumbViews', () => {
   it('marks a stored pose ready and the other as recognition', () => {
     const views = modelWhiteThumbViews({
       status: 'running',
       progress: 5,
-      poses: ['P1-1', 'P2-1'],
-      outputs: [{ id: 'out_1', url: 'https://cdn.example/a.jpg', meta: { pose: 'P1-1' } }],
+      poses: ['stand-1', 'sit-1'],
+      outputs: [
+        {
+          id: 'out_1',
+          url: 'https://cdn.example/a.jpg',
+          meta: { pose: 'stand-1' },
+        },
+      ],
     })
-    expect(views[0]).toMatchObject({ pose: 'P1-1', view: 'ready', outputId: 'out_1' })
-    expect(views[1]).toMatchObject({ pose: 'P2-1', view: 'recognize', outputId: null })
+    expect(views[0]).toMatchObject({
+      pose: 'stand-1',
+      view: 'ready',
+      outputId: 'out_1',
+    })
+    expect(views[1]).toMatchObject({
+      pose: 'sit-1',
+      view: 'recognize',
+      outputId: null,
+    })
   })
 })

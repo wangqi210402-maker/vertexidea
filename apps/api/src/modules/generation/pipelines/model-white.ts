@@ -1,11 +1,8 @@
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
-  modelWhitePoseLabel,
-  modelWhitePosesForRounds,
   parseModelWhiteJobInput,
   type ModelWhiteJobInput,
-  type ModelWhitePoseId,
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
 import { finalizeObjectKey } from '../../../infra/media-ext.js'
@@ -15,12 +12,20 @@ import {
   imageGenerations,
   type ApimartHttpConfig,
 } from '../../channels/apimart/http.js'
+import { chatCompletions } from '../../channels/deepseek/http.js'
+import { DEEPSEEK_RECOGNITION_MODEL } from '../../channels/deepseek/recognize.js'
 import { extractMediaUrls } from '../../channels/debug-shared.js'
 import type { InboundClient } from '../../channels/egress/inbound.js'
 import type { ProviderOutput } from '../../providers/port.js'
 import { prepareWhiteBgDossier } from '../recognition/white-bg.js'
 import { orderWhiteBgRefs, type WhiteBgDossier } from '../prompts/white-bg.js'
-import { buildModelWhitePosePrompt } from '../prompts/model-white.js'
+import {
+  assignModelWhiteSeats,
+  buildModelWhitePromptWriterMessages,
+  buildModelWhiteStills,
+  ModelWhitePromptError,
+  type ModelWhiteStill,
+} from '../prompts/model-white.js'
 import type { GenerationPipeline, GenerationPipelineContext } from '../types.js'
 
 async function resolveApimartCfg(
@@ -119,23 +124,79 @@ export async function recognizeModelWhite(
   return { dossier, refs }
 }
 
+function contentFromResponse(data: unknown): string {
+  if (!data || typeof data !== 'object') return ''
+  const choices = (data as { choices?: unknown }).choices
+  if (!Array.isArray(choices) || choices.length === 0) return ''
+  const message = (choices[0] as { message?: { content?: unknown } })?.message
+  const content = message?.content
+  return typeof content === 'string' ? content.trim() : ''
+}
+
+/**
+ * One DeepSeek call after the shoe dossier.
+ * It returns one standing prompt and one sitting prompt per round.
+ */
+export async function writeModelWhiteStills(
+  ctx: GenerationPipelineContext,
+  input: ModelWhiteJobInput,
+  dossier: WhiteBgDossier,
+  random: () => number = Math.random,
+): Promise<ModelWhiteStill[]> {
+  const seats = assignModelWhiteSeats(input.rounds, random)
+  const deepseekCfg = await resolveDeepseekCfg(ctx)
+  const messages = buildModelWhitePromptWriterMessages({ input, dossier, seats })
+  let lastError: Error | null = null
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const payload = await chatCompletions(deepseekCfg, {
+      model: DEEPSEEK_RECOGNITION_MODEL,
+      messages,
+      max_tokens: 16_384,
+      temperature: 0.9,
+    })
+    const content = contentFromResponse(payload)
+    if (!content) {
+      lastError = new Error('DeepSeek 没有写白底模特提示词')
+      continue
+    }
+    try {
+      const stills = buildModelWhiteStills({
+        raw: content,
+        rounds: input.rounds,
+        seats,
+        dossier,
+        productCount: input.productImageUrls.length,
+        hasGarment: Boolean(input.garmentImageUrl),
+        hemNote: input.hemNote,
+        userPrompt: input.userPrompt,
+      })
+      console.info(
+        JSON.stringify({
+          event: 'model_white_prompts_ready',
+          jobId: ctx.jobId,
+          rounds: input.rounds,
+          seats,
+          names: stills.map((still) => still.poseName),
+        }),
+      )
+      return stills
+    } catch (err) {
+      if (!(err instanceof ModelWhitePromptError)) throw err
+      lastError = err
+    }
+  }
+  throw lastError ?? new Error('DeepSeek 没有写白底模特提示词')
+}
+
 /** One APIMart still. Does not write job progress; the caller owns that. */
 export async function renderModelWhitePose(
   ctx: GenerationPipelineContext,
   input: ModelWhiteJobInput,
-  prepared: { dossier: WhiteBgDossier; refs: string[]; wardrobe?: string },
-  pose: ModelWhitePoseId,
+  prepared: { refs: string[] },
+  still: ModelWhiteStill,
 ): Promise<{ output: ProviderOutput; taskId: string }> {
-  const label = modelWhitePoseLabel(pose)
   const apimartCfg = await resolveApimartCfg(ctx)
-  const prompt = buildModelWhitePosePrompt({
-    pose,
-    dossier: prepared.dossier,
-    productCount: input.productImageUrls.length,
-    hasGarment: Boolean(input.garmentImageUrl),
-    hemNote: input.hemNote,
-    userPrompt: input.userPrompt,
-  })
+  const prompt = still.prompt
   const { taskId, imageUrl } = await runApimartImage({
     cfg: apimartCfg,
     prompt,
@@ -167,8 +228,10 @@ export async function renderModelWhitePose(
       mimeType,
       meta: {
         role: 'model-white',
-        pose,
-        poseLabel: label,
+        pose: still.id,
+        poseLabel: still.poseName,
+        poseName: still.poseName,
+        label: still.poseName,
       },
     }
   })
@@ -176,8 +239,8 @@ export async function renderModelWhitePose(
 }
 
 /**
- * Legacy single-message path: one dossier, then the six motoutu poses in order.
- * Phased queue messages call recognizeModelWhite / renderModelWhitePose.
+ * Legacy single-message path: one dossier, one prompt pass, then each still.
+ * Phased queue messages call recognize, write, then render.
  */
 export const modelWhitePipeline: GenerationPipeline = {
   id: 'model_white',
@@ -187,18 +250,18 @@ export const modelWhitePipeline: GenerationPipeline = {
     const input = parseModelWhiteJobInput(ctx.input)
     await ctx.onEvent({ type: 'progress', progress: 5, message: '识别中' })
     const prepared = await recognizeModelWhite(ctx, input)
+    const stills = await writeModelWhiteStills(ctx, input, prepared.dossier)
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []
-    const poses = modelWhitePosesForRounds(input.rounds)
-    for (let index = 0; index < poses.length; index++) {
-      const pose = poses[index]!
-      const base = 20 + Math.round((index / poses.length) * 70)
+    for (let index = 0; index < stills.length; index++) {
+      const still = stills[index]!
+      const base = 20 + Math.round((index / stills.length) * 70)
       await ctx.onEvent({
         type: 'progress',
         progress: base,
-        message: modelWhitePoseLabel(pose),
+        message: still.poseName,
       })
-      const rendered = await renderModelWhitePose(ctx, input, prepared, pose)
+      const rendered = await renderModelWhitePose(ctx, input, prepared, still)
       outputs.push(rendered.output)
       taskIds.push(rendered.taskId)
     }

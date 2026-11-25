@@ -136,7 +136,7 @@ export type JobQueuePayload = {
    */
   whiteBg?: WhiteBgQueueStep
   /**
-   * Model-white only. Absent messages still run both poses inside one worker call.
+   * Model-white only. Absent messages still recognize, write prompts, then render.
    */
   modelWhite?: ModelWhiteQueueStep
   /**

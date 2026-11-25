@@ -10,29 +10,41 @@ export const MODEL_WHITE_ROUND_MIN = 1
 export const MODEL_WHITE_ROUND_MAX = 4
 export const MODEL_WHITE_DEFAULT_ROUNDS = 1
 
-/** Standing variants, in round order. */
-export const MODEL_WHITE_STAND_IDS = ['P1-1', 'P1-2', 'P1-3', 'P1-4'] as const
+/**
+ * Queue slot for one still. The pose text is written later by DeepSeek.
+ * Stands for the chosen rounds come first, then the matching sits.
+ */
+export function modelWhiteSlotId(kind: 'stand' | 'sit', round: number): string {
+  return `${kind}-${round}`
+}
 
-/** Seated variants, in round order. */
-export const MODEL_WHITE_SIT_IDS = ['P2-1', 'P2-2', 'P2-3', 'P2-4'] as const
+export function modelWhiteSlotsForRounds(rounds: number): string[] {
+  const count = Math.max(
+    0,
+    Math.min(MODEL_WHITE_ROUND_MAX, Math.floor(rounds)),
+  )
+  const stands: string[] = []
+  const sits: string[] = []
+  for (let round = 1; round <= count; round += 1) {
+    stands.push(modelWhiteSlotId('stand', round))
+    sits.push(modelWhiteSlotId('sit', round))
+  }
+  return [...stands, ...sits]
+}
 
-/** motoutu pose library. Delivery is the selected rounds: stands, then sits. */
-export const MODEL_WHITE_POSE_IDS = [
-  ...MODEL_WHITE_STAND_IDS,
-  ...MODEL_WHITE_SIT_IDS,
-] as const
-
-export type ModelWhitePoseId = (typeof MODEL_WHITE_POSE_IDS)[number]
-
-export const MODEL_WHITE_POSE_LABEL: Record<ModelWhitePoseId, string> = {
-  'P1-1': '正面走姿',
-  'P1-2': '侧身交叉',
-  'P1-3': '正面站定',
-  'P1-4': '前后错步',
-  'P2-1': '坐姿交叠',
-  'P2-2': '坐姿并腿',
-  'P2-3': '坐姿伸腿',
-  'P2-4': '坐姿平放',
+/** A slot id this job may render. `P1-1` and other fixed pose ids are not slots. */
+export function isModelWhiteSlotId(
+  value: string,
+  rounds: number = MODEL_WHITE_ROUND_MAX,
+): boolean {
+  const match = /^(stand|sit)-([1-4])$/.exec(value)
+  if (!match) return false
+  const round = Number(match[2])
+  const count = Math.max(
+    0,
+    Math.min(MODEL_WHITE_ROUND_MAX, Math.floor(rounds)),
+  )
+  return round >= 1 && round <= count
 }
 
 export type ModelWhiteResolution = '1K' | '2K' | '4K'
@@ -96,16 +108,6 @@ export type ModelWhiteJobInput = {
   sourceLabels?: JobSourceLabel[]
 }
 
-const POSE_SET = new Set<string>(MODEL_WHITE_POSE_IDS)
-
-export function isModelWhitePoseId(value: string): value is ModelWhitePoseId {
-  return POSE_SET.has(value)
-}
-
-export function modelWhitePoseLabel(id: ModelWhitePoseId): string {
-  return MODEL_WHITE_POSE_LABEL[id]
-}
-
 /** Missing rounds stay at 1. An explicit value outside 1–4 is rejected. */
 export function modelWhiteRounds(raw?: unknown): number {
   const source =
@@ -124,17 +126,9 @@ export function modelWhiteRounds(raw?: unknown): number {
   return value
 }
 
-/** Stands for the chosen rounds, then the matching seated stills. */
-export function modelWhitePosesForRounds(rounds: number): ModelWhitePoseId[] {
-  return [
-    ...MODEL_WHITE_STAND_IDS.slice(0, rounds),
-    ...MODEL_WHITE_SIT_IDS.slice(0, rounds),
-  ]
-}
-
 /** Two stills per round. Invalid rows must not quote zero. */
 export function modelWhiteBillablePoseCount(input?: unknown): number {
-  return modelWhitePosesForRounds(modelWhiteRounds(input)).length
+  return modelWhiteSlotsForRounds(modelWhiteRounds(input)).length
 }
 
 function optionalObjectKey(raw: unknown): string | undefined {

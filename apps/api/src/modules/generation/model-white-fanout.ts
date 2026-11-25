@@ -1,20 +1,39 @@
-import {
-  isModelWhitePoseId,
-  type ModelWhitePoseId,
-} from '@vertexidea/shared'
+import { MODEL_WHITE_ROUND_MAX, modelWhiteSlotsForRounds } from '@vertexidea/shared'
 import type { Redis } from 'ioredis'
 import { bullCustomJobId } from '../jobs/bull-custom-id.js'
 import type { QueuePresence } from '../jobs/inflight.js'
+import type { ModelWhiteStill } from './prompts/model-white.js'
 import type { WhiteBgDossier } from './prompts/white-bg.js'
 
 const DOSSIER_TTL_SEC = 24 * 60 * 60
 
+/**
+ * Queue ids from the fixed pose library. Used only to cancel leftovers
+ * already sitting in the queue. New jobs never enqueue these.
+ */
+const LEGACY_MODEL_WHITE_QUEUE_IDS = [
+  'P1-1',
+  'P1-2',
+  'P1-3',
+  'P1-4',
+  'P2-1',
+  'P2-2',
+  'P2-3',
+  'P2-4',
+] as const
+
 export type ModelWhitePrepared = {
   dossier: WhiteBgDossier
   refs: string[]
-  poses: ModelWhitePoseId[]
-  /** Shared outfit text when the job has no garment image. */
-  wardrobe?: string
+  stills: ModelWhiteStill[]
+}
+
+/** Every slot a live or leftover model-white child might still be using. */
+export function modelWhiteCancelPoseIds(): string[] {
+  return [
+    ...modelWhiteSlotsForRounds(MODEL_WHITE_ROUND_MAX),
+    ...LEGACY_MODEL_WHITE_QUEUE_IDS,
+  ]
 }
 
 type RedisDossier = Pick<Redis, 'get' | 'set' | 'del'>
@@ -91,22 +110,27 @@ export async function loadModelWhitePrepared(
     typeof dossier.material !== 'string' ||
     typeof dossier.structure !== 'string' ||
     !Array.isArray(record.refs) ||
-    !Array.isArray(record.poses) ||
-    !record.poses.every((pose) => typeof pose === 'string' && isModelWhitePoseId(pose))
+    !Array.isArray(record.stills) ||
+    record.stills.length === 0
   ) {
     return null
   }
-  const wardrobe =
-    typeof record.wardrobe === 'string' && record.wardrobe.trim()
-      ? record.wardrobe
-      : undefined
+  const stills = record.stills.filter(
+    (still): still is ModelWhiteStill =>
+      Boolean(still) &&
+      typeof still === 'object' &&
+      typeof still.id === 'string' &&
+      still.id.trim().length > 0 &&
+      typeof still.poseName === 'string' &&
+      still.poseName.trim().length > 0 &&
+      typeof still.prompt === 'string' &&
+      still.prompt.trim().length > 0,
+  )
+  if (stills.length !== record.stills.length) return null
   return {
     dossier,
     refs: record.refs.filter((url): url is string => typeof url === 'string'),
-    poses: record.poses.filter((pose): pose is ModelWhitePoseId =>
-      typeof pose === 'string' && isModelWhitePoseId(pose),
-    ),
-    wardrobe,
+    stills,
   }
 }
 
