@@ -13,6 +13,10 @@ import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { AuthService } from '../identity/auth-service.js'
 import type { JobService } from '../jobs/job-service.js'
+import {
+  recentGenerationQueryStart,
+  selectRecentGenerationDay,
+} from './recent-generations.js'
 
 export class WorkbenchService {
   constructor(
@@ -89,28 +93,24 @@ export class WorkbenchService {
     const active = jobDtos.filter((j) =>
       ['queued', 'running', 'partial'].includes(j.status),
     )
-    const recent = jobDtos
-      .filter((j) => j.status === 'succeeded')
-      .slice(0, 8)
-      .map((j) => ({
-        id: `recent_${j.id}`,
-        title: jobCardTitle({
-          module: j.module,
-          feature: j.feature,
-          input: j.input,
-        }),
-        kind:
-          j.module === 'videogen'
-            ? ('video' as const)
-            : j.outputs[0]?.kind === 'video'
-              ? ('video' as const)
-              : ('image' as const),
-        thumbUrl:
-          j.outputs[0]?.thumbUrl ?? j.outputs[0]?.url ?? null,
-        createdAt: j.createdAt,
-        jobId: j.id,
-        href: `/jobs`,
-      }))
+    const now = new Date()
+    const generated = await this.jobs.listGeneratedMediaSince(
+      auth,
+      recentGenerationQueryStart(now),
+    )
+    const recent = selectRecentGenerationDay(generated, now).map((item) => ({
+      id: `recent_${item.output.id}`,
+      title: jobCardTitle({
+        module: item.module,
+        feature: item.feature,
+        input: item.input,
+      }),
+      kind: item.output.kind === 'video' ? ('video' as const) : ('image' as const),
+      thumbUrl: item.output.thumbUrl ?? item.output.url ?? null,
+      createdAt: item.createdAt.toISOString(),
+      jobId: item.jobId,
+      href: '/jobs',
+    }))
 
     return buildWorkbenchSummary({
       displayName: me.displayName,

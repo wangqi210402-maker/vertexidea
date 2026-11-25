@@ -3,7 +3,7 @@ import {
   fanoutChildIdGroups,
   fanoutDispatchBullId,
 } from './lifecycle/fanout-presence.js'
-import { eq, desc, and, isNull, asc, inArray, or } from 'drizzle-orm'
+import { eq, desc, and, isNull, asc, inArray, or, gte } from 'drizzle-orm'
 import { jobs, jobOutputs, jobTimelineEvents } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
@@ -1081,6 +1081,78 @@ export class JobService {
       )
     }
     return { items, page, pageSize, total, nextCursor: null }
+  }
+
+  /** Image and video files written since `since`, one row per finished output. */
+  async listGeneratedMediaSince(
+    auth: AuthContext,
+    since: Date,
+  ): Promise<
+    Array<{
+      output: JobOutput
+      createdAt: Date
+      jobId: string
+      module: string
+      feature: string
+      input: unknown
+    }>
+  > {
+    const rows = await this.db
+      .select({
+        id: jobOutputs.id,
+        jobId: jobOutputs.jobId,
+        kind: jobOutputs.kind,
+        url: jobOutputs.url,
+        objectKey: jobOutputs.objectKey,
+        thumbObjectKey: jobOutputs.thumbObjectKey,
+        bucket: jobOutputs.bucket,
+        mimeType: jobOutputs.mimeType,
+        width: jobOutputs.width,
+        height: jobOutputs.height,
+        durationMs: jobOutputs.durationMs,
+        meta: jobOutputs.meta,
+        createdAt: jobOutputs.createdAt,
+        module: jobs.module,
+        feature: jobs.feature,
+        input: jobs.input,
+      })
+      .from(jobOutputs)
+      .innerJoin(jobs, eq(jobOutputs.jobId, jobs.id))
+      .where(
+        and(
+          eq(jobs.orgId, auth.orgId),
+          eq(jobs.projectId, auth.projectId),
+          gte(jobOutputs.createdAt, since),
+          inArray(jobOutputs.kind, ['image', 'video']),
+        ),
+      )
+      .orderBy(desc(jobOutputs.createdAt))
+
+    const signed = await this.mapOutputRows(
+      rows.map((row) => ({
+        id: row.id,
+        jobId: row.jobId,
+        kind: row.kind,
+        url: row.url,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        bucket: row.bucket,
+        mimeType: row.mimeType,
+        width: row.width,
+        height: row.height,
+        durationMs: row.durationMs,
+        meta: row.meta,
+        createdAt: row.createdAt,
+      })),
+    )
+    return rows.map((row, index) => ({
+      output: signed[index]!,
+      createdAt: row.createdAt,
+      jobId: row.jobId,
+      module: row.module,
+      feature: row.feature,
+      input: row.input,
+    }))
   }
 
   private async loadOutputs(jobId: string): Promise<JobOutput[]> {

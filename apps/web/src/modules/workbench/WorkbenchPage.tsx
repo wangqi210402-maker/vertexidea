@@ -50,17 +50,32 @@ const JOB_STATUS_LABEL: Record<string, string> = {
   partial: '部分完成',
 }
 
+function startOfLocalDay(value: Date): number {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
+}
+
+function recentDayWord(iso: string, now = new Date()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const day = startOfLocalDay(date)
+  const today = startOfLocalDay(now)
+  if (day === today) return '今天'
+  if (day === today - 86_400_000) return '昨天'
+  return `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
 function formatRecentWhen(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  const start = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
-  const day = start(date)
-  const today = start(new Date())
+  const word = recentDayWord(iso)
   const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  if (day === today) return `今天 ${clock}`
-  if (day === today - 86_400_000) return `昨天 ${clock}`
-  return `${date.getMonth() + 1}月${date.getDate()}日`
+  return word ? `${word} ${clock}` : ''
+}
+
+function recentSpanLabel(items: { createdAt: string }[]): string {
+  const words = new Set(items.map((item) => recentDayWord(item.createdAt)).filter(Boolean))
+  const day = words.size === 1 ? [...words][0] : '最近'
+  return `${day} · ${items.length} 张`
 }
 
 function capIcon(moduleId: string): ShoreIcon {
@@ -321,7 +336,14 @@ export default function WorkbenchPage(_props: ModulePageProps) {
 
           <section className={styles.panel}>
             <header className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>最近生成</h2>
+              <h2 className={styles.panelTitle}>
+                最近生成
+                {data.recentGenerations.length > 0 ? (
+                  <span className={styles.panelCount}>
+                    {recentSpanLabel(data.recentGenerations)}
+                  </span>
+                ) : null}
+              </h2>
               <Link className={styles.panelLink} to="/assets">
                 进入素材库
                 <ArrowRight size={12} aria-hidden />
