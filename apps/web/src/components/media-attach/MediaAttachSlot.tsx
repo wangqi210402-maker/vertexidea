@@ -38,6 +38,8 @@ export type MediaAttachSlotProps = {
   onRemove: (id: string) => void
   /** When true, only one asset — add button hidden once filled. */
   single?: boolean
+  /** Pin cover crops to the top so a full-body photo keeps the face. */
+  alignTop?: boolean
   video?: boolean
   /** Fired when a video element reports its real duration. */
   onDurationMs?: (id: string, durationMs: number) => void
@@ -198,6 +200,7 @@ export function MediaAttachSlot({
   onOpen,
   onRemove,
   single = false,
+  alignTop = false,
   video = false,
   max,
   indexOffset,
@@ -210,7 +213,10 @@ export function MediaAttachSlot({
   const addLabel = !single && assets.length > 0 ? '添加' : label
 
   return (
-    <div className={styles.attachGroup} data-slot={label}>
+    <div
+      className={cx(styles.attachGroup, alignTop && styles.attachAlignTop)}
+      data-slot={label}
+    >
       {assets.map((asset, i) => {
         const badge =
           typeof indexOffset === 'number' ? `图${indexOffset + i}` : null

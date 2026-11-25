@@ -1696,7 +1696,7 @@ export function MediaPickerDrawer({
                         >
                           {m.coverUrl ? (
                             <SignedMediaImg
-                              className={styles.productThumb}
+                              className={cx(styles.productThumb, styles.productThumbFace)}
                               src={m.coverUrl}
                               alt=""
                             />

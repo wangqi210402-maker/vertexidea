@@ -353,6 +353,11 @@
   object-fit: cover;
 }
 
+/* Full-body model photos: keep the face inside the square. */
+.productThumbFace {
+  object-position: center top;
+}
+
 .productThumbEmpty {
   aspect-ratio: 1;
   background: #f3f4f6;

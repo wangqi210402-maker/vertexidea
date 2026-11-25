@@ -836,6 +836,7 @@ export default function VideogenPage({
                           onOpen={() => openPicker('effectModel')}
                           onRemove={(id) => removeRefAsset('effectModel', id)}
                           single
+                          alignTop
                         />
                         <MediaAttachSlot
                           label="服装"

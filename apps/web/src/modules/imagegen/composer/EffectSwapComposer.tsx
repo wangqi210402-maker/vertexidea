@@ -128,6 +128,7 @@ export function effectSwapComposerSlots({
               onOpen={onPickModel}
               onRemove={onRemoveModel}
               single
+              alignTop
             />
             <MediaAttachSlot
               label="服装图"

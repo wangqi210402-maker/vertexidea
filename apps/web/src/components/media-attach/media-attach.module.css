@@ -81,6 +81,11 @@
   display: block;
 }
 
+.attachAlignTop .attachPreview img,
+.attachAlignTop .attachPreview video {
+  object-position: center top;
+}
+
 .attachItem:hover .attachPreview,
 .attachItem:focus-within .attachPreview {
   opacity: 1;
@@ -105,6 +110,11 @@
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.attachAlignTop img,
+.attachAlignTop video {
+  object-position: center top;
 }
 
 .attachMeta {

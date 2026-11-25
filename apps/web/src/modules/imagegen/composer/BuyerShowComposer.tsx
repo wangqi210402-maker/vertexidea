@@ -245,6 +245,7 @@ export function buyerShowComposerSlots({
           onOpen={onPickModel}
           onRemove={onClearModel}
           single
+          alignTop
         />
         <MediaAttachSlot
           label="服装"

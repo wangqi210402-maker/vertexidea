@@ -92,6 +92,7 @@ export function modelWhiteComposerSlots({
           onOpen={onPickModel}
           onRemove={onRemoveModel}
           single
+          alignTop
           indexOffset={productAssets.length + 1}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />
