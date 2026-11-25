@@ -1206,7 +1206,7 @@ export function MediaPickerDrawer({
 
   const libraryEditors =
     libraryEditor && editorToken ? (
-      <div className={styles.uploadDialogLayer}>
+      <>
         <ModelEditorDialog
           open={libraryEditor === 'model'}
           token={editorToken}
@@ -1243,7 +1243,7 @@ export function MediaPickerDrawer({
             void loadLibraryScenes(subjectQ)
           }}
         />
-      </div>
+      </>
     ) : null
 
   return (

@@ -257,12 +257,6 @@
   color: var(--vi-muted);
 }
 
-.uploadDialogLayer {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-}
-
 .dropzoneCompact {
   flex: none;
   min-height: 220px;
