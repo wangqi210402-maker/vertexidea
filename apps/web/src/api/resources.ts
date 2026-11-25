@@ -11,6 +11,11 @@ import {
   type CreateProductRequest,
   type CreateTemplateRequest,
   type DeleteProductsRequest,
+  type DetailTemplateCatalog,
+  type DetailTemplateCategory,
+  type DetailTemplateDetail,
+  type DetailTemplateList,
+  type DetailTemplateSummary,
   type DeleteProductsResult,
   type ImageSetDetail,
   type ImageSetGroup,
@@ -458,6 +463,108 @@ export function updateImageSetGroup(
     idempotencyKey,
     headers: { 'Content-Type': CONTENT_TYPE_JSON },
     body: JSON.stringify(body),
+  })
+}
+
+export function fetchDetailTemplateCategories(
+  token: string,
+): Promise<DetailTemplateCatalog> {
+  return apiFetch<DetailTemplateCatalog>(ApiPath.replicateDetailTemplateCategories, {
+    token,
+  })
+}
+
+export function createDetailTemplateCategory(
+  token: string,
+  name: string,
+  idempotencyKey: string,
+): Promise<DetailTemplateCategory> {
+  return apiFetch<DetailTemplateCategory>(ApiPath.replicateDetailTemplateCategories, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function renameDetailTemplateCategory(
+  token: string,
+  id: string,
+  name: string,
+  idempotencyKey: string,
+): Promise<DetailTemplateCategory> {
+  return apiFetch<DetailTemplateCategory>(ApiPath.replicateDetailTemplateCategory(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function deleteDetailTemplateCategory(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ ok: true }> {
+  return apiFetch<{ ok: true }>(ApiPath.replicateDetailTemplateCategory(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
+  })
+}
+
+export function fetchDetailTemplates(
+  token: string,
+  query?: { q?: string; category?: string; limit?: number; offset?: number },
+): Promise<DetailTemplateList> {
+  const params = new URLSearchParams()
+  const q = query?.q?.trim()
+  if (q) params.set('q', q)
+  if (query?.category) params.set('category', query.category)
+  if (query?.limit) params.set('limit', String(query.limit))
+  if (query?.offset) params.set('offset', String(query.offset))
+  const qs = params.toString()
+  return apiFetch<DetailTemplateList>(
+    `${ApiPath.replicateDetailTemplates}${qs ? `?${qs}` : ''}`,
+    { token },
+  )
+}
+
+export function fetchDetailTemplate(
+  token: string,
+  id: string,
+): Promise<DetailTemplateDetail> {
+  return apiFetch<DetailTemplateDetail>(ApiPath.replicateDetailTemplate(id), {
+    token,
+  })
+}
+
+export function updateDetailTemplate(
+  token: string,
+  id: string,
+  body: { name?: string; categoryId?: string | null },
+  idempotencyKey: string,
+): Promise<DetailTemplateSummary> {
+  return apiFetch<DetailTemplateSummary>(ApiPath.replicateDetailTemplate(id), {
+    method: 'PATCH',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteDetailTemplate(
+  token: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<{ ok: true }> {
+  return apiFetch<{ ok: true }>(ApiPath.replicateDetailTemplate(id), {
+    method: 'DELETE',
+    token,
+    idempotencyKey,
   })
 }
 

@@ -659,6 +659,28 @@ export {
   parseShopUrl,
   replicaPacketPrefix,
 } from './replicate-packet.js'
+export type {
+  DetailTemplateCandidate,
+  DetailTemplateCatalog,
+  DetailTemplateCategory,
+  DetailTemplateDetail,
+  DetailTemplateImageView,
+  DetailTemplateList,
+  DetailTemplateOutput,
+  DetailTemplateSource,
+  DetailTemplateSummary,
+  ReplicaOrigin,
+} from './detail-template.js'
+export {
+  DETAIL_TEMPLATE_IMAGE_CAP,
+  DETAIL_TEMPLATE_PAGE_MAX,
+  detailTemplateFileName,
+  detailTemplatePrefix,
+  normalizeDetailTemplateCategoryName,
+  normalizeDetailTemplateName,
+  replicaOriginOf,
+  selectDetailTemplateSources,
+} from './detail-template.js'
 export type { ReleaseInfo } from './release.js'
 export {
   APP_VERSION,

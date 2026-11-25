@@ -46,6 +46,8 @@ function packet(): ReplicaPacketRow {
     detailUndo: [],
     export: null,
     errorMessage: null,
+    origin: 'packet',
+    detailTemplateId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   }

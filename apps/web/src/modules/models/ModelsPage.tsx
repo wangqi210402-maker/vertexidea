@@ -34,6 +34,7 @@ import { ImageLightbox, type ImagePreview } from '../../components/ImageLightbox
 import { ProductSetDetail } from '../imagegen/products/ProductSetDetail'
 import { CreateImageSetDialog } from './CreateImageSetDialog'
 import { CreateVideoTemplateDialog } from './CreateVideoTemplateDialog'
+import { DetailTemplateLibrary } from './DetailTemplateLibrary'
 import { ImageSetDetail } from './ImageSetDetail'
 import {
   PrivateLibraryManageDialog,
@@ -59,6 +60,7 @@ import {
 const KIND_FILTERS: { id: ModelsKind; label: string }[] = [
   { id: 'image', label: '图片' },
   { id: 'video', label: '视频' },
+  { id: 'detail', label: '详情图' },
 ]
 
 const SCOPE_FILTERS: { id: SetScope; label: string }[] = [
@@ -155,6 +157,7 @@ export default function ModelsPage(_props: ModulePageProps) {
   const [activeSet, setActiveSet] = useState<ActiveSet | null>(() =>
     parseActiveSet(searchParams.get('set')),
   )
+  const [detailTick, setDetailTick] = useState(0)
 
   // Sync scope + category chip + set from URL.
   useEffect(() => {
@@ -304,15 +307,17 @@ export default function ModelsPage(_props: ModulePageProps) {
   }
 
   const primaryCta =
-    kindFilter === 'video'
-      ? ({
-          label: '新建模板',
-          onClick: () => setCreateVideoOpen(true),
-        } as const)
-      : ({
-          label: '上传套图',
-          onClick: () => setCreateSetOpen(true),
-        } as const)
+    kindFilter === 'detail'
+      ? null
+      : kindFilter === 'video'
+        ? ({
+            label: '新建模板',
+            onClick: () => setCreateVideoOpen(true),
+          } as const)
+        : ({
+            label: '上传套图',
+            onClick: () => setCreateSetOpen(true),
+          } as const)
 
   const emptyHint =
     kindFilter === 'image'
@@ -352,19 +357,28 @@ export default function ModelsPage(_props: ModulePageProps) {
           </div>
         </div>
         <div className={styles.actions}>
-          <IconButton icon={Refresh} aria-label="刷新" onClick={() => void refresh()} />
+          <IconButton
+            icon={Refresh}
+            aria-label="刷新"
+            onClick={() => {
+              if (kindFilter === 'detail') setDetailTick((tick) => tick + 1)
+              else void refresh()
+            }}
+          />
           {isPrivateScope ? (
             <Button variant="ghost" onClick={() => openLibrary('categories')}>
               库管理
             </Button>
           ) : null}
-          <Button
-            variant="primary"
-            leadingIcon={<Plus size={14} />}
-            onClick={primaryCta.onClick}
-          >
-            {primaryCta.label}
-          </Button>
+          {primaryCta ? (
+            <Button
+              variant="primary"
+              leadingIcon={<Plus size={14} />}
+              onClick={primaryCta.onClick}
+            >
+              {primaryCta.label}
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -382,6 +396,8 @@ export default function ModelsPage(_props: ModulePageProps) {
           onBack={closeSet}
           aspectRatio="4 / 5"
         />
+      ) : kindFilter === 'detail' ? (
+        <DetailTemplateLibrary refreshToken={detailTick} />
       ) : (
         <>
           <Toolbar
@@ -481,9 +497,11 @@ export default function ModelsPage(_props: ModulePageProps) {
               </p>
               <p>{emptyHint}</p>
               <div className={styles.emptyActions}>
-                <Button variant="primary" onClick={primaryCta.onClick}>
-                  {primaryCta.label}
-                </Button>
+                {primaryCta ? (
+                  <Button variant="primary" onClick={primaryCta.onClick}>
+                    {primaryCta.label}
+                  </Button>
+                ) : null}
               </div>
             </div>
           ) : showVideos ? (

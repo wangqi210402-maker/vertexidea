@@ -22,7 +22,7 @@ import {
   type VideoTemplatesCache,
 } from './catalogCache'
 
-export type ModelsKind = 'image' | 'video'
+export type ModelsKind = 'image' | 'video' | 'detail'
 export type { CatalogSetCard, PrivateFolderCard, SetScope }
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -295,7 +295,7 @@ export function useModelsCatalog(kind: ModelsKind) {
 
   useEffect(() => {
     if (kind === 'image') void fetchSets(false)
-    else void fetchVideos(false)
+    else if (kind === 'video') void fetchVideos(false)
   }, [kind, fetchSets, fetchVideos])
 
   const allSets = useMemo(
@@ -328,7 +328,7 @@ export function useModelsCatalog(kind: ModelsKind) {
       invalidateCatalogCache('image-sets')
       invalidateCatalogCache('product-sets')
       await fetchSets(true)
-    } else {
+    } else if (kind === 'video') {
       invalidateCatalogCache('templates:video')
       await fetchVideos(true)
     }

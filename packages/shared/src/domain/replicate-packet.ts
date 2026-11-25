@@ -128,6 +128,9 @@ export type ReplicatePacketView = {
   id: string
   name: string
   note: string
+  /** packet: uploaded archive. template: detail images copied from the library. */
+  origin: 'packet' | 'template'
+  detailTemplateId: string | null
   state: string
   counts: ReplicatePacketCounts
   profile: Record<string, string>

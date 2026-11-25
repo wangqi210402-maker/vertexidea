@@ -321,11 +321,155 @@ export async function registerReplicateRoutes(
       201,
     )
   })
+
+  app.get(ApiPath.replicateDetailTemplateCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.categories(auth),
+      req.requestId,
+    )
+  })
+
+  app.post(ApiPath.replicateDetailTemplateCategories, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as { name?: string }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.createCategory(auth, body?.name ?? ''),
+      req.requestId,
+      201,
+    )
+  })
+
+  app.patch(ApiPath.replicateDetailTemplateCategory(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const body = req.body as { name?: string }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.renameCategory(auth, id, body?.name ?? ''),
+      req.requestId,
+    )
+  })
+
+  app.delete(ApiPath.replicateDetailTemplateCategory(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    await replicate.detailTemplates.removeCategory(auth, id)
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.get(ApiPath.replicateDetailTemplates, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const query = req.query as {
+      q?: string
+      category?: string
+      limit?: string
+      offset?: string
+    }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.list(auth, {
+        q: query.q,
+        category: query.category,
+        limit: positiveQuery(query.limit),
+        offset: nonNegativeQuery(query.offset),
+      }),
+      req.requestId,
+    )
+  })
+
+  app.get(ApiPath.replicateDetailTemplate(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.get(auth, id),
+      req.requestId,
+    )
+  })
+
+  app.post(ApiPath.replicateDetailTemplates, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const body = req.body as {
+      packetId?: string
+      name?: string
+      categoryId?: string | null
+      categoryName?: string
+    }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.saveFromPacket(
+        auth,
+        body?.packetId ?? '',
+        body?.name ?? '',
+        { categoryId: body?.categoryId, categoryName: body?.categoryName },
+      ),
+      req.requestId,
+      201,
+    )
+  })
+
+  app.patch(ApiPath.replicateDetailTemplate(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const body = req.body as { name?: string; categoryId?: string | null }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.update(auth, id, {
+        ...(body?.name !== undefined ? { name: body.name } : {}),
+        ...(body && 'categoryId' in body ? { categoryId: body.categoryId ?? null } : {}),
+      }),
+      req.requestId,
+    )
+  })
+
+  app.delete(ApiPath.replicateDetailTemplate(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    await replicate.detailTemplates.remove(auth, id)
+    return sendSuccess(reply, { ok: true as const }, req.requestId)
+  })
+
+  app.post(ApiPath.replicateDetailTemplatePackets(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const body = req.body as { name?: string }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.startPacket(auth, id, body?.name ?? ''),
+      req.requestId,
+      201,
+    )
+  })
+
+  app.post(ApiPath.replicatePacketDetailTemplate(':id'), async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const { id } = req.params as { id: string }
+    const body = req.body as { templateId?: string }
+    return sendSuccess(
+      reply,
+      await replicate.detailTemplates.replaceOnPacket(
+        auth,
+        id,
+        body?.templateId ?? '',
+      ),
+      req.requestId,
+    )
+  })
 }
 
 function positiveQuery(value: string | undefined): number | undefined {
   if (!value) return undefined
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < 1) return undefined
+  return Math.floor(parsed)
+}
+
+function nonNegativeQuery(value: string | undefined): number | undefined {
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined
   return Math.floor(parsed)
 }

@@ -7,6 +7,7 @@ import {
   normalizePacketRelativePath,
   parseSellerText,
   parseShopUrl,
+  replicaOriginOf,
   replicaPacketPrefix,
   type ReplicateCommitRequest,
   type ReplicatePacketTree,
@@ -113,6 +114,7 @@ export class PacketService {
     body: ReplicatePresignRequest,
   ): Promise<{ uploads: ReplicatePresignUpload[] }> {
     const packet = await requirePacket(this.db, auth, id)
+    refuseTemplateUpload(packet.origin)
     const files = Array.isArray(body?.files) ? body.files : []
     if (!files.length) throw AppError.validation('没有要上传的图片')
     if (files.length > MAX_FILES) {
@@ -155,6 +157,7 @@ export class PacketService {
     body: ReplicateCommitRequest,
   ): Promise<ReplicatePacketView> {
     const packet = await requirePacket(this.db, auth, id)
+    refuseTemplateUpload(packet.origin)
     const incoming = Array.isArray(body?.files) ? body.files : []
     const texts = Array.isArray(body?.texts) ? body.texts : []
     if (incoming.length + texts.length > MAX_FILES) {
@@ -361,6 +364,8 @@ export class PacketService {
       id: packet.id,
       name: packet.name,
       note: '',
+      origin: replicaOriginOf(packet.origin),
+      detailTemplateId: packet.detailTemplateId,
       state: packet.state,
       counts,
       profile: asStringRecord(packet.fields),
@@ -402,4 +407,10 @@ export class PacketService {
 
 function numberOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function refuseTemplateUpload(origin: string): void {
+  if (replicaOriginOf(origin) === 'template') {
+    throw AppError.conflict('这个项目选用了详情图模板，不能再上传数据包')
+  }
 }

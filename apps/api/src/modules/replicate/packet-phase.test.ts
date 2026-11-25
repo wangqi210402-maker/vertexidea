@@ -38,6 +38,8 @@ function packet(state: string): ReplicaPacketRow {
     detailUndo: [],
     export: null,
     errorMessage: null,
+    origin: 'packet',
+    detailTemplateId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   }
@@ -170,14 +172,18 @@ describe('packet phase', () => {
     expect(isReplicaStepUnlocked('generate', 'failed')).toBe(true)
     expect(isReplicaStepUnlocked('pack', 'failed')).toBe(true)
     expect(isReplicaStepUnlocked('product', 'failed')).toBe(true)
-    expect(isReplicaStepUnlocked('template', 'failed')).toBe(true)
+    expect(isReplicaStepUnlocked('template', 'failed')).toBe(false)
+    expect(isReplicaStepUnlocked('template', 'failed', 'template')).toBe(true)
+    expect(isReplicaStepUnlocked('pack', 'learned', 'template')).toBe(false)
     expect(isReplicaStepUnlocked('export', 'reviewing')).toBe(true)
     expect(isReplicaStepUnlocked('export', 'product_ready')).toBe(false)
     expect(isStepUnlocked('export', 'failed')).toBe(false)
     expect(isStepUnlocked('render', 'failed')).toBe(true)
     expect(isStepUnlocked('packet', 'failed')).toBe(true)
+    expect(isStepUnlocked('packet', 'failed', 'template')).toBe(false)
     expect(isStepUnlocked('product', 'failed')).toBe(true)
-    expect(isStepUnlocked('template', 'failed')).toBe(true)
+    expect(isStepUnlocked('template', 'failed')).toBe(false)
+    expect(isStepUnlocked('template', 'learned', 'template')).toBe(true)
     expect(isStepUnlocked('export', 'reviewing')).toBe(true)
     expect(isStepUnlocked('export', 'packing')).toBe(true)
   })

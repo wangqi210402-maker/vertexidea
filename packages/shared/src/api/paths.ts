@@ -60,6 +60,16 @@ export const ApiPath = {
   replicateProductPhotos: (id: string) =>
     `${API_BASE}/replicate/products/${pathSegment(id)}/photos`,
   replicateBrands: `${API_BASE}/replicate/brands`,
+  replicateDetailTemplateCategories: `${API_BASE}/replicate/detail-template-categories`,
+  replicateDetailTemplateCategory: (id: string) =>
+    `${API_BASE}/replicate/detail-template-categories/${pathSegment(id)}`,
+  replicateDetailTemplates: `${API_BASE}/replicate/detail-templates`,
+  replicateDetailTemplate: (id: string) =>
+    `${API_BASE}/replicate/detail-templates/${pathSegment(id)}`,
+  replicateDetailTemplatePackets: (id: string) =>
+    `${API_BASE}/replicate/detail-templates/${pathSegment(id)}/packets`,
+  replicatePacketDetailTemplate: (id: string) =>
+    `${API_BASE}/replicate/packets/${pathSegment(id)}/detail-template`,
   mePassword: `${API_BASE}/me/password`,
   mePhoneChallenge: `${API_BASE}/me/phone/challenge`,
   mePhoneChallengeVerify: `${API_BASE}/me/phone/challenge/verify`,
