@@ -110,3 +110,39 @@ export function jobCardTitle(args: {
   if (labels) return formatSourceLabels(labels)
   return jobDisplayName(args.module, args.feature)
 }
+
+const OUTPUT_LABEL_KEYS = [
+  'shotLabel',
+  'angleLabel',
+  'label',
+  'poseName',
+  'fileName',
+] as const
+
+/** First still-level label on an output. Empty strings are skipped. */
+export function outputDisplayLabel(meta: unknown): string | undefined {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined
+  const rec = meta as Record<string, unknown>
+  for (const key of OUTPUT_LABEL_KEYS) {
+    const value = rec[key]
+    if (typeof value !== 'string') continue
+    const trimmed = value.trim()
+    if (trimmed) return trimmed
+  }
+  return undefined
+}
+
+/** Card title for one generated file. A still label wins; otherwise the job title. */
+export function historyCardTitle(args: {
+  module: string
+  feature: string
+  input?: unknown
+  meta?: unknown
+}): string {
+  return outputDisplayLabel(args.meta) ?? jobCardTitle(args)
+}
+
+/** First SKU on the job, for grouping. Null when the job has none. */
+export function primaryJobSku(input: unknown): string | null {
+  return labelsFromInput(input)?.[0]?.sku ?? null
+}

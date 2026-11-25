@@ -113,6 +113,8 @@ export const ApiPath = {
   template: (id: string) => `${API_BASE}/templates/${id}`,
   assets: `${API_BASE}/assets`,
   asset: (id: string) => `${API_BASE}/assets/${id}`,
+  /** Paged image/video history for the current project. Reads job outputs. */
+  generatedMedia: `${API_BASE}/generated-media`,
   /** Project-private library categories (per kind). */
   libraryCategories: `${API_BASE}/library/categories`,
   libraryCategory: (id: string) => `${API_BASE}/library/categories/${id}`,

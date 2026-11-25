@@ -30,7 +30,7 @@ import {
   Video,
   cx,
 } from '@vertexidea/ui'
-import { deleteAsset, fetchAssets } from '../../api/resources'
+import { deleteAsset, fetchAssets, fetchGeneratedMedia } from '../../api/resources'
 import { VideoLightbox } from '../../components/VideoLightbox'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { formatDateTimeShort } from '../../lib/datetime'
@@ -40,7 +40,10 @@ import { ImageLightbox } from '../../components/ImageLightbox'
 import styles from './assets.module.css'
 
 type ViewMode = 'grid' | 'group'
+type SourceView = 'generated' | 'uploaded'
 type KindFilter = '' | AssetKind
+
+const PAGE_SIZE = 100
 
 const KIND_CHIPS: { id: KindFilter; label: string }[] = [
   { id: '', label: '全部' },
@@ -135,6 +138,8 @@ function AssetCard({
   asset,
   index,
   active,
+  allowDelete,
+  showSize,
   onOpen,
   onDelete,
   onDownload,
@@ -142,6 +147,8 @@ function AssetCard({
   asset: Asset
   index: number
   active: boolean
+  allowDelete: boolean
+  showSize: boolean
   onOpen: (asset: Asset) => void
   onDelete: (asset: Asset) => void
   onDownload: (asset: Asset) => void
@@ -181,17 +188,19 @@ function AssetCard({
         >
           <Download size={13} />
         </button>
-        <button
-          type="button"
-          className={cx(styles.actBtn, styles.actBtnDanger)}
-          aria-label={`删除素材 ${asset.name}`}
-          onClick={(e) => {
-            stop(e)
-            onDelete(asset)
-          }}
-        >
-          <Trash size={13} />
-        </button>
+        {allowDelete ? (
+          <button
+            type="button"
+            className={cx(styles.actBtn, styles.actBtnDanger)}
+            aria-label={`删除素材 ${asset.name}`}
+            onClick={(e) => {
+              stop(e)
+              onDelete(asset)
+            }}
+          >
+            <Trash size={13} />
+          </button>
+        ) : null}
       </div>
       <button type="button" className={styles.cardHit} onClick={() => onOpen(asset)}>
         <div className={cx(styles.cover, coverTone(asset))}>
@@ -223,7 +232,7 @@ function AssetCard({
               {asset.name}
             </strong>
             <span className={styles.scrimMeta}>
-              {sku} · {formatBytes(asset.sizeBytes)}
+              {showSize ? `${sku} · ${formatBytes(asset.sizeBytes)}` : sku}
             </span>
           </div>
         </div>
@@ -237,6 +246,8 @@ export default function AssetsPage(_props: ModulePageProps) {
   const { download } = useMediaDownload()
   const [items, setItems] = useState<Asset[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [source, setSource] = useState<SourceView>('generated')
   const [q, setQ] = useState('')
   const [kindFilter, setKindFilter] = useState<KindFilter>('')
   const [sort, setSort] = useState<AssetSort>('new')
@@ -259,29 +270,40 @@ export default function AssetsPage(_props: ModulePageProps) {
         setMediaPreview(null)
         return
       }
-      const page = await fetchAssets(token, {
-        q,
-        kind: kindFilter || undefined,
-        sort,
-        pageSize: 100,
-      })
-      setItems(page.items)
-      setTotal(page.total)
+      const historySort = sort === 'old' ? 'old' : 'new'
+      const result =
+        source === 'generated'
+          ? await fetchGeneratedMedia(token, {
+              q,
+              kind: kindFilter === 'image' || kindFilter === 'video' ? kindFilter : undefined,
+              sort: historySort,
+              page,
+              pageSize: PAGE_SIZE,
+            })
+          : await fetchAssets(token, {
+              q,
+              kind: kindFilter || undefined,
+              sort,
+              page,
+              pageSize: PAGE_SIZE,
+            })
+      setItems(result.items)
+      setTotal(result.total)
       setError(null)
       setFilePreviewId((cur) => {
         if (!cur) return null
-        return page.items.some((a) => a.id === cur && isFileKind(a.kind)) ? cur : null
+        return result.items.some((a) => a.id === cur && isFileKind(a.kind)) ? cur : null
       })
       setMediaPreview((cur) => {
         if (!cur) return null
-        return page.items.some((a) => a.id === cur.id) ? cur : null
+        return result.items.some((a) => a.id === cur.id) ? cur : null
       })
     } catch (err) {
       setError(onError(err))
     } finally {
       setLoading(false)
     }
-  }, [token, onError, q, kindFilter, sort])
+  }, [token, onError, q, kindFilter, sort, source, page])
 
   useEffect(() => {
     void load()
@@ -294,6 +316,37 @@ export default function AssetsPage(_props: ModulePageProps) {
   )
   const fileSelected = fileIndex >= 0 ? fileItems[fileIndex] : null
   const groups = useMemo(() => buildGroups(items), [items])
+  const showSize = source === 'uploaded'
+  const allowDelete = source === 'uploaded'
+  const kindChips =
+    source === 'generated' ? KIND_CHIPS.filter((chip) => chip.id !== 'file') : KIND_CHIPS
+  const sortOptions =
+    source === 'generated'
+      ? SORT_OPTIONS.filter((opt) => opt.id === 'new' || opt.id === 'old')
+      : SORT_OPTIONS
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const emptyTitle =
+    source === 'generated'
+      ? q.trim() || kindFilter
+        ? '没有符合条件的生成结果'
+        : '还没有生成结果'
+      : '没有符合条件的原图'
+  const emptyHint =
+    source === 'generated'
+      ? q.trim() || kindFilter
+        ? '换个名称或货号试试。'
+        : '完成生图或视频后，全部历史会出现在这里。'
+      : '这里是上传的图片和视频。'
+
+  const chooseSource = (next: SourceView) => {
+    setSource(next)
+    setPage(1)
+    setPendingDelete(null)
+    if (next === 'generated') {
+      setKindFilter((cur) => (cur === 'file' ? '' : cur))
+      setSort((cur) => (cur === 'big' || cur === 'small' ? 'new' : cur))
+    }
+  }
 
   const openAsset = useCallback((asset: Asset) => {
     if (asset.kind === 'image') {
@@ -386,7 +439,11 @@ export default function AssetsPage(_props: ModulePageProps) {
   return (
     <Page
       title="素材库"
-      description="生成结果自动入库 · 规整卡牌与货号成组"
+      description={
+        source === 'generated'
+          ? '查看全部生成结果 · 按货号成组'
+          : '上传的原图 · 预览、下载与删除'
+      }
       data-nav-enter="fade-up"
       data-nav-exit="fade"
       actions={
@@ -400,22 +457,40 @@ export default function AssetsPage(_props: ModulePageProps) {
           variant="rail"
           start={
             <>
+              <div className={styles.chips} role="group" aria-label="素材来源">
+                <Chip active={source === 'generated'} onClick={() => chooseSource('generated')}>
+                  全部生成
+                </Chip>
+                <Chip active={source === 'uploaded'} onClick={() => chooseSource('uploaded')}>
+                  上传的原图
+                </Chip>
+              </div>
+              <ToolbarRule />
               <div className={styles.search}>
                 <SearchField
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => {
+                    setQ(e.target.value)
+                    setPage(1)
+                  }}
                   placeholder="搜索文件名 / 货号"
                   aria-label="搜索素材"
-                  onClear={() => setQ('')}
+                  onClear={() => {
+                    setQ('')
+                    setPage(1)
+                  }}
                 />
               </div>
               <ToolbarRule />
               <div className={styles.chips} role="group" aria-label="素材类型">
-                {KIND_CHIPS.map((chip) => (
+                {kindChips.map((chip) => (
                   <Chip
                     key={chip.label}
                     active={kindFilter === chip.id}
-                    onClick={() => setKindFilter(chip.id)}
+                    onClick={() => {
+                      setKindFilter(chip.id)
+                      setPage(1)
+                    }}
                   >
                     {chip.label}
                   </Chip>
@@ -429,9 +504,12 @@ export default function AssetsPage(_props: ModulePageProps) {
               className={styles.sort}
               aria-label="排序"
               value={sort}
-              onChange={(e) => setSort(e.target.value as AssetSort)}
+              onChange={(e) => {
+                setSort(e.target.value as AssetSort)
+                setPage(1)
+              }}
             >
-              {SORT_OPTIONS.map((opt) => (
+              {sortOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
                 </option>
@@ -467,8 +545,8 @@ export default function AssetsPage(_props: ModulePageProps) {
             <div className={styles.emptyIcon}>
               <Folder size={18} />
             </div>
-            <p className={styles.emptyTitle}>没有符合条件的素材</p>
-            <p>换个文件名或货号试试；生成结果会自动入库。</p>
+            <p className={styles.emptyTitle}>{emptyTitle}</p>
+            <p>{emptyHint}</p>
           </div>
         ) : view === 'group' ? (
           <div className={styles.groups}>
@@ -481,8 +559,8 @@ export default function AssetsPage(_props: ModulePageProps) {
                 <header className={styles.groupHead}>
                   <h3 className={styles.groupSku}>{group.sku}</h3>
                   <span className={styles.groupMeta}>
-                    {group.items.length} 个素材 · 图片 {group.images} · 视频{' '}
-                    {group.videos} · {formatBytes(group.bytes)}
+                    {group.items.length} 个素材 · 图片 {group.images} · 视频 {group.videos}
+                    {showSize ? ` · ${formatBytes(group.bytes)}` : ''}
                   </span>
                   <span className={styles.groupLatest}>
                     最新 {formatDateTimeShort(group.items[0]?.createdAt ?? '')}
@@ -495,6 +573,8 @@ export default function AssetsPage(_props: ModulePageProps) {
                       asset={asset}
                       index={i}
                       active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
+                      allowDelete={allowDelete}
+                      showSize={showSize}
                       onOpen={openAsset}
                       onDelete={setPendingDelete}
                       onDownload={downloadAsset}
@@ -512,6 +592,8 @@ export default function AssetsPage(_props: ModulePageProps) {
                 asset={asset}
                 index={i}
                 active={mediaPreview?.id === asset.id || filePreviewId === asset.id}
+                allowDelete={allowDelete}
+                showSize={showSize}
                 onOpen={openAsset}
                 onDelete={setPendingDelete}
                 onDownload={downloadAsset}
@@ -519,6 +601,30 @@ export default function AssetsPage(_props: ModulePageProps) {
             ))}
           </div>
         )}
+
+        {total > PAGE_SIZE ? (
+          <div className={styles.pager}>
+            <span>
+              第 {Math.min(page, pageCount)} / {pageCount} 页
+            </span>
+            <Button
+              size="sm"
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((cur) => Math.max(1, cur - 1))}
+            >
+              上一页
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              disabled={page >= pageCount || loading}
+              onClick={() => setPage((cur) => Math.min(pageCount, cur + 1))}
+            >
+              下一页
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {/* Portal past shell page-transition `transform` (vi-fade-up forwards):

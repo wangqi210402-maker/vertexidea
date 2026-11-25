@@ -222,6 +222,22 @@ export function createTemplate(
   })
 }
 
+export function fetchGeneratedMedia(
+  token: string,
+  opts: {
+    q?: string
+    page?: number
+    pageSize?: number
+    kind?: string
+    sort?: 'new' | 'old'
+  } = {},
+): Promise<Page<Asset>> {
+  return apiFetch<Page<Asset>>(withQuery(ApiPath.generatedMedia, opts), {
+    method: 'GET',
+    token,
+  })
+}
+
 export function fetchAssets(
   token: string,
   opts: {

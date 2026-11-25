@@ -3,7 +3,21 @@ import {
   fanoutChildIdGroups,
   fanoutDispatchBullId,
 } from './lifecycle/fanout-presence.js'
-import { eq, desc, and, isNull, asc, inArray, or, gte } from 'drizzle-orm'
+import {
+  eq,
+  desc,
+  and,
+  isNull,
+  asc,
+  inArray,
+  or,
+  gte,
+  count,
+  isNotNull,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 import { jobs, jobOutputs, jobTimelineEvents } from '@vertexidea/db'
 import {
   EFFECT_STILL_SWAP_MODEL_KEY,
@@ -41,6 +55,8 @@ import {
   parseWhiteBgJobInput,
   parseVideogenJobInput,
   mergeSourceLabels,
+  historyCardTitle,
+  primaryJobSku,
   primaryUnitOutput,
   resolveExpectedOutputCount,
   resolveVideogenReferenceDurationSec,
@@ -61,6 +77,9 @@ import {
   jobLedgerLabels,
   uncommittedReserve,
   type CancelJobResult,
+  type Asset,
+  emptyPage,
+  normalizePageQuery,
 } from '@vertexidea/shared'
 import { resolvePersistedOutputUrls } from './resolve-persisted-output-urls.js'
 import type { Db } from '../../infra/pg.js'
@@ -207,6 +226,33 @@ function readChannelQuote(body: CreateJobRequest): ChannelQuoteInput {
 
 function namesChannelModel(quote: ChannelQuoteInput): boolean {
   return Boolean(quote.modelId || (quote.channelId && quote.modelKey))
+}
+
+function generatedMediaSearch(raw: string): SQL {
+  const pattern = `%${raw.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`
+  const escapeChar = '\\'
+  const hit = (expr: SQL) => sql`${expr} ILIKE ${pattern} ESCAPE ${escapeChar}`
+  return sql`(
+    ${hit(sql`coalesce(${jobs.input}->>'sku', '')`)}
+    OR ${hit(sql`coalesce(${jobs.input}->>'brand', '')`)}
+    OR EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(${jobs.input}->'sourceLabels') = 'array'
+          THEN ${jobs.input}->'sourceLabels'
+          ELSE '[]'::jsonb
+        END
+      ) AS elem
+      WHERE ${hit(sql`coalesce(elem->>'sku', '')`)}
+         OR ${hit(sql`coalesce(elem->>'brand', '')`)}
+    )
+    OR ${hit(sql`coalesce(${jobOutputs.meta}->>'shotLabel', '')`)}
+    OR ${hit(sql`coalesce(${jobOutputs.meta}->>'angleLabel', '')`)}
+    OR ${hit(sql`coalesce(${jobOutputs.meta}->>'label', '')`)}
+    OR ${hit(sql`coalesce(${jobOutputs.meta}->>'poseName', '')`)}
+    OR ${hit(sql`coalesce(${jobOutputs.meta}->>'fileName', '')`)}
+  )`
 }
 
 export class JobService {
@@ -1153,6 +1199,135 @@ export class JobService {
       feature: row.feature,
       input: row.input,
     }))
+  }
+
+  /** Every stored image and video for the project, one page at a time. */
+  async listGeneratedMedia(
+    auth: AuthContext,
+    query: {
+      q?: string
+      page?: number
+      pageSize?: number
+      kind?: string
+      sort?: string
+    },
+  ): Promise<Page<Asset>> {
+    const pageQuery = normalizePageQuery({
+      page: Number.isFinite(query.page) ? query.page : undefined,
+      pageSize: Number.isFinite(query.pageSize) ? query.pageSize : undefined,
+    })
+    if (query.kind && query.kind !== 'image' && query.kind !== 'video') {
+      return emptyPage(pageQuery.page, pageQuery.pageSize)
+    }
+
+    const where = this.generatedMediaWhere(auth, query)
+    const [countRow] = await this.db
+      .select({ total: count() })
+      .from(jobOutputs)
+      .innerJoin(jobs, eq(jobOutputs.jobId, jobs.id))
+      .where(where)
+    const total = Number(countRow?.total ?? 0)
+    const newestFirst = query.sort !== 'old'
+    const rows = await this.db
+      .select({
+        id: jobOutputs.id,
+        jobId: jobOutputs.jobId,
+        kind: jobOutputs.kind,
+        url: jobOutputs.url,
+        objectKey: jobOutputs.objectKey,
+        thumbObjectKey: jobOutputs.thumbObjectKey,
+        bucket: jobOutputs.bucket,
+        mimeType: jobOutputs.mimeType,
+        width: jobOutputs.width,
+        height: jobOutputs.height,
+        durationMs: jobOutputs.durationMs,
+        meta: jobOutputs.meta,
+        createdAt: jobOutputs.createdAt,
+        module: jobs.module,
+        feature: jobs.feature,
+        input: jobs.input,
+      })
+      .from(jobOutputs)
+      .innerJoin(jobs, eq(jobOutputs.jobId, jobs.id))
+      .where(where)
+      .orderBy(
+        newestFirst ? desc(jobOutputs.createdAt) : asc(jobOutputs.createdAt),
+        newestFirst ? desc(jobOutputs.id) : asc(jobOutputs.id),
+      )
+      .limit(pageQuery.pageSize)
+      .offset((pageQuery.page - 1) * pageQuery.pageSize)
+
+    const signed = await this.mapOutputRows(
+      rows.map((row) => ({
+        id: row.id,
+        jobId: row.jobId,
+        kind: row.kind,
+        url: row.url,
+        objectKey: row.objectKey,
+        thumbObjectKey: row.thumbObjectKey,
+        bucket: row.bucket,
+        mimeType: row.mimeType,
+        width: row.width,
+        height: row.height,
+        durationMs: row.durationMs,
+        meta: row.meta,
+        createdAt: row.createdAt,
+      })),
+    )
+
+    const items: Asset[] = rows.map((row, index) => {
+      const output = signed[index]!
+      const kind = row.kind === 'video' ? 'video' : 'image'
+      const createdAt = row.createdAt.toISOString()
+      return {
+        id: row.id,
+        name: historyCardTitle({
+          module: row.module,
+          feature: row.feature,
+          input: row.input,
+          meta: row.meta,
+        }).slice(0, 256),
+        kind,
+        mimeType: row.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+        sizeBytes: 0,
+        url: output.url ?? '',
+        thumbUrl: output.thumbUrl,
+        objectKey: output.objectKey,
+        thumbObjectKey: output.thumbObjectKey,
+        sku: primaryJobSku(row.input),
+        width: row.width,
+        height: row.height,
+        durationMs: row.durationMs,
+        tags: [],
+        createdAt,
+        updatedAt: createdAt,
+      }
+    })
+
+    return {
+      items,
+      page: pageQuery.page,
+      pageSize: pageQuery.pageSize,
+      total,
+      nextCursor: null,
+    }
+  }
+
+  private generatedMediaWhere(
+    auth: AuthContext,
+    query: { q?: string; kind?: string },
+  ): SQL | undefined {
+    const kind =
+      query.kind === 'image' || query.kind === 'video' ? query.kind : null
+    const needle = query.q?.trim()
+    return and(
+      eq(jobs.orgId, auth.orgId),
+      eq(jobs.projectId, auth.projectId),
+      kind ? eq(jobOutputs.kind, kind) : inArray(jobOutputs.kind, ['image', 'video']),
+      isNotNull(jobOutputs.objectKey),
+      ne(jobOutputs.objectKey, ''),
+      needle ? generatedMediaSearch(needle) : undefined,
+    )
   }
 
   private async loadOutputs(jobId: string): Promise<JobOutput[]> {

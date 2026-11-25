@@ -3,10 +3,13 @@ import { parseEffectgenJobInput } from './effectgen.js'
 import { parseCreativeImagegenJobInput } from './imagegen-creative.js'
 import {
   collectSourceLabels,
+  historyCardTitle,
   jobCardTitle,
   jobDisplayName,
   mergeSourceLabels,
+  outputDisplayLabel,
   parseSourceLabels,
+  primaryJobSku,
 } from './job-display-name.js'
 import { parseModelWhiteJobInput } from './model-white.js'
 import { parseVideogenJobInput } from './videogen.js'
@@ -74,6 +77,54 @@ describe('jobCardTitle', () => {
     expect(
       jobCardTitle({ module: 'effectgen', feature: 'effect' }),
     ).toBe('商品替换')
+  })
+})
+
+describe('historyCardTitle', () => {
+  it('prefers the first filled still label over the job title', () => {
+    expect(
+      historyCardTitle({
+        module: 'effectgen',
+        feature: 'buyer-show',
+        input: { brand: '百丽', sku: 'HB-1' },
+        meta: { shotLabel: ' 侧面 ', angleLabel: '正面' },
+      }),
+    ).toBe('侧面')
+    expect(outputDisplayLabel({ angleLabel: '', label: '全身' })).toBe('全身')
+    expect(outputDisplayLabel({ poseName: '站姿' })).toBe('站姿')
+    expect(outputDisplayLabel({ fileName: 'look.png' })).toBe('look.png')
+    expect(outputDisplayLabel(null)).toBeUndefined()
+  })
+
+  it('falls back to the job title when the still has no label', () => {
+    expect(
+      historyCardTitle({
+        module: 'replicate',
+        feature: 'generate',
+        input: { brand: '百丽', sku: 'HB-1' },
+        meta: { shotLabel: '  ' },
+      }),
+    ).toBe('百丽 HB-1')
+    expect(
+      historyCardTitle({
+        module: 'effectgen',
+        feature: 'white-bg',
+      }),
+    ).toBe('白底图')
+  })
+
+  it('reads the first sku for grouping', () => {
+    expect(
+      primaryJobSku({
+        sourceLabels: [
+          { brand: '百丽', sku: 'HB-1' },
+          { brand: '', sku: 'ND-2' },
+        ],
+      }),
+    ).toBe('HB-1')
+    expect(primaryJobSku({ sku: 'HB-9' })).toBe('HB-9')
+    expect(primaryJobSku({})).toBeNull()
+    expect(primaryJobSku(null)).toBeNull()
   })
 })
 

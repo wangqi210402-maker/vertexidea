@@ -1859,6 +1859,21 @@ export async function registerRoutes(
     return sendSuccess(reply, page, req.requestId)
   })
 
+  app.get(ApiPath.generatedMedia, async (req, reply) => {
+    const auth = await requireAuth(ctx, req)
+    const q = req.query as Record<string, string | undefined>
+    const pageNum = q.page ? Number(q.page) : undefined
+    const pageSize = q.pageSize ? Number(q.pageSize) : undefined
+    const page = await ctx.jobs.listGeneratedMedia(auth, {
+      q: q.q,
+      page: pageNum,
+      pageSize,
+      kind: q.kind,
+      sort: q.sort,
+    })
+    return sendSuccess(reply, page, req.requestId)
+  })
+
   app.get(ApiPath.asset(':id'), async (req, reply) => {
     const auth = await requireAuth(ctx, req)
     const { id } = req.params as { id: string }

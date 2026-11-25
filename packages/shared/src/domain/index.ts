@@ -119,6 +119,9 @@ export type { JobSourceLabel } from './job-display-name.js'
 export {
   jobDisplayName,
   jobCardTitle,
+  outputDisplayLabel,
+  historyCardTitle,
+  primaryJobSku,
   parseSourceLabels,
   collectSourceLabels,
   mergeSourceLabels,
