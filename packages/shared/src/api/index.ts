@@ -60,6 +60,10 @@ export {
   rollupBatchFromUnits,
 } from './job.js'
 export {
+  singleOutputJobInput,
+  type SingleOutputRegenSlot,
+} from './job-single-regen.js'
+export {
   type CancelJobRequest,
   type CancelJobResult,
   CANCELLABLE_JOB_STATUSES,

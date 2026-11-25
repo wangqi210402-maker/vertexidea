@@ -11,8 +11,7 @@ import {
   buyerShowCount,
   buyerShowShotIds,
   buyerShowThumbViews,
-  modelWhiteSlotsForRounds,
-  modelWhiteRounds,
+  modelWhiteDeliveryPoses,
   modelWhiteThumbViews,
   resolveExpectedOutputCount,
   WHITE_BG_ANGLE_IDS,
@@ -55,6 +54,14 @@ export type ThumbSlot = {
   failLabel: string | null
   /** Replaces the percent / 排队中 label while a white-bg slot is in flight. */
   hint?: string | null
+  /**
+   * Which still this thumb is. Regenerate submits this still, not the group.
+   * Count-based jobs omit it and narrow `count` instead.
+   */
+  regen?: {
+    angle?: string
+    pose?: string
+  }
 }
 
 export function jobKind(job: Job): 'image' | 'video' {
@@ -202,6 +209,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
       ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
       : null
     const slotKey = `${job.id}:slot:${view.angle}:r${view.round}`
+    const regen = { angle: view.angle }
     if (view.view === 'ready' && output?.url) {
       return {
         key: output.id,
@@ -212,6 +220,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
         failBadge: null,
         failLabel: null,
         hint: null,
+        regen,
       }
     }
     if (view.view === 'failed') {
@@ -224,6 +233,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
         failBadge: slotFailBadge(job),
         failLabel: slotFailLabel(job),
         hint: null,
+        regen,
       }
     }
     return {
@@ -235,6 +245,7 @@ function buildWhiteBgThumbSlots(job: Job): ThumbSlot[] {
       failBadge: null,
       failLabel: null,
       hint: view.view === 'recognize' ? '识图中' : '生成中',
+      regen,
     }
   })
 }
@@ -243,13 +254,14 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
   const views = modelWhiteThumbViews({
     status: job.status,
     progress: job.progress,
-    poses: modelWhiteSlotsForRounds(modelWhiteRounds(job.input)),
+    poses: modelWhiteDeliveryPoses(job.input),
     outputs: job.outputs,
   })
   return views.map((view) => {
     const output = view.outputId
       ? (job.outputs.find((item) => item.id === view.outputId) ?? null)
       : null
+    const regen = { pose: view.pose }
     if (view.view === 'ready' && output?.url) {
       return {
         key: output.id,
@@ -260,6 +272,7 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
         failBadge: null,
         failLabel: null,
         hint: null,
+        regen,
       }
     }
     if (view.view === 'failed') {
@@ -272,6 +285,7 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
         failBadge: slotFailBadge(job),
         failLabel: slotFailLabel(job),
         hint: null,
+        regen,
       }
     }
     return {
@@ -283,6 +297,7 @@ function buildModelWhiteThumbSlots(job: Job): ThumbSlot[] {
       failBadge: null,
       failLabel: null,
       hint: view.view === 'recognize' ? '识图中' : '生成中',
+      regen,
     }
   })
 }

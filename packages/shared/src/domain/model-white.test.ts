@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isModelWhiteSlotId,
   modelWhiteBillablePoseCount,
+  modelWhiteDeliveryPoses,
   modelWhiteSlotsForRounds,
   modelWhiteThumbViews,
   parseModelWhiteJobInput,
@@ -54,6 +55,22 @@ describe('parseModelWhiteJobInput', () => {
     expect(modelWhiteBillablePoseCount({ rounds: 4 })).toBe(8)
     expect(parseModelWhiteJobInput({ ...base, rounds: 3 }).rounds).toBe(3)
     expect(() => parseModelWhiteJobInput({ ...base, rounds: 5 })).toThrow(/1–4/)
+  })
+
+  it('keeps and bills a single onlyPose', () => {
+    const parsed = parseModelWhiteJobInput({ ...base, rounds: 2, onlyPose: 'sit-2' })
+    expect(parsed.onlyPose).toBe('sit-2')
+    expect(modelWhiteDeliveryPoses(parsed)).toEqual(['sit-2'])
+    expect(modelWhiteBillablePoseCount(parsed)).toBe(1)
+    expect(modelWhiteDeliveryPoses({ rounds: 2 })).toEqual([
+      'stand-1',
+      'stand-2',
+      'sit-1',
+      'sit-2',
+    ])
+    expect(() =>
+      parseModelWhiteJobInput({ ...base, rounds: 1, onlyPose: 'sit-2' }),
+    ).toThrow(/姿势无效/)
   })
 })
 

@@ -9,6 +9,7 @@ import {
   isAbnormalJobStatus,
   isCancellableJobStatus,
   isExportImageFormat,
+  singleOutputJobInput,
   type ExportImageFormat,
   type Job,
 } from '@vertexidea/shared'
@@ -343,7 +344,7 @@ function JobCard({
   onDownloadSelected: (slots: ThumbSlot[]) => void
   onPreviewSlot: (slot: ThumbSlot, title: string, jobId: string) => void
   onOpenDetail: () => void
-  onRegenerate?: () => void
+  onRegenerate?: (slot: ThumbSlot) => void
   stopping: boolean
   onStop?: () => void
 }) {
@@ -396,8 +397,8 @@ function JobCard({
             selected={selectedKeys.has(slot.key)}
             regenerating={regenerating}
             onRegenerate={
-              slot.phase === 'failed' || slot.phase === 'ready'
-                ? regen
+              regen && (slot.phase === 'failed' || slot.phase === 'ready')
+                ? () => regen(slot)
                 : undefined
             }
             onToggle={() => onToggleSlot(slot.key)}
@@ -669,7 +670,7 @@ export default function JobsPage(_props: ModulePageProps) {
   )
 
   const regenerateJob = useCallback(
-    async (job: Job) => {
+    async (job: Job, slot: ThumbSlot) => {
       if (!canRegenerateJob(job) || regeneratingId) return
       if (refuseIfNoPoints()) return
       setRegeneratingId(job.id)
@@ -681,7 +682,12 @@ export default function JobsPage(_props: ModulePageProps) {
           {
             module: job.module,
             feature: job.feature,
-            input: job.input,
+            input: singleOutputJobInput({
+              module: job.module,
+              feature: job.feature,
+              input: job.input,
+              slot: slot.regen,
+            }),
           },
           crypto.randomUUID(),
         )
@@ -1198,7 +1204,7 @@ export default function JobsPage(_props: ModulePageProps) {
                 onOpenDetail={() => void openDetail(job)}
                 onRegenerate={
                   canRegenerateJob(job)
-                    ? () => void regenerateJob(job)
+                    ? (slot) => void regenerateJob(job, slot)
                     : undefined
                 }
                 stopping={stoppingId === job.id}

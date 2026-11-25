@@ -103,6 +103,11 @@ export type ModelWhiteJobInput = {
   resolution: ModelWhiteResolution
   /** 1–4. Each round is one standing still and one seated still. */
   rounds: number
+  /**
+   * When set, this job renders and bills only this slot (`stand-1`, `sit-2`).
+   * Absent means every slot for `rounds`.
+   */
+  onlyPose?: string
   userPrompt?: string
   /** Product images that have a SKU. Display only — workers do not read it. */
   sourceLabels?: JobSourceLabel[]
@@ -126,9 +131,24 @@ export function modelWhiteRounds(raw?: unknown): number {
   return value
 }
 
-/** Two stills per round. Invalid rows must not quote zero. */
+/**
+ * Slots this input will render. `onlyPose` keeps a single clicked still;
+ * otherwise every stand and sit for `rounds`.
+ */
+export function modelWhiteDeliveryPoses(input?: unknown): string[] {
+  const rounds = modelWhiteRounds(input)
+  const all = modelWhiteSlotsForRounds(rounds)
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return all
+  const raw = (input as { onlyPose?: unknown }).onlyPose
+  if (typeof raw !== 'string') return all
+  const pose = raw.trim()
+  if (!pose || !all.includes(pose)) return all
+  return [pose]
+}
+
+/** One still per delivered pose. Invalid rows must not quote zero. */
 export function modelWhiteBillablePoseCount(input?: unknown): number {
-  return modelWhiteSlotsForRounds(modelWhiteRounds(input)).length
+  return modelWhiteDeliveryPoses(input).length
 }
 
 function optionalObjectKey(raw: unknown): string | undefined {
@@ -214,6 +234,8 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
   const identityImageObjectKey = optionalObjectKey(o.identityImageObjectKey)
   const fullbodyImageObjectKey = optionalObjectKey(o.fullbodyImageObjectKey)
   const garmentImageObjectKey = optionalObjectKey(o.garmentImageObjectKey)
+  const rounds = modelWhiteRounds(o)
+  const onlyPose = parseOnlyPose(o.onlyPose, rounds)
 
   return {
     feature: 'model-white',
@@ -227,8 +249,17 @@ export function parseModelWhiteJobInput(raw: unknown): ModelWhiteJobInput {
     ...(garmentImageObjectKey ? { garmentImageObjectKey } : {}),
     hemNote: hemNoteRaw || undefined,
     resolution: normalizeResolution(o.resolution),
-    rounds: modelWhiteRounds(o),
+    rounds,
+    ...(onlyPose ? { onlyPose } : {}),
     userPrompt: userPromptRaw.trim() || undefined,
     ...(sourceLabels ? { sourceLabels } : {}),
   }
+}
+
+function parseOnlyPose(raw: unknown, rounds: number): string | undefined {
+  if (raw == null || raw === '') return undefined
+  if (typeof raw !== 'string' || !isModelWhiteSlotId(raw.trim(), rounds)) {
+    throw new Error('姿势无效')
+  }
+  return raw.trim()
 }

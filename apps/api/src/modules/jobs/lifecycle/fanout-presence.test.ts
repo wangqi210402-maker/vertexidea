@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { deriveTruth } from './truth.js'
 import {
+  fanoutChildIdGroups,
   fanoutDispatchBullId,
   overlayFanoutPresence,
   resolveFanoutPresence,
 } from './fanout-presence.js'
+
+describe('fanoutChildIdGroups', () => {
+  it('keeps a model-white regenerate on the clicked pose', () => {
+    const groups = fanoutChildIdGroups('model-white', 'job_1', {
+      feature: 'model-white',
+      productImageUrls: ['https://cdn.example/shoe.jpg'],
+      identityImageUrl: 'https://cdn.example/face.jpg',
+      fullbodyImageUrl: 'https://cdn.example/body.jpg',
+      rounds: 2,
+      onlyPose: 'sit-2',
+    })
+    expect(groups).toEqual([
+      ['job_1__model-white__sit-2', 'job_1:model-white:sit-2'],
+    ])
+  })
+})
 
 describe('fanoutDispatchBullId', () => {
   it('keeps the product job id off the dispatch message', () => {

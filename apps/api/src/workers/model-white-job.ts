@@ -5,9 +5,9 @@ import {
   JobTimelineStep,
   MODEL_WHITE_GENERATE_PROGRESS,
   RealtimeEventType,
-  isModelWhiteSlotId,
   jobLedgerLabels,
   modelWhiteBillablePoseCount,
+  modelWhiteDeliveryPoses,
   parseModelWhiteJobInput,
   type JobFailedPayload,
   type JobProgressPayload,
@@ -186,11 +186,14 @@ export async function processModelWhiteRecognize(deps: Deps): Promise<void> {
     await publish(deps, RealtimeEventType.JobProgress, { progress: 5 })
 
     const prepared = await recognizeModelWhite(pipelineCtx(deps, input), input)
-    const stills = await writeModelWhiteStills(
+    const written = await writeModelWhiteStills(
       pipelineCtx(deps, input),
       input,
       prepared.dossier,
     )
+    const poses = modelWhiteDeliveryPoses(input)
+    const stills = written.filter((still) => poses.includes(still.id))
+    if (stills.length !== poses.length) throw new Error('姿势无效')
     await saveModelWhitePrepared(deps.redis, deps.payload.jobId, {
       ...prepared,
       stills,
@@ -227,7 +230,8 @@ export async function processModelWhitePose(deps: Deps): Promise<void> {
   const pose = step?.phase === 'pose' ? step.pose : ''
   try {
     const input = parseModelWhiteJobInput(deps.payload.input)
-    if (!isModelWhiteSlotId(pose, input.rounds)) throw new Error('姿势无效')
+    if (input.onlyPose && pose !== input.onlyPose) return
+    if (!modelWhiteDeliveryPoses(input).includes(pose)) throw new Error('姿势无效')
     if (!(await jobStillActive(deps))) return
 
     const prepared = await loadModelWhitePrepared(deps.redis, deps.payload.jobId)

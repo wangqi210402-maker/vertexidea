@@ -518,6 +518,7 @@ export {
   MODEL_WHITE_GENERATE_PROGRESS,
   modelWhiteSlotId,
   modelWhiteSlotsForRounds,
+  modelWhiteDeliveryPoses,
   isModelWhiteSlotId,
   modelWhiteRounds,
   modelWhiteBillablePoseCount,

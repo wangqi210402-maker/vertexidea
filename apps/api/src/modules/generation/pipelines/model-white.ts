@@ -1,6 +1,7 @@
 import {
   EFFECT_STILL_MAX_INPUT_IMAGES,
   EFFECT_STILL_SWAP_MODEL_KEY,
+  modelWhiteDeliveryPoses,
   parseModelWhiteJobInput,
   type ModelWhiteJobInput,
 } from '@vertexidea/shared'
@@ -250,7 +251,10 @@ export const modelWhitePipeline: GenerationPipeline = {
     const input = parseModelWhiteJobInput(ctx.input)
     await ctx.onEvent({ type: 'progress', progress: 5, message: '识别中' })
     const prepared = await recognizeModelWhite(ctx, input)
-    const stills = await writeModelWhiteStills(ctx, input, prepared.dossier)
+    const written = await writeModelWhiteStills(ctx, input, prepared.dossier)
+    const poses = modelWhiteDeliveryPoses(input)
+    const stills = written.filter((still) => poses.includes(still.id))
+    if (stills.length !== poses.length) throw new Error('姿势无效')
     const outputs: ProviderOutput[] = []
     const taskIds: string[] = []
     for (let index = 0; index < stills.length; index++) {
