@@ -40,7 +40,9 @@ export function uploadSlotFiles(input: UploadSlotFilesInput): void {
   const allowMultiple =
     input.allowMultiple ??
     (imageMode && input.slot !== 'effect' && input.slot !== 'face')
-  let list = Array.from(input.files).filter((f) => {
+  // Snapshot immediately — callers may clear a live FileList after invoke.
+  const rawFiles = Array.from(input.files)
+  let list = rawFiles.filter((f) => {
     if (imageMode) return isUploadImage(f)
     return f.type.toLowerCase().startsWith('video/')
   })

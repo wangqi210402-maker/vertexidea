@@ -827,10 +827,12 @@ export function MediaPickerDrawer({
     files: FileList | File[],
     target: UploadTarget = 'slot',
   ) => {
+    // FileList is live — snapshot before clearing the input, or it goes empty.
+    const snapshot = Array.from(files)
     if (fileInputRef.current) fileInputRef.current.value = ''
     const page = target === 'slot' || target === 'scene' ? undefined : target
     uploadSlotFiles({
-      files,
+      files: snapshot,
       slot,
       page,
       requireToken,
