@@ -10,6 +10,7 @@ import {
   Drawer,
   Eye,
   ModalConfirm,
+  Plus,
   SearchField,
   Trash,
   cx,
@@ -20,6 +21,7 @@ import {
   fetchDetailTemplates,
   updateDetailTemplate,
 } from '../../api/resources'
+import { CreateDetailTemplateDialog } from './CreateDetailTemplateDialog'
 import { DetailTemplateCategoryDialog } from './DetailTemplateCategoryDialog'
 import { ImageLightbox, type ImagePreview } from '../../components/ImageLightbox'
 import {
@@ -33,7 +35,18 @@ import styles from './models.module.css'
 
 const PAGE = 48
 
-export function DetailTemplateLibrary({ refreshToken }: { refreshToken: number }) {
+type Props = {
+  refreshToken: number
+  /** Controlled open for page-header「上传模板」. */
+  uploadOpen?: boolean
+  onUploadOpenChange?: (open: boolean) => void
+}
+
+export function DetailTemplateLibrary({
+  refreshToken,
+  uploadOpen,
+  onUploadOpenChange,
+}: Props) {
   const { requireToken, onError } = useApiGuard()
   const [q, setQ] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -42,7 +55,11 @@ export function DetailTemplateLibrary({ refreshToken }: { refreshToken: number }
   const [uncategorizedCount, setUncategorizedCount] = useState(0)
   const [manageOpen, setManageOpen] = useState(false)
   const [manageToken, setManageToken] = useState('')
+  const [uploadToken, setUploadToken] = useState('')
+  const [localUploadOpen, setLocalUploadOpen] = useState(false)
   const [catalogTick, setCatalogTick] = useState(0)
+  const createOpen = uploadOpen ?? localUploadOpen
+  const setCreateOpen = onUploadOpenChange ?? setLocalUploadOpen
   const [items, setItems] = useState<DetailTemplateSummary[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -61,6 +78,16 @@ export function DetailTemplateLibrary({ refreshToken }: { refreshToken: number }
     const handle = window.setTimeout(() => setDebounced(q.trim()), 200)
     return () => window.clearTimeout(handle)
   }, [q])
+
+  useEffect(() => {
+    if (!createOpen) return
+    try {
+      setUploadToken(requireToken())
+    } catch (err) {
+      setError(onError(err))
+      setCreateOpen(false)
+    }
+  }, [createOpen, onError, requireToken, setCreateOpen])
 
   useEffect(() => {
     let cancel = false
@@ -249,8 +276,26 @@ export function DetailTemplateLibrary({ refreshToken }: { refreshToken: number }
           <p>
             {category
               ? '这个分类下还没有详情图模板。'
-              : '在复刻台完成生成后，于导出页把详情图存成模板。这里只收详情图。'}
+              : '点击「上传模板」导入详情图，或在复刻台导出页存成模板。'}
           </p>
+          {!category && !debounced ? (
+            <div className={styles.detailMore}>
+              <Button
+                variant="primary"
+                leadingIcon={<Plus size={14} />}
+                onClick={() => {
+                  try {
+                    setUploadToken(requireToken())
+                    setCreateOpen(true)
+                  } catch (err) {
+                    setError(onError(err))
+                  }
+                }}
+              >
+                上传模板
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <MediaWall
@@ -401,6 +446,28 @@ export function DetailTemplateLibrary({ refreshToken }: { refreshToken: number }
         token={manageToken}
         onOpenChange={setManageOpen}
         onChanged={() => setCatalogTick((tick) => tick + 1)}
+      />
+      <CreateDetailTemplateDialog
+        open={createOpen}
+        token={uploadToken}
+        categories={categories}
+        defaultCategoryId={category !== 'none' ? category : ''}
+        onOpenChange={(open) => {
+          if (open) {
+            try {
+              setUploadToken(requireToken())
+            } catch (err) {
+              setError(onError(err))
+              return
+            }
+          }
+          setCreateOpen(open)
+        }}
+        onCreated={() => {
+          setCatalogTick((tick) => tick + 1)
+          setError(null)
+        }}
+        onFailed={(message) => setError(message)}
       />
       <ImageLightbox
         preview={preview}

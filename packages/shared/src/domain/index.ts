@@ -659,6 +659,8 @@ export {
   replicaPacketPrefix,
 } from './replicate-packet.js'
 export type {
+  CreateDetailTemplateFromUploadsRequest,
+  CreateDetailTemplateUploadImage,
   DetailTemplateCandidate,
   DetailTemplateCatalog,
   DetailTemplateCategory,

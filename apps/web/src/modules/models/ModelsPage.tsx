@@ -146,6 +146,7 @@ export default function ModelsPage(_props: ModulePageProps) {
 
   const [createVideoOpen, setCreateVideoOpen] = useState(false)
   const [createSetOpen, setCreateSetOpen] = useState(false)
+  const [createDetailOpen, setCreateDetailOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [libraryTab, setLibraryTab] =
     useState<LibraryManageTab>('categories')
@@ -308,7 +309,17 @@ export default function ModelsPage(_props: ModulePageProps) {
 
   const primaryCta =
     kindFilter === 'detail'
-      ? null
+      ? ({
+          label: '上传模板',
+          onClick: () => {
+            try {
+              requireToken()
+              setCreateDetailOpen(true)
+            } catch (err) {
+              setError(onError(err))
+            }
+          },
+        } as const)
       : kindFilter === 'video'
         ? ({
             label: '新建模板',
@@ -397,7 +408,11 @@ export default function ModelsPage(_props: ModulePageProps) {
           aspectRatio="4 / 5"
         />
       ) : kindFilter === 'detail' ? (
-        <DetailTemplateLibrary refreshToken={detailTick} />
+        <DetailTemplateLibrary
+          refreshToken={detailTick}
+          uploadOpen={createDetailOpen}
+          onUploadOpenChange={setCreateDetailOpen}
+        />
       ) : (
         <>
           <Toolbar

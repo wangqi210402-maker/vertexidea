@@ -11,6 +11,7 @@ import {
   type CreateProductRequest,
   type CreateTemplateRequest,
   type DeleteProductsRequest,
+  type CreateDetailTemplateFromUploadsRequest,
   type DetailTemplateCatalog,
   type DetailTemplateCategory,
   type DetailTemplateDetail,
@@ -554,6 +555,20 @@ export function fetchDetailTemplate(
 ): Promise<DetailTemplateDetail> {
   return apiFetch<DetailTemplateDetail>(ApiPath.replicateDetailTemplate(id), {
     token,
+  })
+}
+
+export function createDetailTemplateFromUploads(
+  token: string,
+  body: CreateDetailTemplateFromUploadsRequest,
+  idempotencyKey: string,
+): Promise<DetailTemplateDetail> {
+  return apiFetch<DetailTemplateDetail>(ApiPath.replicateDetailTemplates, {
+    method: 'POST',
+    token,
+    idempotencyKey,
+    headers: { 'Content-Type': CONTENT_TYPE_JSON },
+    body: JSON.stringify(body),
   })
 }
 

@@ -10,12 +10,14 @@ import {
 import {
   DETAIL_TEMPLATE_IMAGE_CAP,
   DETAIL_TEMPLATE_PAGE_MAX,
+  detailTemplateFileName,
   detailTemplatePrefix,
   normalizeDetailTemplateCategoryName,
   normalizeDetailTemplateName,
   replicaOriginOf,
   replicaPacketPrefix,
   selectDetailTemplateSources,
+  type CreateDetailTemplateFromUploadsRequest,
   type DetailTemplateCatalog,
   type DetailTemplateCategory,
   type DetailTemplateDetail,
@@ -29,6 +31,7 @@ import type { ObjectStorePort } from '../../infra/object-store.js'
 import { isUniqueViolation } from '../../infra/pg-errors.js'
 import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
+import { assertTenantObjectKey } from '../catalog/upload-service.js'
 import { listPacketFiles, requirePacket } from './access.js'
 import type { PacketService } from './packet-service.js'
 
@@ -271,6 +274,89 @@ export class DetailTemplateService {
       .where(eq(detailTemplateImages.templateId, row.id))
     await this.db.delete(detailTemplates).where(eq(detailTemplates.id, row.id))
     await this.deleteKeys(images.map((image) => image.objectKey))
+  }
+
+  /**
+   * Create a detail template from already-uploaded tenant object keys
+   * (SPA Template Center upload). Bytes are copied under detail-templates/.
+   */
+  async createFromUploads(
+    auth: AuthContext,
+    body: CreateDetailTemplateFromUploadsRequest,
+  ): Promise<DetailTemplateDetail> {
+    const title = normalizeDetailTemplateName(body.name)
+    if (!title) throw AppError.validation('请填写模板名称')
+    const rawImages = Array.isArray(body.images) ? body.images : []
+    if (!rawImages.length) throw AppError.validation('请至少上传一张详情图')
+    if (rawImages.length > DETAIL_TEMPLATE_IMAGE_CAP) {
+      throw AppError.validation(
+        `详情图最多上传 ${DETAIL_TEMPLATE_IMAGE_CAP} 张`,
+      )
+    }
+
+    const seenKeys = new Set<string>()
+    const sources: Array<{ fileName: string; objectKey: string; sortIndex: number }> =
+      []
+    for (const raw of rawImages) {
+      const objectKey = String(raw?.objectKey ?? '').trim()
+      if (!objectKey) throw AppError.validation('缺少对象键')
+      assertTenantObjectKey(auth, objectKey)
+      if (seenKeys.has(objectKey)) continue
+      seenKeys.add(objectKey)
+      const fileName = detailTemplateFileName(
+        String(raw?.fileName ?? '').trim() || objectKey,
+        sources.length,
+      )
+      sources.push({
+        fileName,
+        objectKey,
+        sortIndex: sources.length,
+      })
+    }
+    if (!sources.length) throw AppError.validation('请至少上传一张详情图')
+
+    const uniqueNames = uniqueUploadFileNames(sources)
+    const categoryId = await this.resolveCategory(auth, {
+      categoryId: body.categoryId,
+      categoryName: body.categoryName,
+    })
+
+    const templateId = newId('dtpl')
+    const prefix = detailTemplatePrefix(auth.orgId, auth.projectId, templateId)
+    const copied = await this.copyAll(prefix, uniqueNames)
+    const now = new Date()
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.insert(detailTemplates).values({
+          id: templateId,
+          orgId: auth.orgId,
+          projectId: auth.projectId,
+          userId: auth.userId,
+          name: title,
+          categoryId,
+          sourcePacketId: null,
+          coverObjectKey: copied[0]?.objectKey ?? null,
+          imageCount: copied.length,
+          createdAt: now,
+          updatedAt: now,
+        })
+        await tx.insert(detailTemplateImages).values(
+          copied.map((image) => ({
+            id: newId('dtimg'),
+            templateId,
+            orgId: auth.orgId,
+            projectId: auth.projectId,
+            sortIndex: image.sortIndex,
+            fileName: image.fileName,
+            objectKey: image.objectKey,
+          })),
+        )
+      })
+    } catch (err) {
+      await this.deleteKeys(copied.map((image) => image.objectKey))
+      throw err
+    }
+    return this.get(auth, templateId)
   }
 
   async saveFromPacket(
@@ -635,6 +721,23 @@ export class DetailTemplateService {
 
 function categoryNameMap(categories: DetailTemplateCategory[]): Map<string, string> {
   return new Map(categories.map((category) => [category.id, category.name]))
+}
+
+function uniqueUploadFileNames(
+  items: Array<{ fileName: string; objectKey: string; sortIndex: number }>,
+): Array<{ fileName: string; objectKey: string; sortIndex: number }> {
+  const seen = new Map<string, number>()
+  return items.map((item, sortIndex) => {
+    const count = seen.get(item.fileName) ?? 0
+    seen.set(item.fileName, count + 1)
+    if (count === 0) return { ...item, sortIndex }
+    const dot = item.fileName.lastIndexOf('.')
+    const fileName =
+      dot > 0
+        ? `${item.fileName.slice(0, dot)}-${count + 1}${item.fileName.slice(dot)}`
+        : `${item.fileName}-${count + 1}`
+    return { ...item, fileName, sortIndex }
+  })
 }
 
 function packetDetailPath(fileName: string, sortIndex: number): string {

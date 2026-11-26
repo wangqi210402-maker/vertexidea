@@ -164,3 +164,16 @@ export type DetailTemplateList = DetailTemplateCatalog & {
   limit: number
   offset: number
 }
+
+/** Browser upload → POST /replicate/detail-templates (images[], no packet). */
+export type CreateDetailTemplateUploadImage = {
+  objectKey: string
+  fileName?: string
+}
+
+export type CreateDetailTemplateFromUploadsRequest = {
+  name: string
+  categoryId?: string | null
+  categoryName?: string
+  images: CreateDetailTemplateUploadImage[]
+}

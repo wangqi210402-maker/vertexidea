@@ -397,6 +397,23 @@ export async function registerReplicateRoutes(
       name?: string
       categoryId?: string | null
       categoryName?: string
+      images?: Array<{ objectKey?: string; fileName?: string }>
+    }
+    if (Array.isArray(body?.images)) {
+      return sendSuccess(
+        reply,
+        await replicate.detailTemplates.createFromUploads(auth, {
+          name: body?.name ?? '',
+          categoryId: body?.categoryId,
+          categoryName: body?.categoryName,
+          images: body.images.map((image) => ({
+            objectKey: image?.objectKey ?? '',
+            ...(image?.fileName != null ? { fileName: image.fileName } : {}),
+          })),
+        }),
+        req.requestId,
+        201,
+      )
     }
     return sendSuccess(
       reply,
