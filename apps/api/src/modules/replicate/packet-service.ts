@@ -23,6 +23,7 @@ import type { AuthContext } from '../identity/auth-service.js'
 import type { UploadService } from '../catalog/upload-service.js'
 import {
   asStringRecord,
+  ensureDetailRegenerateSelection,
   folderName,
   listPacketFiles,
   parentFolder,
@@ -188,6 +189,7 @@ export class PacketService {
         if (!present) throw AppError.validation(`${relativePath} 还没有传到对象存储`)
       }
       seen.add(relativePath)
+      const role = defaultPacketImageRole(relativePath)
       imageRows.push({
         id: newId('pktf'),
         packetId: packet.id,
@@ -195,9 +197,10 @@ export class PacketService {
         projectId: auth.projectId,
         relativePath,
         kind: 'image',
-        role: defaultPacketImageRole(relativePath),
+        role,
         objectKey,
-        regenerate: false,
+        // Detail folders are selected for regenerate by default (same as template start).
+        regenerate: role === 'detail',
         approved: false,
         sortIndex: order,
         createdAt: new Date(),
@@ -263,9 +266,12 @@ export class PacketService {
 
   async tree(auth: AuthContext, id: string): Promise<ReplicatePacketTree> {
     const packet = await requirePacket(this.db, auth, id)
-    const files = (await listPacketFiles(this.db, packet.id)).filter(
-      (file) => file.kind === 'image' && file.objectKey,
-    )
+    const files = (
+      await ensureDetailRegenerateSelection(
+        this.db,
+        await listPacketFiles(this.db, packet.id),
+      )
+    ).filter((file) => file.kind === 'image' && file.objectKey)
     const signed = await this.signAll(
       files.flatMap((file) => (file.objectKey ? [file.objectKey] : [])),
     )

@@ -47,6 +47,32 @@ export async function listPacketFiles(
     )
 }
 
+/**
+ * Legacy packets committed with regenerate=false for every image. When nothing is
+ * selected yet and generation has not started, mark detail-role images so the
+ * generate step is not blank.
+ */
+export async function ensureDetailRegenerateSelection(
+  db: Db,
+  files: ReplicaPacketFileRow[],
+): Promise<ReplicaPacketFileRow[]> {
+  const images = files.filter((file) => file.kind === 'image')
+  if (!images.length) return files
+  if (images.some((file) => file.regenerate || file.jobId)) return files
+  const detailIds = images
+    .filter((file) => file.role === 'detail')
+    .map((file) => file.id)
+  if (!detailIds.length) return files
+  await db
+    .update(replicaPacketFiles)
+    .set({ regenerate: true })
+    .where(inArray(replicaPacketFiles.id, detailIds))
+  const selected = new Set(detailIds)
+  return files.map((file) =>
+    selected.has(file.id) ? { ...file, regenerate: true } : file,
+  )
+}
+
 /** Lift or keep the phase from the jobs linked on the packet files. */
 export async function reconcilePacket(
   db: Db,

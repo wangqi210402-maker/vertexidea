@@ -20,7 +20,14 @@ import type { ObjectStorePort } from '../../infra/object-store.js'
 import { AppError } from '../../http/errors.js'
 import type { AuthContext } from '../identity/auth-service.js'
 import type { JobService } from '../jobs/job-service.js'
-import { asStringRecord, listPacketFiles, parentFolder, reconcilePacket, requirePacket } from './access.js'
+import {
+  asStringRecord,
+  ensureDetailRegenerateSelection,
+  listPacketFiles,
+  parentFolder,
+  reconcilePacket,
+  requirePacket,
+} from './access.js'
 import {
   applyPacketEvent,
   packetExportRefusal,
@@ -108,7 +115,12 @@ export class GenerateService {
   async gallery(auth: AuthContext, id: string): Promise<ReplicateGallery> {
     const packet = await this.packets.view(auth, id)
     const row = await requirePacket(this.db, auth, id)
-    const files = (await listPacketFiles(this.db, row.id)).filter((file) => file.kind === 'image')
+    const files = (
+      await ensureDetailRegenerateSelection(
+        this.db,
+        await listPacketFiles(this.db, row.id),
+      )
+    ).filter((file) => file.kind === 'image')
     const jobIds = files.flatMap((file) => (file.jobId ? [file.jobId] : []))
     const jobRows = jobIds.length
       ? await this.db

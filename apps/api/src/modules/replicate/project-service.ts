@@ -58,7 +58,7 @@ export class ProjectService {
       for (const fileId of ids) {
         await this.db
           .update(replicaPacketFiles)
-          .set({ role })
+          .set(role === 'detail' ? { role, regenerate: true } : { role })
           .where(eq(replicaPacketFiles.id, fileId))
       }
     }
