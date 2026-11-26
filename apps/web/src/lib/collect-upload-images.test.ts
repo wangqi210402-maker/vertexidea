@@ -2,9 +2,12 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   groupByProductFolder,
+  groupByTopFolder,
+  groupDetailTemplateFolders,
   isUploadImage,
   productFolderSku,
-} from './collect-upload-images.js'
+  topFolderName,
+} from './collect-upload-images.ts'
 
 describe('collect-upload-images', () => {
   it('detects product folder sku from relative path', () => {
@@ -51,6 +54,42 @@ describe('collect-upload-images', () => {
         { sku: 'SKU-100', n: 2 },
         { sku: 'SKU-200', n: 1 },
       ],
+    )
+  })
+
+  it('groups dragged template folders by top path segment', () => {
+    assert.equal(topFolderName('短靴详情/a.jpg'), '短靴详情')
+    assert.equal(topFolderName('a.jpg'), null)
+    const groups = groupByTopFolder(
+      [{ path: '短靴/a.jpg' }, { path: '短靴/b.jpg' }, { path: '长靴/c.png' }],
+      (f) => f.path,
+    )
+    assert.ok(groups)
+    assert.deepEqual(
+      groups!.map((g) => ({ sku: g.sku, n: g.items.length })),
+      [
+        { sku: '短靴', n: 2 },
+        { sku: '长靴', n: 1 },
+      ],
+    )
+  })
+
+  it('detail template grouping prefers parent/sku then top folder', () => {
+    const nested = groupDetailTemplateFolders(
+      ['父/模板甲/1.jpg', '父/模板乙/2.jpg'],
+      (p) => p,
+    )
+    assert.deepEqual(
+      nested!.map((g) => g.sku),
+      ['模板甲', '模板乙'],
+    )
+    const flat = groupDetailTemplateFolders(
+      ['模板甲/1.jpg', '模板乙/2.jpg'],
+      (p) => p,
+    )
+    assert.deepEqual(
+      flat!.map((g) => g.sku),
+      ['模板甲', '模板乙'],
     )
   })
 })

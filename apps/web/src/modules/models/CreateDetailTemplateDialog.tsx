@@ -10,15 +10,25 @@ import {
   Field,
   Input,
   Select,
+  Trash,
   Upload,
   cx,
 } from '@vertexidea/ui'
 import {
+  createDetailTemplateCategory,
+  fetchDetailTemplateCategories,
+} from '../../api/resources'
+import {
   filesFromDataTransfer,
   filesFromList,
+  filesFromZipArchive,
+  groupDetailTemplateFolders,
   isUploadImage,
+  isZipArchiveFile,
+  uploadRelativePath,
 } from '../../lib/collect-upload-images'
 import { createDetailTemplateFromFiles } from './createDetailTemplate'
+import { DetailTemplateCategoryDialog } from './DetailTemplateCategoryDialog'
 import styles from './models.module.css'
 
 type Props = {
@@ -29,18 +39,21 @@ type Props = {
   onOpenChange: (open: boolean) => void
   onCreated?: (tpl: DetailTemplateDetail) => void
   onFailed?: (message: string) => void
+  /** After create/rename/delete category — refresh parent catalog chips. */
+  onCategoriesChanged?: () => void
 }
 
-type ImageDraft = {
-  localId: string
-  file: File
-  previewUrl: string
+type FolderDraft = {
+  id: string
+  name: string
+  files: File[]
 }
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+const ZIP_ACCEPT = '.zip,application/zip,application/x-zip-compressed'
 
-function revokeAll(drafts: ImageDraft[]) {
-  for (const draft of drafts) URL.revokeObjectURL(draft.previewUrl)
+function emptyFolders(): FolderDraft[] {
+  return []
 }
 
 export function CreateDetailTemplateDialog({
@@ -51,12 +64,18 @@ export function CreateDetailTemplateDialog({
   onOpenChange,
   onCreated,
   onFailed,
+  onCategoriesChanged,
 }: Props) {
   const formId = useId()
   const submitLock = useRef(false)
-  const [name, setName] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [images, setImages] = useState<ImageDraft[]>([])
+  const [localCategories, setLocalCategories] =
+    useState<DetailTemplateCategory[]>(categories)
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [categoryBusy, setCategoryBusy] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
+  const [folders, setFolders] = useState<FolderDraft[]>(emptyFolders)
   const [error, setError] = useState<string | null>(null)
   const [seenOpen, setSeenOpen] = useState(open)
 
@@ -64,70 +83,170 @@ export function CreateDetailTemplateDialog({
     setSeenOpen(open)
     if (open) {
       submitLock.current = false
-      setName('')
+      setLocalCategories(categories)
       setCategoryId(
         defaultCategoryId &&
           categories.some((entry) => entry.id === defaultCategoryId)
           ? defaultCategoryId
           : '',
       )
-      setImages((prev) => {
-        revokeAll(prev)
-        return []
-      })
+      setAddingCategory(false)
+      setNewCategoryName('')
+      setCategoryBusy(false)
+      setManageOpen(false)
+      setFolders(emptyFolders())
       setError(null)
     } else {
-      setImages((prev) => {
-        revokeAll(prev)
-        return []
-      })
+      setFolders(emptyFolders())
+      setAddingCategory(false)
+      setNewCategoryName('')
+      setManageOpen(false)
     }
   }
 
-  function addFiles(incoming: File[]) {
-    const files = incoming.filter(isUploadImage)
-    if (!files.length) {
-      setError('请选择图片文件（JPG / PNG / WebP）')
+  if (
+    !addingCategory &&
+    categoryId &&
+    localCategories.length > 0 &&
+    !localCategories.some((entry) => entry.id === categoryId)
+  ) {
+    setCategoryId('')
+  }
+
+  async function handleCreateCategory() {
+    const label = newCategoryName.trim()
+    if (!label) {
+      setError('请填写分类名称')
       return
     }
-    setImages((prev) => {
-      const room = DETAIL_TEMPLATE_IMAGE_CAP - prev.length
-      if (room <= 0) {
-        setError(`详情图最多 ${DETAIL_TEMPLATE_IMAGE_CAP} 张`)
-        return prev
-      }
-      const next = files.slice(0, room).map((file) => ({
-        localId: crypto.randomUUID(),
-        file,
-        previewUrl: URL.createObjectURL(file),
+    if (!token) {
+      setError('未登录')
+      return
+    }
+    setCategoryBusy(true)
+    setError(null)
+    try {
+      const created = await createDetailTemplateCategory(
+        token,
+        label,
+        crypto.randomUUID(),
+      )
+      setLocalCategories((prev) => {
+        if (prev.some((entry) => entry.id === created.id)) return prev
+        return [...prev, created]
+      })
+      setCategoryId(created.id)
+      setAddingCategory(false)
+      setNewCategoryName('')
+      onCategoriesChanged?.()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '新建分类失败')
+    } finally {
+      setCategoryBusy(false)
+    }
+  }
+
+  async function reloadCategories() {
+    if (!token) return
+    const catalog = await fetchDetailTemplateCategories(token)
+    setLocalCategories(catalog.categories)
+    if (
+      categoryId &&
+      !catalog.categories.some((entry) => entry.id === categoryId)
+    ) {
+      setCategoryId('')
+    }
+    onCategoriesChanged?.()
+  }
+
+  function mergeFolderGroups(
+    groups: { sku: string; items: File[] }[],
+  ): void {
+    setFolders((prev) => {
+      const next = prev.map((folder) => ({
+        ...folder,
+        files: [...folder.files],
       }))
-      if (files.length > room) {
-        setError(`详情图最多 ${DETAIL_TEMPLATE_IMAGE_CAP} 张，已截取前 ${room} 张`)
-      } else {
-        setError(null)
+      for (const group of groups) {
+        const images = group.items.filter(isUploadImage)
+        if (!images.length) continue
+        const existing = next.find((folder) => folder.name === group.sku)
+        if (existing) {
+          const room = DETAIL_TEMPLATE_IMAGE_CAP - existing.files.length
+          if (room > 0) existing.files.push(...images.slice(0, room))
+        } else {
+          next.push({
+            id: crypto.randomUUID(),
+            name: group.sku,
+            files: images.slice(0, DETAIL_TEMPLATE_IMAGE_CAP),
+          })
+        }
       }
-      return [...prev, ...next]
+      return next
     })
+    setError(null)
   }
 
-  function removeImage(localId: string) {
-    setImages((prev) => {
-      const hit = prev.find((draft) => draft.localId === localId)
-      if (hit) URL.revokeObjectURL(hit.previewUrl)
-      return prev.filter((draft) => draft.localId !== localId)
-    })
+  async function addIncoming(incoming: File[]) {
+    if (!incoming.length) {
+      setError('请拖入模板文件夹，或上传 ZIP')
+      return
+    }
+
+    const zips = incoming.filter(isZipArchiveFile)
+    const rest = incoming.filter((file) => !isZipArchiveFile(file))
+    const expanded: File[] = [...rest.filter(isUploadImage)]
+
+    for (const zip of zips) {
+      try {
+        const fromZip = await filesFromZipArchive(zip)
+        expanded.push(...fromZip)
+      } catch {
+        setError(`无法读取压缩包「${zip.name}」`)
+        return
+      }
+    }
+
+    if (!expanded.length) {
+      setError('压缩包或文件夹里没有可用的详情图（JPG / PNG / WebP）')
+      return
+    }
+
+    const grouped = groupDetailTemplateFolders(expanded, uploadRelativePath)
+    if (!grouped?.length) {
+      setError(
+        '请按文件夹上传：每个文件夹是一个模板，文件夹名即模板名；也可上传含多个模板文件夹的 ZIP',
+      )
+      return
+    }
+    mergeFolderGroups(grouped)
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function removeFolder(id: string) {
+    setFolders((prev) => prev.filter((folder) => folder.id !== id))
+  }
+
+  function updateFolderName(id: string, name: string) {
+    setFolders((prev) =>
+      prev.map((folder) =>
+        folder.id === id ? { ...folder, name } : folder,
+      ),
+    )
+  }
+
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (submitLock.current) return
-    const title = name.trim()
-    if (!title) {
-      setError('请填写模板名称')
+    if (!folders.length) {
+      setError('请先添加模板文件夹或 ZIP')
       return
     }
-    if (!images.length) {
-      setError('请至少上传一张详情图')
+    if (folders.some((folder) => !folder.name.trim())) {
+      setError('请填写每个模板的名称')
+      return
+    }
+    if (folders.some((folder) => folder.files.length === 0)) {
+      setError('每个模板至少需要一张详情图')
       return
     }
     if (!token) {
@@ -135,44 +254,64 @@ export function CreateDetailTemplateDialog({
       return
     }
 
-    const files = images.map((draft) => draft.file)
+    const snapshot = folders.map((folder) => ({
+      name: folder.name.trim(),
+      files: [...folder.files],
+    }))
     const chosenCategory = categoryId || null
     const notify = onCreated
     const fail = onFailed
     setError(null)
     submitLock.current = true
-    revokeAll(images)
-    setImages([])
+    setFolders(emptyFolders())
     onOpenChange(false)
 
-    try {
-      const created = await createDetailTemplateFromFiles({
-        token,
-        name: title,
-        categoryId: chosenCategory,
-        files,
-      })
-      notify?.(created)
-    } catch (err) {
-      fail?.(err instanceof Error ? err.message : '上传详情图模板失败')
-    }
+    void (async () => {
+      const errors: string[] = []
+      for (const folder of snapshot) {
+        try {
+          const created = await createDetailTemplateFromFiles({
+            token,
+            name: folder.name,
+            categoryId: chosenCategory,
+            files: folder.files,
+          })
+          notify?.(created)
+        } catch (err) {
+          errors.push(
+            err instanceof Error
+              ? err.message
+              : `「${folder.name}」上传失败`,
+          )
+        }
+      }
+      if (errors.length > 0) {
+        fail?.(errors[0]!)
+      }
+    })()
   }
 
-  const canSubmit = Boolean(name.trim()) && images.length > 0
+  const totalImages = folders.reduce(
+    (sum, folder) => sum + folder.files.length,
+    0,
+  )
+  const canSubmit =
+    folders.length > 0 &&
+    folders.every((folder) => folder.name.trim() && folder.files.length > 0)
 
   return (
     <Dialog
       open={open}
       title="上传详情图模板"
-      description="上传一组详情图，可选用分类；模板会出现在「详情图」列表中"
+      description="一个文件夹是一个模板，文件夹名即模板名；可一次拖入多个文件夹，或上传 ZIP"
       onClose={() => onOpenChange(false)}
       size="md"
       footer={
         <>
           <span className={styles.createFootMeta}>
-            {images.length > 0
-              ? `已选 ${images.length} 张`
-              : '请上传详情图'}
+            {folders.length > 0
+              ? `已选 ${folders.length} 个模板 · ${totalImages} 张图`
+              : '请添加模板文件夹或 ZIP'}
           </span>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             取消
@@ -196,62 +335,143 @@ export function CreateDetailTemplateDialog({
       <form
         id={formId}
         className={styles.createForm}
-        onSubmit={(e) => void handleSubmit(e)}
+        onSubmit={handleSubmit}
       >
         <Dropzone
-          onAddFiles={addFiles}
-          compact={images.length > 0}
+          onAddFiles={(files) => void addIncoming(files)}
+          compact={folders.length > 0}
         />
 
-        {images.length > 0 ? (
-          <ul className={styles.createThumbStrip}>
-            {images.map((draft) => (
-              <li key={draft.localId} className={styles.createThumbItem}>
-                <img src={draft.previewUrl} alt="" />
-                <button
+        {folders.length > 0 ? (
+          <ul className={styles.createFolderList}>
+            {folders.map((folder) => (
+              <li key={folder.id} className={styles.createFolderRow}>
+                <label className={styles.createFolderName}>
+                  <span>模板名称</span>
+                  <Input
+                    value={folder.name}
+                    onChange={(e) =>
+                      updateFolderName(folder.id, e.target.value)
+                    }
+                    maxLength={80}
+                  />
+                </label>
+                <span className={styles.createFolderMeta}>
+                  {folder.files.length} 张
+                </span>
+                <Button
                   type="button"
-                  className={styles.createThumbRemove}
-                  aria-label={`移除 ${draft.file.name}`}
-                  onClick={() => removeImage(draft.localId)}
+                  variant="ghost"
+                  aria-label={`移除 ${folder.name}`}
+                  onClick={() => removeFolder(folder.id)}
                 >
-                  ×
-                </button>
+                  <Trash size={14} />
+                </Button>
               </li>
             ))}
           </ul>
         ) : null}
 
-        <Field label="模板名称" htmlFor="dtpl-name">
-          <Input
-            id="dtpl-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例如：短靴详情页"
-            maxLength={80}
-            autoFocus
-          />
-        </Field>
-
-        <Field label="分类（可选）" htmlFor="dtpl-category">
-          <Select
-            id="dtpl-category"
-            className={styles.createGroupSelect}
-            aria-label="详情图分类"
-            value={categoryId}
-            placement="bottom"
-            onChange={(e) => setCategoryId(e.target.value)}
-          >
-            <option value="">未分类</option>
-            {categories.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className={styles.createUploadMeta}>
+          <Field label="分类（可选）" htmlFor="dtpl-category">
+            {addingCategory ? (
+              <div className={styles.createGroupRow}>
+                <Input
+                  id="dtpl-category"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="新分类名称"
+                  disabled={categoryBusy}
+                  autoFocus
+                  maxLength={32}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleCreateCategory()
+                    }
+                    if (e.key === 'Escape') {
+                      setAddingCategory(false)
+                      setNewCategoryName('')
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={categoryBusy || !newCategoryName.trim()}
+                  onClick={() => void handleCreateCategory()}
+                >
+                  添加
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={categoryBusy}
+                  onClick={() => {
+                    setAddingCategory(false)
+                    setNewCategoryName('')
+                  }}
+                >
+                  取消
+                </Button>
+              </div>
+            ) : (
+              <div className={styles.createGroupRow}>
+                <Select
+                  id="dtpl-category"
+                  className={styles.createGroupSelect}
+                  aria-label="详情图分类"
+                  value={categoryId}
+                  disabled={categoryBusy}
+                  placement="top"
+                  onChange={(e) => setCategoryId(e.target.value)}
+                >
+                  <option value="">未分类</option>
+                  {localCategories.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </Select>
+                <button
+                  type="button"
+                  className={styles.createManageBtn}
+                  disabled={categoryBusy}
+                  onClick={() => setAddingCategory(true)}
+                >
+                  新建
+                </button>
+                <button
+                  type="button"
+                  className={styles.createManageBtn}
+                  disabled={categoryBusy || !token}
+                  onClick={() => setManageOpen(true)}
+                >
+                  管理
+                </button>
+              </div>
+            )}
+          </Field>
+          <p className={styles.createBatchHint}>
+            分类会应用到本次上传的全部模板。
+          </p>
+        </div>
 
         {error ? <p className={styles.errorText}>{error}</p> : null}
       </form>
+
+      <DetailTemplateCategoryDialog
+        open={manageOpen}
+        token={token}
+        onOpenChange={setManageOpen}
+        onChanged={() => {
+          void reloadCategories().catch((err: unknown) => {
+            setError(err instanceof Error ? err.message : '刷新分类失败')
+          })
+        }}
+      />
     </Dialog>
   )
 }
@@ -283,40 +503,38 @@ function Dropzone({
       onDrop={(e) => {
         e.preventDefault()
         setDragging(false)
-        void filesFromDataTransfer(e.dataTransfer).then(onAddFiles)
+        const dt = e.dataTransfer
+        const raw = Array.from(dt.files ?? [])
+        const zips = raw.filter(isZipArchiveFile)
+        if (zips.length > 0 && zips.length === raw.length) {
+          onAddFiles(zips)
+          return
+        }
+        void filesFromDataTransfer(dt).then((images) => {
+          onAddFiles(zips.length ? [...zips, ...images] : images)
+        })
       }}
     >
       {compact ? (
-        <p className={styles.createDropHint}>继续拖入，或追加文件 / 文件夹</p>
+        <p className={styles.createDropHint}>
+          继续拖入文件夹 / ZIP，或追加选择
+        </p>
       ) : (
         <>
-          <p className={styles.createDropTitle}>拖入详情图到此处</p>
+          <p className={styles.createDropTitle}>拖入模板文件夹到此处</p>
           <p className={styles.createDropHint}>
-            支持 JPG / PNG / WebP，最多 {DETAIL_TEMPLATE_IMAGE_CAP} 张
+            每个文件夹一个模板；也可上传含多个模板文件夹的 ZIP
           </p>
         </>
       )}
       <div className={styles.createDropActions}>
-        <label className={styles.createFileBtn}>
-          选择文件
-          <input
-            type="file"
-            accept={ACCEPT}
-            multiple
-            hidden
-            onChange={(e) => {
-              onAddFiles(filesFromList(e.target.files))
-              e.target.value = ''
-            }}
-          />
-        </label>
         <label
           className={cx(styles.createFileBtn, styles.createFileBtnPrimary)}
         >
           选择文件夹
           <input
             type="file"
-            accept={ACCEPT}
+            accept={IMAGE_ACCEPT}
             multiple
             // @ts-expect-error webkitdirectory is non-standard but supported
             webkitdirectory=""
@@ -324,6 +542,22 @@ function Dropzone({
             hidden
             onChange={(e) => {
               onAddFiles(filesFromList(e.target.files))
+              e.target.value = ''
+            }}
+          />
+        </label>
+        <label className={styles.createFileBtn}>
+          选择 ZIP
+          <input
+            type="file"
+            accept={ZIP_ACCEPT}
+            multiple
+            hidden
+            onChange={(e) => {
+              const list = Array.from(e.target.files ?? []).filter(
+                isZipArchiveFile,
+              )
+              onAddFiles(list)
               e.target.value = ''
             }}
           />

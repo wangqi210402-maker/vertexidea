@@ -95,6 +95,51 @@ export function groupByProductFolder<T>(
   }))
 }
 
+/**
+ * `Name/a.jpg` → folder `Name` (drag several folders, or pick one template folder).
+ * Flat files with no path segment return null.
+ */
+export function topFolderName(relativePath: string): string | null {
+  const parts = relativePath.split(/[/\\]/).filter(Boolean)
+  if (parts.length < 2) return null
+  const name = parts[0]?.trim() ?? ''
+  return name || null
+}
+
+/** Top-level folders in first-seen order. Null when every image is flat. */
+export function groupByTopFolder<T>(
+  items: T[],
+  relativePathOf: (item: T) => string,
+): ProductFolderGroup<T>[] | null {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const name = topFolderName(relativePathOf(item))
+    if (!name) continue
+    const list = groups.get(name)
+    if (list) list.push(item)
+    else groups.set(name, [item])
+  }
+  if (groups.size === 0) return null
+  return [...groups.entries()].map(([sku, groupItems]) => ({
+    sku,
+    items: groupItems,
+  }))
+}
+
+/**
+ * Detail-template batch: prefer `Root/Name/*.jpg` (picked parent), else `Name/*.jpg`
+ * (dragged folders / single folder / zip).
+ */
+export function groupDetailTemplateFolders<T>(
+  items: T[],
+  relativePathOf: (item: T) => string,
+): ProductFolderGroup<T>[] | null {
+  return (
+    groupByProductFolder(items, relativePathOf) ??
+    groupByTopFolder(items, relativePathOf)
+  )
+}
+
 function entryOf(item: DataTransferItem): FsEntry | null {
   const withEntry = item as DataTransferItem & {
     webkitGetAsEntry?: () => FsEntry | null
@@ -174,4 +219,50 @@ export async function filesFromDataTransfer(
     return out
   }
   return filesFromList(dt.files)
+}
+
+function mimeForImageName(name: string): string {
+  const ext = extensionOf(name)
+  if (ext === 'png') return 'image/png'
+  if (ext === 'webp') return 'image/webp'
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
+  return 'application/octet-stream'
+}
+
+/**
+ * Expand a ZIP of template folders into image Files with relative paths stamped
+ * (same shape as directory drag / webkitdirectory).
+ */
+export async function filesFromZipArchive(file: File): Promise<File[]> {
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(await file.arrayBuffer())
+  const out: File[] = []
+  const entries = Object.values(zip.files).sort((a, b) =>
+    a.name.localeCompare(b.name, 'zh-CN'),
+  )
+  for (const entry of entries) {
+    if (entry.dir) continue
+    const rel = entry.name.replace(/\\/g, '/')
+    if (!rel || rel.endsWith('/')) continue
+    if (rel.includes('__MACOSX/') || /(^|\/)\.DS_Store$/i.test(rel)) continue
+    const base = rel.split('/').pop() ?? ''
+    if (!base || !IMAGE_EXTENSIONS.has(extensionOf(base))) continue
+    const blob = await entry.async('blob')
+    const image = new File([blob], base, {
+      type: mimeForImageName(base),
+      lastModified: file.lastModified,
+    })
+    out.push(stampRelativePath(image, rel))
+  }
+  return out
+}
+
+export function isZipArchiveFile(file: File): boolean {
+  if (/\.zip$/i.test(file.name)) return true
+  const type = file.type.toLowerCase()
+  return (
+    type === 'application/zip' ||
+    type === 'application/x-zip-compressed' ||
+    type === 'multipart/x-zip'
+  )
 }

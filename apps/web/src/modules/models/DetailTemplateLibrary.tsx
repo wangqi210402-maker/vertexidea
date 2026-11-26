@@ -276,7 +276,7 @@ export function DetailTemplateLibrary({
           <p>
             {category
               ? '这个分类下还没有详情图模板。'
-              : '点击「上传模板」导入详情图，或在复刻台导出页存成模板。'}
+              : '点击「上传模板」导入文件夹（每个文件夹一个模板），或在复刻台导出页存成模板。'}
           </p>
           {!category && !debounced ? (
             <div className={styles.detailMore}>
@@ -468,6 +468,7 @@ export function DetailTemplateLibrary({
           setError(null)
         }}
         onFailed={(message) => setError(message)}
+        onCategoriesChanged={() => setCatalogTick((tick) => tick + 1)}
       />
       <ImageLightbox
         preview={preview}
