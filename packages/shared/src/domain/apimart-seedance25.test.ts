@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assertSeedance25ReferenceImageSize,
   assertSeedance25ReferenceVideoDuration,
   isApimartSeedance25ModelKey,
   scrubSeedanceReferencePrompt,
+  seedance25ReferenceImageNeedsDownscale,
+  seedance25ReferenceImageTooSmall,
   toApimartSeedanceReferencePrompt,
 } from './apimart-seedance25.js'
 
@@ -27,6 +30,34 @@ describe('assertSeedance25ReferenceVideoDuration', () => {
     expect(() =>
       assertSeedance25ReferenceVideoDuration({ referenceVideoSec: 31 }),
     ).toThrow(/不能超过/)
+  })
+})
+
+describe('seedance25 reference image bounds', () => {
+  it('flags edges outside 300–6000', () => {
+    expect(seedance25ReferenceImageTooSmall(299, 800)).toBe(true)
+    expect(seedance25ReferenceImageTooSmall(800, 299)).toBe(true)
+    expect(seedance25ReferenceImageTooSmall(300, 800)).toBe(false)
+    expect(seedance25ReferenceImageNeedsDownscale(6001, 4000)).toBe(true)
+    expect(seedance25ReferenceImageNeedsDownscale(4000, 6001)).toBe(true)
+    expect(seedance25ReferenceImageNeedsDownscale(6000, 4000)).toBe(false)
+  })
+
+  it('rejects undersized stills and allows oversize for worker downscale', () => {
+    expect(() =>
+      assertSeedance25ReferenceImageSize({
+        width: 280,
+        height: 900,
+        label: '@图片2',
+      }),
+    ).toThrow(/@图片2.*过小/)
+    expect(() =>
+      assertSeedance25ReferenceImageSize({
+        width: 6157,
+        height: 4618,
+        label: '@图片3',
+      }),
+    ).not.toThrow()
   })
 })
 

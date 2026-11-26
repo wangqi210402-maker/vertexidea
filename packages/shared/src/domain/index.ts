@@ -375,8 +375,13 @@ export {
   scrubSeedanceReferencePrompt,
   toApimartSeedanceReferencePrompt,
   assertSeedance25ReferenceVideoDuration,
+  assertSeedance25ReferenceImageSize,
+  seedance25ReferenceImageTooSmall,
+  seedance25ReferenceImageNeedsDownscale,
   SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
   SEEDANCE25_MIN_REFERENCE_VIDEO_DURATION_SEC,
+  SEEDANCE25_REF_IMAGE_MIN_EDGE,
+  SEEDANCE25_REF_IMAGE_MAX_EDGE,
 } from './apimart-seedance25.js'
 export type { TrimMediaRequest, TrimMediaResult, TrimRange } from './video-trim.js'
 export {

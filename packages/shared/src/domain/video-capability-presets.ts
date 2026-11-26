@@ -11,6 +11,7 @@ import type { VideoModelCapabilities } from './video-capabilities.js'
  * size = aspect (adaptive default); resolution 480p|720p|1080p (no 4k);
  * duration 4–30 or -1; generate_audio default true.
  * Refs: ≤30 images / ≤10 videos / ≤10 audio; ref video total ≤30s.
+ * Ref stills: each edge 300–6000px (worker downscales oversize before submit).
  * Videogen shoe-swap uses omni_reference_task_type=reference (chosen size + duration).
  */
 export const CAPS_SEEDANCE_25_APIMART: VideoModelCapabilities = {

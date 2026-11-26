@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   JOINT_EFFECT_REFUSAL_FALLBACK,
   jointEffectRefusalMessage,
+  normalizeEditPromptHex,
   prepareJointEffectPrompt,
 } from './joint-effect.js'
 
@@ -85,5 +86,37 @@ describe('prepareJointEffectPrompt refusal', () => {
     expect(result.view).toBe('other')
     expect(result.editPrompt).toContain('#112233')
     expect(result.prompt).toContain('#112233')
+  })
+
+  it('accepts natural-language color with no hex and does not cap hex count', async () => {
+    const noHex = await prepareJointEffectPrompt(input, {
+      recognize: async () =>
+        '图1中可见鞋改为图2同款；鞋面为米白漆皮，鞋底浅杏，金属扣浅金。',
+    })
+    expect(noHex.editPrompt).toContain('米白漆皮')
+    expect(noHex.editPrompt).not.toMatch(/#/)
+
+    const many = await prepareJointEffectPrompt(input, {
+      recognize: async () =>
+        '图1换为图2同款；鞋面 #f5f0e8，沿条 #e8dcc8，鞋底 #d4c4a8，扣件 #c9a227，内里 #fff8f0。',
+    })
+    expect(many.editPrompt).toContain('#f5f0e8')
+    expect(many.editPrompt).toContain('#fff8f0')
+  })
+
+  it('expands short hex without rejecting', async () => {
+    const result = await prepareJointEffectPrompt(input, {
+      recognize: async () => '图1中可见鞋改为图2同款；主色 #abc，辅色 #def。',
+    })
+    expect(result.editPrompt).toContain('#aabbcc')
+    expect(result.editPrompt).toContain('#ddeeff')
+  })
+})
+
+describe('normalizeEditPromptHex', () => {
+  it('expands 3-digit hex and leaves prose alone', () => {
+    expect(normalizeEditPromptHex('主色 #abc，米白漆皮')).toBe(
+      '主色 #aabbcc，米白漆皮',
+    )
   })
 })

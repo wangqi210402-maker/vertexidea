@@ -160,18 +160,29 @@ export async function prepareJointEffectPrompt(
     throw new Error('联合识别换鞋指令引用了不存在的图片编号')
   }
 
-  const colorCodes = editPrompt.match(/#[a-z0-9]+/gi) ?? []
-  if (
-    !colorCodes.length ||
-    colorCodes.some((code) => !/^#[0-9a-f]{6}$/i.test(code)) ||
-    new Set(colorCodes.map((c) => c.toUpperCase())).size > 3
-  ) {
-    throw new Error('联合识别换鞋指令需包含1～3个有效的六位HEX色码')
-  }
+  // Color is guidance for the editor, not a gate: expand short #RGB → #RRGGBB
+  // when present; never reject for missing / extra / oddly-formed hex.
+  const normalizedEdit = normalizeEditPromptHex(editPrompt)
 
   const fixedPrompt = effectReplacementPromptFor(swapMode, view, slots)
-  const prompt = fixedPrompt.replace('{{EDIT_PROMPT}}', () => editPrompt)
-  return view ? { prompt, view, editPrompt } : { prompt, editPrompt }
+  const prompt = fixedPrompt.replace('{{EDIT_PROMPT}}', () => normalizedEdit)
+  return view
+    ? { prompt, view, editPrompt: normalizedEdit }
+    : { prompt, editPrompt: normalizedEdit }
+}
+
+/** Expand #RGB / #RGBA → six/eight-digit forms; leave other tokens untouched. */
+export function normalizeEditPromptHex(text: string): string {
+  return text.replace(/#([0-9a-f]{3,8})\b/gi, (raw, hex: string) => {
+    const h = hex.toLowerCase()
+    if (h.length === 3) {
+      return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`
+    }
+    if (h.length === 4) {
+      return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`
+    }
+    return `#${h}`
+  })
 }
 
 /** Dev / smoke: skip live recognition with a fixed EDIT_PROMPT injection. */

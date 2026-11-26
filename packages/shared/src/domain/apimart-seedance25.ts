@@ -13,6 +13,14 @@ export const SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC = 30
 export const SEEDANCE25_MIN_REFERENCE_VIDEO_DURATION_SEC = 2
 
 /**
+ * Official Seedance 2.5 reference still bounds (docs.apimart.ai).
+ * Each edge must be in [min, max]; workers proportionally downscale oversize
+ * (aspect ratio kept) before submit — never stretch or crop.
+ */
+export const SEEDANCE25_REF_IMAGE_MIN_EDGE = 300
+export const SEEDANCE25_REF_IMAGE_MAX_EDGE = 6000
+
+/**
  * Assert reference video length for Seedance 2.5 multimodal reference.
  */
 export function assertSeedance25ReferenceVideoDuration(input: {
@@ -33,6 +41,51 @@ export function assertSeedance25ReferenceVideoDuration(input: {
   if (ref > maxRef) {
     throw new Error(
       `参考视频总时长不能超过 ${maxRef} 秒（当前约 ${ref} 秒）`,
+    )
+  }
+}
+
+/** True when either edge is below the Seedance still minimum. */
+export function seedance25ReferenceImageTooSmall(
+  width: number,
+  height: number,
+  minEdge = SEEDANCE25_REF_IMAGE_MIN_EDGE,
+): boolean {
+  const w = Math.round(width)
+  const h = Math.round(height)
+  return w < minEdge || h < minEdge
+}
+
+/** True when either edge exceeds the Seedance still maximum. */
+export function seedance25ReferenceImageNeedsDownscale(
+  width: number,
+  height: number,
+  maxEdge = SEEDANCE25_REF_IMAGE_MAX_EDGE,
+): boolean {
+  const w = Math.round(width)
+  const h = Math.round(height)
+  return w > maxEdge || h > maxEdge
+}
+
+/**
+ * Reject undersized stills with a clear slot label (e.g. `@图片2`).
+ * Oversized stills are downscaled by the worker — do not throw here.
+ */
+export function assertSeedance25ReferenceImageSize(input: {
+  width: number
+  height: number
+  label?: string
+  minEdge?: number
+  maxEdge?: number
+}): void {
+  const minEdge = input.minEdge ?? SEEDANCE25_REF_IMAGE_MIN_EDGE
+  const maxEdge = input.maxEdge ?? SEEDANCE25_REF_IMAGE_MAX_EDGE
+  const w = Math.round(input.width)
+  const h = Math.round(input.height)
+  const who = input.label?.trim() ? `${input.label.trim()} ` : ''
+  if (seedance25ReferenceImageTooSmall(w, h, minEdge)) {
+    throw new Error(
+      `参考图 ${who}过小（当前 ${w}×${h}），宽高均需在 ${minEdge}–${maxEdge} 像素之间`,
     )
   }
 }

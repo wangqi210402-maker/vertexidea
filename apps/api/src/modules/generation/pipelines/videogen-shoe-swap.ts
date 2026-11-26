@@ -8,6 +8,7 @@ import {
   resolveVideoWireParams,
   resolveVideogenReferenceDurationSec,
   SEEDANCE25_MAX_REFERENCE_VIDEO_DURATION_SEC,
+  SEEDANCE25_REF_IMAGE_MAX_EDGE,
   toApimartSeedanceReferencePrompt,
   toApimartWanReferencePrompt,
   WAN30_MAX_REFERENCE_VIDEO_DURATION_SEC,
@@ -15,6 +16,7 @@ import {
 } from '@vertexidea/shared'
 import { newId } from '../../../infra/ids.js'
 import { withMediaIngest } from '../../../infra/media-ingest.js'
+import { clampUpstreamReferenceImage } from '../../../infra/upstream-image-bounds.js'
 import { maybeRewriteMp4Faststart } from '../../../infra/video-progressive.js'
 import {
   awaitApimartTaskResult,
@@ -73,6 +75,35 @@ async function resolveQixingCfg(
 
 function asVideogenInput(ctx: GenerationPipelineContext): VideogenJobInput {
   return parseVideogenJobInput(ctx.input)
+}
+
+/**
+ * Object keys aligned with `buildVideogenRefBinding` image order
+ * (shoe → apparel → face → background).
+ */
+function videogenImageObjectKeys(input: VideogenJobInput): (string | null)[] {
+  const smart = input.mode === 'smart'
+  const includeApparel =
+    smart ||
+    input.mode === 'shoe_apparel' ||
+    input.mode === 'shoe_apparel_face'
+  const includeFace =
+    smart || input.mode === 'shoe_face' || input.mode === 'shoe_apparel_face'
+
+  const keys: (string | null)[] = []
+  const push = (urls: string[] | undefined, objKeys?: (string | null)[]) => {
+    const list = (urls ?? []).map((u) => u.trim()).filter(Boolean)
+    for (let i = 0; i < list.length; i += 1) {
+      const key = objKeys?.[i]
+      keys.push(typeof key === 'string' && key.trim() ? key.trim() : null)
+    }
+  }
+
+  push(input.shoeImageUrls, input.shoeImageObjectKeys)
+  if (includeApparel) push(input.apparelImageUrls, input.apparelImageObjectKeys)
+  if (includeFace) push(input.faceImageUrls, input.faceImageObjectKeys)
+  if (smart) push(input.backgroundImageUrls, input.backgroundImageObjectKeys)
+  return keys
 }
 
 /**
@@ -354,6 +385,42 @@ export const videogenShoeSwapPipeline: GenerationPipeline = {
       })
       if (seedanceImageUrls.some((u, i) => refImages[i]?.role === 'face' && !u.startsWith('asset://'))) {
         throw new Error('Seedance 成片人脸位必须为 asset://（人像认证失败）')
+      }
+    }
+
+    if (seedance25) {
+      const objectKeys = videogenImageObjectKeys(input).slice(
+        0,
+        seedanceImageUrls.length,
+      )
+      let resizedCount = 0
+      const clamped: string[] = []
+      for (let i = 0; i < seedanceImageUrls.length; i += 1) {
+        const src = seedanceImageUrls[i]!
+        const label = refImages[i]?.token ?? `@图片${i + 1}`
+        if (src.startsWith('asset://')) {
+          clamped.push(src)
+          continue
+        }
+        const result = await clampUpstreamReferenceImage({
+          url: src,
+          label,
+          objectKey: objectKeys[i] ?? null,
+          outputKey: `${ctx.orgId}/${ctx.projectId}/jobs/${ctx.jobId}/seedance-ref-${i + 1}.jpg`,
+          objects: ctx.objects,
+          inbound: apimart.inbound,
+          maxEdge: SEEDANCE25_REF_IMAGE_MAX_EDGE,
+        })
+        if (result.resized) resizedCount += 1
+        clamped.push(result.url)
+      }
+      seedanceImageUrls = clamped
+      if (resizedCount > 0) {
+        await ctx.onEvent({
+          type: 'progress',
+          progress: 52,
+          message: `已等比缩小 ${resizedCount} 张超限参考图`,
+        })
       }
     }
 
