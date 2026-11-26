@@ -212,7 +212,7 @@ export default function WorkbenchPage(_props: ModulePageProps) {
               openReplicaApp()
             }}>
               <Package size={16} aria-hidden />
-              <span>商品复刻</span>
+              <span>详情页复刻</span>
             </a>
           </div>
         </div>
@@ -477,7 +477,7 @@ export default function WorkbenchPage(_props: ModulePageProps) {
                 <>
                   <p className={styles.helpTxt}>
                     {helpGuide?.body ??
-                      '第一次用建议按这个顺序：商品复刻 → 生图套图 → 素材库挑图下载。'}
+                      '第一次用建议按这个顺序：详情页复刻 → 生图套图 → 素材库挑图下载。'}
                   </p>
                   <ul className={styles.guideList}>
                     {data.guides.map((g) => (

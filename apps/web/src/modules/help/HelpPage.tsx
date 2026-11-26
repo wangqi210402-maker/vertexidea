@@ -68,7 +68,7 @@ const JUMPS: ReadonlyArray<Jump> = [
   },
   {
     id: 'replicate',
-    label: '商品复刻',
+    label: '详情页复刻',
     hint: '五步向导到导出',
     href: '/replicate/pack',
     icon: Package,
@@ -111,7 +111,7 @@ const FAQS: ReadonlyArray<Faq> = [
   {
     id: 'rep-steps',
     category: 'replicate',
-    question: '商品复刻包含哪些步骤？',
+    question: '详情页复刻包含哪些步骤？',
     answer:
       '五步向导：数据包 → 新产品 → 模板 → 复刻生成 → 打包导出。仅生成步骤产生扣费任务。',
     href: '/replicate/pack',

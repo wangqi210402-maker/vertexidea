@@ -31,7 +31,7 @@ const JOB_MODULES: { id: ModuleId; label: string }[] = [
   { id: 'effectgen', label: '顶点创想' },
   { id: 'imagegen', label: '生图' },
   { id: 'videogen', label: '视频生成' },
-  { id: 'replicate', label: '商品复刻' },
+  { id: 'replicate', label: '详情页复刻' },
 ]
 
 const JOB_STATUSES = [

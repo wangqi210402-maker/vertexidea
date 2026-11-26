@@ -64,7 +64,7 @@ export type VertexProductDef = {
 /** First-party product: 顶点替换 → effectgen still-swap pipeline. */
 export const VERTEX_REPLACE_CODE = 'vertex.replace' as const
 
-/** First-party product: 商品复刻 → replicate still-swap pipeline. Price is per still. */
+/** First-party product: 详情页复刻 → replicate still-swap pipeline. Price is per still. */
 export const VERTEX_REPLICATE_CODE = 'vertex.replicate' as const
 
 /** First-party product: 白底图 → one recognition, N angle stills. Price is per angle. */
@@ -100,7 +100,7 @@ export const VERTEX_PRODUCTS: readonly VertexProductDef[] = [
   {
     code: VERTEX_REPLICATE_CODE,
     category: VertexProductCategory.VertexImagine,
-    displayName: '商品复刻',
+    displayName: '详情页复刻',
     billMode: 'product',
     pipeline: { module: 'replicate', feature: 'generate' },
     composer: 'effect_swap',

@@ -2,7 +2,7 @@ import type { ModuleManifest } from '@vertexidea/shared'
 
 export const replicateManifest = {
   id: 'replicate',
-  title: '商品复刻',
+  title: '详情页复刻',
   nav: { group: '首页', icon: 'copy', order: 20 },
   features: [
     { id: 'pack', title: '数据包', route: 'pack', status: 'live', order: 1 },
