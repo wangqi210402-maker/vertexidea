@@ -10,8 +10,8 @@ export const DEEPSEEK_RECOGNITION_MODEL = DEEPSEEK_RECOGNITION_MODEL_KEY
  */
 export const DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS = 384 * 1024
 
-/** Recognition does not need max thinking — low keeps quality and cuts latency. */
-export const DEEPSEEK_MAX_REASONING_EFFORT = 'low' as const
+/** Recognition thinking effort — high balances quality and latency vs max. */
+export const DEEPSEEK_MAX_REASONING_EFFORT = 'high' as const
 
 /** Per-request wall clock for one vision recognition attempt. */
 export const DEEPSEEK_RECOGNITION_TIMEOUT_MS = 180_000
