@@ -166,7 +166,8 @@ export function classifyApimartTask(payload: unknown): ApimartTaskClass {
   return { kind: 'pending', status: status || 'unknown' }
 }
 
-const DEFAULT_POLL_INTERVAL_MS = 3_000
+/** 1s keeps completion lag low; 3s was adding noticeable dead time after upstream finished. */
+const DEFAULT_POLL_INTERVAL_MS = 1_000
 
 export type PollApimartTaskOptions = {
   intervalMs?: number

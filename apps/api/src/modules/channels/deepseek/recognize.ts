@@ -5,12 +5,21 @@ import { chatCompletions, type DeepseekHttpConfig } from './http.js'
 export const DEEPSEEK_RECOGNITION_MODEL = DEEPSEEK_RECOGNITION_MODEL_KEY
 
 /**
- * deepseek-flash maximum output (Models & Pricing: 384K).
- * Requests use this ceiling instead of a smaller app cap.
+ * Absolute model ceiling (Models & Pricing: 384K). Keep for reference /
+ * rare long writers — joint recognition must not request this.
  */
 export const DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS = 384 * 1024
 
-/** Highest thinking effort the model accepts. */
+/**
+ * Joint / shoe recognition only needs a short Chinese edit prompt
+ * (≤500 chars). A huge max_tokens invites slow long-tail decoding.
+ */
+export const DEEPSEEK_RECOGNITION_MAX_TOKENS = 4096
+
+/**
+ * @deprecated Prefer omitting thinking for recognition. Kept so debug
+ * callers can still opt into max effort explicitly.
+ */
 export const DEEPSEEK_MAX_REASONING_EFFORT = 'max' as const
 
 /** Per-request wall clock for one vision recognition attempt. */
@@ -32,6 +41,14 @@ export type DeepSeekContentPart =
       type: 'image_url'
       image_url: { url: string; detail?: DeepSeekImageDetail }
     }
+
+export type DeepSeekRecognitionRequestBody = {
+  model: string
+  messages: Array<{ role: 'user'; content: DeepSeekContentPart[] }>
+  max_tokens: number
+  thinking: { type: 'disabled' | 'enabled' }
+  reasoning_effort?: 'max' | 'high' | 'medium' | 'low'
+}
 
 function buildUserContent(
   prompt: string,
@@ -57,6 +74,47 @@ function contentFromResponse(data: unknown): string {
 }
 
 /**
+ * Build the chat body for vision recognition.
+ * Default: no thinking, high (not original) detail, capped output —
+ * production effectgen was spending ~60s median on thinking:max + original.
+ */
+export function buildDeepSeekRecognitionBody(
+  input: DeepSeekRecognitionInput,
+  opts: {
+    model?: string
+    detail?: DeepSeekImageDetail
+    maxTokens?: number
+    /** Opt into slow thinking path (admin/debug only). */
+    thinking?: boolean
+    reasoningEffort?: 'max' | 'high' | 'medium' | 'low'
+  } = {},
+): DeepSeekRecognitionRequestBody {
+  const prompt = input.prompt.trim()
+  const detail = opts.detail ?? 'high'
+  const model = opts.model ?? DEEPSEEK_RECOGNITION_MODEL
+  const maxTokens = Math.min(
+    Math.max(256, opts.maxTokens ?? DEEPSEEK_RECOGNITION_MAX_TOKENS),
+    DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS,
+  )
+  const thinkingOn = opts.thinking === true
+  const body: DeepSeekRecognitionRequestBody = {
+    model,
+    messages: [
+      {
+        role: 'user',
+        content: buildUserContent(prompt, input.imageUrls, detail),
+      },
+    ],
+    max_tokens: maxTokens,
+    thinking: { type: thinkingOn ? 'enabled' : 'disabled' },
+  }
+  if (thinkingOn) {
+    body.reasoning_effort = opts.reasoningEffort ?? DEEPSEEK_MAX_REASONING_EFFORT
+  }
+  return body
+}
+
+/**
  * Multimodal text recognition via DeepSeek Flash Chat Completions.
  * Secrets must come from channel runtime (`cfg`); never hardcode keys.
  */
@@ -66,6 +124,9 @@ export async function recognizeDeepSeekImages(
   opts: {
     model?: string
     detail?: DeepSeekImageDetail
+    maxTokens?: number
+    thinking?: boolean
+    reasoningEffort?: 'max' | 'high' | 'medium' | 'low'
     signal?: AbortSignal
   } = {},
 ): Promise<string> {
@@ -82,21 +143,9 @@ export async function recognizeDeepSeekImages(
     }
   }
 
-  const detail = opts.detail ?? 'original'
-  const model = opts.model ?? DEEPSEEK_RECOGNITION_MODEL
-
-  const payload = await chatCompletions(cfg, {
-    model,
-    messages: [
-      {
-        role: 'user',
-        content: buildUserContent(prompt, input.imageUrls, detail),
-      },
-    ],
-    max_tokens: DEEPSEEK_FLASH_MAX_OUTPUT_TOKENS,
-    reasoning_effort: DEEPSEEK_MAX_REASONING_EFFORT,
-    thinking: { type: 'enabled' },
-  })
+  const body = buildDeepSeekRecognitionBody(input, opts)
+  const started = Date.now()
+  const payload = await chatCompletions(cfg, body)
 
   const content = contentFromResponse(payload)
   if (!content) {
@@ -106,8 +155,13 @@ export async function recognizeDeepSeekImages(
   console.info(
     JSON.stringify({
       event: 'deepseek_recognition_ok',
-      model,
+      model: body.model,
       images: input.imageUrls.length,
+      detail: opts.detail ?? 'high',
+      thinking: body.thinking.type,
+      maxTokens: body.max_tokens,
+      elapsedMs: Date.now() - started,
+      contentChars: content.length,
     }),
   )
   return content
