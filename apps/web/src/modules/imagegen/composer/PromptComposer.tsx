@@ -17,6 +17,7 @@ type Props = {
   refMax: number
   onPickRef: () => void
   onRemoveRef: (id: string) => void
+  onReorderRef?: (from: number, to: number) => void
   catalogModels: CatalogModel[]
   modelId: string
   onModelChange: (id: string) => void
@@ -41,6 +42,7 @@ export function promptComposerSlots({
   refMax,
   onPickRef,
   onRemoveRef,
+  onReorderRef,
   catalogModels,
   modelId,
   onModelChange,
@@ -75,6 +77,8 @@ export function promptComposerSlots({
           assets={refAssets}
           onOpen={onPickRef}
           onRemove={onRemoveRef}
+          onReorder={onReorderRef}
+          slotId="ref"
           max={refMax}
         />
       </div>

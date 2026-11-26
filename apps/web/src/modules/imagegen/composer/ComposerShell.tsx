@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react'
+import type { ClipboardEvent, FormEvent, ReactNode } from 'react'
 import styles from '../imagegen.module.css'
 
 export type ComposerSlots = {
@@ -9,6 +9,8 @@ export type ComposerSlots = {
 
 type Props = ComposerSlots & {
   onSubmit: (e: FormEvent) => void
+  /** Ctrl/Cmd+V image paste → import into attach slots. */
+  onPaste?: (e: ClipboardEvent) => void
   /** Absolute chrome inside the card, e.g. prompt expand. */
   corner?: ReactNode
 }
@@ -22,12 +24,14 @@ export function ComposerShell({
   body,
   foot,
   onSubmit,
+  onPaste,
   corner,
 }: Props) {
   return (
     <div className={styles.composerWrap}>
       <form
         className={styles.composer}
+        onPaste={onPaste}
         onSubmit={(e) => {
           e.preventDefault()
           onSubmit(e)

@@ -114,15 +114,19 @@ export function SetMediaChip({
         type="button"
         className={cx(styles.attach, styles.attachHas)}
         onClick={onOpen}
+        title={label}
         aria-label={`${label}已选套图「${name}」，共 ${count} 张`}
       >
         {chipSrc ? (
-          <img src={chipSrc} alt="" />
+          <img src={chipSrc} alt="" draggable={false} />
         ) : (
           <span className={styles.attachMeta}>
             <Icon size={14} />
           </span>
         )}
+        <span className={styles.attachSlotTag} aria-hidden>
+          {label}
+        </span>
         <span className={styles.setCountBadge} aria-hidden>
           {count}
         </span>

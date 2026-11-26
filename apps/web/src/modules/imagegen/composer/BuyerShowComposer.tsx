@@ -186,6 +186,7 @@ type Props = {
   onPickGarment: () => void
   onPickBackground: () => void
   onRemoveProduct: (id: string) => void
+  onReorderProduct?: (from: number, to: number) => void
   onClearModel: () => void
   onClearGarment: () => void
   onClearBackground: () => void
@@ -214,6 +215,7 @@ export function buyerShowComposerSlots({
   onPickGarment,
   onPickBackground,
   onRemoveProduct,
+  onReorderProduct,
   onClearModel,
   onClearGarment,
   onClearBackground,
@@ -235,6 +237,8 @@ export function buyerShowComposerSlots({
           assets={productAssets}
           onOpen={onPickProduct}
           onRemove={onRemoveProduct}
+          onReorder={onReorderProduct}
+          slotId="product"
           max={productMax}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />

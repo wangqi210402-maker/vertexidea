@@ -30,6 +30,7 @@ type Props = {
   costHint: string | null
   onPick: () => void
   onRemove: (id: string) => void
+  onReorder?: (from: number, to: number) => void
 }
 
 /** Same-model white-background composer. Fills ComposerShell, no outer frame. */
@@ -45,6 +46,7 @@ export function whiteBgComposerSlots({
   costHint,
   onPick,
   onRemove,
+  onReorder,
 }: Props): ComposerSlots {
   const overLimit = assets.length > EFFECT_STILL_MAX_INPUT_IMAGES
   const canSubmit =
@@ -60,6 +62,8 @@ export function whiteBgComposerSlots({
           assets={assets}
           onOpen={onPick}
           onRemove={onRemove}
+          onReorder={onReorder}
+          slotId="product"
           max={EFFECT_STILL_MAX_INPUT_IMAGES}
           indexOffset={1}
         />

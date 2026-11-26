@@ -56,9 +56,12 @@ import {
   appendUniqueMediaRef,
   mediaObjectKeys,
   mediaUrls,
+  reorderMediaRefs,
+  uploadSlotFiles,
   type MediaPickerSlot,
   type MediaRef,
 } from '../../components/media-attach'
+import { createMediaPasteHandler } from '../../lib/clipboard-media'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import type { ModulePageProps } from '../../registry'
 import { ComposerShell } from './composer/ComposerShell'
@@ -411,6 +414,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
   const applyPickedRefs = (
     refs: MediaRef[],
     page?: 'model' | 'garment' | 'scene',
+    forSlot: MediaPickerSlot = pickSlot,
   ) => {
     if (refs.length === 0) return
     if (page === 'scene') {
@@ -466,19 +470,19 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
         return
       }
     }
-    if (pickSlot === 'effect') {
+    if (forSlot === 'effect') {
       setEffectSelection(effectSelectionFromSingle(refs[0] ?? null))
       setPickerOpen(false)
       return
     }
-    if (pickSlot === 'ref') {
+    if (forSlot === 'ref') {
       setRefAssets((prev) => {
         const next = refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
         return next.length > refMax ? next.slice(0, refMax) : next
       })
       return
     }
-    if (pickSlot === 'model') {
+    if (forSlot === 'model') {
       const identity =
         refs.find((item) => item.librarySlotRole === 'identity') ??
         refs[0] ??
@@ -493,7 +497,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
       setPickerOpen(false)
       return
     }
-    if (pickSlot === 'garment') {
+    if (forSlot === 'garment') {
       setModelGarment(refs[0] ?? null)
       setPickerOpen(false)
       return
@@ -512,17 +516,17 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
     if (featureKey === 'buyer-show') {
       const one = refs[0] ?? null
-      if (pickSlot === 'effectModel' || page === 'model') {
+      if (forSlot === 'effectModel' || page === 'model') {
         if (one) setBuyerModel(one)
         setPickerOpen(false)
         return
       }
-      if (pickSlot === 'effectGarment' || page === 'garment') {
+      if (forSlot === 'effectGarment' || page === 'garment') {
         if (one) setBuyerGarment(one)
         setPickerOpen(false)
         return
       }
-      if (pickSlot === 'effectBackground' || page === 'scene') {
+      if (forSlot === 'effectBackground' || page === 'scene') {
         if (one) setBuyerBackground(one)
         setPickerOpen(false)
         return
@@ -534,20 +538,84 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     }
     const append = (prev: MediaRef[]) =>
       refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
-    if (pickSlot === 'effectModel') {
+    if (forSlot === 'effectModel') {
       setReplaceModelAssets(append)
       return
     }
-    if (pickSlot === 'effectGarment') {
+    if (forSlot === 'effectGarment') {
       setReplaceGarmentAssets(append)
       return
     }
-    if (pickSlot === 'effectBackground') {
+    if (forSlot === 'effectBackground') {
       setReplaceBackgroundAssets(append)
       return
     }
     setProductAssets(append)
   }
+
+  /** Prefer empty 效果图, else 商品图 / 参考图 — matches click-upload priority. */
+  const resolvePasteSlot = (): MediaPickerSlot => {
+    if (isReplace) {
+      return effectAttachHasEffect(effectSelection) ? 'product' : 'effect'
+    }
+    if (isWhiteBg || isModelWhite || isBuyerShow) return 'product'
+    return 'ref'
+  }
+
+  const pasteMaxSelect = (slot: MediaPickerSlot): number | null => {
+    if (slot === 'ref') return Math.max(0, refMax - refAssets.length)
+    if (slot === 'effect') return 1
+    if (isBuyerShow && slot === 'product') {
+      return Math.max(
+        0,
+        EFFECT_STILL_MAX_INPUT_IMAGES -
+          (buyerModel ? 1 : 0) -
+          (buyerGarment ? 1 : 0) -
+          (buyerBackground ? 1 : 0) -
+          buyerProducts.length,
+      )
+    }
+    if (isWhiteBg) {
+      return Math.max(0, EFFECT_STILL_MAX_INPUT_IMAGES - whiteBgAssets.length)
+    }
+    if (isReplace && slot === 'product') {
+      const used =
+        (effectAttachHasEffect(effectSelection) ? 1 : 0) +
+        productAssets.length +
+        replaceModelAssets.length +
+        replaceGarmentAssets.length +
+        replaceBackgroundAssets.length
+      return Math.max(0, EFFECT_STILL_MAX_INPUT_IMAGES - used)
+    }
+    return null
+  }
+
+  const onComposerPaste = createMediaPasteHandler({
+    enabled: !pending && !pickerOpen,
+    accept: 'image',
+    onAddFiles: (files) => {
+      const slot = resolvePasteSlot()
+      setPickSlot(slot)
+      setError(null)
+      uploadSlotFiles({
+        files,
+        slot,
+        requireToken,
+        maxSelect: pasteMaxSelect(slot),
+        onLocalError: setError,
+        onPick: (refs) => {
+          applyPickedRefs(refs, undefined, slot)
+          setOk(
+            slot === 'effect'
+              ? '已粘贴导入效果图'
+              : slot === 'ref'
+                ? '已粘贴导入参考图'
+                : '已粘贴导入商品图',
+          )
+        },
+      })
+    },
+  })
 
   const selectedInPicker =
     featureKey === 'buyer-show'
@@ -596,6 +664,30 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
     })
   }
 
+  const detachReplaceAsset = (fromSlotId: string, id: string) => {
+    if (fromSlotId === 'effect') {
+      setEffectSelection((prev) =>
+        prev?.mode === 'single' && prev.ref.id === id ? null : prev,
+      )
+      return
+    }
+    if (fromSlotId === 'product') {
+      setProductAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'model') {
+      setReplaceModelAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'garment') {
+      setReplaceGarmentAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'background') {
+      setReplaceBackgroundAssets((prev) => prev.filter((a) => a.id !== id))
+    }
+  }
+
   const composerSlots =
     isBuyerShow && vertexProduct
       ? buyerShowComposerSlots({
@@ -621,6 +713,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPickBackground: () => openPicker('effectBackground'),
           onRemoveProduct: (id) =>
             setBuyerProducts((prev) => prev.filter((a) => a.id !== id)),
+          onReorderProduct: (from, to) =>
+            setBuyerProducts((prev) => reorderMediaRefs(prev, from, to)),
           onClearModel: () => setBuyerModel(null),
           onClearGarment: () => setBuyerGarment(null),
           onClearBackground: () => setBuyerBackground(null),
@@ -645,6 +739,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPickGarment: () => openPicker('garment'),
           onRemoveProduct: (id) =>
             setModelProducts((prev) => prev.filter((a) => a.id !== id)),
+          onReorderProduct: (from, to) =>
+            setModelProducts((prev) => reorderMediaRefs(prev, from, to)),
           onRemoveModel: () => {
             setModelIdentity(null)
             setModelFullbody(null)
@@ -666,6 +762,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPick: () => openPicker('product'),
           onRemove: (id) =>
             setWhiteBgAssets((prev) => prev.filter((a) => a.id !== id)),
+          onReorder: (from, to) =>
+            setWhiteBgAssets((prev) => reorderMediaRefs(prev, from, to)),
         })
       : isReplace && vertexProduct
       ? effectSwapComposerSlots({
@@ -697,6 +795,37 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
             setReplaceBackgroundAssets((prev) =>
               prev.filter((a) => a.id !== id),
             ),
+          onReorderProduct: (from, to) =>
+            setProductAssets((prev) => reorderMediaRefs(prev, from, to)),
+          onReorderBackground: (from, to) =>
+            setReplaceBackgroundAssets((prev) =>
+              reorderMediaRefs(prev, from, to),
+            ),
+          onReceiveEffect: (asset, fromSlotId) => {
+            detachReplaceAsset(fromSlotId, asset.id)
+            setEffectSelection(effectSelectionFromSingle(asset))
+          },
+          onReceiveProduct: (asset, fromSlotId) => {
+            detachReplaceAsset(fromSlotId, asset.id)
+            setProductAssets((prev) => appendUniqueMediaRef(prev, asset))
+          },
+          onReceiveModel: (asset, fromSlotId) => {
+            detachReplaceAsset(fromSlotId, asset.id)
+            setSwapMode('smart')
+            setReplaceModelAssets([asset])
+          },
+          onReceiveGarment: (asset, fromSlotId) => {
+            detachReplaceAsset(fromSlotId, asset.id)
+            setSwapMode('smart')
+            setReplaceGarmentAssets([asset])
+          },
+          onReceiveBackground: (asset, fromSlotId) => {
+            detachReplaceAsset(fromSlotId, asset.id)
+            setSwapMode('smart')
+            setReplaceBackgroundAssets((prev) =>
+              appendUniqueMediaRef(prev, asset),
+            )
+          },
           onResolutionChange: setReplaceResolution,
           onSwapModeChange: setSwapMode,
         })
@@ -708,6 +837,8 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           onPickRef: () => openPicker('ref'),
           onRemoveRef: (id) =>
             setRefAssets((prev) => prev.filter((a) => a.id !== id)),
+          onReorderRef: (from, to) =>
+            setRefAssets((prev) => reorderMediaRefs(prev, from, to)),
           catalogModels,
           modelId,
           onModelChange: setModelId,
@@ -1154,6 +1285,7 @@ export default function ImagegenPage({ module, featureId }: ModulePageProps) {
           <ComposerShell
             {...composerSlots}
             onSubmit={(e) => void onSubmit(e)}
+            onPaste={onComposerPaste}
             corner={
               isReplace ? null : (
                 <IconButton

@@ -54,6 +54,28 @@ export function appendUniqueMediaRef(
   return [...list, next]
 }
 
+/** Reorder one item in an attach list (no-op when indexes are invalid/equal). */
+export function reorderMediaRefs(
+  list: MediaRef[],
+  fromIndex: number,
+  toIndex: number,
+): MediaRef[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length
+  ) {
+    return list
+  }
+  const next = list.slice()
+  const [item] = next.splice(fromIndex, 1)
+  if (!item) return list
+  next.splice(toIndex, 0, item)
+  return next
+}
+
 /** Catalog asset ids only — product_asset ids must not go on shoeAssetIds etc. */
 export function catalogAssetIds(refs: MediaRef[]): string[] {
   return refs

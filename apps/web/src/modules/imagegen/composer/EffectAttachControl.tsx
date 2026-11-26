@@ -3,6 +3,7 @@ import { Image } from '@vertexidea/ui'
 import {
   MediaAttachSlot,
   SetMediaChip,
+  type MediaRef,
 } from '../../../components/media-attach'
 import type { EffectAttachSelection } from './effect-attach'
 
@@ -14,6 +15,9 @@ export type EffectAttachControlProps = {
   selection: EffectAttachSelection | null
   onOpen: () => void
   onClear: () => void
+  slotId?: string
+  dragGroup?: string
+  onReceive?: (asset: MediaRef, fromSlotId: string) => void
 }
 
 /**
@@ -26,6 +30,9 @@ export function EffectAttachControl({
   selection,
   onOpen,
   onClear,
+  slotId = 'effect',
+  dragGroup,
+  onReceive,
 }: EffectAttachControlProps) {
   if (selection?.mode === 'set') {
     return (
@@ -49,6 +56,9 @@ export function EffectAttachControl({
       onOpen={onOpen}
       onRemove={() => onClear()}
       single
+      slotId={slotId}
+      dragGroup={dragGroup}
+      onReceive={onReceive}
     />
   )
 }

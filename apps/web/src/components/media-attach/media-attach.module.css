@@ -26,6 +26,26 @@
   z-index: 5;
 }
 
+.attachItem[draggable='true'] {
+  cursor: grab;
+}
+
+.attachItemDragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.attachItemDrop .attach {
+  border-color: color-mix(in srgb, var(--vi-accent) 55%, var(--vi-line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vi-accent) 28%, transparent);
+}
+
+.attachDropTarget {
+  border-color: color-mix(in srgb, var(--vi-accent) 55%, var(--vi-line)) !important;
+  border-style: solid !important;
+  background: color-mix(in srgb, var(--vi-accent) 10%, #fff) !important;
+}
+
 .attach {
   position: relative;
   width: 56px;
@@ -182,6 +202,55 @@
   pointer-events: none;
 }
 
+/* Slot name floats on filled thumbs so paste/reorder targets stay readable. */
+.attachSlotTag {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  z-index: 1;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: rgb(17 19 24 / 0.72);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.attachHas:has(.attachBadge) .attachSlotTag {
+  bottom: 18px;
+}
+
+.attachVideo .attachSlotTag {
+  right: 3px;
+  left: 3px;
+}
+
+.previewSlotTag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(17 19 24 / 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .attachClear {
   position: absolute;
   top: 3px;
@@ -214,6 +283,14 @@
 }
 
 /* Product-set chip: count top-right; hover strip one row, drag to scroll. */
+.setChipItem .attachSlotTag {
+  bottom: 3px;
+}
+
+.setChipItem:has(.setCountBadge) .attachSlotTag {
+  right: 22px;
+}
+
 .setCountBadge {
   position: absolute;
   top: 3px;

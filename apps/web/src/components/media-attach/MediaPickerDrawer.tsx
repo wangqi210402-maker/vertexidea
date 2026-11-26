@@ -44,7 +44,6 @@ import {
   fetchLibraryScenes,
 } from '../../api/library'
 import {
-  createAsset,
   fetchImageSet,
   fetchImageSets,
   fetchProductDetail,
@@ -68,8 +67,8 @@ import { getSessionToken } from '../../auth/session'
 import { GarmentEditorDialog } from '../../modules/library/GarmentEditorDialog'
 import { ModelEditorDialog } from '../../modules/library/ModelEditorDialog'
 import { SceneEditorDialog } from '../../modules/library/SceneEditorDialog'
+import { createMediaPasteHandler } from '../../lib/clipboard-media'
 import { SignedMediaImg } from '../SignedMediaImg'
-import { runUploadJob } from '../../modules/products/transfer/transfer-upload-queue'
 import {
   MEDIA_PICKER_TITLE,
   isImagePickerSlot,
@@ -79,11 +78,11 @@ import {
   type PickPage,
 } from './media-picker-slot'
 import {
-  assetToMediaRef,
   sceneToMediaRef,
   templateToMediaRef,
   type MediaRef,
 } from './media-ref'
+import { uploadSlotFiles } from './upload-slot-files'
 import styles from './media-picker.module.css'
 
 type TabId = 'upload' | 'library' | 'model' | 'garment' | 'scene'
@@ -824,72 +823,24 @@ export function MediaPickerDrawer({
     }
   }
 
-  const uploadFiles = async (
+  const uploadFiles = (
     files: FileList | File[],
     target: UploadTarget = 'slot',
   ) => {
-    const multi = target === 'slot' ? allowMultiple : false
-    let list = Array.from(files).filter((f) => {
-      if (imageMode) return f.type.startsWith('image/')
-      return f.type.startsWith('video/')
-    })
-    if (list.length === 0) {
-      setLocalError(imageMode ? '请选择图片文件' : '请选择视频文件')
-      return
-    }
-    if (!multi && list.length > 1) {
-      list = list.slice(0, 1)
-    } else if (target === 'slot' && pickCap != null && list.length > pickCap) {
-      if (pickCap === 0) {
-        setLocalError('参考图已达当前模型上限，请先移除后再添加')
-        return
-      }
-      list = list.slice(0, pickCap)
-    }
-
-    let authToken: string
-    try {
-      authToken = requireToken()
-    } catch {
-      return
-    }
     if (fileInputRef.current) fileInputRef.current.value = ''
-
     const page = target === 'slot' || target === 'scene' ? undefined : target
-    const kind = imageMode ? 'image' : 'video'
-    const accepted = list.slice()
-    const pickedSlot = slot
-    const pick = onPick
-    const label =
-      accepted.length === 1
-        ? accepted[0]!.name
-        : `${MEDIA_PICKER_TITLE[pickedSlot].replace(/^选择/, '')} ${accepted.length} 个`
-    setDragOver(false)
-    onClose()
-
-    void runUploadJob({
-      token: authToken,
-      label,
-      files: accepted,
-      kind,
-      withPreview: kind === 'image',
-      onUploaded: async (result) => {
-        const file = result.file
-        const asset = await createAsset(
-          authToken,
-          {
-            name: file.name,
-            kind,
-            mimeType:
-              file.type || (kind === 'image' ? 'image/jpeg' : 'video/mp4'),
-            sizeBytes: file.size,
-            objectKey: result.objectKey,
-            thumbObjectKey: result.thumbObjectKey,
-            tags: ['upload', pickedSlot],
-          },
-          crypto.randomUUID(),
-        )
-        pick([assetToMediaRef(asset, 'upload')], page)
+    uploadSlotFiles({
+      files,
+      slot,
+      page,
+      requireToken,
+      onPick,
+      allowMultiple: target === 'slot' ? allowMultiple : false,
+      maxSelect: target === 'slot' ? pickCap : null,
+      onLocalError: setLocalError,
+      onStarted: () => {
+        setDragOver(false)
+        onClose()
       },
     })
   }
@@ -1255,6 +1206,13 @@ export function MediaPickerDrawer({
         aria-modal="true"
         aria-labelledby="media-picker-title"
         onClick={(e) => e.stopPropagation()}
+        onPaste={createMediaPasteHandler({
+          enabled: open && !subjectOnly && !libraryEditor,
+          accept: imageMode ? 'image' : 'video',
+          onAddFiles: (files) => {
+            uploadFiles(files, uploadTargetRef.current)
+          },
+        })}
       >
         <header className={styles.header}>
           <div className={styles.heading}>
@@ -1392,9 +1350,9 @@ export function MediaPickerDrawer({
                   <p className={styles.dropzoneHint}>
                     {imageMode
                       ? allowMultiple
-                        ? '支持 JPG / PNG / WEBP，可一次多张；上传后自动加入参考槽'
-                        : '支持 JPG / PNG / WEBP；该槽位一次一张'
-                      : '支持常见视频格式；一次仅一个参考视频'}
+                        ? '支持 JPG / PNG / WEBP，可一次多张；也可 Ctrl+V 粘贴'
+                        : '支持 JPG / PNG / WEBP；也可 Ctrl+V 粘贴，该槽位一次一张'
+                      : '支持常见视频格式；也可粘贴，一次仅一个参考视频'}
                   </p>
                 </div>
                 <span className={styles.dropzoneAction}>

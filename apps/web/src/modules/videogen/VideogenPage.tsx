@@ -59,10 +59,16 @@ import {
   catalogAssetIds,
   mediaObjectKeys,
   mediaUrls,
+  reorderMediaRefs,
   templateToMediaRef,
+  uploadSlotFiles,
   type MediaPickerSlot,
   type MediaRef,
 } from '../../components/media-attach'
+import { createMediaPasteHandler } from '../../lib/clipboard-media'
+import { isUploadImage } from '../../lib/collect-upload-images'
+
+const VIDEO_DRAG_GROUP = 'videogen-swap'
 import { useApiGuard } from '../../hooks/useApiGuard'
 import { channelQuoteLabel } from '../jobs/channel-quote-label'
 import type { ModulePageProps } from '../../registry'
@@ -350,6 +356,7 @@ export default function VideogenPage({
   const applyPickedRefs = (
     refs: MediaRef[],
     page?: 'model' | 'garment' | 'scene',
+    forSlot: MediaPickerSlot = pickSlot,
   ) => {
     if (refs.length === 0) return
     if (page === 'scene') {
@@ -368,22 +375,72 @@ export default function VideogenPage({
       if (one) setApparelAssets([one])
       return
     }
-    if (pickSlot === 'video') {
+    if (forSlot === 'video') {
       setVideoAsset(refs[0] ?? null)
       return
     }
     const merge = (prev: MediaRef[]) =>
       refs.reduce((acc, r) => appendUniqueMediaRef(acc, r), prev)
-    if (pickSlot === 'ref') {
+    if (forSlot === 'ref') {
       setRefAssets((prev) => merge(prev).slice(0, refMax))
       return
     }
-    if (pickSlot === 'shoe') {
+    if (forSlot === 'shoe') {
       setShoeAssets(merge)
       return
     }
-    if (pickSlot === 'apparel') setApparelAssets(merge)
+    if (forSlot === 'apparel' || forSlot === 'effectGarment') {
+      setApparelAssets(merge)
+      return
+    }
+    if (forSlot === 'effectModel' || forSlot === 'face') {
+      const one = refs[0]
+      if (one) setFaceAssets([one])
+      return
+    }
+    if (forSlot === 'effectBackground') {
+      setBackgroundAssets(merge)
+    }
   }
+
+  const onComposerPaste = createMediaPasteHandler({
+    enabled: !pending && !pickerOpen,
+    accept: 'any',
+    onAddFiles: (files) => {
+      const images = files.filter(isUploadImage)
+      const videos = files.filter((f) => f.type.startsWith('video/'))
+      const slot: MediaPickerSlot = isCreative
+        ? 'ref'
+        : videos.length > 0 && images.length === 0
+          ? 'video'
+          : 'shoe'
+      const batch = slot === 'video' ? videos : images
+      if (batch.length === 0) {
+        setError(slot === 'video' ? '剪贴板没有可用视频' : '剪贴板没有可用图片')
+        return
+      }
+      setPickSlot(slot)
+      setError(null)
+      uploadSlotFiles({
+        files: batch,
+        slot,
+        requireToken,
+        maxSelect:
+          slot === 'ref' ? Math.max(0, refMax - refAssets.length) : null,
+        onLocalError: setError,
+        onPick: (refs) => {
+          applyPickedRefs(refs, undefined, slot)
+          setOk(
+            slot === 'video'
+              ? '已粘贴导入参考视频'
+              : slot === 'ref'
+                ? '已粘贴导入参考图'
+                : '已粘贴导入鞋子图',
+          )
+        },
+      })
+    },
+  })
 
   const removeRefAsset = (slot: MediaPickerSlot, id?: string) => {
     if (slot === 'video') {
@@ -413,6 +470,28 @@ export default function VideogenPage({
       return
     }
     setFaceAssets((prev) => (id ? prev.filter((a) => a.id !== id) : []))
+  }
+
+  const detachVideogenAsset = (fromSlotId: string, id: string) => {
+    if (fromSlotId === 'shoe') {
+      setShoeAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'model' || fromSlotId === 'face') {
+      setFaceAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'garment' || fromSlotId === 'apparel') {
+      setApparelAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'background') {
+      setBackgroundAssets((prev) => prev.filter((a) => a.id !== id))
+      return
+    }
+    if (fromSlotId === 'video') {
+      setVideoAsset((prev) => (prev?.id === id ? null : prev))
+    }
   }
 
   const focusComposer = useCallback(() => {
@@ -798,6 +877,7 @@ export default function VideogenPage({
           <div className={styles.composerWrap}>
             <form
               className={styles.composer}
+              onPaste={onComposerPaste}
               onSubmit={(e) => void onGenerate(e)}
             >
               <IconButton
@@ -815,6 +895,10 @@ export default function VideogenPage({
                       assets={refAssets}
                       onOpen={() => openPicker('ref')}
                       onRemove={(id) => removeRefAsset('ref', id)}
+                      onReorder={(from, to) =>
+                        setRefAssets((prev) => reorderMediaRefs(prev, from, to))
+                      }
+                      slotId="ref"
                       max={refMax}
                     />
                   </div>
@@ -826,6 +910,18 @@ export default function VideogenPage({
                       assets={shoeAssets}
                       onOpen={() => openPicker('shoe')}
                       onRemove={(id) => removeRefAsset('shoe', id)}
+                      onReorder={(from, to) =>
+                        setShoeAssets((prev) => reorderMediaRefs(prev, from, to))
+                      }
+                      slotId="shoe"
+                      dragGroup={VIDEO_DRAG_GROUP}
+                      onReceive={(asset, fromSlotId) => {
+                        if (asset.kind === 'video') return
+                        detachVideogenAsset(fromSlotId, asset.id)
+                        setShoeAssets((prev) =>
+                          appendUniqueMediaRef(prev, asset),
+                        )
+                      }}
                     />
                     {replaceMode === 'smart' ? (
                       <>
@@ -837,6 +933,13 @@ export default function VideogenPage({
                           onRemove={(id) => removeRefAsset('effectModel', id)}
                           single
                           alignTop
+                          slotId="model"
+                          dragGroup={VIDEO_DRAG_GROUP}
+                          onReceive={(asset, fromSlotId) => {
+                            if (asset.kind === 'video') return
+                            detachVideogenAsset(fromSlotId, asset.id)
+                            setFaceAssets([asset])
+                          }}
                         />
                         <MediaAttachSlot
                           label="服装"
@@ -845,6 +948,13 @@ export default function VideogenPage({
                           onOpen={() => openPicker('effectGarment')}
                           onRemove={(id) => removeRefAsset('effectGarment', id)}
                           single
+                          slotId="garment"
+                          dragGroup={VIDEO_DRAG_GROUP}
+                          onReceive={(asset, fromSlotId) => {
+                            if (asset.kind === 'video') return
+                            detachVideogenAsset(fromSlotId, asset.id)
+                            setApparelAssets([asset])
+                          }}
                         />
                         <MediaAttachSlot
                           label="场景"
@@ -854,6 +964,20 @@ export default function VideogenPage({
                           onRemove={(id) =>
                             removeRefAsset('effectBackground', id)
                           }
+                          onReorder={(from, to) =>
+                            setBackgroundAssets((prev) =>
+                              reorderMediaRefs(prev, from, to),
+                            )
+                          }
+                          slotId="background"
+                          dragGroup={VIDEO_DRAG_GROUP}
+                          onReceive={(asset, fromSlotId) => {
+                            if (asset.kind === 'video') return
+                            detachVideogenAsset(fromSlotId, asset.id)
+                            setBackgroundAssets((prev) =>
+                              appendUniqueMediaRef(prev, asset),
+                            )
+                          }}
                         />
                       </>
                     ) : null}
@@ -871,6 +995,13 @@ export default function VideogenPage({
                       }}
                       single
                       video
+                      slotId="video"
+                      dragGroup={VIDEO_DRAG_GROUP}
+                      onReceive={(asset, fromSlotId) => {
+                        if (asset.kind !== 'video') return
+                        detachVideogenAsset(fromSlotId, asset.id)
+                        setVideoAsset(asset)
+                      }}
                     />
                   </div>
                 )}

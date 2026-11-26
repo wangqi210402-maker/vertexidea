@@ -34,6 +34,7 @@ type Props = {
   onPickModel: () => void
   onPickGarment: () => void
   onRemoveProduct: (id: string) => void
+  onReorderProduct?: (from: number, to: number) => void
   onRemoveModel: (id: string) => void
   onClearGarment: () => void
 }
@@ -56,6 +57,7 @@ export function modelWhiteComposerSlots({
   onPickModel,
   onPickGarment,
   onRemoveProduct,
+  onReorderProduct,
   onRemoveModel,
   onClearGarment,
 }: Props): ComposerSlots {
@@ -81,6 +83,8 @@ export function modelWhiteComposerSlots({
           assets={productAssets}
           onOpen={onPickProduct}
           onRemove={onRemoveProduct}
+          onReorder={onReorderProduct}
+          slotId="product"
           max={productMax}
           indexOffset={1}
         />

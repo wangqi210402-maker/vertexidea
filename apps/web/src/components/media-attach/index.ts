@@ -5,6 +5,7 @@ export {
   mediaThumbUrl,
   mediaObjectKeys,
   mediaUrls,
+  reorderMediaRefs,
   sceneToMediaRef,
   templateToMediaRef,
   type MediaRef,
@@ -21,4 +22,5 @@ export {
 } from './MediaAttachSlot'
 export { SetMediaChip, type SetMediaChipProps } from './SetMediaChip'
 export { MediaPickerDrawer } from './MediaPickerDrawer'
+export { uploadSlotFiles, type UploadSlotFilesInput } from './upload-slot-files'
 export { default as mediaAttachStyles } from './media-attach.module.css'

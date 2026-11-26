@@ -15,6 +15,7 @@ import {
 } from './effect-attach'
 
 const RESOLUTION_OPTIONS = ['1K', '2K', '4K'] as const
+const DRAG_GROUP = 'imagegen-replace'
 
 const SWAP_MODE_OPTIONS: { value: EffectgenSwapMode; label: string }[] = [
   { value: 'shoes', label: '换鞋' },
@@ -55,6 +56,13 @@ type Props = {
   onRemoveModel: (id: string) => void
   onRemoveGarment: (id: string) => void
   onRemoveBackground: (id: string) => void
+  onReorderProduct: (from: number, to: number) => void
+  onReorderBackground: (from: number, to: number) => void
+  onReceiveProduct: (asset: MediaRef, fromSlotId: string) => void
+  onReceiveModel: (asset: MediaRef, fromSlotId: string) => void
+  onReceiveGarment: (asset: MediaRef, fromSlotId: string) => void
+  onReceiveBackground: (asset: MediaRef, fromSlotId: string) => void
+  onReceiveEffect: (asset: MediaRef, fromSlotId: string) => void
   onResolutionChange: (value: string) => void
   onSwapModeChange: (value: EffectgenSwapMode) => void
 }
@@ -82,6 +90,13 @@ export function effectSwapComposerSlots({
   onRemoveModel,
   onRemoveGarment,
   onRemoveBackground,
+  onReorderProduct,
+  onReorderBackground,
+  onReceiveProduct,
+  onReceiveModel,
+  onReceiveGarment,
+  onReceiveBackground,
+  onReceiveEffect,
   onResolutionChange,
   onSwapModeChange,
 }: Props): ComposerSlots {
@@ -110,6 +125,9 @@ export function effectSwapComposerSlots({
           selection={effectSelection}
           onOpen={onPickEffect}
           onClear={onClearEffect}
+          dragGroup={DRAG_GROUP}
+          slotId="effect"
+          onReceive={onReceiveEffect}
         />
         <span className={mediaAttachStyles.attachSep} aria-hidden />
         <MediaAttachSlot
@@ -118,6 +136,10 @@ export function effectSwapComposerSlots({
           assets={productAssets}
           onOpen={onPickProduct}
           onRemove={onRemoveProduct}
+          onReorder={onReorderProduct}
+          slotId="product"
+          dragGroup={DRAG_GROUP}
+          onReceive={onReceiveProduct}
         />
         {smart ? (
           <>
@@ -129,6 +151,9 @@ export function effectSwapComposerSlots({
               onRemove={onRemoveModel}
               single
               alignTop
+              slotId="model"
+              dragGroup={DRAG_GROUP}
+              onReceive={onReceiveModel}
             />
             <MediaAttachSlot
               label="服装图"
@@ -137,6 +162,9 @@ export function effectSwapComposerSlots({
               onOpen={onPickGarment}
               onRemove={onRemoveGarment}
               single
+              slotId="garment"
+              dragGroup={DRAG_GROUP}
+              onReceive={onReceiveGarment}
             />
             <MediaAttachSlot
               label="场景图"
@@ -144,6 +172,10 @@ export function effectSwapComposerSlots({
               assets={backgroundAssets}
               onOpen={onPickBackground}
               onRemove={onRemoveBackground}
+              onReorder={onReorderBackground}
+              slotId="background"
+              dragGroup={DRAG_GROUP}
+              onReceive={onReceiveBackground}
             />
           </>
         ) : null}
