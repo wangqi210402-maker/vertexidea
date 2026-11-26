@@ -42,10 +42,16 @@
 
 .heroSub {
   margin: 8px auto 0;
-  max-width: 68ch;
+  max-width: min(920px, 100%);
+  padding: 0 12px;
   font-size: 13.5px;
-  line-height: 1.65;
+  line-height: 1.55;
   color: var(--vi-fg-dim);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-wrap: pretty;
 }
 
 .composerWrap {
