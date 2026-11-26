@@ -3,6 +3,10 @@ import { Navigate, useParams } from 'react-router-dom'
 import { resolveFeatureRoute } from '@vertexidea/shared/algo/client'
 import { Page } from '@vertexidea/ui'
 import {
+  clearStaleChunkReloadFlag,
+  reloadForStaleChunk,
+} from '../lib/stale-chunk-reload'
+import {
   getModuleLoader,
   moduleIndex,
   type ModulePageProps,
@@ -29,12 +33,37 @@ function ReplicaHandoff() {
   return null
 }
 
+/**
+ * Wrap a registry import so deploy-skew chunk 404s hard-reload once
+ * before React.lazy surfaces the failure UI.
+ */
+function withStaleChunkRecovery(
+  loader: () => Promise<{ default: ComponentType<ModulePageProps> }>,
+): () => Promise<{ default: ComponentType<ModulePageProps> }> {
+  return () =>
+    loader()
+      .then((mod) => {
+        // Fresh chunk graph is good — allow a later deploy to auto-recover.
+        clearStaleChunkReloadFlag()
+        return mod
+      })
+      .catch((err: unknown) => {
+        if (reloadForStaleChunk(err)) {
+          // Page is unloading — leave the promise pending.
+          return new Promise<{ default: ComponentType<ModulePageProps> }>(
+            () => undefined,
+          )
+        }
+        throw err
+      })
+}
+
 function getLazyModule(moduleId: string): ComponentType<ModulePageProps> | null {
   const loader = getModuleLoader(moduleId)
   if (!loader) return null
   let Comp = lazyCache.get(moduleId)
   if (!Comp) {
-    Comp = lazy(loader)
+    Comp = lazy(withStaleChunkRecovery(loader))
     lazyCache.set(moduleId, Comp)
   }
   return Comp
